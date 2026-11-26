@@ -535,6 +535,8 @@ public partial class Home
             ContextMenuItem.Cmd("Tümünü Seç", () => { PlaylistService.SelectAllTracks(FilteredTracks); ShowToast($"{FilteredTracks.Count} parça seçildi"); }, "Ctrl+A", disabled: FilteredTracks.Count == 0),
             ContextMenuItem.Cmd(PlaylistService.CanUndo ? $"Geri Al ({PlaylistService.LastUndoLabel})" : "Geri Al", UndoLastPlaylistAction, "Ctrl+Z", disabled: !PlaylistService.CanUndo),
             ContextMenuItem.CmdAsync("Tüm Süre & Sanatçıları Tara", EnrichActivePlaylistMetadataAsync, disabled: pl is null),
+            ContextMenuItem.CmdAsync("Tüm Parçaların Sesini Ölç (-14 dBFS)", () => AnalyzePlaylistLoudnessFromMenuAsync(pl), disabled: pl is null || IsAnalyzingLoudness),
+            ContextMenuItem.Cmd("Parça Ses Telafilerini Sıfırla (0 dB)", () => { if (pl is not null) { int c = PlaylistService.ResetPlaylistTrackGains(pl); ShowToast(c > 0 ? $"{c} parçanın ses telafisi sıfırlandı" : "Özel ses telafisi yok"); } }, disabled: pl is null),
             ContextMenuItem.Cmd("Yinelenenleri Temizle", DeduplicateActivePlaylist, disabled: pl is null),
             ContextMenuItem.Cmd("Eksik Parçaları Temizle", () => { if (pl is not null) { int r = PlaylistService.RemoveMissingTracks(pl); ShowToast(r > 0 ? $"{r} eksik kaldırıldı" : "Eksik parça yok"); } }, disabled: pl is null)
         ];
@@ -1897,6 +1899,24 @@ public partial class Home
         int updated = Math.Max(0, afterKnown - beforeKnown);
         ShowToast(updated > 0 ? $"{updated} parçanın süre/etiket bilgisi güncellendi" : "Tüm desteklenen parçaların süresi güncel");
         StateHasChanged();
+    }
+
+    async Task AnalyzePlaylistLoudnessFromMenuAsync(PlaylistDocument? pl)
+    {
+        if (pl is null || IsAnalyzingLoudness) return;
+        IsAnalyzingLoudness = true;
+        ShowToast($"'{pl.Name}' ses seviyeleri ölçülüyor (-14 dBFS)...");
+        StateHasChanged();
+        try
+        {
+            var (analyzed, updated) = await PlaylistService.AnalyzePlaylistLoudnessAsync(pl);
+            ShowToast($"Ses analizi: {analyzed} tarandı, {updated} parça dengelendi");
+        }
+        finally
+        {
+            IsAnalyzingLoudness = false;
+            StateHasChanged();
+        }
     }
 
     void SetMissingOnlyFilter(bool on)

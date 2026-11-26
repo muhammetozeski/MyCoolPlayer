@@ -1068,6 +1068,43 @@ public static class PlaylistService
         if (anyChanged) NotifyChanged();
     }
 
+    /// <summary>Analyzes every existing track in a playlist using the universal 42+ format loudness engine and persists per-track GainDb.</summary>
+    public static async Task<(int Analyzed, int Updated)> AnalyzePlaylistLoudnessAsync(PlaylistDocument playlist, CancellationToken ct = default)
+    {
+        int analyzed = 0, updated = 0;
+        var targets = playlist.Tracks.Where(t => !t.IsMissing && File.Exists(t.FilePath)).ToList();
+        foreach (var t in targets)
+        {
+            if (ct.IsCancellationRequested) break;
+            var res = await TrackLoudnessService.AnalyzeAsync(t.FilePath, ct).ConfigureAwait(false);
+            if (res is null) continue;
+            analyzed++;
+            if (MathF.Abs(t.GainDb - res.RecommendedGainDb) >= 0.25f)
+            {
+                t.GainDb = res.RecommendedGainDb;
+                updated++;
+            }
+        }
+        if (updated > 0)
+        {
+            SavePlaylist(playlist);
+            NotifyChanged();
+        }
+        return (analyzed, updated);
+    }
+
+    /// <summary>Resets all per-track GainDb trims in a playlist back to 0 dB (with Undo snapshot).</summary>
+    public static int ResetPlaylistTrackGains(PlaylistDocument playlist)
+    {
+        int changed = playlist.Tracks.Count(t => MathF.Abs(t.GainDb) >= 0.05f);
+        if (changed == 0) return 0;
+        PushUndo(playlist, "Ses telafilerini sıfırla");
+        foreach (var t in playlist.Tracks) t.GainDb = 0f;
+        SavePlaylist(playlist);
+        NotifyChanged();
+        return changed;
+    }
+
     /// <summary>Re-reads duration, title, and artist tags from disk for a single track and syncs all matching playlist entries.</summary>
     public static bool RefreshSingleTrackMetadata(TrackItem track)
     {
