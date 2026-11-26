@@ -51,6 +51,14 @@ public static class AppIcons
     public static MarkupString ArrowUp(int s = 12) => Svg(@"<line x1=""12"" y1=""19"" x2=""12"" y2=""5""/><polyline points=""6 11 12 5 18 11""/>", s);
     public static MarkupString ArrowDown(int s = 12) => Svg(@"<line x1=""12"" y1=""5"" x2=""12"" y2=""19""/><polyline points=""6 13 12 19 18 13""/>", s);
     public static MarkupString Bolt(int s = 13) => SvgFill(@"<polygon points=""13,2 4,14 11,14 10,22 20,10 13,10""/>", s);
+    public static MarkupString Shade(int s = 13) => Svg(@"<rect x=""3"" y=""4"" width=""18"" height=""5"" rx=""1.5""/><line x1=""3"" y1=""14"" x2=""21"" y2=""14""/><line x1=""3"" y1=""19"" x2=""21"" y2=""19""/>", s);
+    public static MarkupString Command(int s = 13) => Svg(@"<polyline points=""4 17 10 11 4 5""/><line x1=""12"" y1=""19"" x2=""20"" y2=""19""/>", s);
+    public static MarkupString Bookmark(int s = 13) => Svg(@"<path d=""M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z""/>", s);
+    public static MarkupString Undo(int s = 13) => Svg(@"<path d=""M3 7v6h6""/><path d=""M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13""/>", s);
+    public static MarkupString Keyboard(int s = 13) => Svg(@"<rect x=""2"" y=""5"" width=""20"" height=""14"" rx=""2""/><line x1=""6"" y1=""9"" x2=""6.01"" y2=""9""/><line x1=""10"" y1=""9"" x2=""10.01"" y2=""9""/><line x1=""14"" y1=""9"" x2=""14.01"" y2=""9""/><line x1=""18"" y1=""9"" x2=""18.01"" y2=""9""/><line x1=""7"" y1=""15"" x2=""17"" y2=""15""/>", s);
+    public static MarkupString Info(int s = 13) => Svg(@"<circle cx=""12"" cy=""12"" r=""9""/><line x1=""12"" y1=""16"" x2=""12"" y2=""12""/><line x1=""12"" y1=""8"" x2=""12.01"" y2=""8""/>", s);
+    public static MarkupString ChevronLeft(int s = 13) => Svg(@"<polyline points=""15 18 9 12 15 6""/>", s);
+    public static MarkupString ChevronRight(int s = 13) => Svg(@"<polyline points=""9 18 15 12 9 6""/>", s);
 
     public static MarkupString ForAction(string actionId, bool isPlaying = false, bool isMuted = false, float volume = 0.85f, int repeatMode = 0) => actionId switch
     {
@@ -74,6 +82,15 @@ public static class AppIcons
         "toggle-eq" => Equalizer(13),
         "always-top" => Pin(13),
         "settings" => Settings(13),
+        "shade-mode" => Shade(13),
+        "command-palette" => Command(13),
+        "add-bookmark" => Bookmark(13),
+        "undo-playlist" => Undo(13),
+        "shortcuts" => Keyboard(13),
+        "track-inspector" => Info(13),
+        "subsong-prev" => ChevronLeft(13),
+        "subsong-next" => ChevronRight(13),
+        "arrange-windows" => Grid(13),
         _ => Bolt(13)
     };
 }

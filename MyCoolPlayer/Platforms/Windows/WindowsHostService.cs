@@ -802,13 +802,13 @@ internal static class WindowsHostService
     static void WireBridge(Microsoft.UI.Xaml.Window mainNative)
     {
         WindowHostBridge.OpenPanelWindow = panelId =>
-            Microsoft.Maui.Controls.Application.Current?.Dispatcher.Dispatch(() => OpenPanelWindowInternal(panelId));
+            mainNative.DispatcherQueue.TryEnqueue(() => OpenPanelWindowInternal(panelId));
 
         WindowHostBridge.ClosePanelWindow = panelId =>
-            Microsoft.Maui.Controls.Application.Current?.Dispatcher.Dispatch(() => ClosePanelWindowInternal(panelId));
+            mainNative.DispatcherQueue.TryEnqueue(() => ClosePanelWindowInternal(panelId));
 
         WindowHostBridge.TogglePanelWindow = panelId =>
-            Microsoft.Maui.Controls.Application.Current?.Dispatcher.Dispatch(() =>
+            mainNative.DispatcherQueue.TryEnqueue(() =>
             {
                 if (OpenWindows.ContainsKey(panelId)) ClosePanelWindowInternal(panelId);
                 else OpenPanelWindowInternal(panelId);

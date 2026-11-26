@@ -277,11 +277,11 @@ public partial class Home
     static string GetPanelTitle(string id) => id switch
     {
         LayoutService.PanelPlayer => "MYCOOLPLAYER",
-        LayoutService.PanelPlaylists => "PLAYLİSTLER",
-        LayoutService.PanelTracks => "PARÇALAR",
-        LayoutService.PanelTracker => "KEYGEN TRACKER",
-        LayoutService.PanelEq => "10-BAND EQUALIZER",
-        LayoutService.PanelSettings => "AYARLAR",
+        LayoutService.PanelPlaylists => Strings.PanelPlaylistsTitle,
+        LayoutService.PanelTracks => Strings.PanelTracksTitle,
+        LayoutService.PanelTracker => Strings.PanelTrackerTitle,
+        LayoutService.PanelEq => Strings.PanelEqTitle,
+        LayoutService.PanelSettings => Strings.PanelSettingsTitle,
         _ => id.ToUpperInvariant()
     };
 
@@ -967,6 +967,9 @@ public partial class Home
         "toggle-eq" => IsWindowOpen(LayoutService.PanelEq),
         "always-top" => IsAlwaysOnTop,
         "settings" => IsWindowOpen(LayoutService.PanelSettings),
+        "shade-mode" => WindowHostBridge.IsPlayerShadeMode,
+        "command-palette" => CommandPaletteOpen,
+        "shortcuts" => ShortcutsModalOpen,
         _ => false
     };
 
@@ -993,6 +996,15 @@ public partial class Home
         "toggle-eq" => RunAction(() => ToggleWindow(LayoutService.PanelEq)),
         "always-top" => RunAction(ToggleAlwaysOnTop),
         "settings" => RunAction(() => ToggleWindow(LayoutService.PanelSettings)),
+        "shade-mode" => RunAction(TogglePlayerShadeMode),
+        "command-palette" => RunAction(OpenCommandPalette),
+        "add-bookmark" => RunAction(AddCurrentTrackBookmark),
+        "undo-playlist" => RunAction(UndoLastPlaylistAction),
+        "shortcuts" => RunAction(() => ShortcutsModalOpen = !ShortcutsModalOpen),
+        "track-inspector" => RunAction(() => { var t = AudioEngine.CurrentTrack ?? SelectedTrack; if (t is not null) OpenTrackInspector(t); else ShowToast("Önce bir parça seç veya çal"); }),
+        "subsong-prev" => RunAction(() => AudioEngine.StepSubsong(-1)),
+        "subsong-next" => RunAction(() => AudioEngine.StepSubsong(+1)),
+        "arrange-windows" => RunAction(ArrangeWindows),
         _ => Task.CompletedTask
     };
 

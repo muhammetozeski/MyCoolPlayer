@@ -81,7 +81,16 @@ public static class LayoutService
         ["toggle-tracker"] = new("toggle-tracker", "Keygen Tracker", "Keygen Tracker"),
         ["toggle-eq"] = new("toggle-eq", "10-Band EQ", "10-Band EQ"),
         ["always-top"] = new("always-top", "Üstte Tut", "Always on Top"),
-        ["settings"] = new("settings", "Ayarlar", "Settings")
+        ["settings"] = new("settings", "Ayarlar", "Settings"),
+        ["shade-mode"] = new("shade-mode", "Kompakt Şerit", "Shade Mode"),
+        ["command-palette"] = new("command-palette", "Komut Paleti", "Command Palette"),
+        ["add-bookmark"] = new("add-bookmark", "Yer İmi", "Bookmark"),
+        ["undo-playlist"] = new("undo-playlist", "Geri Al", "Undo"),
+        ["shortcuts"] = new("shortcuts", "Kısayollar", "Shortcuts"),
+        ["track-inspector"] = new("track-inspector", "Parça Bilgisi", "Track Inspector"),
+        ["subsong-prev"] = new("subsong-prev", "Önceki Alt-Parça", "Prev Subsong"),
+        ["subsong-next"] = new("subsong-next", "Sonraki Alt-Parça", "Next Subsong"),
+        ["arrange-windows"] = new("arrange-windows", "Hizala", "Arrange Windows")
     };
 
     static WorkspaceLayoutConfig _config = BuildDefaultConfig(120, 80, 1600, 900);
