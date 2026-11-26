@@ -424,6 +424,26 @@
     button.mcp-ch-vu.muted { opacity: 0.45; }
     button.mcp-ch-vu.muted .mcp-ch-lbl { color: @error; font-weight: 800; }
 
+    /* Compact 22px Sortable Track Column Header */
+    .mcp-tcol-hdr {
+        height: 22px; flex-shrink: 0;
+        display: grid;
+        grid-template-columns: 22px minmax(0, 1fr) 105px 40px 44px 66px;
+        align-items: center; gap: 6px;
+        padding: 0 10px;
+        background: @surfDark;
+        border-bottom: 1px solid @borderDef;
+    }
+    .mcp-col-btn {
+        border: none; background: transparent; padding: 0;
+        color: @textMuted; font-size: 9.5px; font-weight: 700;
+        text-transform: uppercase; letter-spacing: 0.4px;
+        text-align: left; cursor: pointer; white-space: nowrap;
+    }
+    .mcp-col-btn:hover, .mcp-col-btn.on { color: @primaryLight; }
+    .mcp-col-btn.right { text-align: right; }
+    .mcp-col-btn.center { text-align: center; }
+
     /* Compact 30px Track Rows */
     .mcp-trow {
         height: 30px;
@@ -455,6 +475,12 @@
     .mcp-stats-grid {
         display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 8px; margin: 10px 0;
+    }
+    .mcp-stats-grid.four { grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 6px 0 8px; }
+    .mcp-top-list {
+        max-height: 112px; overflow-y: auto;
+        border: 1px solid @borderDef; border-radius: 4px; background: @bgDeep;
+        padding: 3px; margin-bottom: 8px;
     }
     .mcp-stat-box {
         background: @surfDark; border: 1px solid @borderDef; border-radius: 5px;

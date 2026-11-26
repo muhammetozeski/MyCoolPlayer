@@ -34,6 +34,15 @@ public static class PlaylistService
 
     public sealed record BatchGuidAuditResult(int TotalChecked, int NewlyStamped, int AlreadyStamped, int Missing);
     public sealed record UncategorizedScanResult(int ScannedFiles, int UncategorizedCount, PlaylistDocument? CreatedPlaylist);
+    public sealed record LibraryOverviewStats(
+        int PlaylistCount,
+        int UniqueTrackCount,
+        int GuidCoveredCount,
+        int HighRatedCount,
+        int TotalPlays,
+        TimeSpan TotalDuration,
+        Dictionary<AudioFormatCategory, int> CategoryCounts,
+        List<TrackItem> TopPlayed);
 
     public static IReadOnlyList<PlaylistDocument> Playlists => _playlists;
     public static PlaylistDocument? ActivePlaylist { get; private set; }
@@ -692,6 +701,41 @@ public static class PlaylistService
 
         if (common.Count == 0) return null;
         return CreatePlaylistFromTracks($"Ortak ({first.Name} ∩ {second.Name})", common);
+    }
+
+    /// <summary>Computes aggregate listening &amp; collection metrics across all saved playlists.</summary>
+    public static LibraryOverviewStats GetLibraryOverviewStats()
+    {
+        HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+        List<TrackItem> unique = [];
+        int guidCovered = 0, highRated = 0, totalPlays = 0;
+        double totalSec = 0;
+        Dictionary<AudioFormatCategory, int> cats = [];
+
+        foreach (var pl in _playlists)
+        {
+            foreach (var t in pl.Tracks)
+            {
+                string key = !string.IsNullOrWhiteSpace(t.TrackGuid) ? t.TrackGuid : t.FilePath;
+                if (!seen.Add(key)) continue;
+                unique.Add(t);
+                if (!string.IsNullOrWhiteSpace(t.TrackGuid)) guidCovered++;
+                if (t.Rating >= 4) highRated++;
+                totalPlays += Math.Max(0, t.PlayCount);
+                if (t.DurationSeconds > 0) totalSec += t.DurationSeconds;
+                cats[t.Category] = cats.TryGetValue(t.Category, out int c) ? c + 1 : 1;
+            }
+        }
+
+        var top = unique.Where(t => t.PlayCount > 0)
+            .OrderByDescending(t => t.PlayCount)
+            .ThenByDescending(t => t.Rating)
+            .Take(5)
+            .ToList();
+
+        return new LibraryOverviewStats(
+            _playlists.Count, unique.Count, guidCovered, highRated, totalPlays,
+            TimeSpan.FromSeconds(totalSec), cats, top);
     }
 
     public static TrackCueBookmark AddTrackBookmark(TrackItem track, double seconds, string? label = null)

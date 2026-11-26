@@ -77,6 +77,8 @@ public partial class Home
     TrackItem? MissingTrackDialogItem { get; set; }
     PlaylistDocument? StatsModalPlaylist { get; set; }
     PlaylistService.PlaylistStats? StatsModalData { get; set; }
+    PlaylistService.LibraryOverviewStats? LibraryStatsModalData { get; set; }
+    string ActiveTrackSortKey { get; set; } = string.Empty;
     TrackItem? InspectedTrack { get; set; }
     TrackIdentityService.TrackGuidDiagnostics? InspectedGuidDiag { get; set; }
     bool CommandPaletteOpen { get; set; }
@@ -401,6 +403,7 @@ public partial class Home
             ContextMenuItem.Sep(),
             ContextMenuItem.Cmd("Her Zaman Üstte Tut", ToggleAlwaysOnTop, isChecked: IsAlwaysOnTop),
             ContextMenuItem.Cmd("Komut & Parça Paleti", OpenCommandPalette, "Ctrl+K"),
+            ContextMenuItem.Cmd("Kütüphane & Dinleme Özeti", OpenLibraryOverviewModal),
             ContextMenuItem.Cmd("Klavye Kısayolları", () => ShortcutsModalOpen = true, "F1"),
             ContextMenuItem.Cmd("Kompakt Şerit Modu (Shade)", TogglePlayerShadeMode, "Çift Tık", isChecked: WindowHostBridge.IsPlayerShadeMode),
             ContextMenuItem.Cmd("Pencereleri Hizala", ArrangeWindows),
@@ -839,6 +842,7 @@ public partial class Home
             new("KOMUT", "Kompakt Şerit Modu (Shade)", "Oynatıcıyı 44px şeride katla/aç", () => { TogglePlayerShadeMode(); return Task.CompletedTask; }),
             new("KOMUT", "Pencereleri Hizala", "Tüm modülleri düzenli yerleştir", () => { ArrangeWindows(); return Task.CompletedTask; }),
             new("KOMUT", "Tüm Playlistleri GUID ile Onar", "Taşınan dosyaları ⧇ kimliğiyle bul", RepairAllPlaylistsAsync),
+            new("KOMUT", "Kütüphane & Dinleme Özeti", "Toplam parça, GUID kapsamı ve en çok dinlenenler", () => { OpenLibraryOverviewModal(); return Task.CompletedTask; }),
             new("KOMUT", Strings.FindUncategorizedLabel, "Hiçbir playlistte olmayan parçaları topla", FindUncategorizedInFolderAsync),
             new("KOMUT", Strings.BatchStampGuidLabel, "Tüm playlistlerde ⧇ ADS + Comment damgala", BatchStampAllPlaylistsAsync),
             new("KOMUT", Strings.BackupWorkspaceLabel, "Playlist + GUID + Düzen .zip yedeği", () => { CreateWorkspaceBackupZip(); return Task.CompletedTask; }),
@@ -1483,6 +1487,53 @@ public partial class Home
         StatsModalData = null;
     }
 
+    void OpenLibraryOverviewModal()
+    {
+        LibraryStatsModalData = PlaylistService.GetLibraryOverviewStats();
+    }
+
+    void SortActiveByColumn(string col)
+    {
+        if (ActivePlaylist is null) return;
+        string key = col switch
+        {
+            "title" => ActiveTrackSortKey == "title-asc" ? "title-desc" : "title-asc",
+            _ => col
+        };
+        ActiveTrackSortKey = key;
+        PlaylistService.SortTracks(ActivePlaylist, key);
+    }
+
+    async Task ScrollToPlayingTrackAsync()
+    {
+        var cur = AudioEngine.CurrentTrack;
+        if (cur is null) { ShowToast("Şu an çalan parça yok"); return; }
+
+        int idx = IndexedTracks.FindIndex(x => string.Equals(x.Track.FilePath, cur.FilePath, StringComparison.OrdinalIgnoreCase));
+        if (idx < 0)
+        {
+            var hostPl = PlaylistService.GetPlaylistsContaining(cur).FirstOrDefault();
+            if (hostPl is not null)
+            {
+                PlaylistService.SetActivePlaylist(hostPl);
+                ClearTrackFilters();
+                SearchQuery = string.Empty;
+                RefreshFilteredTracks();
+                idx = IndexedTracks.FindIndex(x => string.Equals(x.Track.FilePath, cur.FilePath, StringComparison.OrdinalIgnoreCase));
+            }
+        }
+        if (idx >= 0)
+        {
+            PlaylistService.SetSelectedTrack(IndexedTracks[idx].Track);
+            try { await JS.InvokeAsync<bool>("mcpVisualizer.scrollTracksToIndex", idx); } catch { }
+            ShowToast($"Odaklanıldı: {cur.DisplayTitle}");
+        }
+        else
+        {
+            ShowToast("Çalan parça mevcut playlistlerde değil");
+        }
+    }
+
     static string GetCategoryShortName(AudioFormatCategory cat) => cat switch
     {
         AudioFormatCategory.Keygen => "Keygen",
@@ -1888,6 +1939,7 @@ public partial class Home
                 else if (key is "n" or "N") await NextTrackAsync();
                 else if (key is "p" or "P") await PreviousTrackAsync();
                 else if (key is "b" or "B") AddCurrentTrackBookmark();
+                else if (key is "g" or "G") await ScrollToPlayingTrackAsync();
                 else if (key == "[") { AudioEngine.SetLoopAHere(); ShowToast($"Döngü A: {TrackItem.FormatTime(AudioEngine.Position)}"); }
                 else if (key == "]") { AudioEngine.SetLoopBHere(); ShowToast($"Döngü B: {TrackItem.FormatTime(AudioEngine.Position)}"); }
                 else if (key == "\\") { AudioEngine.ClearAbLoop(); ShowToast("A-B döngüsü temizlendi"); }

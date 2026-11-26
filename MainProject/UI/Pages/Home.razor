@@ -257,8 +257,54 @@
                 }
             </div>
         }
+    <div class="mcp-dialog-acts">
+        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="ClosePlaylistStatsModal">@Strings.Ok</CoreButton>
+    </div>
+    }
+</CoreModal>
+
+<!-- ==================== TEMPLATE CoreModal: GLOBAL LIBRARY & LISTENING OVERVIEW ==================== -->
+<CoreModal IsVisible="@(LibraryStatsModalData is not null)"
+           Appearance="ControlAppearance.Compact"
+           ContentClass="mcp-dialog mcp-dialog-wide"
+           OnBackdropClick="@(() => LibraryStatsModalData = null)">
+    @if (LibraryStatsModalData is { } lib)
+    {
+        <div class="mcp-insp-head">
+            <h3>Kütüphane &amp; Dinleme Özeti</h3>
+            <span class="mcp-fmt-tag cat-1">@lib.PlaylistCount Liste · @lib.UniqueTrackCount Parça</span>
+        </div>
+        <div class="mcp-stats-grid four">
+            <div class="mcp-stat-box"><span class="mcp-stat-lbl">Tekil Parça</span><strong>@lib.UniqueTrackCount</strong></div>
+            <div class="mcp-stat-box"><span class="mcp-stat-lbl">GUID Kapsamı</span><strong>@(lib.UniqueTrackCount > 0 ? $"{(int)Math.Round(100.0 * lib.GuidCoveredCount / lib.UniqueTrackCount)}%" : "0%")</strong></div>
+            <div class="mcp-stat-box"><span class="mcp-stat-lbl">Toplam Çalma</span><strong>@lib.TotalPlays</strong></div>
+            <div class="mcp-stat-box"><span class="mcp-stat-lbl">★4+ Favori</span><strong>@lib.HighRatedCount</strong></div>
+        </div>
+        @if (lib.CategoryCounts.Count > 0)
+        {
+            <div class="mcp-stats-cats">
+                @foreach (var kv in lib.CategoryCounts.OrderByDescending(x => x.Value))
+                {
+                    <span class="mcp-stat-pill cat-@((int)kv.Key)">@GetCategoryShortName(kv.Key): @kv.Value</span>
+                }
+            </div>
+        }
+        @if (lib.TopPlayed.Count > 0)
+        {
+            <div class="mcp-top-list">
+                @foreach (var topTrack in lib.TopPlayed)
+                {
+                    var captured = topTrack;
+                    <button type="button" class="mcp-pal-item" @onclick="@(() => { LibraryStatsModalData = null; _ = AudioEngine.PlayTrackAsync(captured); })">
+                        <span class="mcp-pal-kind">@captured.PlayCount×</span>
+                        <span class="mcp-pal-title">@captured.DisplayTitle</span>
+                        <span class="mcp-pal-sub">@captured.FormatBadge</span>
+                    </button>
+                }
+            </div>
+        }
         <div class="mcp-dialog-acts">
-            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="ClosePlaylistStatsModal">Tamam</CoreButton>
+            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="@(() => LibraryStatsModalData = null)">@Strings.Close</CoreButton>
         </div>
     }
 </CoreModal>
@@ -386,6 +432,7 @@
         <div class="mcp-sc-item"><kbd>Ctrl + Z</kbd><span>Son playlist işlemini geri al</span></div>
         <div class="mcp-sc-item"><kbd>Ctrl + A / Del</kbd><span>Tümünü seç / Seçilileri kaldır</span></div>
         <div class="mcp-sc-item"><kbd>N / P / M</kbd><span>Sonraki / Önceki / Sessiz</span></div>
+        <div class="mcp-sc-item"><kbd>G</kbd><span>Çalan parçaya listede odaklan</span></div>
         <div class="mcp-sc-item"><kbd>Alt + Sürükle</kbd><span>Herhangi bir butonu kopyala</span></div>
         <div class="mcp-sc-item"><kbd>Başlık Çift Tık</kbd><span>44px Kompakt Şerit (Shade)</span></div>
         <div class="mcp-sc-item"><kbd>Tracker C1</kbd><span>Sol Tık: Mute · Sağ Tık: Solo</span></div>
@@ -740,7 +787,19 @@
                 @RenderButtonZone(LayoutService.ZoneTracksBar)
             </div>
 
-            <div class="mcp-scroll"
+            @if (ActivePlaylist is not null && IndexedTracks.Count > 0)
+            {
+                <div class="mcp-tcol-hdr">
+                    <button type="button" class="mcp-col-btn center" title="Çalan parçaya odaklan (G)" @onclick="ScrollToPlayingTrackAsync">◎</button>
+                    <button type="button" class="mcp-col-btn @(ActiveTrackSortKey is "title-asc" or "title-desc" ? "on" : "")" @onclick="@(() => SortActiveByColumn("title"))">Parça @(ActiveTrackSortKey == "title-asc" ? "▴" : ActiveTrackSortKey == "title-desc" ? "▾" : "")</button>
+                    <button type="button" class="mcp-col-btn @(ActiveTrackSortKey == "folder" ? "on" : "")" @onclick="@(() => SortActiveByColumn("folder"))">Klasör @(ActiveTrackSortKey == "folder" ? "▴" : "")</button>
+                    <button type="button" class="mcp-col-btn right @(ActiveTrackSortKey == "duration" ? "on" : "")" @onclick="@(() => SortActiveByColumn("duration"))">Süre @(ActiveTrackSortKey == "duration" ? "▾" : "")</button>
+                    <button type="button" class="mcp-col-btn center @(ActiveTrackSortKey == "format" ? "on" : "")" @onclick="@(() => SortActiveByColumn("format"))">Tür</button>
+                    <button type="button" class="mcp-col-btn right @(ActiveTrackSortKey == "rating" ? "on" : "")" @onclick="@(() => SortActiveByColumn("rating"))">★ Puan</button>
+                </div>
+            }
+
+            <div class="mcp-scroll mcp-tracks-scroll"
                  @oncontextmenu:preventDefault="true"
                  @oncontextmenu="@(e => OpenTracksEmptyContextMenu(e))">
                 @if (ActivePlaylist is null || IndexedTracks.Count == 0)

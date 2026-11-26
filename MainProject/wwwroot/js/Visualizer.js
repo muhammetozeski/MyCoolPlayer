@@ -366,7 +366,7 @@ window.mcpVisualizer = (() => {
             const isRatingKey = e.ctrlKey && !e.altKey && e.key >= "0" && e.key <= "5";
             const isCtrlShortcut = e.ctrlKey && !e.altKey && (e.key === "a" || e.key === "A" || e.key === "z" || e.key === "Z" || e.key === "k" || e.key === "K");
             const isAbKey = !e.ctrlKey && !e.altKey && (e.key === "[" || e.key === "]" || e.key === "\\");
-            if (isDigit || isRatingKey || isCtrlShortcut || isAbKey || e.code === "F1" || e.code === "Space" || e.code === "Delete" || e.code === "Escape" || e.code === "ArrowRight" || e.code === "ArrowLeft" || e.code === "ArrowUp" || e.code === "ArrowDown" || (!e.ctrlKey && !e.altKey && (e.key === "m" || e.key === "M" || e.key === "n" || e.key === "N" || e.key === "p" || e.key === "P" || e.key === "b" || e.key === "B"))) {
+            if (isDigit || isRatingKey || isCtrlShortcut || isAbKey || e.code === "F1" || e.code === "Space" || e.code === "Delete" || e.code === "Escape" || e.code === "ArrowRight" || e.code === "ArrowLeft" || e.code === "ArrowUp" || e.code === "ArrowDown" || (!e.ctrlKey && !e.altKey && (e.key === "m" || e.key === "M" || e.key === "n" || e.key === "N" || e.key === "p" || e.key === "P" || e.key === "b" || e.key === "B" || e.key === "g" || e.key === "G"))) {
                 e.preventDefault();
                 dotNetRef.invokeMethodAsync("HandleGlobalKey", e.code, e.key, e.ctrlKey, e.shiftKey);
             }
@@ -407,6 +407,14 @@ window.mcpVisualizer = (() => {
         });
     }
 
+    function scrollTracksToIndex(rowIndex) {
+        const scroller = document.querySelector(".mcp-tracks-scroll");
+        if (!scroller || rowIndex < 0) return false;
+        const targetTop = Math.max(0, rowIndex * 30 - scroller.clientHeight * 0.42);
+        scroller.scrollTo({ top: targetTop, behavior: "smooth" });
+        return true;
+    }
+
     function dispose() {
         unbindKeys();
         if (resizeObserver) {
@@ -417,7 +425,7 @@ window.mcpVisualizer = (() => {
         ctx = null;
     }
 
-    return { init, setConfig, renderFrame, bindKeys, unbindKeys, bindSeekHover, dispose };
+    return { init, setConfig, renderFrame, bindKeys, unbindKeys, bindSeekHover, scrollTracksToIndex, dispose };
 })();
 
 // Pointer-driven Cross-Window Drag & Drop (zero HTML5 native drag issues on <button> or WinUI AllowDrop!)
