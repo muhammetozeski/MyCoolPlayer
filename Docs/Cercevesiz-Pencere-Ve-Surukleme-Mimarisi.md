@@ -17,6 +17,8 @@
 - Oynatıcı başlığına çift tıklandığında 44 px tek satırlık **Kompakt Şerit Modu (Shade Mode)** açılıp kapatılır; `LayoutService.SaveLayoutPreset` ile pencere + araç çubuğu profilleri kaydedilip yüklenebilir.
 - `SingleInstanceService`, taşınabilir kurulum kökü başına Named Pipe IPC (`MyCoolPlayer_IPC_<hash>`) ile ikinci örneğin komut satırı dosyalarını çalışan örneğe aktarır.
 - `WindowsShellIntegrationService`, kullanıcının açık isteğiyle `HKCU\Software\Classes` altında yönetici yetkisi gerektirmeden `.mcppl` dosya ilişkilendirmesi ve Explorer sağ-tık *"MyCoolPlayer ile Çal"* girdilerini kaydeder/kaldırır.
+- `WindowsHostService`, yerel Windows entegrasyonu olarak `ITaskbarList3` görev çubuğu ilerleme çubuğu (yeşil çalıyor / kehribar duraklatıldı), `SetWindowTextW` dinamik pencere başlığı ve `WS_EX_LAYERED` (`SetLayeredWindowAttributes`, %70–%100) pencere opaklığı sunar.
+- `WindowsTrayService`, `Shell_NotifyIconW` ile harici paket olmadan sistem tepsisi (Tray) ikonu, canlı çalan parça ipucu, opsiyonel `MinimizeToTray` gizleme/geri getirme ve yerel Win32 sağ-tık mini menüsü (Oynat/Duraklat, Sonraki, Önceki, Durdur, Göster/Gizle, Çıkış) sağlar; kapanışta `NIM_DELETE` ve `DestroyIcon` çağrılır.
 
 ## Pencereler Arası Pointer Sürükle-Bırak ve Şablon Birleştirme
 

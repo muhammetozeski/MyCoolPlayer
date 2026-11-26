@@ -25,12 +25,12 @@
   - Parça, playlist, buton, araç çubuğu, görselleştirici, başlık çubuğu, Tracker ve EQ için bağlama özel sağ tuş menüleri.
 - **Playlist-Odaklı Akış & Taşınmaya Dayanıklı GUID Kimliği:**
   - Tek tık (`+` / canlı yeşil `✓` üyelik göstergesi) veya `1`–`9` klavye tuşlarıyla anında playliste ekleme/çıkarma.
-  - Çoklu parça seçimi (`Ctrl`/`Shift`/`Ctrl+A`), pencereler arası toplu sürükleme, 25 adımlı `Ctrl+Z` geri alma, `Ctrl+K` hızlı komut/parça paleti, Sıradaki Çal kuyruğu (`Up Next`), ★1–5 puanlama (`Ctrl+1..5`), not/#etiket arama, zaman damgası yer imleri (`B`) ve akıllı listeler.
-  - Tek karakter ayırıcılı `⧇<guid>⧇` kimliği hem **NTFS ADS** (`:MyCoolPlayerGuid`) hem desteklenen formatların **Comment** alanına yazılır ve `UserData` indeksinde kalıcı tutulur; tekli/toplu GUID onarımı, toplu GUID damgalama, klasörde listelenmemiş müzik tarama ve `.zip` çalışma alanı yedeği.
-  - Parse hatası almaz satır-bazlı JSONL **`.mcppl`** playlist biçimi; `.dpl`, `.m3u8`, `.m3u` ve `.pls` içe aktarma, `.mcppl`, `.m3u8` ve dosyalarla USB klasör paketi dışa aktarma.
+  - Çoklu parça seçimi (`Ctrl`/`Shift`/`Ctrl+A`), pencereler arası toplu sürükleme, başka playliste taşıma (Ekle & Çıkar), 25 adımlı `Ctrl+Z` geri alma, `Ctrl+K` komut/parça paleti, `Ctrl+H` oturum geçmişi, `R` rastgele keşif, `G` çalan parçaya odaklanma, Sıradaki Çal kuyruğu (`Up Next`), ★1–5 puanlama (`Ctrl+1..5`), tıklanabilir kategori ve `#etiket` hızlı filtreleri, zaman damgası yer imleri (`B`) ve akıllı/kesişim/kopya inceleme listeleri.
+  - Tek karakter ayırıcılı `⧇<guid>⧇` kimliği hem **NTFS ADS** (`:MyCoolPlayerGuid`) hem desteklenen formatların **Comment** alanına yazılır ve `UserData` indeksinde kalıcı tutulur; tekli/özel klasörde/toplu GUID onarımı, toplu GUID damgalama, klasörde listelenmemiş müzik tarama ve `.zip` çalışma alanı yedeği.
+  - Parse hatası almaz satır-bazlı JSONL **`.mcppl`** playlist biçimi; `.dpl`, `.m3u8`, `.m3u` ve `.pls` içe aktarma, `.mcppl`, `.m3u8`, `.pls`, metin listesi ve dosyalarla USB klasör paketi dışa aktarma.
 - **Yüksek Hassasiyetli Görselleştirici & Stüdyo Araçları:**
-  - 30/60 FPS Canvas görselleştirici (7 mod: Spektrum, Ayna, Osiloskop, Dairesel, Keygen LED, Stereo VU, Stüdyo + Peak-Hold + hassasiyet ayarı).
-  - Kalıcı 10-Band EQ (6 ön ayar + Preamp + Stereo Denge), WASAPI ses çıkış cihazı seçici, `0–3 sn` çift akışlı Crossfade, `tanh` Soft Limiter, canlı MIDI SoundFont (`.sf2`) seçici, 44 px Kompakt Şerit Modu (Shade), düzen profilleri, global medya tuşları, tek-örnek IPC, `.nfo`/`.lrc`/`.txt` yan dosya okuyucu ve 4 kompakt koyu tema (TR/EN).
+  - 30/60 FPS Canvas görselleştirici (**8 mod:** Spektrum, Ayna, Osiloskop, Dairesel, Keygen LED, Stereo VU, Stüdyo, gerçek zamanlı **Spektrogram / Waterfall** + Peak-Hold + hassasiyet ayarı) ve 120 dilimli önbellekli **Dalga Formu Seek Bar** (kalan süre `-mm:ss` geçişli).
+  - Kalıcı 10-Band EQ (6 yerleşik + özel kullanıcı ön ayarları `EqPresets.json` + anında `A/B` bypass + Preamp + Stereo Denge + Mid/Side Stereo Genişlik / Amiga Crossfeed), WASAPI çıkış cihazı seçici, `0–3 sn` çift akışlı Crossfade, otomatik RMS ses dengeleme, parça sonu sessizlik atlama, `tanh` Soft Limiter, evrensel `.wav` / A–B klip dönüştürücü, canlı MIDI SoundFont (`.sf2`) seçici, 44 px Shade Modu, yerel Windows sistem tepsisi (Tray + `MinimizeToTray`), görev çubuğu ilerleme çubuğu (`ITaskbarList3`), pencere opaklığı (`70–100%`), düzen profilleri, global medya tuşları, tek-örnek IPC, `.nfo`/`.lrc`/`.txt` yan dosya okuyucu ve 4 kompakt koyu tema (TR/EN).
 
 ## Kurulum ve Çalıştırma
 
