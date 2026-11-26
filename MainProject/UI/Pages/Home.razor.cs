@@ -95,6 +95,7 @@ public partial class Home
     string NewPresetName { get; set; } = string.Empty;
     int ActiveSettingsTab { get; set; }
     TrackItem? NoteEditingTrack { get; set; }
+    List<TrackItem>? NoteEditingTargets { get; set; }
     string NoteEditValue { get; set; } = string.Empty;
     TrackItem? NamedBookmarkTrack { get; set; }
     double NamedBookmarkSeconds { get; set; }
@@ -581,7 +582,9 @@ public partial class Home
                 ? ContextMenuItem.Cmd($"Seçili {selected.Count} Parçayı Kuyruğa Ekle", () => { AudioEngine.EnqueueUpNextRange(selected); ShowToast($"{selected.Count} parça kuyruğa eklendi"); })
                 : ContextMenuItem.Cmd("Kuyruğa Ekle (Sıranın Sonuna)", () => { AudioEngine.EnqueueUpNext(track); ShowToast($"Kuyruğa eklendi: {track.DisplayTitle}"); }),
             ContextMenuItem.Cmd("Parça Bilgisi & GUID...", () => OpenTrackInspector(track)),
-            ContextMenuItem.Cmd("Not / Etiket Düzenle...", () => StartEditTrackNote(track)),
+            selected is not null
+                ? ContextMenuItem.Cmd($"Seçili {selected.Count} Parçaya Not / #Etiket Ekle...", () => StartBatchEditTrackNotes(selected))
+                : ContextMenuItem.Cmd("Not / Etiket Düzenle...", () => StartEditTrackNote(track)),
             ContextMenuItem.Sep(),
             ContextMenuItem.Section(selected is not null ? $"{selected.Count} Parçayı Playliste Ekle" : "Playliste Ekle")
         ];
@@ -1085,6 +1088,12 @@ public partial class Home
             new("KOMUT", "Tüm Playlistleri GUID ile Onar", "Taşınan dosyaları ⧇ kimliğiyle bul", RepairAllPlaylistsAsync),
             new("KOMUT", "Kütüphane & Dinleme Özeti", "Toplam parça, GUID kapsamı ve en çok dinlenenler", () => { OpenLibraryOverviewModal(); return Task.CompletedTask; }),
             new("KOMUT", "Son Çalınanlar Geçmişi (Ctrl+H)", "Oturumda dinlenen son 60 parça", () => { HistoryModalOpen = true; return Task.CompletedTask; }),
+            new("KOMUT", "Sıradaki Çal Kuyruk Yöneticisi (Shift+Q)", $"Kuyruktaki {AudioEngine.UpNextQueue.Count} parçayı sırala veya listeye çevir", () => { UpNextModalOpen = true; return Task.CompletedTask; }),
+            new("KOMUT", "İsimli Yer İmi Ekle (Shift+B)", "Aktif saniyeye özel etiketli yer imi koy", () => { OpenNamedBookmarkDialog(); return Task.CompletedTask; }),
+            new("KOMUT", "Parça Bilgisi & GUID İncele (I)", "Kapak, puan, ses telafisi ve ⧇GUID durumu", () => { if ((SelectedTrack ?? AudioEngine.CurrentTrack) is { } ti) OpenTrackInspector(ti); return Task.CompletedTask; }),
+            new("KOMUT", "Hızlı 5 sn A-B Döngüsü", "Mevcut saniyeden 5 saniyelik A-B döngüsü kur", () => { AudioEngine.SetQuickAbLoop(5); return Task.CompletedTask; }),
+            new("KOMUT", "Hızlı 10 sn A-B Döngüsü", "Mevcut saniyeden 10 saniyelik A-B döngüsü kur", () => { AudioEngine.SetQuickAbLoop(10); return Task.CompletedTask; }),
+            new("KOMUT", "Aktif Playlist Ses Seviyesini Dengele (-14 dBFS)", "Tüm parçaların RMS/Tepe sesini ölçüp GainDb uygula", () => AnalyzePlaylistLoudnessFromMenuAsync(ActivePlaylist)),
             new("KOMUT", "Rastgele Keşif Çal (R)", "Koleksiyondan rastgele bir parçaya zıpla", PlayRandomDiscoveryAsync),
             new("KOMUT", "Parça Sonu Sessizliği Atla", AppSettings.SkipSilenceEnabled.Value ? "Açık (kapatmak için seç)" : "Kapalı (açmak için seç)", () => { ToggleSkipSilence(); return Task.CompletedTask; }),
             new("KOMUT", Strings.FindUncategorizedLabel, "Hiçbir playlistte olmayan parçaları topla", FindUncategorizedInFolderAsync),
@@ -1131,7 +1140,7 @@ public partial class Home
             {
                 if (trackHits >= 14) break;
                 if (!seen.Add(t.FilePath)) continue;
-                if (Matches(t.DisplayTitle, $"{t.Artist} {t.FormatBadge} {t.FolderName}"))
+                if (Matches(t.DisplayTitle, $"{t.Artist} {t.FormatBadge} {t.FolderName} {t.Note}"))
                 {
                     var track = t;
                     var parentPl = pl;
@@ -1528,8 +1537,9 @@ public partial class Home
         ShowToast($"'{created.Name}' oluşturuldu ({created.Tracks.Count} parça)");
     }
 
-    void StartEditTrackNote(TrackItem track) { NoteEditingTrack = track; NoteEditValue = track.Note ?? string.Empty; }
-    void CancelEditTrackNote() => NoteEditingTrack = null;
+    void StartEditTrackNote(TrackItem track) { NoteEditingTargets = null; NoteEditingTrack = track; NoteEditValue = track.Note ?? string.Empty; }
+    void StartBatchEditTrackNotes(List<TrackItem> tracks) { NoteEditingTrack = null; NoteEditingTargets = tracks; NoteEditValue = string.Empty; }
+    void CancelEditTrackNote() { NoteEditingTrack = null; NoteEditingTargets = null; }
 
     void OnNoteKeyDown(KeyboardEventArgs e)
     {
@@ -1539,6 +1549,25 @@ public partial class Home
 
     void ConfirmEditTrackNote()
     {
+        if (NoteEditingTargets is { Count: > 0 } batch)
+        {
+            string addition = NoteEditValue.Trim();
+            if (addition.Length > 0)
+            {
+                int updated = 0;
+                foreach (var t in batch)
+                {
+                    string cur = (t.Note ?? string.Empty).Trim();
+                    if (cur.Contains(addition, StringComparison.OrdinalIgnoreCase)) continue;
+                    string merged = cur.Length == 0 ? addition : $"{cur} {addition}";
+                    PlaylistService.SetTrackNote(t, merged);
+                    updated++;
+                }
+                ShowToast(updated > 0 ? $"{updated} parçaya eklendi: {addition}" : "Seçili parçalarda bu etiket zaten var");
+            }
+            NoteEditingTargets = null;
+            return;
+        }
         if (NoteEditingTrack is not null)
         {
             PlaylistService.SetTrackNote(NoteEditingTrack, NoteEditValue);
@@ -2793,7 +2822,8 @@ public partial class Home
                 }
                 else if (key is "e" or "E")
                 {
-                    if ((SelectedTrack ?? AudioEngine.CurrentTrack) is { } tNote) StartEditTrackNote(tNote);
+                    if (PlaylistService.SelectedTracks.Count > 1) StartBatchEditTrackNotes(PlaylistService.SelectedTracks.ToList());
+                    else if ((SelectedTrack ?? AudioEngine.CurrentTrack) is { } tNote) StartEditTrackNote(tNote);
                 }
                 else if (key == "[") { AudioEngine.SetLoopAHere(); ShowToast($"Döngü A: {TrackItem.FormatTime(AudioEngine.Position)}"); }
                 else if (key == "]") { AudioEngine.SetLoopBHere(); ShowToast($"Döngü B: {TrackItem.FormatTime(AudioEngine.Position)}"); }

@@ -25,6 +25,8 @@
     @if (ActivePanelId == LayoutService.PanelPlayer && WindowHostBridge.IsPlayerShadeMode)
     {
         <header class="mcp-shade-bar"
+                @onwheel="OnVolumeWheel"
+                @onwheel:preventDefault="true"
                 @oncontextmenu:preventDefault="true"
                 @oncontextmenu:stopPropagation="true"
                 @oncontextmenu="@(e => OpenHeaderContextMenu(e))">
@@ -549,12 +551,12 @@
 </CoreModal>
 
 <!-- ==================== TEMPLATE CoreModal: TRACK NOTE / TAGS ==================== -->
-<CoreModal IsVisible="@(NoteEditingTrack is not null)"
+<CoreModal IsVisible="@(NoteEditingTrack is not null || NoteEditingTargets is { Count: > 0 })"
            Appearance="ControlAppearance.Compact"
            ContentClass="mcp-dialog"
            OnBackdropClick="CancelEditTrackNote">
-    <h3>@Strings.NotesTagsTitle</h3>
-    <p class="mcp-muted">@NoteEditingTrack?.DisplayTitle</p>
+    <h3>@(NoteEditingTargets is { Count: > 1 } nt ? $"Seçili {nt.Count} Parçaya Not / #Etiket Ekle" : Strings.NotesTagsTitle)</h3>
+    <p class="mcp-muted">@(NoteEditingTargets is { Count: > 1 } nt2 ? "Girilen #etiket veya not, seçili parçaların mevcut notlarına eklenir." : NoteEditingTrack?.DisplayTitle)</p>
     <CoreInput IsGrouped="false"
                Placeholder="örn. #gece #boss-theme #drop-1:20"
                Value="@NoteEditValue"
