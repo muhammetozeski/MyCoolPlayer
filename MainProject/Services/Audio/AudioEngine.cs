@@ -687,6 +687,45 @@ public static class AudioEngine
         NotifyStateChanged();
     }
 
+    public static void SetQuickAbLoop(double durationSeconds)
+    {
+        if (!CanSeek || Duration <= TimeSpan.FromSeconds(1) || durationSeconds <= 0.25) return;
+        TimeSpan span = TimeSpan.FromSeconds(durationSeconds);
+        TimeSpan start = Position;
+        TimeSpan end = start + span;
+        if (end > Duration)
+        {
+            end = Duration;
+            start = end > span ? end - span : TimeSpan.Zero;
+        }
+        if (end <= start + TimeSpan.FromMilliseconds(250)) return;
+        LoopA = start;
+        LoopB = end;
+        NotifyStateChanged();
+    }
+
+    public static void NudgeLoopA(double deltaSeconds)
+    {
+        if (LoopA is not { } a || Duration <= TimeSpan.Zero) return;
+        TimeSpan maxA = LoopB is { } b ? b - TimeSpan.FromMilliseconds(250) : Duration - TimeSpan.FromMilliseconds(250);
+        TimeSpan next = a + TimeSpan.FromSeconds(deltaSeconds);
+        if (next < TimeSpan.Zero) next = TimeSpan.Zero;
+        if (next > maxA) next = maxA;
+        LoopA = next;
+        NotifyStateChanged();
+    }
+
+    public static void NudgeLoopB(double deltaSeconds)
+    {
+        if (LoopB is not { } b || Duration <= TimeSpan.Zero) return;
+        TimeSpan minB = (LoopA ?? TimeSpan.Zero) + TimeSpan.FromMilliseconds(250);
+        TimeSpan next = b + TimeSpan.FromSeconds(deltaSeconds);
+        if (next < minB) next = minB;
+        if (next > Duration) next = Duration;
+        LoopB = next;
+        NotifyStateChanged();
+    }
+
     public static void SetSleepTimerMinutes(int? minutes)
     {
         _sleepDeadlineUtc = minutes is > 0 ? DateTimeOffset.UtcNow.AddMinutes(minutes.Value) : null;

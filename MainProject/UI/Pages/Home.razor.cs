@@ -643,6 +643,17 @@ public partial class Home
             }
         }));
         items.Add(ContextMenuItem.Cmd("Aynı Klasördeki Tüm Müzikleri Ekle", () => AddSiblingTracksFromFolder(track)));
+        if (!string.IsNullOrWhiteSpace(track.FolderName))
+        {
+            string fld = track.FolderName;
+            items.Add(ContextMenuItem.Cmd($"Bu Klasöre Göre Süz ({fld})", () => { SearchQuery = fld; ShowToast($"Klasör süzgeci: {fld}"); }));
+            items.Add(ContextMenuItem.Cmd("Yeni Playlist: Bu Klasördekiler", () => CreatePlaylistFromSameFolder(track)));
+        }
+        if (!string.IsNullOrWhiteSpace(track.Artist))
+        {
+            string art = track.Artist;
+            items.Add(ContextMenuItem.Cmd($"Bu Sanatçıyı Süz ({art})", () => { SearchQuery = art; ShowToast($"Sanatçı süzgeci: {art}"); }));
+        }
         items.Add(selected is not null
             ? ContextMenuItem.CmdAsync($"Seçili {selected.Count} Parçayı Klasöre Kopyala...", () => CopyTracksToFolderAsync(selected))
             : ContextMenuItem.CmdAsync("Dosyayı Klasöre Kopyala...", () => CopyTracksToFolderAsync([track]), disabled: !File.Exists(track.FilePath)));
@@ -822,9 +833,28 @@ public partial class Home
             ContextMenuItem.Cmd("Bu Saniyeye Yer İmi Ekle", AddCurrentTrackBookmark, "B", disabled: cur is null || !AudioEngine.CanSeek || AudioEngine.Duration <= TimeSpan.Zero),
             ContextMenuItem.Cmd("İsimli Yer İmi Ekle...", OpenNamedBookmarkDialog, "Shift+B", disabled: cur is null || !AudioEngine.CanSeek || AudioEngine.Duration <= TimeSpan.Zero),
             ContextMenuItem.Cmd("A-B Döngüsü (A → B → Temizle)", () => AudioEngine.CycleAbLoop(), disabled: !AudioEngine.CanSeek),
+            ContextMenuItem.Cmd("Hızlı 5 sn A-B Döngüsü", () => { AudioEngine.SetQuickAbLoop(5); ShowToast(AudioEngine.LoopA is { } a && AudioEngine.LoopB is { } b ? $"A-B: {TrackItem.FormatTime(a)} – {TrackItem.FormatTime(b)}" : "A-B kurulamadı"); }, disabled: !AudioEngine.CanSeek || AudioEngine.Duration <= TimeSpan.FromSeconds(1)),
+            ContextMenuItem.Cmd("Hızlı 10 sn A-B Döngüsü", () => { AudioEngine.SetQuickAbLoop(10); ShowToast(AudioEngine.LoopA is { } a && AudioEngine.LoopB is { } b ? $"A-B: {TrackItem.FormatTime(a)} – {TrackItem.FormatTime(b)}" : "A-B kurulamadı"); }, disabled: !AudioEngine.CanSeek || AudioEngine.Duration <= TimeSpan.FromSeconds(1)),
             ContextMenuItem.CmdAsync("A-B Aralığını .wav Klip Kaydet...", () => ExportTrackToWavAsync(cur, AudioEngine.LoopA, AudioEngine.LoopB), disabled: cur is null || AudioEngine.LoopA is null || AudioEngine.LoopB is null),
             ContextMenuItem.Cmd("Başa Sar (00:00)", () => AudioEngine.Seek(TimeSpan.Zero), disabled: !AudioEngine.CanSeek)
         ];
+
+        if (AudioEngine.LoopA is not null || AudioEngine.LoopB is not null)
+        {
+            items.Add(ContextMenuItem.Sep());
+            items.Add(ContextMenuItem.Section("A-B İnce Ayar"));
+            if (AudioEngine.LoopA is not null)
+            {
+                items.Add(ContextMenuItem.Cmd("A Sınırı -0.5 sn", () => { AudioEngine.NudgeLoopA(-0.5); ShowToast($"A: {TrackItem.FormatTime(AudioEngine.LoopA!.Value)}"); }));
+                items.Add(ContextMenuItem.Cmd("A Sınırı +0.5 sn", () => { AudioEngine.NudgeLoopA(+0.5); ShowToast($"A: {TrackItem.FormatTime(AudioEngine.LoopA!.Value)}"); }));
+            }
+            if (AudioEngine.LoopB is not null)
+            {
+                items.Add(ContextMenuItem.Cmd("B Sınırı -0.5 sn", () => { AudioEngine.NudgeLoopB(-0.5); ShowToast($"B: {TrackItem.FormatTime(AudioEngine.LoopB!.Value)}"); }));
+                items.Add(ContextMenuItem.Cmd("B Sınırı +0.5 sn", () => { AudioEngine.NudgeLoopB(+0.5); ShowToast($"B: {TrackItem.FormatTime(AudioEngine.LoopB!.Value)}"); }));
+            }
+            items.Add(ContextMenuItem.Cmd("A-B Döngüsünü Temizle", () => { AudioEngine.ClearAbLoop(); ShowToast("A-B döngüsü temizlendi"); }, "\\", danger: true));
+        }
 
         if (cur is { Bookmarks.Count: > 0 })
         {
@@ -971,6 +1001,20 @@ public partial class Home
             if (bestPl is not null) PlaylistService.SetActivePlaylist(bestPl);
         }
         SetCategoryFilter(category);
+    }
+
+    void CreatePlaylistFromSameFolder(TrackItem track)
+    {
+        string? dir = Path.GetDirectoryName(track.FilePath);
+        if (string.IsNullOrWhiteSpace(dir)) return;
+        var source = ActivePlaylist?.Tracks ?? [];
+        var matches = source.Where(t => string.Equals(Path.GetDirectoryName(t.FilePath), dir, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (matches.Count == 0) matches.Add(track);
+        string plName = string.IsNullOrWhiteSpace(track.FolderName) ? "Klasör Seçkisi" : track.FolderName;
+        var created = PlaylistService.CreatePlaylist(plName);
+        int added = PlaylistService.AddTracks(created, matches);
+        PlaylistService.SetActivePlaylist(created);
+        ShowToast($"'{created.Name}' oluşturuldu ({added} parça)");
     }
 
     static string FormatFileSize(long bytes)
