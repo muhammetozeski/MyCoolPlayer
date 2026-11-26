@@ -675,7 +675,7 @@
                                 OnClick="@(() => ExecuteActionAsync(item.ActionId))">
                         @if (item.ActionId == "ab-loop")
                         {
-                            <span class="mcp-ab-txt">A-B</span>
+                            <span class="mcp-ab-txt">@GetAbLoopButtonLabel()</span>
                         }
                         else
                         {
@@ -1491,7 +1491,10 @@
                             <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"mcp-btn {(IsShellIntegrated ? "primary" : "")}")" OnClick="ToggleWindowsShellIntegration">
                                 @AppIcons.FolderOpen(13)<span>@(IsShellIntegrated ? Strings.ShellIntegrateOff : Strings.ShellIntegrateOn)</span>
                             </CoreButton>
-                            <span class="mcp-set-lbl" title="RetroRenderCache + Waveforms önbellek boyutu">Önbellek: @CacheSizeLabel</span>
+                            <CoreButton Appearance="ControlAppearance.Bare"
+                                        CustomClass="mcp-btn"
+                                        title="AppCache (RetroRenderCache + Waveforms) klasörünü aç"
+                                        OnClick="OpenCacheFolder">Önbellek: @CacheSizeLabel</CoreButton>
                         </div>
                     </div>
                 }

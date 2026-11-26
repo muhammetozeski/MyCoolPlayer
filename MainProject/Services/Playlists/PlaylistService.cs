@@ -1315,6 +1315,26 @@ public static class PlaylistService
         Log($"Exported DPL '{targetPath}' ({playlist.Tracks.Count} tracks)", isRun: IsLogEnabled);
     }
 
+    public static int ExportMissingReport(PlaylistDocument playlist, string targetPath)
+    {
+        var missing = playlist.Tracks.Where(t => t.IsMissing).ToList();
+        if (missing.Count == 0) return 0;
+        var sb = new StringBuilder();
+        sb.AppendLine($"MyCoolPlayer Eksik Parça Raporu — {playlist.Name}");
+        sb.AppendLine($"Tarih: {DateTime.Now:yyyy-MM-dd HH:mm:ss} | Eksik: {missing.Count} / {playlist.Tracks.Count}");
+        sb.AppendLine(new string('-', 72));
+        for (int i = 0; i < missing.Count; i++)
+        {
+            var t = missing[i];
+            string guid = string.IsNullOrWhiteSpace(t.TrackGuid) ? "(GUID yok)" : TrackIdentityService.FormatDelimitedGuid(t.TrackGuid);
+            sb.AppendLine($"{i + 1,3}. {t.DisplayTitle}");
+            sb.AppendLine($"     Yol : {t.FilePath}");
+            sb.AppendLine($"     GUID: {guid}");
+        }
+        File.WriteAllText(targetPath, sb.ToString(), new UTF8Encoding(false));
+        return missing.Count;
+    }
+
     public static string FormatPlaylistAsText(PlaylistDocument playlist)
     {
         var sb = new StringBuilder();

@@ -800,6 +800,8 @@ public partial class Home
         items.Add(ContextMenuItem.CmdAsync(".pls Olarak Dışa Aktar", () => ExportPlaylistPlsAsync(pl)));
         items.Add(ContextMenuItem.CmdAsync(".dpl (PotPlayer) Olarak Dışa Aktar", () => ExportPlaylistDplAsync(pl)));
         items.Add(ContextMenuItem.Cmd("Metin Listesi Olarak Kopyala", () => { WindowHostBridge.CopyTextToClipboard?.Invoke(PlaylistService.FormatPlaylistAsText(pl)); ShowToast($"'{pl.Name}' panoya kopyalandı"); }));
+        if (pl.MissingCount > 0)
+            items.Add(ContextMenuItem.CmdAsync($"Eksik Parçaları .txt Raporla ({pl.MissingCount})...", () => ExportMissingReportAsync(pl)));
         items.Add(ContextMenuItem.CmdAsync("Dosyalarla Klasöre Paketle (USB)...", () => ExportPlaylistBundleAsync(pl)));
         items.Add(ContextMenuItem.Cmd("Dosyayı Klasörde Göster", () => WindowHostBridge.OpenInExplorer?.Invoke(pl.FilePath)));
         items.Add(ContextMenuItem.Sep());
@@ -2233,6 +2235,35 @@ public partial class Home
         if (string.IsNullOrWhiteSpace(target)) return;
         PlaylistService.ExportDpl(pl, target);
         ShowToast($"PotPlayer .dpl aktarıldı: {Path.GetFileName(target)}");
+    }
+
+    async Task ExportMissingReportAsync(PlaylistDocument pl)
+    {
+        if (WindowHostBridge.PickSaveFileAsync is null) return;
+        string? target = await WindowHostBridge.PickSaveFileAsync($"{pl.Name}_eksikler", ".txt");
+        if (string.IsNullOrWhiteSpace(target)) return;
+        int count = PlaylistService.ExportMissingReport(pl, target);
+        ShowToast(count > 0 ? $"{count} eksik parça raporlandı: {Path.GetFileName(target)}" : "Eksik parça yok");
+        if (count > 0) WindowHostBridge.OpenInExplorer?.Invoke(target);
+    }
+
+    static string GetAbLoopButtonLabel()
+    {
+        if (AudioEngine.LoopA is { } a && AudioEngine.LoopB is { } b)
+            return $"{TrackItem.FormatTime(a)}–{TrackItem.FormatTime(b)}";
+        if (AudioEngine.LoopA is { } onlyA)
+            return $"A {TrackItem.FormatTime(onlyA)}";
+        return "A-B";
+    }
+
+    static void OpenCacheFolder()
+    {
+        try
+        {
+            Directory.CreateDirectory(AppPaths.AppCache);
+            WindowHostBridge.OpenInExplorer?.Invoke(AppPaths.AppCache);
+        }
+        catch { }
     }
 
     async Task PlayRandomDiscoveryAsync()
