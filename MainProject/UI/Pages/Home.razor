@@ -33,6 +33,17 @@
             {
                 <span class="mcp-hdr-sub">@ActivePlaylist.Name</span>
                 <span class="mcp-hdr-pill">@FilteredTracks.Count</span>
+                @if (PlaylistService.SelectedTracks.Count > 1)
+                {
+                    <span class="mcp-hdr-pill sel">@PlaylistService.SelectedTracks.Count seçili</span>
+                }
+                @if (HasActiveTrackFilter)
+                {
+                    <button type="button" class="mcp-filter-chip" title="Filtreyi temizle"
+                            @onpointerdown:stopPropagation="true"
+                            @onclick:stopPropagation="true"
+                            @onclick="ClearTrackFilters">@ActiveTrackFilterLabel ×</button>
+                }
             }
             else if (ActivePanelId == LayoutService.PanelPlaylists)
             {
@@ -190,6 +201,35 @@
         <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="CancelRenamePlaylist">@Strings.Cancel</CoreButton>
         <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="ConfirmRenamePlaylist">Kaydet</CoreButton>
     </div>
+</CoreModal>
+
+<!-- ==================== TEMPLATE CoreModal: PLAYLIST STATS ==================== -->
+<CoreModal IsVisible="@(StatsModalPlaylist is not null && StatsModalData is not null)"
+           Appearance="ControlAppearance.Compact"
+           ContentClass="mcp-dialog"
+           OnBackdropClick="ClosePlaylistStatsModal">
+    @if (StatsModalPlaylist is { } spl && StatsModalData is { } st)
+    {
+        <h3>@spl.Name · İstatistikler</h3>
+        <div class="mcp-stats-grid">
+            <div class="mcp-stat-box"><span class="mcp-stat-lbl">Parça</span><strong>@st.TotalTracks</strong></div>
+            <div class="mcp-stat-box"><span class="mcp-stat-lbl">GUID Kapsamı</span><strong>@(st.TotalTracks > 0 ? $"{(int)Math.Round(100.0 * st.GuidStampedTracks / st.TotalTracks)}%" : "0%")</strong></div>
+            <div class="mcp-stat-box"><span class="mcp-stat-lbl">Eksik</span><strong>@st.MissingTracks</strong></div>
+            <div class="mcp-stat-box"><span class="mcp-stat-lbl">Toplam Süre</span><strong>@(st.TotalDuration.TotalHours >= 1 ? st.TotalDuration.ToString(@"hh\:mm\:ss") : st.TotalDuration.ToString(@"mm\:ss"))</strong></div>
+        </div>
+        @if (st.CategoryCounts.Count > 0)
+        {
+            <div class="mcp-stats-cats">
+                @foreach (var kv in st.CategoryCounts.OrderByDescending(x => x.Value))
+                {
+                    <span class="mcp-stat-pill cat-@((int)kv.Key)">@GetCategoryShortName(kv.Key): @kv.Value</span>
+                }
+            </div>
+        }
+        <div class="mcp-dialog-acts">
+            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="ClosePlaylistStatsModal">Tamam</CoreButton>
+        </div>
+    }
 </CoreModal>
 
 @code {
@@ -461,15 +501,15 @@
                             var track = row.Track;
                             bool isCurrent = AudioEngine.CurrentTrack is not null &&
                                 string.Equals(AudioEngine.CurrentTrack.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase);
-                            bool isSelected = SelectedTrack == track;
+                            bool isSelected = PlaylistService.IsTrackSelected(track);
                         }
                         <div class="mcp-trow @(isCurrent ? "playing" : "") @(isSelected ? "selected" : "") @(track.IsMissing ? "missing" : "")"
                              data-dnd-kind="track"
                              data-dnd-id="@(ActivePlaylist?.Id ?? "")"
                              data-dnd-index="@row.Index"
                              data-dnd-path="@track.FilePath"
-                             data-dnd-label="@track.DisplayTitle"
-                             @onclick="@(() => SelectTrack(track))"
+                             data-dnd-label="@(isSelected && PlaylistService.SelectedTracks.Count > 1 ? $"{PlaylistService.SelectedTracks.Count} parça" : track.DisplayTitle)"
+                             @onclick="@(e => OnTrackRowClick(e, track))"
                              @ondblclick="@(() => PlayTrackFromActivePlaylistAsync(track))"
                              @oncontextmenu:preventDefault="true"
                              @oncontextmenu:stopPropagation="true"

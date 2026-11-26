@@ -73,6 +73,13 @@ public partial class Home
     PlaylistDocument? RenamingPlaylist { get; set; }
     string RenamePlaylistValue { get; set; } = string.Empty;
     TrackItem? MissingTrackDialogItem { get; set; }
+    PlaylistDocument? StatsModalPlaylist { get; set; }
+    PlaylistService.PlaylistStats? StatsModalData { get; set; }
+
+    AudioFormatCategory? ActiveCategoryFilter { get; set; }
+    bool OnlyMissingFilter { get; set; }
+    bool HasActiveTrackFilter => ActiveCategoryFilter is not null || OnlyMissingFilter;
+    string ActiveTrackFilterLabel => OnlyMissingFilter ? "Eksik" : (ActiveCategoryFilter is { } c ? GetCategoryShortName(c) : string.Empty);
 
     ContextMenuState? ActiveContextMenu { get; set; }
 
@@ -427,6 +434,15 @@ public partial class Home
             ContextMenuItem.CmdAsync("Klasör Ekle...", AddFolderFilesAsync),
             ContextMenuItem.CmdAsync("Playlist Aç...", ImportExternalPlaylistAsync),
             ContextMenuItem.Sep(),
+            ContextMenuItem.Section("Kategoriye Göre Süz"),
+            ContextMenuItem.Cmd("Tümü", ClearTrackFilters, isChecked: !HasActiveTrackFilter),
+            ContextMenuItem.Cmd("Keygen Müzikleri", () => SetCategoryFilter(AudioFormatCategory.Keygen), isChecked: ActiveCategoryFilter == AudioFormatCategory.Keygen),
+            ContextMenuItem.Cmd("Konsol Chiptune", () => SetCategoryFilter(AudioFormatCategory.Console), isChecked: ActiveCategoryFilter == AudioFormatCategory.Console),
+            ContextMenuItem.Cmd("Egzotik & Demoscene", () => SetCategoryFilter(AudioFormatCategory.Exotic), isChecked: ActiveCategoryFilter == AudioFormatCategory.Exotic),
+            ContextMenuItem.Cmd("Codec2 / Telekom", () => SetCategoryFilter(AudioFormatCategory.Telecom), isChecked: ActiveCategoryFilter == AudioFormatCategory.Telecom),
+            ContextMenuItem.Cmd("Kayıpsız (FLAC/WAV)", () => SetCategoryFilter(AudioFormatCategory.Lossless), isChecked: ActiveCategoryFilter == AudioFormatCategory.Lossless),
+            ContextMenuItem.Cmd("Yalnızca Eksik Parçalar", () => SetMissingOnlyFilter(true), isChecked: OnlyMissingFilter),
+            ContextMenuItem.Sep(),
             ContextMenuItem.Section("Listeyi Sırala"),
             ContextMenuItem.Cmd("Ada Göre (A–Z)", () => { if (pl is not null) PlaylistService.SortTracks(pl, "title-asc"); }, disabled: pl is null),
             ContextMenuItem.Cmd("Ada Göre (Z–A)", () => { if (pl is not null) PlaylistService.SortTracks(pl, "title-desc"); }, disabled: pl is null),
@@ -435,6 +451,8 @@ public partial class Home
             ContextMenuItem.Cmd("Klasöre Göre", () => { if (pl is not null) PlaylistService.SortTracks(pl, "folder"); }, disabled: pl is null),
             ContextMenuItem.Cmd("Kalıcı Karıştır", () => { if (pl is not null) { PlaylistService.SortTracks(pl, "shuffle"); ShowToast("Liste karıştırıldı"); } }, disabled: pl is null),
             ContextMenuItem.Sep(),
+            ContextMenuItem.Cmd("Tümünü Seç", () => { PlaylistService.SelectAllTracks(FilteredTracks); ShowToast($"{FilteredTracks.Count} parça seçildi"); }, "Ctrl+A", disabled: FilteredTracks.Count == 0),
+            ContextMenuItem.Cmd(PlaylistService.CanUndo ? $"Geri Al ({PlaylistService.LastUndoLabel})" : "Geri Al", UndoLastPlaylistAction, "Ctrl+Z", disabled: !PlaylistService.CanUndo),
             ContextMenuItem.Cmd("Yinelenenleri Temizle", DeduplicateActivePlaylist, disabled: pl is null),
             ContextMenuItem.Cmd("Eksik Parçaları Temizle", () => { if (pl is not null) { int r = PlaylistService.RemoveMissingTracks(pl); ShowToast(r > 0 ? $"{r} eksik kaldırıldı" : "Eksik parça yok"); } }, disabled: pl is null)
         ];
@@ -443,19 +461,41 @@ public partial class Home
 
     void OpenTrackContextMenu(MouseEventArgs e, TrackItem track, int index)
     {
+        if (!PlaylistService.IsTrackSelected(track))
+            PlaylistService.SetSelectedTrack(track);
+
+        var selected = PlaylistService.SelectedTracks.Count > 1 ? PlaylistService.SelectedTracks.ToList() : null;
+        string header = selected is not null ? $"{selected.Count} parça seçili" : track.DisplayTitle;
+
         List<ContextMenuItem> items =
         [
             ContextMenuItem.CmdAsync("Oynat", () => PlayTrackFromActivePlaylistAsync(track), "Enter"),
             ContextMenuItem.Cmd("Hemen Sonraki Çal", () => { AudioEngine.PlayNextInQueue(track); ShowToast($"Sonraki: {track.DisplayTitle}"); }),
             ContextMenuItem.Sep(),
-            ContextMenuItem.Section("Playliste Ekle")
+            ContextMenuItem.Section(selected is not null ? $"{selected.Count} Parçayı Playliste Ekle" : "Playliste Ekle")
         ];
 
         foreach (var pl in PlaylistService.Playlists)
         {
             var targetPl = pl;
             string? hk = pl.HotkeySlot.HasValue ? $"[{pl.HotkeySlot.Value}]" : null;
-            items.Add(ContextMenuItem.Cmd($"+ {pl.Name}", () => AddSpecificTrackToPlaylist(track, targetPl), hk));
+            if (selected is not null)
+            {
+                items.Add(ContextMenuItem.Cmd($"+ {pl.Name}", () =>
+                {
+                    int n = PlaylistService.AddTracks(targetPl, selected);
+                    ShowToast(n > 0 ? $"{n} parça → {targetPl.Name}" : $"Seçili parçalar zaten '{targetPl.Name}' içinde");
+                }, hk));
+            }
+            else
+            {
+                items.Add(ContextMenuItem.Cmd($"+ {pl.Name}", () => AddSpecificTrackToPlaylist(track, targetPl), hk));
+            }
+        }
+
+        if (selected is not null)
+        {
+            items.Add(ContextMenuItem.Cmd($"Seçili {selected.Count} Parçadan Yeni Playlist", CreatePlaylistFromSelectedTracks));
         }
 
         items.Add(ContextMenuItem.Sep());
@@ -475,17 +515,25 @@ public partial class Home
         items.Add(ContextMenuItem.Cmd("Klasörde Göster", () => WindowHostBridge.OpenInExplorer?.Invoke(track.FilePath)));
         items.Add(ContextMenuItem.Cmd("Dosya Yolunu Kopyala", () => { WindowHostBridge.CopyTextToClipboard?.Invoke(track.FilePath); ShowToast("Yol kopyalandı"); }));
         items.Add(ContextMenuItem.Sep());
-        items.Add(ContextMenuItem.Cmd("Listeden Kaldır", () => RemoveTrackFromActive(index), "Del", danger: true));
+        items.Add(ContextMenuItem.Cmd("Tümünü Seç", () => { PlaylistService.SelectAllTracks(FilteredTracks); ShowToast($"{FilteredTracks.Count} parça seçildi"); }, "Ctrl+A"));
+        if (PlaylistService.SelectedTracks.Count > 1)
+            items.Add(ContextMenuItem.Cmd("Seçimi Temizle", () => PlaylistService.ClearTrackSelection(), "Esc"));
+        items.Add(ContextMenuItem.Cmd(PlaylistService.CanUndo ? $"Geri Al ({PlaylistService.LastUndoLabel})" : "Geri Al", UndoLastPlaylistAction, "Ctrl+Z", disabled: !PlaylistService.CanUndo));
+        items.Add(ContextMenuItem.Sep());
+        items.Add(ContextMenuItem.Cmd(selected is not null ? $"Seçili {selected.Count} Parçayı Kaldır" : "Listeden Kaldır", () => RemoveSelectedOrSingleTracks(index), "Del", danger: true));
 
-        OpenContextMenu(e, track.DisplayTitle, items);
+        OpenContextMenu(e, header, items);
     }
 
     void OpenPlaylistContextMenu(MouseEventArgs e, PlaylistDocument pl)
     {
+        var others = PlaylistService.Playlists.Where(p => !ReferenceEquals(p, pl)).ToList();
         List<ContextMenuItem> items =
         [
             ContextMenuItem.CmdAsync("Baştan Oynat", () => PlayPlaylistFromStartAsync(pl)),
+            ContextMenuItem.Cmd("İstatistikler...", () => OpenPlaylistStatsModal(pl)),
             ContextMenuItem.Cmd("Yeniden Adlandır...", () => StartRenamePlaylist(pl)),
+            ContextMenuItem.Cmd("Playlisti Klonla", () => { var dup = PlaylistService.DuplicatePlaylist(pl); PlaylistService.SetActivePlaylist(dup); ShowToast($"'{dup.Name}' klonlandı"); }),
             ContextMenuItem.Cmd("Kısayol Tuşu Değiştir (1–9)", () => CycleHotkeySlot(pl), pl.HotkeySlot.HasValue ? $"[{pl.HotkeySlot}]" : "Yok"),
             ContextMenuItem.Cmd("Kısayol Tuşunu Kaldır", () => PlaylistService.SetHotkeySlot(pl, null), disabled: !pl.HotkeySlot.HasValue),
             ContextMenuItem.Sep(),
@@ -496,17 +544,45 @@ public partial class Home
             ContextMenuItem.Cmd("Yinelenenleri Temizle", () => { int n = PlaylistService.RemoveDuplicates(pl); ShowToast(n > 0 ? $"{n} yinelenen kaldırıldı" : "Yinelenen yok"); }),
             ContextMenuItem.Cmd("Eksik Parçaları Temizle", () => { int r = PlaylistService.RemoveMissingTracks(pl); ShowToast(r > 0 ? $"{r} eksik kaldırıldı" : "Eksik yok"); }),
             ContextMenuItem.CmdAsync("GUID ile Onar", async () => { var rep = await PlaylistService.RepairPlaylistAsync(pl, BuildRepairSearchRoots()); ShowToast(rep.RepairedCount > 0 ? $"{rep.RepairedCount} parça onarıldı" : "Eksik parça bulunamadı"); }),
-            ContextMenuItem.Sep(),
-            ContextMenuItem.CmdAsync(".mcppl Olarak Dışa Aktar", () => ExportPlaylistMcpplAsync(pl)),
-            ContextMenuItem.CmdAsync(".m3u8 Olarak Dışa Aktar", () => ExportPlaylistM3u8Async(pl)),
-            ContextMenuItem.Cmd("Dosyayı Klasörde Göster", () => WindowHostBridge.OpenInExplorer?.Invoke(pl.FilePath)),
-            ContextMenuItem.Sep(),
-            ContextMenuItem.Cmd("Playlisti Sil", () =>
-            {
-                if (PlaylistService.DeletePlaylist(pl)) ShowToast($"'{pl.Name}' silindi");
-                else ShowToast("En az bir playlist kalmalıdır");
-            }, danger: true, disabled: PlaylistService.Playlists.Count <= 1)
+            ContextMenuItem.Cmd(PlaylistService.CanUndo ? $"Geri Al ({PlaylistService.LastUndoLabel})" : "Geri Al", UndoLastPlaylistAction, "Ctrl+Z", disabled: !PlaylistService.CanUndo)
         ];
+
+        if (others.Count > 0)
+        {
+            items.Add(ContextMenuItem.Sep());
+            items.Add(ContextMenuItem.Section("Başka Playliste Birleştir"));
+            foreach (var target in others.Take(5))
+            {
+                var dst = target;
+                items.Add(ContextMenuItem.Cmd($"→ {dst.Name} içine aktar", () =>
+                {
+                    int added = PlaylistService.CopyAllTracks(pl, dst);
+                    ShowToast(added > 0 ? $"{added} parça → {dst.Name}" : "Yeni parça yok");
+                }));
+            }
+            items.Add(ContextMenuItem.Section("Diğer Playlisttekileri Ayıkla"));
+            foreach (var exc in others.Take(5))
+            {
+                var other = exc;
+                items.Add(ContextMenuItem.Cmd($"− '{other.Name}' içindekileri çıkar", () =>
+                {
+                    int removed = PlaylistService.SubtractPlaylist(pl, other);
+                    ShowToast(removed > 0 ? $"{removed} ortak parça ayıklandı" : "Ortak parça bulunamadı");
+                }));
+            }
+        }
+
+        items.Add(ContextMenuItem.Sep());
+        items.Add(ContextMenuItem.CmdAsync(".mcppl Olarak Dışa Aktar", () => ExportPlaylistMcpplAsync(pl)));
+        items.Add(ContextMenuItem.CmdAsync(".m3u8 Olarak Dışa Aktar", () => ExportPlaylistM3u8Async(pl)));
+        items.Add(ContextMenuItem.Cmd("Dosyayı Klasörde Göster", () => WindowHostBridge.OpenInExplorer?.Invoke(pl.FilePath)));
+        items.Add(ContextMenuItem.Sep());
+        items.Add(ContextMenuItem.Cmd("Playlisti Sil", () =>
+        {
+            if (PlaylistService.DeletePlaylist(pl)) ShowToast($"'{pl.Name}' silindi");
+            else ShowToast("En az bir playlist kalmalıdır");
+        }, danger: true, disabled: PlaylistService.Playlists.Count <= 1));
+
         OpenContextMenu(e, pl.Name, items);
     }
 
@@ -770,6 +846,90 @@ public partial class Home
         PlaylistService.MoveTrack(ActivePlaylist, fromIdx, toIdx);
     }
 
+    void OnTrackRowClick(MouseEventArgs e, TrackItem track)
+    {
+        if (e.CtrlKey)
+            PlaylistService.ToggleTrackSelection(track);
+        else if (e.ShiftKey)
+            PlaylistService.SelectTrackRange(FilteredTracks, track);
+        else
+            PlaylistService.SetSelectedTrack(track);
+    }
+
+    void SetCategoryFilter(AudioFormatCategory? category)
+    {
+        ActiveCategoryFilter = category;
+        OnlyMissingFilter = false;
+        RefreshFilteredTracks();
+    }
+
+    void SetMissingOnlyFilter(bool on)
+    {
+        OnlyMissingFilter = on;
+        if (on) ActiveCategoryFilter = null;
+        RefreshFilteredTracks();
+    }
+
+    void ClearTrackFilters()
+    {
+        ActiveCategoryFilter = null;
+        OnlyMissingFilter = false;
+        RefreshFilteredTracks();
+    }
+
+    void OpenPlaylistStatsModal(PlaylistDocument pl)
+    {
+        StatsModalPlaylist = pl;
+        StatsModalData = PlaylistService.GetPlaylistStats(pl);
+    }
+
+    void ClosePlaylistStatsModal()
+    {
+        StatsModalPlaylist = null;
+        StatsModalData = null;
+    }
+
+    static string GetCategoryShortName(AudioFormatCategory cat) => cat switch
+    {
+        AudioFormatCategory.Keygen => "Keygen",
+        AudioFormatCategory.Console => "Konsol",
+        AudioFormatCategory.Exotic => "Egzotik",
+        AudioFormatCategory.Telecom => "Codec2",
+        AudioFormatCategory.Midi => "MIDI",
+        AudioFormatCategory.Lossless => "Kayıpsız",
+        _ => "Dijital"
+    };
+
+    void UndoLastPlaylistAction()
+    {
+        string? undone = PlaylistService.UndoLastAction();
+        ShowToast(undone is not null ? $"Geri alındı: {undone}" : "Geri alınacak işlem yok");
+    }
+
+    void CreatePlaylistFromSelectedTracks()
+    {
+        var list = PlaylistService.SelectedTracks.ToList();
+        if (list.Count == 0) return;
+        string baseName = ActivePlaylist is not null ? $"{ActivePlaylist.Name} Seçki" : "Yeni Seçki";
+        var created = PlaylistService.CreatePlaylistFromTracks(baseName, list);
+        PlaylistService.SetActivePlaylist(created);
+        ShowToast($"'{created.Name}' ({list.Count} parça) oluşturuldu");
+    }
+
+    void RemoveSelectedOrSingleTracks(int fallbackIndex)
+    {
+        if (ActivePlaylist is null) return;
+        if (PlaylistService.SelectedTracks.Count > 1)
+        {
+            int n = PlaylistService.RemoveTracks(ActivePlaylist, PlaylistService.SelectedTracks.ToList());
+            ShowToast($"{n} parça kaldırıldı (Ctrl+Z ile geri al)");
+        }
+        else if (fallbackIndex >= 0 && fallbackIndex < ActivePlaylist.Tracks.Count)
+        {
+            PlaylistService.RemoveTrackAt(ActivePlaylist, fallbackIndex);
+        }
+    }
+
     void RemoveTrackFromActive(int index)
     {
         if (ActivePlaylist is null) return;
@@ -967,13 +1127,39 @@ public partial class Home
     [JSInvokable]
     public async Task HandleGlobalKey(string code, string key, bool ctrl, bool shift)
     {
+        if (ctrl && key is "a" or "A")
+        {
+            if (FilteredTracks.Count > 0)
+            {
+                PlaylistService.SelectAllTracks(FilteredTracks);
+                ShowToast($"{FilteredTracks.Count} parça seçildi");
+                await InvokeAsync(StateHasChanged);
+            }
+            return;
+        }
+
+        if (ctrl && key is "z" or "Z")
+        {
+            UndoLastPlaylistAction();
+            await InvokeAsync(StateHasChanged);
+            return;
+        }
+
         if (key is { Length: 1 } && key[0] is >= '1' and <= '9' && !ctrl)
         {
             int slot = key[0] - '0';
             var pl = PlaylistService.GetByHotkeySlot(slot);
             if (pl is not null)
             {
-                QuickAddCurrentToPlaylist(pl);
+                if (PlaylistService.SelectedTracks.Count > 1)
+                {
+                    int n = PlaylistService.AddTracks(pl, PlaylistService.SelectedTracks.ToList());
+                    ShowToast(n > 0 ? $"{n} parça → {pl.Name}" : $"Seçili parçalar zaten '{pl.Name}' içinde");
+                }
+                else
+                {
+                    QuickAddCurrentToPlaylist(pl);
+                }
                 await InvokeAsync(StateHasChanged);
             }
             return;
@@ -982,11 +1168,21 @@ public partial class Home
         switch (code)
         {
             case "Space": TogglePlayPause(); break;
+            case "Delete":
+                if (ActivePlaylist is not null && PlaylistService.SelectedTracks.Count > 0)
+                {
+                    int n = PlaylistService.RemoveTracks(ActivePlaylist, PlaylistService.SelectedTracks.ToList());
+                    if (n > 0) ShowToast($"{n} parça kaldırıldı (Ctrl+Z)");
+                }
+                break;
             case "ArrowRight": AudioEngine.Seek(AudioEngine.Position + TimeSpan.FromSeconds(5)); break;
             case "ArrowLeft": AudioEngine.Seek(AudioEngine.Position - TimeSpan.FromSeconds(5)); break;
             case "ArrowUp": AudioEngine.Volume += 0.05f; break;
             case "ArrowDown": AudioEngine.Volume -= 0.05f; break;
-            case "Escape": ActiveContextMenu = null; break;
+            case "Escape":
+                ActiveContextMenu = null;
+                PlaylistService.ClearTrackSelection();
+                break;
             default:
                 if (key is "m" or "M") ToggleMute();
                 else if (key is "n" or "N") await NextTrackAsync();
@@ -1014,6 +1210,8 @@ public partial class Home
         for (int i = 0; i < ActivePlaylist.Tracks.Count; i++)
         {
             var t = ActivePlaylist.Tracks[i];
+            if (OnlyMissingFilter && !t.IsMissing) continue;
+            if (ActiveCategoryFilter is { } cat && t.Category != cat) continue;
             if (q.Length > 0 &&
                 !t.DisplayTitle.Contains(q, StringComparison.OrdinalIgnoreCase) &&
                 !(t.Artist?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false) &&

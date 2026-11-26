@@ -666,6 +666,14 @@ internal static class WindowsHostService
             var targetPl = PlaylistService.Playlists.FirstOrDefault(p => p.Id == targetId);
             if (targetPl is not null && !string.IsNullOrWhiteSpace(payload.FilePath))
             {
+                var multi = PlaylistService.SelectedTracks;
+                bool draggedIsInSelection = multi.Count > 1 &&
+                    multi.Any(t => string.Equals(t.FilePath, payload.FilePath, StringComparison.OrdinalIgnoreCase));
+                if (draggedIsInSelection)
+                {
+                    int count = PlaylistService.AddTracks(targetPl, multi.ToList());
+                    return $"TRACKS_ADDED:{count}->{targetPl.Name}";
+                }
                 bool added = PlaylistService.AddTrack(targetPl, TrackItem.FromFilePath(payload.FilePath));
                 return added ? $"TRACK_ADDED->{targetPl.Name}" : $"TRACK_EXISTS->{targetPl.Name}";
             }

@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using MyCoolPlayer.MainProject.DataModels;
+using MyCoolPlayer.MainProject.Services.Audio;
 using MyCoolPlayer.MainProject.Services.Identity;
 
 namespace MyCoolPlayer.MainProject.Services.Playlists;
@@ -16,11 +17,26 @@ public static class PlaylistService
 
     static readonly List<PlaylistDocument> _playlists = [];
     static readonly JsonSerializerOptions CompactJson = new() { WriteIndented = false };
+    static readonly HashSet<TrackItem> _selectedTracks = [];
+    static readonly Stack<PlaylistUndoEntry> _undoStack = new();
+    const int MaxUndoEntries = 25;
+    static TrackItem? _selectionAnchor;
     static bool _initialized;
+
+    public sealed record PlaylistUndoEntry(string PlaylistId, string Label, List<TrackItem> TracksSnapshot);
+    public sealed record PlaylistStats(
+        int TotalTracks,
+        int MissingTracks,
+        int GuidStampedTracks,
+        TimeSpan TotalDuration,
+        Dictionary<AudioFormatCategory, int> CategoryCounts);
 
     public static IReadOnlyList<PlaylistDocument> Playlists => _playlists;
     public static PlaylistDocument? ActivePlaylist { get; private set; }
     public static TrackItem? SelectedTrack { get; private set; }
+    public static IReadOnlyCollection<TrackItem> SelectedTracks => _selectedTracks;
+    public static bool CanUndo => _undoStack.Count > 0;
+    public static string? LastUndoLabel => _undoStack.Count > 0 ? _undoStack.Peek().Label : null;
     public static event Action? PlaylistsChanged;
     public static event Action? ActiveSelectionChanged;
 
@@ -28,14 +44,100 @@ public static class PlaylistService
     {
         if (ReferenceEquals(ActivePlaylist, playlist)) return;
         ActivePlaylist = playlist;
+        _selectedTracks.Clear();
+        _selectionAnchor = null;
+        SelectedTrack = null;
         try { ActiveSelectionChanged?.Invoke(); } catch { }
     }
 
     public static void SetSelectedTrack(TrackItem? track)
     {
-        if (ReferenceEquals(SelectedTrack, track)) return;
+        _selectedTracks.Clear();
+        if (track is not null) _selectedTracks.Add(track);
+        _selectionAnchor = track;
         SelectedTrack = track;
         try { ActiveSelectionChanged?.Invoke(); } catch { }
+    }
+
+    public static void ToggleTrackSelection(TrackItem track)
+    {
+        if (!_selectedTracks.Remove(track))
+        {
+            _selectedTracks.Add(track);
+            SelectedTrack = track;
+            _selectionAnchor = track;
+        }
+        else if (ReferenceEquals(SelectedTrack, track))
+        {
+            SelectedTrack = _selectedTracks.FirstOrDefault();
+        }
+        try { ActiveSelectionChanged?.Invoke(); } catch { }
+    }
+
+    public static void SelectTrackRange(IReadOnlyList<TrackItem> orderedVisible, TrackItem toTrack)
+    {
+        if (orderedVisible.Count == 0) return;
+        int toIdx = -1;
+        int fromIdx = -1;
+        for (int i = 0; i < orderedVisible.Count; i++)
+        {
+            if (ReferenceEquals(orderedVisible[i], toTrack)) toIdx = i;
+            if (_selectionAnchor is not null && ReferenceEquals(orderedVisible[i], _selectionAnchor)) fromIdx = i;
+        }
+        if (toIdx < 0) { SetSelectedTrack(toTrack); return; }
+        if (fromIdx < 0) fromIdx = toIdx;
+
+        _selectedTracks.Clear();
+        int lo = Math.Min(fromIdx, toIdx);
+        int hi = Math.Max(fromIdx, toIdx);
+        for (int i = lo; i <= hi; i++) _selectedTracks.Add(orderedVisible[i]);
+        SelectedTrack = toTrack;
+        try { ActiveSelectionChanged?.Invoke(); } catch { }
+    }
+
+    public static void SelectAllTracks(IEnumerable<TrackItem> visibleTracks)
+    {
+        _selectedTracks.Clear();
+        foreach (var t in visibleTracks) _selectedTracks.Add(t);
+        SelectedTrack = _selectedTracks.FirstOrDefault();
+        _selectionAnchor = SelectedTrack;
+        try { ActiveSelectionChanged?.Invoke(); } catch { }
+    }
+
+    public static void ClearTrackSelection()
+    {
+        if (_selectedTracks.Count == 0 && SelectedTrack is null) return;
+        _selectedTracks.Clear();
+        SelectedTrack = null;
+        _selectionAnchor = null;
+        try { ActiveSelectionChanged?.Invoke(); } catch { }
+    }
+
+    public static bool IsTrackSelected(TrackItem track) => _selectedTracks.Contains(track);
+
+    static void PushUndo(PlaylistDocument playlist, string label)
+    {
+        if (_undoStack.Count >= MaxUndoEntries)
+        {
+            var kept = _undoStack.Take(MaxUndoEntries - 1).Reverse().ToList();
+            _undoStack.Clear();
+            foreach (var k in kept) _undoStack.Push(k);
+        }
+        _undoStack.Push(new PlaylistUndoEntry(playlist.Id, label, [.. playlist.Tracks]));
+    }
+
+    public static string? UndoLastAction()
+    {
+        if (_undoStack.Count == 0) return null;
+        var entry = _undoStack.Pop();
+        var pl = _playlists.FirstOrDefault(p => p.Id == entry.PlaylistId);
+        if (pl is null) return null;
+
+        pl.Tracks = [.. entry.TracksSnapshot];
+        SavePlaylist(pl);
+        NotifyChanged();
+        try { ActiveSelectionChanged?.Invoke(); } catch { }
+        return entry.Label;
     }
 
     public static void MovePlaylist(int fromIndex, int toIndex)
@@ -228,7 +330,10 @@ public static class PlaylistService
     public static void RemoveTrackAt(PlaylistDocument playlist, int index)
     {
         if (index < 0 || index >= playlist.Tracks.Count) return;
+        PushUndo(playlist, "Parça kaldırma");
+        var removed = playlist.Tracks[index];
         playlist.Tracks.RemoveAt(index);
+        _selectedTracks.Remove(removed);
         SavePlaylist(playlist);
         if (ActivePlaylist is null || !_playlists.Contains(ActivePlaylist))
             ActivePlaylist = _playlists.FirstOrDefault();
@@ -237,12 +342,31 @@ public static class PlaylistService
         try { ActiveSelectionChanged?.Invoke(); } catch { }
     }
 
+    public static int RemoveTracks(PlaylistDocument playlist, IEnumerable<TrackItem> targets)
+    {
+        HashSet<TrackItem> set = [.. targets];
+        if (set.Count == 0) return 0;
+        PushUndo(playlist, $"{set.Count} parça kaldırma");
+        int removed = playlist.Tracks.RemoveAll(t => set.Contains(t));
+        if (removed > 0)
+        {
+            foreach (var t in set) _selectedTracks.Remove(t);
+            if (SelectedTrack is not null && set.Contains(SelectedTrack))
+                SelectedTrack = _selectedTracks.FirstOrDefault();
+            SavePlaylist(playlist);
+            NotifyChanged();
+            try { ActiveSelectionChanged?.Invoke(); } catch { }
+        }
+        return removed;
+    }
+
     public static void MoveTrack(PlaylistDocument playlist, int fromIndex, int toIndex)
     {
         if (fromIndex < 0 || fromIndex >= playlist.Tracks.Count) return;
         toIndex = Math.Clamp(toIndex, 0, playlist.Tracks.Count - 1);
         if (fromIndex == toIndex) return;
 
+        PushUndo(playlist, "Sıra değiştirme");
         var item = playlist.Tracks[fromIndex];
         playlist.Tracks.RemoveAt(fromIndex);
         playlist.Tracks.Insert(toIndex, item);
@@ -271,6 +395,7 @@ public static class PlaylistService
 
         if (removed > 0)
         {
+            PushUndo(playlist, "Yinelenen temizleme");
             playlist.Tracks = unique;
             SavePlaylist(playlist);
             NotifyChanged();
@@ -281,6 +406,7 @@ public static class PlaylistService
     public static void SortTracks(PlaylistDocument playlist, string sortKey)
     {
         if (playlist.Tracks.Count <= 1) return;
+        PushUndo(playlist, sortKey == "shuffle" ? "Listeyi karıştırma" : "Sıralama");
         playlist.Tracks = sortKey switch
         {
             "title-asc" => [.. playlist.Tracks.OrderBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
@@ -309,6 +435,8 @@ public static class PlaylistService
 
     public static int RemoveMissingTracks(PlaylistDocument playlist)
     {
+        if (!playlist.Tracks.Any(t => t.IsMissing || !File.Exists(t.FilePath))) return 0;
+        PushUndo(playlist, "Eksik parça temizleme");
         int removed = playlist.Tracks.RemoveAll(t => t.IsMissing || !File.Exists(t.FilePath));
         if (removed > 0)
         {
@@ -321,7 +449,76 @@ public static class PlaylistService
     public static int CopyAllTracks(PlaylistDocument source, PlaylistDocument target)
     {
         if (ReferenceEquals(source, target)) return 0;
+        PushUndo(target, $"'{source.Name}' birleştirme");
         return AddTracks(target, source.Tracks, preventDuplicates: true);
+    }
+
+    public static PlaylistDocument DuplicatePlaylist(PlaylistDocument source)
+    {
+        var copy = CreatePlaylist(EnsureUniquePlaylistName($"{source.Name} (Kopya)"));
+        copy.Tracks = [.. source.Tracks.Select(t =>
+        {
+            var cloned = TrackItem.FromFilePath(t.FilePath);
+            cloned.Title = t.Title;
+            cloned.Artist = t.Artist;
+            cloned.DurationSeconds = t.DurationSeconds;
+            cloned.TrackGuid = t.TrackGuid;
+            cloned.IsMissing = t.IsMissing;
+            return cloned;
+        })];
+        SavePlaylist(copy);
+        NotifyChanged();
+        return copy;
+    }
+
+    public static PlaylistDocument CreatePlaylistFromTracks(string name, IEnumerable<TrackItem> tracks)
+    {
+        var created = CreatePlaylist(EnsureUniquePlaylistName(name));
+        AddTracks(created, tracks, preventDuplicates: true);
+        return created;
+    }
+
+    /// <summary>Removes tracks from <paramref name="target"/> that already exist (by path or GUID) in <paramref name="toExclude"/>.</summary>
+    public static int SubtractPlaylist(PlaylistDocument target, PlaylistDocument toExclude)
+    {
+        if (ReferenceEquals(target, toExclude) || target.Tracks.Count == 0 || toExclude.Tracks.Count == 0)
+            return 0;
+
+        HashSet<string> excludePaths = new(toExclude.Tracks.Select(t => t.FilePath), StringComparer.OrdinalIgnoreCase);
+        HashSet<string> excludeGuids = new(toExclude.Tracks.Where(t => !string.IsNullOrWhiteSpace(t.TrackGuid)).Select(t => t.TrackGuid!), StringComparer.OrdinalIgnoreCase);
+
+        bool ShouldDrop(TrackItem t) =>
+            excludePaths.Contains(t.FilePath) ||
+            (!string.IsNullOrWhiteSpace(t.TrackGuid) && excludeGuids.Contains(t.TrackGuid));
+
+        if (!target.Tracks.Any(ShouldDrop)) return 0;
+
+        PushUndo(target, $"'{toExclude.Name}' ayıklama");
+        int removed = target.Tracks.RemoveAll(ShouldDrop);
+        if (removed > 0)
+        {
+            SavePlaylist(target);
+            NotifyChanged();
+        }
+        return removed;
+    }
+
+    public static PlaylistStats GetPlaylistStats(PlaylistDocument playlist)
+    {
+        Dictionary<AudioFormatCategory, int> cats = [];
+        int missing = 0;
+        int guidCount = 0;
+        double totalSec = 0;
+
+        foreach (var t in playlist.Tracks)
+        {
+            if (t.IsMissing) missing++;
+            if (!string.IsNullOrWhiteSpace(t.TrackGuid)) guidCount++;
+            if (t.DurationSeconds > 0) totalSec += t.DurationSeconds;
+            cats[t.Category] = cats.TryGetValue(t.Category, out int c) ? c + 1 : 1;
+        }
+
+        return new PlaylistStats(playlist.Tracks.Count, missing, guidCount, TimeSpan.FromSeconds(totalSec), cats);
     }
 
     public static void ExportMcppl(PlaylistDocument playlist, string targetPath)
