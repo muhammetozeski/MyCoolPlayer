@@ -2086,6 +2086,34 @@ public partial class Home
             SetCategoryFilter(category);
     }
 
+    void OnFormatBadgeClick(MouseEventArgs e, TrackItem track)
+    {
+        if (e.ShiftKey)
+        {
+            string tok = "fmt:" + track.Extension.TrimStart('.').ToLowerInvariant();
+            if (string.Equals(SearchQuery.Trim(), tok, StringComparison.OrdinalIgnoreCase))
+                SearchQuery = string.Empty;
+            else
+                SearchQuery = tok;
+            ShowToast(string.IsNullOrEmpty(SearchQuery) ? "Uzantı filtresi temizlendi" : $"Uzantı filtresi: {track.FormatBadge}");
+            return;
+        }
+        ToggleCategoryFilter(track.Category);
+    }
+
+    static string BuildButtonTooltip(string actionId, string label)
+    {
+        string extra = actionId switch
+        {
+            "next" when AudioEngine.PeekNextTrack() is { } nxt => $" ({nxt.DisplayTitle})",
+            "prev" when AudioEngine.PeekPreviousTrack() is { } prv => $" ({prv.DisplayTitle})",
+            "ab-loop" when AudioEngine.LoopA is { } a && AudioEngine.LoopB is { } b => $" ({TrackItem.FormatTime(a)}–{TrackItem.FormatTime(b)})",
+            "ab-loop" when AudioEngine.LoopA is { } a => $" (A: {TrackItem.FormatTime(a)})",
+            _ => string.Empty
+        };
+        return label + extra + " · Sürükle: Taşı · Alt+Sürükle: Kopyala · Sağ Tık: Menü";
+    }
+
     void ToggleNoteTagFilter(string note)
     {
         string token = note.Split([' ', ',', ';'], StringSplitOptions.RemoveEmptyEntries)

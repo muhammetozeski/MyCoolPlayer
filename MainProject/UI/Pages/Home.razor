@@ -63,7 +63,10 @@
             <span class="mcp-hdr-title">@GetPanelTitle(ActivePanelId)</span>
             @if (ActivePanelId == LayoutService.PanelTracks && ActivePlaylist is not null)
             {
-                <span class="mcp-hdr-sub">@ActivePlaylist.Name</span>
+                <span class="mcp-hdr-sub" title="Çift Tık: Playlisti yeniden adlandır"
+                      @onpointerdown:stopPropagation="true"
+                      @ondblclick:stopPropagation="true"
+                      @ondblclick="@(() => StartRenamePlaylist(ActivePlaylist))">@ActivePlaylist.Name</span>
                 <span class="mcp-hdr-pill">@FilteredTracks.Count</span>
                 @if (FormatFilteredTotalDuration() is { Length: > 0 } totDur)
                 {
@@ -677,7 +680,7 @@
                 bool activeState = IsActionActive(item.ActionId);
                 string label = LocManager.Current == "tr" ? spec.LabelTr : spec.LabelEn;
                 bool showText = spec.ShowText && !isTransport;
-                string tip = label + " · Sürükle: Taşı · Alt+Sürükle: Kopyala · Sağ Tık: Menü";
+                string tip = BuildButtonTooltip(item.ActionId, label);
                 string btnClass = $"mcp-btn {(isTransport ? "tr-btn" : "tb-btn")} {(spec.IsAccent ? "primary" : "")} {(activeState ? "active" : "")} {(LayoutService.CustomizeMode ? "editing" : "")}";
 
                 <span class="mcp-btn-host"
@@ -693,6 +696,7 @@
                                 data-dnd-index="@idx"
                                 data-dnd-label="@label"
                                 title="@tip"
+                                aria-label="@tip"
                                 OnClick="@(() => ExecuteActionAsync(item.ActionId))">
                         @if (item.ActionId == "ab-loop")
                         {
@@ -1105,9 +1109,9 @@
                             <span class="mcp-tfolder" title="@track.FolderName">@track.FolderName</span>
                             <span class="mcp-tdur">@(track.DurationSeconds > 0 ? track.FormattedDuration : "")</span>
                             <button type="button" class="mcp-fmt-tag cat-@((int)track.Category) clickable"
-                                    title="Tıkla: @FormatCatalog.GetCategoryDisplayName(track.Category) kategorisine göre süz"
+                                    title="Tıkla: @FormatCatalog.GetCategoryDisplayName(track.Category) süz · Shift+Tık: Sadece @track.FormatBadge süz"
                                     @onclick:stopPropagation="true"
-                                    @onclick="@(() => ToggleCategoryFilter(track.Category))">@track.FormatBadge</button>
+                                    @onclick="@(e => OnFormatBadgeClick(e, track))">@track.FormatBadge</button>
 
                             <div class="mcp-tacts" @onclick:stopPropagation="true">
                                 @if (track.IsMissing)

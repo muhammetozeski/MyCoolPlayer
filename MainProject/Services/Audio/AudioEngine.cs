@@ -583,6 +583,23 @@ public static class AudioEngine
     public static void ToggleShuffle() => Shuffle = !Shuffle;
     public static void ToggleMute() => IsMuted = !IsMuted;
 
+    public static TrackItem? PeekNextTrack()
+    {
+        if (_upNext.Count > 0) return _upNext[0];
+        if (_queue.Count == 0 || Shuffle) return null;
+        int nextIdx = _queueIndex + 1;
+        if (nextIdx >= _queue.Count)
+            return Repeat == RepeatMode.All ? _queue[0] : null;
+        return _queue[nextIdx];
+    }
+
+    public static TrackItem? PeekPreviousTrack()
+    {
+        if (_queue.Count == 0) return null;
+        int prevIdx = _queueIndex <= 0 ? _queue.Count - 1 : _queueIndex - 1;
+        return prevIdx >= 0 && prevIdx < _queue.Count ? _queue[prevIdx] : null;
+    }
+
     /// <summary>Places a track at the very front of the priority Up Next queue.</summary>
     public static void PlayNextInQueue(TrackItem track)
     {
