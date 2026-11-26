@@ -79,6 +79,11 @@ public partial class Home
     PlaylistService.PlaylistStats? StatsModalData { get; set; }
     TrackItem? InspectedTrack { get; set; }
     TrackIdentityService.TrackGuidDiagnostics? InspectedGuidDiag { get; set; }
+    bool CommandPaletteOpen { get; set; }
+    string CommandPaletteQuery { get; set; } = string.Empty;
+    string NewPresetName { get; set; } = string.Empty;
+
+    sealed record PaletteEntry(string Kind, string Title, string Subtitle, Func<Task> Run);
 
     AudioFormatCategory? ActiveCategoryFilter { get; set; }
     bool OnlyMissingFilter { get; set; }
@@ -147,7 +152,11 @@ public partial class Home
             .Select(a => a.Trim().Trim('"'))
             .Where(a => !string.IsNullOrWhiteSpace(a) && !a.StartsWith("--", StringComparison.Ordinal) && (File.Exists(a) || Directory.Exists(a)))
             .ToArray();
-        if (paths.Length == 0) return;
+        if (paths.Length == 0)
+        {
+            AudioEngine.RestoreLastSessionIfAvailable();
+            return;
+        }
 
         IngestDroppedOrPickedPaths(paths);
         string? firstAudio = paths.FirstOrDefault(p => File.Exists(p) && FormatCatalog.IsSupportedAudioFile(p));
@@ -371,6 +380,7 @@ public partial class Home
             ContextMenuItem.Cmd("Zamanlayıcıyı İptal Et", () => SetSleepTimer(null), disabled: AudioEngine.SleepTimerRemaining is null),
             ContextMenuItem.Sep(),
             ContextMenuItem.Cmd("Her Zaman Üstte Tut", ToggleAlwaysOnTop, isChecked: IsAlwaysOnTop),
+            ContextMenuItem.Cmd("Komut & Parça Paleti", OpenCommandPalette, "Ctrl+K"),
             ContextMenuItem.Cmd("Kompakt Şerit Modu (Shade)", TogglePlayerShadeMode, "Çift Tık", isChecked: WindowHostBridge.IsPlayerShadeMode),
             ContextMenuItem.Cmd("Pencereleri Hizala", ArrangeWindows),
             ContextMenuItem.Cmd("Özelleştirme Modu", ToggleCustomizeMode, isChecked: LayoutService.CustomizeMode),
@@ -721,6 +731,133 @@ public partial class Home
         if (bytes < 1024) return $"{bytes} B";
         if (bytes < 1024 * 1024) return $"{bytes / 1024.0:F1} KB";
         return $"{bytes / (1024.0 * 1024.0):F2} MB";
+    }
+
+    void OpenCommandPalette()
+    {
+        CommandPaletteOpen = true;
+        CommandPaletteQuery = string.Empty;
+        ActiveContextMenu = null;
+    }
+
+    void CloseCommandPalette() => CommandPaletteOpen = false;
+
+    async Task OnPaletteKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") { CloseCommandPalette(); return; }
+        if (e.Key == "Enter")
+        {
+            var first = GetFilteredPaletteEntries().FirstOrDefault();
+            if (first is not null) await ExecutePaletteEntryAsync(first);
+        }
+    }
+
+    async Task ExecutePaletteEntryAsync(PaletteEntry entry)
+    {
+        CommandPaletteOpen = false;
+        await entry.Run();
+        StateHasChanged();
+    }
+
+    List<PaletteEntry> GetFilteredPaletteEntries()
+    {
+        string q = CommandPaletteQuery.Trim();
+        List<PaletteEntry> results = [];
+
+        bool Matches(string a, string b = "") =>
+            q.Length == 0 ||
+            a.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+            b.Contains(q, StringComparison.OrdinalIgnoreCase);
+
+        // Quick commands
+        List<PaletteEntry> commands =
+        [
+            new("KOMUT", "Kompakt Şerit Modu (Shade)", "Oynatıcıyı 44px şeride katla/aç", () => { TogglePlayerShadeMode(); return Task.CompletedTask; }),
+            new("KOMUT", "Pencereleri Hizala", "Tüm modülleri düzenli yerleştir", () => { ArrangeWindows(); return Task.CompletedTask; }),
+            new("KOMUT", "Tüm Playlistleri GUID ile Onar", "Taşınan dosyaları ⧇ kimliğiyle bul", RepairAllPlaylistsAsync),
+            new("KOMUT", "Keygen Tracker Penceresi", "Aç / Gizle", () => { ToggleWindow(LayoutService.PanelTracker); return Task.CompletedTask; }),
+            new("KOMUT", "10-Band Equalizer Penceresi", "Aç / Gizle", () => { ToggleWindow(LayoutService.PanelEq); return Task.CompletedTask; }),
+            new("KOMUT", "Ayarlar Penceresi", "Tema, Dil, GUID, Profiller", () => { ToggleWindow(LayoutService.PanelSettings); return Task.CompletedTask; }),
+            new("KOMUT", "Özelleştirme Modu", "Butonları taşı / Alt+Sürükle kopyala", () => { ToggleCustomizeMode(); return Task.CompletedTask; })
+        ];
+        foreach (var th in AppThemes.All)
+        {
+            string tn = th.Name;
+            commands.Add(new("TEMA", tn, "Tema uygula", () => SelectTheme(tn)));
+        }
+        foreach (var pr in LayoutService.Config.SavedPresets)
+        {
+            string pn = pr.Name;
+            commands.Add(new("PROFİL", pn, "Düzen profilini yükle", () => { LoadLayoutPreset(pn); return Task.CompletedTask; }));
+        }
+
+        // Playlists
+        foreach (var pl in PlaylistService.Playlists)
+        {
+            if (Matches(pl.Name, "playlist"))
+            {
+                var targetPl = pl;
+                results.Add(new("LİSTE", pl.Name, $"{pl.Tracks.Count} parça", () => { PlaylistService.SetActivePlaylist(targetPl); return Task.CompletedTask; }));
+            }
+        }
+
+        // Tracks across playlists (up to 14 matches for instant responsiveness)
+        int trackHits = 0;
+        HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+        foreach (var pl in PlaylistService.Playlists)
+        {
+            foreach (var t in pl.Tracks)
+            {
+                if (trackHits >= 14) break;
+                if (!seen.Add(t.FilePath)) continue;
+                if (Matches(t.DisplayTitle, $"{t.Artist} {t.FormatBadge} {t.FolderName}"))
+                {
+                    var track = t;
+                    var parentPl = pl;
+                    results.Add(new(t.FormatBadge, t.DisplayTitle, $"{pl.Name} · {t.FolderName}", () => AudioEngine.PlayFromListAsync(parentPl.Tracks, track)));
+                    trackHits++;
+                }
+            }
+            if (trackHits >= 14) break;
+        }
+
+        foreach (var cmd in commands)
+        {
+            if (Matches(cmd.Title, cmd.Subtitle)) results.Add(cmd);
+        }
+
+        return results.Take(24).ToList();
+    }
+
+    void ToggleGlobalMediaKeys(bool enabled)
+    {
+        AppSettings.EnableGlobalMediaKeys.Value = enabled;
+        ApplicationServices.SaveSettings();
+        WindowHostBridge.SetGlobalMediaKeysEnabled?.Invoke(enabled);
+        ShowToast(enabled ? "Global medya tuşları etkin" : "Global medya tuşları kapalı");
+    }
+
+    void SaveCurrentLayoutPreset()
+    {
+        string name = string.IsNullOrWhiteSpace(NewPresetName) ? $"Profil {LayoutService.Config.SavedPresets.Count + 1}" : NewPresetName.Trim();
+        LayoutService.SaveLayoutPreset(name);
+        NewPresetName = string.Empty;
+        ShowToast($"Düzen profili kaydedildi: {name}");
+    }
+
+    void LoadLayoutPreset(string name)
+    {
+        if (LayoutService.ApplyLayoutPreset(name))
+        {
+            WindowHostBridge.ApplySavedLayoutToWindows?.Invoke();
+            ShowToast($"Düzen profili yüklendi: {name}");
+        }
+    }
+
+    void DeleteLayoutPreset(string name)
+    {
+        if (LayoutService.DeleteLayoutPreset(name))
+            ShowToast($"Profil silindi: {name}");
     }
 
     void OpenTrackerContextMenu(MouseEventArgs e)
@@ -1264,6 +1401,14 @@ public partial class Home
     [JSInvokable]
     public async Task HandleGlobalKey(string code, string key, bool ctrl, bool shift)
     {
+        if (ctrl && key is "k" or "K")
+        {
+            if (CommandPaletteOpen) CloseCommandPalette();
+            else OpenCommandPalette();
+            await InvokeAsync(StateHasChanged);
+            return;
+        }
+
         if (ctrl && key is "a" or "A")
         {
             if (FilteredTracks.Count > 0)

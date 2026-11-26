@@ -299,6 +299,35 @@
     }
 </CoreModal>
 
+<!-- ==================== TEMPLATE CoreModal: CTRL+K COMMAND & TRACK PALETTE ==================== -->
+<CoreModal IsVisible="@CommandPaletteOpen"
+           Appearance="ControlAppearance.Compact"
+           ContentClass="mcp-dialog mcp-palette-dlg"
+           OnBackdropClick="CloseCommandPalette">
+    <div class="mcp-pal-head">
+        <CoreInput IsGrouped="false"
+                   Placeholder="Parça, playlist veya komut ara... (Enter: Çalıştır · Esc: Kapat)"
+                   Value="@CommandPaletteQuery"
+                   ValueChanged="@(v => CommandPaletteQuery = v ?? string.Empty)"
+                   CustomClass="mcp-raw-input"
+                   @onkeydown="OnPaletteKeyDown" />
+    </div>
+    <div class="mcp-pal-list">
+        @foreach (var entry in GetFilteredPaletteEntries())
+        {
+            var captured = entry;
+            <button type="button" class="mcp-pal-item" @onclick="@(() => ExecutePaletteEntryAsync(captured))">
+                <span class="mcp-pal-kind">@captured.Kind</span>
+                <span class="mcp-pal-title">@captured.Title</span>
+                @if (!string.IsNullOrEmpty(captured.Subtitle))
+                {
+                    <span class="mcp-pal-sub">@captured.Subtitle</span>
+                }
+            </button>
+        }
+    </div>
+</CoreModal>
+
 @code {
     RenderFragment RenderButtonZone(string zoneId, bool isTransport = false) => __builder =>
     {
@@ -819,11 +848,48 @@
             </div>
 
             <div class="mcp-set-sec">
-                <div class="mcp-set-title">Pencereler &amp; Özelleştirme</div>
+                <div class="mcp-set-title">Ses &amp; Sistem</div>
+                <label class="mcp-chk">
+                    <input type="checkbox" checked="@AppSettings.SoftLimiterEnabled.Value" @onchange="@(e => { AppSettings.SoftLimiterEnabled.Value = (bool)(e.Value ?? true); ApplicationServices.SaveSettings(); })" />
+                    <span>Soft Limiter (yüksek EQ / %150 seste kırpılma koruması)</span>
+                </label>
+                <label class="mcp-chk">
+                    <input type="checkbox" checked="@AppSettings.EnableGlobalMediaKeys.Value" @onchange="@(e => ToggleGlobalMediaKeys((bool)(e.Value ?? true)))" />
+                    <span>Global Windows medya tuşları (arka planda Play/Next/Prev)</span>
+                </label>
+                <label class="mcp-chk">
+                    <input type="checkbox" checked="@AppSettings.ResumeLastSession.Value" @onchange="@(e => { AppSettings.ResumeLastSession.Value = (bool)(e.Value ?? true); ApplicationServices.SaveSettings(); })" />
+                    <span>Oturum devamı (son parçayı açılışta hazır getir)</span>
+                </label>
+            </div>
+
+            <div class="mcp-set-sec">
+                <div class="mcp-set-title">Pencereler, Profiller &amp; Özelleştirme</div>
                 <label class="mcp-chk">
                     <input type="checkbox" checked="@IsAlwaysOnTop" @onchange="@(_ => ToggleAlwaysOnTop())" />
                     <span>Tüm pencereleri her zaman üstte tut</span>
                 </label>
+                <div class="mcp-set-row">
+                    <CoreInput IsGrouped="false"
+                               Placeholder="Profil adı (örn. Stüdyo)"
+                               Value="@NewPresetName"
+                               ValueChanged="@(v => NewPresetName = v ?? string.Empty)"
+                               CustomClass="mcp-raw-input" />
+                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="SaveCurrentLayoutPreset">Profil Kaydet</CoreButton>
+                </div>
+                @if (LayoutService.Config.SavedPresets.Count > 0)
+                {
+                    <div class="mcp-preset-list">
+                        @foreach (var pr in LayoutService.Config.SavedPresets.ToList())
+                        {
+                            string pName = pr.Name;
+                            <span class="mcp-preset-chip">
+                                <button type="button" class="mcp-preset-load" @onclick="@(() => LoadLayoutPreset(pName))">@pName</button>
+                                <button type="button" class="mcp-preset-del" title="Profili sil" @onclick="@(() => DeleteLayoutPreset(pName))">×</button>
+                            </span>
+                        }
+                    </div>
+                }
                 <div class="mcp-set-row">
                     <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="ArrangeWindows">@AppIcons.Grid(13)<span>Pencereleri Hizala</span></CoreButton>
                     <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="ResetToolbarZones">Butonları Sıfırla</CoreButton>

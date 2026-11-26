@@ -11,6 +11,8 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.Web.WebView2.Core;
 using MyCoolPlayer.MainProject.DataModels;
+using MyCoolPlayer.MainProject.Infrastructure;
+using MyCoolPlayer.MainProject.Services.Audio;
 using MyCoolPlayer.MainProject.Services.Layout;
 using MyCoolPlayer.MainProject.Services.Platform;
 using MyCoolPlayer.MainProject.Services.Playlists;
@@ -54,6 +56,18 @@ internal static class WindowsHostService
 
     const uint WM_STYLECHANGING = 0x007C;
     const uint WM_NCCALCSIZE = 0x0083;
+    const uint WM_HOTKEY = 0x0312;
+
+    const int HotkeyPlayPause = 0x4D01;
+    const int HotkeyNext = 0x4D02;
+    const int HotkeyPrev = 0x4D03;
+    const int HotkeyStop = 0x4D04;
+
+    const uint VK_MEDIA_NEXT_TRACK = 0xB0;
+    const uint VK_MEDIA_PREV_TRACK = 0xB1;
+    const uint VK_MEDIA_STOP = 0xB2;
+    const uint VK_MEDIA_PLAY_PAUSE = 0xB3;
+    const uint MOD_NOREPEAT = 0x4000;
 
     const uint SWP_NOSIZE = 0x0001;
     const uint SWP_NOMOVE = 0x0002;
@@ -118,6 +132,12 @@ internal static class WindowsHostService
 
     [DllImport("comctl32.dll")]
     static extern bool SetWindowSubclass(IntPtr hWnd, SubclassProc pfnSubclass, nuint uIdSubclass, nuint dwRefData);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    static extern bool UnregisterHotKey(IntPtr hWnd, int id);
 
     [DllImport("comctl32.dll")]
     static extern IntPtr DefSubclassProc(IntPtr hWnd, uint uMsg, IntPtr wParam, IntPtr lParam);
@@ -220,11 +240,14 @@ internal static class WindowsHostService
         EnableOsDrop(nativeWindow);
         WireBridge(nativeWindow);
         InitInteractionTimer(nativeWindow.DispatcherQueue);
+        ApplyGlobalMediaKeys(hwnd, Settings.EnableGlobalMediaKeys.Value);
 
         nativeWindow.Closed += (_, _) =>
         {
             if (_closingAll) return;
             _closingAll = true;
+            ApplyGlobalMediaKeys(hwnd, false);
+            AudioEngine.PersistLastTrack();
             _interaction = null;
             _interactionTimer?.Stop();
             foreach (var kv in OpenWindows.ToArray())
@@ -273,6 +296,18 @@ internal static class WindowsHostService
         {
             // Zero non-client area: HTML owns 100% of the window rectangle down to the last pixel
             if (msg == WM_NCCALCSIZE) return IntPtr.Zero;
+            if (msg == WM_HOTKEY)
+            {
+                int hkId = wParam.ToInt32();
+                switch (hkId)
+                {
+                    case HotkeyPlayPause: AudioEngine.TogglePlayPause(); break;
+                    case HotkeyNext: _ = AudioEngine.NextAsync(); break;
+                    case HotkeyPrev: _ = AudioEngine.PreviousAsync(); break;
+                    case HotkeyStop: AudioEngine.Stop(); break;
+                }
+                return IntPtr.Zero;
+            }
             if (msg == WM_STYLECHANGING && wParam.ToInt64() == GWL_STYLE)
             {
                 STYLESTRUCT* change = (STYLESTRUCT*)lParam;
@@ -312,6 +347,24 @@ internal static class WindowsHostService
             try { appWin.SetIcon(iconFile); } catch { }
         }
         return (hwnd, appWin, presenter);
+    }
+
+    static void ApplyGlobalMediaKeys(IntPtr hwnd, bool enable)
+    {
+        if (hwnd == IntPtr.Zero) return;
+        try
+        {
+            UnregisterHotKey(hwnd, HotkeyPlayPause);
+            UnregisterHotKey(hwnd, HotkeyNext);
+            UnregisterHotKey(hwnd, HotkeyPrev);
+            UnregisterHotKey(hwnd, HotkeyStop);
+            if (!enable) return;
+            RegisterHotKey(hwnd, HotkeyPlayPause, MOD_NOREPEAT, VK_MEDIA_PLAY_PAUSE);
+            RegisterHotKey(hwnd, HotkeyNext, MOD_NOREPEAT, VK_MEDIA_NEXT_TRACK);
+            RegisterHotKey(hwnd, HotkeyPrev, MOD_NOREPEAT, VK_MEDIA_PREV_TRACK);
+            RegisterHotKey(hwnd, HotkeyStop, MOD_NOREPEAT, VK_MEDIA_STOP);
+        }
+        catch { }
     }
 
     static void ApplyBounds(AppWindow appWin, PanelBoxLayout box, RectInt32 workArea)
@@ -825,6 +878,39 @@ internal static class WindowsHostService
                     _mainWindow.AppWin.MoveAndResize(new RectInt32(pos.X, pos.Y, sz.Width, restoreH));
                 }
                 WindowHostBridge.RaiseOpenWindowsChanged();
+            });
+
+        WindowHostBridge.ApplySavedLayoutToWindows = () =>
+            Microsoft.Maui.Controls.Application.Current?.Dispatcher.Dispatch(() =>
+            {
+                if (_mainWindow is null) return;
+                var workArea = DisplayArea.GetFromWindowId(Win32Interop.GetWindowIdFromWindow(_mainWindow.Hwnd), DisplayAreaFallback.Primary)?.WorkArea
+                    ?? new RectInt32(0, 0, 1600, 900);
+                foreach (var p in LayoutService.Config.Panels.ToList())
+                {
+                    if (p.Id.Equals(LayoutService.PanelPlayer, StringComparison.OrdinalIgnoreCase))
+                    {
+                        WindowHostBridge.IsPlayerShadeMode = false;
+                        ApplyBounds(_mainWindow.AppWin, p, workArea);
+                        continue;
+                    }
+                    if (p.Visible)
+                    {
+                        if (!OpenWindows.ContainsKey(p.Id)) OpenPanelWindowInternal(p.Id);
+                        else ApplyBounds(OpenWindows[p.Id].AppWin, p, workArea);
+                    }
+                    else if (OpenWindows.ContainsKey(p.Id))
+                    {
+                        ClosePanelWindowInternal(p.Id);
+                    }
+                }
+                WindowHostBridge.RaiseOpenWindowsChanged();
+            });
+
+        WindowHostBridge.SetGlobalMediaKeysEnabled = enabled =>
+            mainNative.DispatcherQueue.TryEnqueue(() =>
+            {
+                if (_mainWindow is not null) ApplyGlobalMediaKeys(_mainWindow.Hwnd, enabled);
             });
 
         WindowHostBridge.OpenInExplorer = path =>

@@ -274,6 +274,7 @@ public static class AudioEngine
 
             Log($"Playback started in {LastLoadElapsedMs:F1}ms: '{track.FileName}' via {ActiveDecoderName}", isRun: IsLogEnabled);
             RecordHistory(track);
+            PersistLastTrack(track.FilePath, 0);
             TrackStarted?.Invoke(track);
             NotifyStateChanged();
 
@@ -322,6 +323,27 @@ public static class AudioEngine
     {
         if (_activeStream is null || !_activeStream.CanSeek) return;
         _activeStream.Seek(position);
+        MasterPipe.TriggerAntiPopFade();
+        NotifyStateChanged();
+    }
+
+    public static void PersistLastTrack(string? path = null, double? posSec = null)
+    {
+        if (!Settings.ResumeLastSession.Value) return;
+        string? p = path ?? CurrentTrack?.FilePath;
+        if (string.IsNullOrWhiteSpace(p)) return;
+        Settings.LastTrackPath.Value = p;
+        Settings.LastTrackPositionSec.Value = Math.Max(0, Math.Round(posSec ?? Position.TotalSeconds, 1));
+        ApplicationServices.SaveSettings();
+    }
+
+    /// <summary>Restores the last session's track (paused at its last timestamp) when ResumeLastSession is enabled.</summary>
+    public static void RestoreLastSessionIfAvailable()
+    {
+        if (!Settings.ResumeLastSession.Value || CurrentTrack is not null) return;
+        string last = Settings.LastTrackPath.Value;
+        if (string.IsNullOrWhiteSpace(last) || !File.Exists(last)) return;
+        CurrentTrack = TrackItem.FromFilePath(last);
         NotifyStateChanged();
     }
 
@@ -524,6 +546,8 @@ public static class AudioEngine
         float[] _speedSrcBuf = new float[16384];
         volatile bool _playing;
         bool _endNotified;
+        int _fadeRemainingFrames;
+        const int AntiPopFadeFrames = 576; // 12 ms at 48 kHz -> eliminates click/pop on play/seek
 
         public float Volume { get; set; } = 0.85f;
         public bool IsMuted { get; set; }
@@ -536,6 +560,11 @@ public static class AudioEngine
 
         public WaveFormat WaveFormat { get; } = WaveFormat.CreateIeeeFloatWaveFormat(AppConstants.MasterSampleRate, AppConstants.MasterChannels);
 
+        public void TriggerAntiPopFade()
+        {
+            lock (_streamLock) _fadeRemainingFrames = AntiPopFadeFrames;
+        }
+
         public IAudioTrackStream? SwapStream(IAudioTrackStream? next, bool playing)
         {
             lock (_streamLock)
@@ -544,6 +573,7 @@ public static class AudioEngine
                 _current = next;
                 _playing = playing;
                 _endNotified = false;
+                if (playing) _fadeRemainingFrames = AntiPopFadeFrames;
                 LastRms = 0f;
                 LastPeak = 0f;
                 return previous;
@@ -555,7 +585,7 @@ public static class AudioEngine
             lock (_streamLock)
             {
                 _playing = playing;
-                if (playing) _endNotified = false;
+                if (playing) { _endNotified = false; _fadeRemainingFrames = AntiPopFadeFrames; }
                 else { LastRms = 0f; LastPeak = 0f; }
             }
         }
@@ -668,23 +698,39 @@ public static class AudioEngine
             }
 
             float gain = IsMuted ? 0f : Volume;
+            bool useLimiter = Settings.SoftLimiterEnabled.Value;
             if (gain == 0f)
             {
                 Array.Clear(_mixBuf, 0, floatCount);
             }
-            else if (MathF.Abs(gain - 1f) > 0.0001f)
-            {
-                for (int i = 0; i < read; i++)
-                    _mixBuf[i] = Math.Clamp(_mixBuf[i] * gain, -1f, 1f);
-            }
             else
             {
-                for (int i = 0; i < read; i++)
+                int fadeRem = _fadeRemainingFrames;
+                for (int i = 0; i < read; i += 2)
                 {
-                    float s = _mixBuf[i];
-                    if (s > 1f) _mixBuf[i] = 1f;
-                    else if (s < -1f) _mixBuf[i] = -1f;
+                    float env = 1f;
+                    if (fadeRem > 0)
+                    {
+                        env = 1f - (float)fadeRem / AntiPopFadeFrames;
+                        fadeRem--;
+                    }
+                    float g = gain * env;
+                    float l = _mixBuf[i] * g;
+                    float r = (i + 1 < read ? _mixBuf[i + 1] : 0f) * g;
+                    if (useLimiter)
+                    {
+                        if (MathF.Abs(l) > 0.88f) l = MathF.Tanh(l);
+                        if (MathF.Abs(r) > 0.88f) r = MathF.Tanh(r);
+                    }
+                    else
+                    {
+                        l = Math.Clamp(l, -1f, 1f);
+                        r = Math.Clamp(r, -1f, 1f);
+                    }
+                    _mixBuf[i] = l;
+                    if (i + 1 < read) _mixBuf[i + 1] = r;
                 }
+                _fadeRemainingFrames = fadeRem;
             }
 
             Buffer.BlockCopy(_mixBuf, 0, buffer, offset, byteCount);

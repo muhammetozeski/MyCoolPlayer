@@ -24,12 +24,21 @@ public sealed class ToolbarButtonItem
 /// <summary>Catalog definition for a customizable button action.</summary>
 public sealed record ButtonActionSpec(string ActionId, string LabelTr, string LabelEn, bool IsAccent = false, bool ShowText = false);
 
+/// <summary>Named snapshot of window positions and toolbar zones saved inside LayoutConfig.json.</summary>
+public sealed class LayoutPresetSnapshot
+{
+    public string Name { get; set; } = string.Empty;
+    public List<PanelBoxLayout> Panels { get; set; } = [];
+    public Dictionary<string, List<ToolbarButtonItem>> Zones { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+}
+
 /// <summary>Persistent desktop layout &amp; toolbar configuration saved in UserData\LayoutData\LayoutConfig.json.</summary>
 public sealed class WorkspaceLayoutConfig
 {
     public int SchemaVersion { get; set; } = 2;
     public List<PanelBoxLayout> Panels { get; set; } = [];
     public Dictionary<string, List<ToolbarButtonItem>> Zones { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public List<LayoutPresetSnapshot> SavedPresets { get; set; } = [];
 }
 
 /// <summary>
@@ -142,6 +151,45 @@ public static class LayoutService
     {
         CloneDragMode = enabled;
         NotifyChanged();
+    }
+
+    public static void SaveLayoutPreset(string name)
+    {
+        string clean = string.IsNullOrWhiteSpace(name) ? $"Profil {_config.SavedPresets.Count + 1}" : name.Trim();
+        _config.SavedPresets.RemoveAll(p => string.Equals(p.Name, clean, StringComparison.OrdinalIgnoreCase));
+        var snap = new LayoutPresetSnapshot
+        {
+            Name = clean,
+            Panels = [.. _config.Panels.Select(p => new PanelBoxLayout { Id = p.Id, X = p.X, Y = p.Y, Width = p.Width, Height = p.Height, Visible = p.Visible })],
+            Zones = _config.Zones.ToDictionary(
+                kv => kv.Key,
+                kv => kv.Value.Select(b => new ToolbarButtonItem { InstanceId = b.InstanceId, ActionId = b.ActionId }).ToList(),
+                StringComparer.OrdinalIgnoreCase)
+        };
+        _config.SavedPresets.Add(snap);
+        Save();
+        NotifyChanged();
+    }
+
+    public static bool ApplyLayoutPreset(string name)
+    {
+        var snap = _config.SavedPresets.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
+        if (snap is null) return false;
+        _config.Panels = [.. snap.Panels.Select(p => new PanelBoxLayout { Id = p.Id, X = p.X, Y = p.Y, Width = p.Width, Height = p.Height, Visible = p.Visible })];
+        _config.Zones = snap.Zones.ToDictionary(
+            kv => kv.Key,
+            kv => kv.Value.Select(b => new ToolbarButtonItem { InstanceId = b.InstanceId, ActionId = b.ActionId }).ToList(),
+            StringComparer.OrdinalIgnoreCase);
+        Save();
+        NotifyChanged();
+        return true;
+    }
+
+    public static bool DeleteLayoutPreset(string name)
+    {
+        int removed = _config.SavedPresets.RemoveAll(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
+        if (removed > 0) { Save(); NotifyChanged(); }
+        return removed > 0;
     }
 
     public static void UpdatePanelBounds(string panelId, double x, double y, double w, double h, bool save = true)

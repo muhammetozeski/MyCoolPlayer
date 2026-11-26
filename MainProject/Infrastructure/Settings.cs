@@ -47,6 +47,11 @@ public static class Settings
     public static readonly Setting<string> MusicFolders = new("");
     public static readonly Setting<string> LastOpenedFolder = new("");
     public static readonly Setting<bool> AlwaysOnTop = new(false);
+    public static readonly Setting<bool> EnableGlobalMediaKeys = new(true);
+    public static readonly Setting<bool> SoftLimiterEnabled = new(true);
+    public static readonly Setting<bool> ResumeLastSession = new(true);
+    public static readonly Setting<string> LastTrackPath = new("");
+    public static readonly Setting<double> LastTrackPositionSec = new(0.0);
 }
 
 public interface ISetting
