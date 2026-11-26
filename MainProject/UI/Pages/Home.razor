@@ -422,6 +422,7 @@
         </div>
     }
     <div class="mcp-dialog-acts">
+        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(AudioEngine.UpNextQueue.Count < 2)" OnClick="@(() => { AudioEngine.ShuffleUpNext(); ShowToast("Sıradaki kuyruğu karıştırıldı"); })">Karıştır</CoreButton>
         <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(AudioEngine.UpNextQueue.Count == 0)" OnClick="CreatePlaylistFromUpNextQueue">Playliste Dönüştür</CoreButton>
         <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(AudioEngine.UpNextQueue.Count == 0)" OnClick="@(() => { AudioEngine.ClearUpNext(); ShowToast("Kuyruk temizlendi"); })">Temizle</CoreButton>
         <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="@(() => UpNextModalOpen = false)">@Strings.Close</CoreButton>
@@ -747,14 +748,19 @@
                     @if (AudioEngine.CurrentTrack is { } cur)
                     {
                         var desc = FormatCatalog.Describe(cur.Extension);
-                        <span class="mcp-fmt-tag cat-@((int)cur.Category)">@cur.FormatBadge</span>
+                        <button type="button" class="mcp-fmt-tag cat-@((int)cur.Category) clickable"
+                                title="Tıkla: @FormatCatalog.GetCategoryDisplayName(cur.Category) süz · Shift+Tık: Sadece @cur.FormatBadge süz"
+                                @onclick="@(e => OnFormatBadgeClick(e, cur))">@cur.FormatBadge</button>
                         <span class="mcp-now-title clickable"
                               title="Tıkla: Parça adını kopyala · Çift Tık: Parça Bilgisi (@cur.FilePath)"
                               @onclick="CopyCurrentTrackTitle"
                               @ondblclick="@(() => OpenTrackInspector(cur))">@cur.DisplayTitle</span>
                         @if (!string.IsNullOrWhiteSpace(cur.Artist))
                         {
-                            <span class="mcp-now-artist">@cur.Artist</span>
+                            string curArtist = cur.Artist;
+                            <button type="button" class="mcp-now-artist clickable"
+                                    title="Tıkla: Bu sanatçıya göre süz (@curArtist)"
+                                    @onclick="@(() => ToggleArtistFilter(curArtist))">@curArtist</button>
                         }
                         <span class="mcp-now-meta" title="@(LocManager.Current == "tr" ? desc.CultureNoteTr : desc.CultureNoteEn)">
                             @FormatCatalog.GetCategoryDisplayName(cur.Category) · @AudioEngine.ActiveDecoderName
@@ -1150,7 +1156,11 @@
                                 }
                                 @if (!string.IsNullOrWhiteSpace(track.Artist))
                                 {
-                                    <span class="mcp-tartist"> · @track.Artist</span>
+                                    string trArtist = track.Artist;
+                                    <button type="button" class="mcp-tartist clickable"
+                                            title="Tıkla: Bu sanatçıya göre süz (@trArtist)"
+                                            @onclick:stopPropagation="true"
+                                            @onclick="@(() => ToggleArtistFilter(trArtist))"> · @trArtist</button>
                                 }
                             </div>
 

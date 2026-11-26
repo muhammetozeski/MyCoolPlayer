@@ -718,6 +718,11 @@
     .mcp-trow.playing .mcp-tplay { color: @primary; }
     .mcp-tname { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .mcp-tartist { color: @textSecondary; font-weight: 400; font-size: 11px; }
+    .mcp-tartist.clickable, .mcp-now-artist.clickable {
+        background: transparent; border: none; padding: 0; font-family: inherit;
+        cursor: pointer; text-align: left;
+    }
+    .mcp-tartist.clickable:hover, .mcp-now-artist.clickable:hover { color: @primaryLight; text-decoration: underline; }
     .mcp-tfolder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 10.5px; color: @textMuted; }
 
     .mcp-fmt-tag {

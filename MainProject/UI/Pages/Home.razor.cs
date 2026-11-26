@@ -992,6 +992,7 @@ public partial class Home
         }
         items.Add(ContextMenuItem.Sep());
         items.Add(ContextMenuItem.Cmd("Kuyruk Yöneticisini Aç...", () => UpNextModalOpen = true));
+        items.Add(ContextMenuItem.Cmd("Kuyruğu Karıştır", () => { AudioEngine.ShuffleUpNext(); ShowToast("Sıradaki kuyruğu karıştırıldı"); }, disabled: AudioEngine.UpNextQueue.Count < 2));
         items.Add(ContextMenuItem.Cmd("Kuyruktan Yeni Playlist Oluştur", CreatePlaylistFromUpNextQueue, disabled: AudioEngine.UpNextQueue.Count == 0));
         items.Add(ContextMenuItem.Cmd("Sıradakine Geç", () => _ = AudioEngine.NextAsync(), disabled: AudioEngine.UpNextQueue.Count == 0));
         items.Add(ContextMenuItem.Cmd("Kuyruğu Temizle", () => { AudioEngine.ClearUpNext(); ShowToast("Sıradaki kuyruğu temizlendi"); }, danger: true, disabled: AudioEngine.UpNextQueue.Count == 0));
@@ -2255,6 +2256,17 @@ public partial class Home
         else
             SearchQuery = tok;
         ShowToast(string.IsNullOrEmpty(SearchQuery) ? "Puan süzgeci temizlendi" : $"Süzgeç: ★{rating}+");
+    }
+
+    void ToggleArtistFilter(string artist)
+    {
+        string a = artist.Trim();
+        if (a.Length == 0) return;
+        if (string.Equals(SearchQuery.Trim(), a, StringComparison.OrdinalIgnoreCase))
+            SearchQuery = string.Empty;
+        else
+            SearchQuery = a;
+        ShowToast(string.IsNullOrEmpty(SearchQuery) ? "Sanatçı süzgeci temizlendi" : $"Sanatçı süzgeci: {a}");
     }
 
     void CreatePlaylistFromHistory()

@@ -653,6 +653,24 @@ public static class AudioEngine
         NotifyStateChanged();
     }
 
+    public static void ShuffleUpNext()
+    {
+        if (_upNext.Count < 2) return;
+        if (_upNext.Count == 2)
+        {
+            (_upNext[0], _upNext[1]) = (_upNext[1], _upNext[0]);
+            NotifyStateChanged();
+            return;
+        }
+        var rng = Random.Shared;
+        for (int i = _upNext.Count - 1; i > 0; i--)
+        {
+            int j = rng.Next(i + 1);
+            (_upNext[i], _upNext[j]) = (_upNext[j], _upNext[i]);
+        }
+        NotifyStateChanged();
+    }
+
     public static void ClearHistory()
     {
         if (_history.Count == 0 && _historyEntries.Count == 0) return;
