@@ -43,6 +43,7 @@ public static class PlaylistService
         int TotalPlays,
         TimeSpan TotalDuration,
         Dictionary<AudioFormatCategory, int> CategoryCounts,
+        Dictionary<string, int> ExtensionCounts,
         List<TrackItem> TopPlayed);
 
     public static IReadOnlyList<PlaylistDocument> Playlists => _playlists;
@@ -103,6 +104,12 @@ public static class PlaylistService
         _selectedTracks.Clear();
         _selectionAnchor = null;
         SelectedTrack = null;
+        string targetId = playlist?.Id ?? string.Empty;
+        if (!string.Equals(Settings.LastActivePlaylistId.Value, targetId, StringComparison.Ordinal))
+        {
+            Settings.LastActivePlaylistId.Value = targetId;
+            try { SettingsManager.SaveSettings(); } catch { }
+        }
         try { ActiveSelectionChanged?.Invoke(); } catch { }
     }
 
@@ -205,7 +212,12 @@ public static class PlaylistService
         _playlists.RemoveAt(fromIndex);
         _playlists.Insert(toIndex, item);
         if (ActivePlaylist is null || !_playlists.Contains(ActivePlaylist))
-            ActivePlaylist = _playlists.FirstOrDefault();
+        {
+            string savedId = Settings.LastActivePlaylistId.Value;
+            ActivePlaylist = (!string.IsNullOrWhiteSpace(savedId)
+                ? _playlists.FirstOrDefault(p => string.Equals(p.Id, savedId, StringComparison.OrdinalIgnoreCase))
+                : null) ?? _playlists.FirstOrDefault();
+        }
 
         NotifyChanged();
         try { ActiveSelectionChanged?.Invoke(); } catch { }
@@ -261,7 +273,12 @@ public static class PlaylistService
         }
 
         if (ActivePlaylist is null || !_playlists.Contains(ActivePlaylist))
-            ActivePlaylist = _playlists.FirstOrDefault();
+        {
+            string savedId = Settings.LastActivePlaylistId.Value;
+            ActivePlaylist = (!string.IsNullOrWhiteSpace(savedId)
+                ? _playlists.FirstOrDefault(p => string.Equals(p.Id, savedId, StringComparison.OrdinalIgnoreCase))
+                : null) ?? _playlists.FirstOrDefault();
+        }
 
         NotifyChanged();
         try { ActiveSelectionChanged?.Invoke(); } catch { }
@@ -302,7 +319,12 @@ public static class PlaylistService
         playlist.Name = newName.Trim();
         SavePlaylist(playlist);
         if (ActivePlaylist is null || !_playlists.Contains(ActivePlaylist))
-            ActivePlaylist = _playlists.FirstOrDefault();
+        {
+            string savedId = Settings.LastActivePlaylistId.Value;
+            ActivePlaylist = (!string.IsNullOrWhiteSpace(savedId)
+                ? _playlists.FirstOrDefault(p => string.Equals(p.Id, savedId, StringComparison.OrdinalIgnoreCase))
+                : null) ?? _playlists.FirstOrDefault();
+        }
 
         NotifyChanged();
         try { ActiveSelectionChanged?.Invoke(); } catch { }
@@ -325,7 +347,12 @@ public static class PlaylistService
         playlist.HotkeySlot = slot;
         SavePlaylist(playlist);
         if (ActivePlaylist is null || !_playlists.Contains(ActivePlaylist))
-            ActivePlaylist = _playlists.FirstOrDefault();
+        {
+            string savedId = Settings.LastActivePlaylistId.Value;
+            ActivePlaylist = (!string.IsNullOrWhiteSpace(savedId)
+                ? _playlists.FirstOrDefault(p => string.Equals(p.Id, savedId, StringComparison.OrdinalIgnoreCase))
+                : null) ?? _playlists.FirstOrDefault();
+        }
 
         NotifyChanged();
         try { ActiveSelectionChanged?.Invoke(); } catch { }
@@ -425,7 +452,12 @@ public static class PlaylistService
         _selectedTracks.Remove(removed);
         SavePlaylist(playlist);
         if (ActivePlaylist is null || !_playlists.Contains(ActivePlaylist))
-            ActivePlaylist = _playlists.FirstOrDefault();
+        {
+            string savedId = Settings.LastActivePlaylistId.Value;
+            ActivePlaylist = (!string.IsNullOrWhiteSpace(savedId)
+                ? _playlists.FirstOrDefault(p => string.Equals(p.Id, savedId, StringComparison.OrdinalIgnoreCase))
+                : null) ?? _playlists.FirstOrDefault();
+        }
 
         NotifyChanged();
         try { ActiveSelectionChanged?.Invoke(); } catch { }
@@ -461,7 +493,12 @@ public static class PlaylistService
         playlist.Tracks.Insert(toIndex, item);
         SavePlaylist(playlist);
         if (ActivePlaylist is null || !_playlists.Contains(ActivePlaylist))
-            ActivePlaylist = _playlists.FirstOrDefault();
+        {
+            string savedId = Settings.LastActivePlaylistId.Value;
+            ActivePlaylist = (!string.IsNullOrWhiteSpace(savedId)
+                ? _playlists.FirstOrDefault(p => string.Equals(p.Id, savedId, StringComparison.OrdinalIgnoreCase))
+                : null) ?? _playlists.FirstOrDefault();
+        }
 
         NotifyChanged();
         try { ActiveSelectionChanged?.Invoke(); } catch { }
@@ -905,6 +942,7 @@ public static class PlaylistService
         int guidCovered = 0, highRated = 0, totalPlays = 0;
         double totalSec = 0;
         Dictionary<AudioFormatCategory, int> cats = [];
+        Dictionary<string, int> exts = new(StringComparer.OrdinalIgnoreCase);
 
         foreach (var pl in _playlists)
         {
@@ -918,6 +956,9 @@ public static class PlaylistService
                 totalPlays += Math.Max(0, t.PlayCount);
                 if (t.DurationSeconds > 0) totalSec += t.DurationSeconds;
                 cats[t.Category] = cats.TryGetValue(t.Category, out int c) ? c + 1 : 1;
+                string badge = t.FormatBadge;
+                if (!string.IsNullOrWhiteSpace(badge))
+                    exts[badge] = exts.TryGetValue(badge, out int ec) ? ec + 1 : 1;
             }
         }
 
@@ -929,7 +970,7 @@ public static class PlaylistService
 
         return new LibraryOverviewStats(
             _playlists.Count, unique.Count, guidCovered, highRated, totalPlays,
-            TimeSpan.FromSeconds(totalSec), cats, top);
+            TimeSpan.FromSeconds(totalSec), cats, exts, top);
     }
 
     public static TrackCueBookmark AddTrackBookmark(TrackItem track, double seconds, string? label = null)

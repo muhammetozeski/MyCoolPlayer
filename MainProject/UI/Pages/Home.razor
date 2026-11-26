@@ -327,6 +327,17 @@
                 }
             </div>
         }
+        @if (lib.ExtensionCounts.Count > 0)
+        {
+            <div class="mcp-stats-cats">
+                @foreach (var kv in lib.ExtensionCounts.OrderByDescending(x => x.Value).Take(6))
+                {
+                    string extBadge = kv.Key;
+                    <button type="button" class="mcp-stat-pill jump" title="Tıkla: Sadece .@extBadge parçalarını süz"
+                            @onclick="@(() => JumpFromLibraryStatsExtension(extBadge))">.@extBadge: @kv.Value</button>
+                }
+            </div>
+        }
         @if (lib.TopPlayed.Count > 0)
         {
             <div class="mcp-top-list">
@@ -452,6 +463,7 @@
                     <button type="button" class="mcp-vmode" title="Sonraki parçayı incele" @onclick="@(() => StepInspectedTrack(+1))">›</button>
                 }
                 <button type="button" class="mcp-vmode" title="Bu parçayı oynat" @onclick="@(() => PlayTrackFromActivePlaylistAsync(tr))">▶</button>
+                <button type="button" class="mcp-vmode" title="Sol Tık: Sıradaki Çal kuyruğuna ekle · Shift+Tık: Hemen Sonraki yap" @onclick="@(e => OnInspectorQueueClick(e, tr))">+Q</button>
                 <div class="mcp-insp-stars" title="Puan ver (aynı yıldıza tekrar tıkla: temizle)">
                     @for (int st = 1; st <= 5; st++)
                     {

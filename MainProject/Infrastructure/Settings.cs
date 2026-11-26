@@ -60,6 +60,7 @@ public static class Settings
     public static readonly Setting<bool> ResumeLastSession = new(true);
     public static readonly Setting<string> LastTrackPath = new("");
     public static readonly Setting<double> LastTrackPositionSec = new(0.0);
+    public static readonly Setting<string> LastActivePlaylistId = new("");
     public static readonly Setting<bool> EqEnabled = new(false);
     public static readonly Setting<string> EqPresetName = new("Flat");
     public static readonly Setting<string> EqBandGains = new("0,0,0,0,0,0,0,0,0,0");

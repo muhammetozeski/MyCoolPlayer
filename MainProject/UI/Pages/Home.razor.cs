@@ -1126,6 +1126,35 @@ public partial class Home
         SetCategoryFilter(category);
     }
 
+    void JumpFromLibraryStatsExtension(string extBadge)
+    {
+        LibraryStatsModalData = null;
+        string clean = extBadge.Trim().TrimStart('.');
+        if (clean.Length == 0) return;
+        if (ActivePlaylist is null || !ActivePlaylist.Tracks.Any(t => string.Equals(t.FormatBadge, clean, StringComparison.OrdinalIgnoreCase)))
+        {
+            var bestPl = PlaylistService.Playlists
+                .OrderByDescending(p => p.Tracks.Count(t => string.Equals(t.FormatBadge, clean, StringComparison.OrdinalIgnoreCase)))
+                .FirstOrDefault(p => p.Tracks.Any(t => string.Equals(t.FormatBadge, clean, StringComparison.OrdinalIgnoreCase)));
+            if (bestPl is not null) PlaylistService.SetActivePlaylist(bestPl);
+        }
+        ClearTrackFilters();
+        SearchQuery = "fmt:" + clean.ToLowerInvariant();
+        ShowToast($"Uzantı süzgeci: .{clean.ToUpperInvariant()}");
+    }
+
+    void OnInspectorQueueClick(MouseEventArgs e, TrackItem track)
+    {
+        if (e.ShiftKey)
+        {
+            AudioEngine.PlayNextInQueue(track);
+            ShowToast($"Hemen sonraki: {track.DisplayTitle}");
+            return;
+        }
+        AudioEngine.EnqueueUpNext(track);
+        ShowToast($"Kuyruğa eklendi: {track.DisplayTitle}");
+    }
+
     void CreatePlaylistFromSameFolder(TrackItem track)
     {
         string? dir = Path.GetDirectoryName(track.FilePath);
