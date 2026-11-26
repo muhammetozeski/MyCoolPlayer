@@ -1192,6 +1192,28 @@ public static class PlaylistService
         Log($"Exported PLS '{targetPath}' ({playlist.Tracks.Count} tracks)", isRun: IsLogEnabled);
     }
 
+    /// <summary>Exports a playlist in PotPlayer .dpl format for full round-trip compatibility.</summary>
+    public static void ExportDpl(PlaylistDocument playlist, string targetPath)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("DAUMPLAYLIST");
+        sb.AppendLine("playtime=0");
+        sb.AppendLine("topindex=0");
+        sb.AppendLine("saveplaypos=0");
+        for (int i = 0; i < playlist.Tracks.Count; i++)
+        {
+            var t = playlist.Tracks[i];
+            int n = i + 1;
+            sb.AppendLine($"{n}*file*{t.FilePath}");
+            sb.AppendLine($"{n}*title*{t.DisplayTitle}");
+            if (t.DurationSeconds > 0)
+                sb.AppendLine($"{n}*duration2*{(long)Math.Round(t.DurationSeconds * 1000.0)}");
+            sb.AppendLine($"{n}*played*0");
+        }
+        File.WriteAllText(targetPath, sb.ToString(), new UTF8Encoding(true));
+        Log($"Exported DPL '{targetPath}' ({playlist.Tracks.Count} tracks)", isRun: IsLogEnabled);
+    }
+
     public static string FormatPlaylistAsText(PlaylistDocument playlist)
     {
         var sb = new StringBuilder();

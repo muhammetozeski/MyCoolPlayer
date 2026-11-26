@@ -632,7 +632,9 @@ public partial class Home
             }
         }));
         items.Add(ContextMenuItem.Cmd("Aynı Klasördeki Tüm Müzikleri Ekle", () => AddSiblingTracksFromFolder(track)));
-        items.Add(ContextMenuItem.CmdAsync("Dosyayı Klasöre Kopyala...", () => CopyTrackFileToFolderAsync(track), disabled: !File.Exists(track.FilePath)));
+        items.Add(selected is not null
+            ? ContextMenuItem.CmdAsync($"Seçili {selected.Count} Parçayı Klasöre Kopyala...", () => CopyTracksToFolderAsync(selected))
+            : ContextMenuItem.CmdAsync("Dosyayı Klasöre Kopyala...", () => CopyTracksToFolderAsync([track]), disabled: !File.Exists(track.FilePath)));
         items.Add(ContextMenuItem.CmdAsync("Parçayı .wav Olarak Dönüştür...", () => ExportTrackToWavAsync(track, null, null)));
         var memberLists = PlaylistService.GetPlaylistsContaining(track);
         if (memberLists.Count >= 2)
@@ -762,6 +764,7 @@ public partial class Home
         items.Add(ContextMenuItem.CmdAsync(".mcppl Olarak Dışa Aktar", () => ExportPlaylistMcpplAsync(pl)));
         items.Add(ContextMenuItem.CmdAsync(".m3u8 Olarak Dışa Aktar", () => ExportPlaylistM3u8Async(pl)));
         items.Add(ContextMenuItem.CmdAsync(".pls Olarak Dışa Aktar", () => ExportPlaylistPlsAsync(pl)));
+        items.Add(ContextMenuItem.CmdAsync(".dpl (PotPlayer) Olarak Dışa Aktar", () => ExportPlaylistDplAsync(pl)));
         items.Add(ContextMenuItem.Cmd("Metin Listesi Olarak Kopyala", () => { WindowHostBridge.CopyTextToClipboard?.Invoke(PlaylistService.FormatPlaylistAsText(pl)); ShowToast($"'{pl.Name}' panoya kopyalandı"); }));
         items.Add(ContextMenuItem.CmdAsync("Dosyalarla Klasöre Paketle (USB)...", () => ExportPlaylistBundleAsync(pl)));
         items.Add(ContextMenuItem.Cmd("Dosyayı Klasörde Göster", () => WindowHostBridge.OpenInExplorer?.Invoke(pl.FilePath)));
@@ -2074,6 +2077,15 @@ public partial class Home
         ShowToast($"Dışa aktarıldı: {Path.GetFileName(target)}");
     }
 
+    async Task ExportPlaylistDplAsync(PlaylistDocument? pl)
+    {
+        if (pl is null || WindowHostBridge.PickSaveFileAsync is null) return;
+        string? target = await WindowHostBridge.PickSaveFileAsync(pl.Name, ".dpl");
+        if (string.IsNullOrWhiteSpace(target)) return;
+        PlaylistService.ExportDpl(pl, target);
+        ShowToast($"PotPlayer .dpl aktarıldı: {Path.GetFileName(target)}");
+    }
+
     async Task PlayRandomDiscoveryAsync()
     {
         var pool = FilteredTracks.Where(t => !t.IsMissing).ToList();
@@ -2123,23 +2135,29 @@ public partial class Home
         ShowToast($"'{created.Name}' ({created.Tracks.Count} ortak parça) oluşturuldu");
     }
 
-    async Task CopyTrackFileToFolderAsync(TrackItem track)
+    async Task CopyTracksToFolderAsync(List<TrackItem> tracks)
     {
-        if (!File.Exists(track.FilePath) || WindowHostBridge.PickFolderAsync is null) return;
+        var existing = tracks.Where(t => File.Exists(t.FilePath)).ToList();
+        if (existing.Count == 0 || WindowHostBridge.PickFolderAsync is null) return;
         string? folder = await WindowHostBridge.PickFolderAsync();
         if (string.IsNullOrWhiteSpace(folder)) return;
         try
         {
-            string fileName = Path.GetFileName(track.FilePath);
-            string dst = Path.Combine(folder, fileName);
-            int n = 2;
-            while (File.Exists(dst))
+            int copied = 0;
+            string? lastDst = null;
+            foreach (var track in existing)
             {
-                dst = Path.Combine(folder, $"{Path.GetFileNameWithoutExtension(fileName)} ({n++}){Path.GetExtension(fileName)}");
+                string fileName = Path.GetFileName(track.FilePath);
+                string dst = Path.Combine(folder, fileName);
+                int n = 2;
+                while (File.Exists(dst))
+                    dst = Path.Combine(folder, $"{Path.GetFileNameWithoutExtension(fileName)} ({n++}){Path.GetExtension(fileName)}");
+                File.Copy(track.FilePath, dst, overwrite: false);
+                lastDst = dst;
+                copied++;
             }
-            File.Copy(track.FilePath, dst, overwrite: false);
-            ShowToast($"Kopyalandı: {Path.GetFileName(dst)}");
-            WindowHostBridge.OpenInExplorer?.Invoke(dst);
+            ShowToast(copied == 1 ? $"Kopyalandı: {Path.GetFileName(lastDst)}" : $"{copied} dosya kopyalandı");
+            if (lastDst is not null) WindowHostBridge.OpenInExplorer?.Invoke(lastDst);
         }
         catch (Exception ex)
         {
