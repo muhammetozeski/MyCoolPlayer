@@ -67,7 +67,11 @@ public partial class Home
     PlaylistDocument? ActivePlaylist => PlaylistService.ActivePlaylist ?? PlaylistService.Playlists.FirstOrDefault();
     TrackItem? SelectedTrack => PlaylistService.SelectedTrack;
 
-    string SearchQuery { get; set; } = string.Empty;
+    string SearchQuery
+    {
+        get => PlaylistService.TrackSearchQuery;
+        set => PlaylistService.SetTrackSearchQuery(value);
+    }
     string PlaylistSearchQuery { get; set; } = string.Empty;
     string NewPlaylistName { get; set; } = string.Empty;
     bool ShowNewPlaylistInput { get; set; }
@@ -91,6 +95,9 @@ public partial class Home
     int ActiveSettingsTab { get; set; }
     TrackItem? NoteEditingTrack { get; set; }
     string NoteEditValue { get; set; } = string.Empty;
+    TrackItem? NamedBookmarkTrack { get; set; }
+    double NamedBookmarkSeconds { get; set; }
+    string NamedBookmarkLabel { get; set; } = string.Empty;
     bool ShortcutsModalOpen { get; set; }
     bool SidecarModalOpen { get; set; }
     bool HistoryModalOpen { get; set; }
@@ -102,9 +109,9 @@ public partial class Home
 
     sealed record PaletteEntry(string Kind, string Title, string Subtitle, Func<Task> Run);
 
-    AudioFormatCategory? ActiveCategoryFilter { get; set; }
-    bool OnlyMissingFilter { get; set; }
-    bool OnlyHighRatedFilter { get; set; }
+    AudioFormatCategory? ActiveCategoryFilter => PlaylistService.ActiveCategoryFilter;
+    bool OnlyMissingFilter => PlaylistService.OnlyMissingFilter;
+    bool OnlyHighRatedFilter => PlaylistService.OnlyHighRatedFilter;
     bool HasActiveTrackFilter => ActiveCategoryFilter is not null || OnlyMissingFilter || OnlyHighRatedFilter;
     string ActiveTrackFilterLabel => OnlyMissingFilter ? "Eksik" : (OnlyHighRatedFilter ? "★4+" : (ActiveCategoryFilter is { } c ? GetCategoryShortName(c) : string.Empty));
 
@@ -813,6 +820,7 @@ public partial class Home
         List<ContextMenuItem> items =
         [
             ContextMenuItem.Cmd("Bu Saniyeye Yer İmi Ekle", AddCurrentTrackBookmark, "B", disabled: cur is null || !AudioEngine.CanSeek || AudioEngine.Duration <= TimeSpan.Zero),
+            ContextMenuItem.Cmd("İsimli Yer İmi Ekle...", OpenNamedBookmarkDialog, "Shift+B", disabled: cur is null || !AudioEngine.CanSeek || AudioEngine.Duration <= TimeSpan.Zero),
             ContextMenuItem.Cmd("A-B Döngüsü (A → B → Temizle)", () => AudioEngine.CycleAbLoop(), disabled: !AudioEngine.CanSeek),
             ContextMenuItem.CmdAsync("A-B Aralığını .wav Klip Kaydet...", () => ExportTrackToWavAsync(cur, AudioEngine.LoopA, AudioEngine.LoopB), disabled: cur is null || AudioEngine.LoopA is null || AudioEngine.LoopB is null),
             ContextMenuItem.Cmd("Başa Sar (00:00)", () => AudioEngine.Seek(TimeSpan.Zero), disabled: !AudioEngine.CanSeek)
@@ -910,6 +918,59 @@ public partial class Home
         if (cur is null || AudioEngine.Duration <= TimeSpan.Zero) return;
         var bm = PlaylistService.AddTrackBookmark(cur, AudioEngine.Position.TotalSeconds);
         ShowToast($"Yer imi eklendi: {bm.Label}");
+    }
+
+    void OpenNamedBookmarkDialog()
+    {
+        var cur = AudioEngine.CurrentTrack;
+        if (cur is null || AudioEngine.Duration <= TimeSpan.Zero) return;
+        NamedBookmarkTrack = cur;
+        NamedBookmarkSeconds = AudioEngine.Position.TotalSeconds;
+        var existing = cur.Bookmarks.FirstOrDefault(b => Math.Abs(b.Seconds - NamedBookmarkSeconds) < 0.75);
+        NamedBookmarkLabel = existing?.Label ?? string.Empty;
+    }
+
+    void CancelNamedBookmark() => NamedBookmarkTrack = null;
+
+    void OnNamedBookmarkKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") ConfirmNamedBookmark();
+        else if (e.Key == "Escape") CancelNamedBookmark();
+    }
+
+    void ConfirmNamedBookmark()
+    {
+        if (NamedBookmarkTrack is { } tr)
+        {
+            string timeTag = TrackItem.FormatTime(TimeSpan.FromSeconds(NamedBookmarkSeconds));
+            string finalLabel = string.IsNullOrWhiteSpace(NamedBookmarkLabel)
+                ? timeTag
+                : $"{NamedBookmarkLabel.Trim()} ({timeTag})";
+            var bm = PlaylistService.AddTrackBookmark(tr, NamedBookmarkSeconds, finalLabel);
+            ShowToast($"Yer imi kaydedildi: {bm.Label}");
+        }
+        NamedBookmarkTrack = null;
+    }
+
+    async Task PlayTrackAtBookmarkAsync(TrackItem track, double seconds, string label)
+    {
+        CloseTrackInspector();
+        await PlayTrackFromActivePlaylistAsync(track);
+        AudioEngine.Seek(TimeSpan.FromSeconds(seconds));
+        ShowToast($"Yer imi: {label}");
+    }
+
+    void JumpFromLibraryStatsCategory(AudioFormatCategory category)
+    {
+        LibraryStatsModalData = null;
+        if (ActivePlaylist is null || !ActivePlaylist.Tracks.Any(t => t.Category == category))
+        {
+            var bestPl = PlaylistService.Playlists
+                .OrderByDescending(p => p.Tracks.Count(t => t.Category == category))
+                .FirstOrDefault(p => p.Tracks.Any(t => t.Category == category));
+            if (bestPl is not null) PlaylistService.SetActivePlaylist(bestPl);
+        }
+        SetCategoryFilter(category);
     }
 
     static string FormatFileSize(long bytes)
@@ -1866,13 +1927,7 @@ public partial class Home
             PlaylistService.SetSelectedTrack(track);
     }
 
-    void SetCategoryFilter(AudioFormatCategory? category)
-    {
-        ActiveCategoryFilter = category;
-        OnlyMissingFilter = false;
-        OnlyHighRatedFilter = false;
-        RefreshFilteredTracks();
-    }
+    void SetCategoryFilter(AudioFormatCategory? category) => PlaylistService.SetTrackCategoryFilter(category);
 
     void ToggleCategoryFilter(AudioFormatCategory category)
     {
@@ -1941,27 +1996,11 @@ public partial class Home
         }
     }
 
-    void SetMissingOnlyFilter(bool on)
-    {
-        OnlyMissingFilter = on;
-        if (on) { ActiveCategoryFilter = null; OnlyHighRatedFilter = false; }
-        RefreshFilteredTracks();
-    }
+    void SetMissingOnlyFilter(bool on) => PlaylistService.SetTrackMissingOnlyFilter(on);
 
-    void SetHighRatedOnlyFilter(bool on)
-    {
-        OnlyHighRatedFilter = on;
-        if (on) { ActiveCategoryFilter = null; OnlyMissingFilter = false; }
-        RefreshFilteredTracks();
-    }
+    void SetHighRatedOnlyFilter(bool on) => PlaylistService.SetTrackHighRatedOnlyFilter(on);
 
-    void ClearTrackFilters()
-    {
-        ActiveCategoryFilter = null;
-        OnlyMissingFilter = false;
-        OnlyHighRatedFilter = false;
-        RefreshFilteredTracks();
-    }
+    void ClearTrackFilters() => PlaylistService.ClearTrackFilters();
 
     void OpenPlaylistStatsModal(PlaylistDocument pl)
     {
@@ -2586,7 +2625,11 @@ public partial class Home
                 if (key is "m" or "M") ToggleMute();
                 else if (key is "n" or "N") await NextTrackAsync();
                 else if (key is "p" or "P") await PreviousTrackAsync();
-                else if (key is "b" or "B") AddCurrentTrackBookmark();
+                else if (key is "b" or "B")
+                {
+                    if (shift) OpenNamedBookmarkDialog();
+                    else AddCurrentTrackBookmark();
+                }
                 else if (key is "g" or "G") await ScrollToPlayingTrackAsync();
                 else if (key is "r" or "R") await PlayRandomDiscoveryAsync();
                 else if (key is "j" or "J") await StepSelectedTrackAsync(+1);

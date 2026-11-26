@@ -299,7 +299,9 @@
             <div class="mcp-stats-cats">
                 @foreach (var kv in lib.CategoryCounts.OrderByDescending(x => x.Value))
                 {
-                    <span class="mcp-stat-pill cat-@((int)kv.Key)">@GetCategoryShortName(kv.Key): @kv.Value</span>
+                    var cat = kv.Key;
+                    <button type="button" class="mcp-stat-pill jump cat-@((int)cat)" title="Tıkla: Bu kategoriye göre süz"
+                            @onclick="@(() => JumpFromLibraryStatsCategory(cat))">@GetCategoryShortName(cat): @kv.Value</button>
                 }
             </div>
         }
@@ -446,12 +448,31 @@
             {
                 <div class="mcp-insp-row span2"><span>Not / Etiketler</span><span class="mcp-insp-val">@tr.Note</span></div>
             }
+            @if (tr.Bookmarks.Count > 0)
+            {
+                <div class="mcp-insp-row">
+                    <span>Yer İmleri (@tr.Bookmarks.Count)</span>
+                    <div class="mcp-insp-badges">
+                        @foreach (var bm in tr.Bookmarks.ToList())
+                        {
+                            double sec = bm.Seconds;
+                            string lbl = bm.Label;
+                            <span class="mcp-bm-chip">
+                                <button type="button" class="mcp-bm-go" title="@TrackItem.FormatTime(TimeSpan.FromSeconds(sec)) konumundan başlat"
+                                        @onclick="@(() => PlayTrackAtBookmarkAsync(tr, sec, lbl))">⚑ @lbl</button>
+                                <button type="button" class="mcp-bm-del" title="Yer imini sil"
+                                        @onclick="@(() => { PlaylistService.RemoveTrackBookmark(tr, sec); ShowToast($"Yer imi silindi: {lbl}"); })">×</button>
+                            </span>
+                        }
+                    </div>
+                </div>
+            }
             @{
                 var memberLists = PlaylistService.GetPlaylistsContaining(tr);
             }
             @if (memberLists.Count > 0)
             {
-                <div class="mcp-insp-row span2">
+                <div class="mcp-insp-row @(tr.Bookmarks.Count == 0 ? "span2" : "")">
                     <span>Bulunduğu Playlistler (@memberLists.Count)</span>
                     <div class="mcp-insp-badges">
                         @foreach (var ml in memberLists)
@@ -527,6 +548,25 @@
     <div class="mcp-dialog-acts">
         <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="CancelEditTrackNote">@Strings.Cancel</CoreButton>
         <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="ConfirmEditTrackNote">@Strings.Save</CoreButton>
+    </div>
+</CoreModal>
+
+<!-- ==================== TEMPLATE CoreModal: NAMED BOOKMARK (SHIFT+B) ==================== -->
+<CoreModal IsVisible="@(NamedBookmarkTrack is not null)"
+           Appearance="ControlAppearance.Compact"
+           ContentClass="mcp-dialog"
+           OnBackdropClick="CancelNamedBookmark">
+    <h3>İsimli Yer İmi · @TrackItem.FormatTime(TimeSpan.FromSeconds(NamedBookmarkSeconds))</h3>
+    <p class="mcp-muted">@NamedBookmarkTrack?.DisplayTitle</p>
+    <CoreInput IsGrouped="false"
+               Placeholder="örn. Drop, Solo, Nakarat, Pattern 12"
+               Value="@NamedBookmarkLabel"
+               ValueChanged="@(v => NamedBookmarkLabel = v ?? string.Empty)"
+               CustomClass="mcp-raw-input"
+               @onkeydown="OnNamedBookmarkKeyDown" />
+    <div class="mcp-dialog-acts">
+        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="CancelNamedBookmark">@Strings.Cancel</CoreButton>
+        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="ConfirmNamedBookmark">@Strings.Save</CoreButton>
     </div>
 </CoreModal>
 

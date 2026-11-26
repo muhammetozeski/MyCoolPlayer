@@ -633,6 +633,18 @@
     }
     .mcp-insp-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
     .mcp-insp-badges { display: flex; flex-wrap: wrap; gap: 5px; }
+    .mcp-bm-chip {
+        display: inline-flex; align-items: center; border-radius: 4px; overflow: hidden;
+        border: 1px solid @primary; background: @surfTint;
+    }
+    .mcp-bm-go, .mcp-bm-del {
+        border: none; outline: none; background: transparent; color: @primaryLight;
+        font-family: inherit; font-size: 10px; font-weight: 700; cursor: pointer;
+        padding: 2px 6px; line-height: 1.2;
+    }
+    .mcp-bm-go:hover { background: @primary; color: #FFFFFF; }
+    .mcp-bm-del { padding: 2px 5px; opacity: 0.75; border-left: 1px solid rgba(255,255,255,0.12); }
+    .mcp-bm-del:hover { background: #EF4444; color: #FFFFFF; opacity: 1; }
 
     .mcp-shade-bar {
         height: 44px; width: 100%;

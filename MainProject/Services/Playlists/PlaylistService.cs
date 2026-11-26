@@ -48,10 +48,52 @@ public static class PlaylistService
     public static PlaylistDocument? ActivePlaylist { get; private set; }
     public static TrackItem? SelectedTrack { get; private set; }
     public static IReadOnlyCollection<TrackItem> SelectedTracks => _selectedTracks;
+    public static AudioFormatCategory? ActiveCategoryFilter { get; private set; }
+    public static bool OnlyMissingFilter { get; private set; }
+    public static bool OnlyHighRatedFilter { get; private set; }
+    public static string TrackSearchQuery { get; private set; } = string.Empty;
     public static bool CanUndo => _undoStack.Count > 0;
     public static string? LastUndoLabel => _undoStack.Count > 0 ? _undoStack.Peek().Label : null;
     public static event Action? PlaylistsChanged;
     public static event Action? ActiveSelectionChanged;
+
+    public static void SetTrackCategoryFilter(AudioFormatCategory? category)
+    {
+        ActiveCategoryFilter = category;
+        OnlyMissingFilter = false;
+        OnlyHighRatedFilter = false;
+        try { ActiveSelectionChanged?.Invoke(); } catch { }
+    }
+
+    public static void SetTrackMissingOnlyFilter(bool on)
+    {
+        OnlyMissingFilter = on;
+        if (on) { ActiveCategoryFilter = null; OnlyHighRatedFilter = false; }
+        try { ActiveSelectionChanged?.Invoke(); } catch { }
+    }
+
+    public static void SetTrackHighRatedOnlyFilter(bool on)
+    {
+        OnlyHighRatedFilter = on;
+        if (on) { ActiveCategoryFilter = null; OnlyMissingFilter = false; }
+        try { ActiveSelectionChanged?.Invoke(); } catch { }
+    }
+
+    public static void SetTrackSearchQuery(string? query)
+    {
+        string normalized = query ?? string.Empty;
+        if (string.Equals(TrackSearchQuery, normalized, StringComparison.Ordinal)) return;
+        TrackSearchQuery = normalized;
+        try { ActiveSelectionChanged?.Invoke(); } catch { }
+    }
+
+    public static void ClearTrackFilters()
+    {
+        ActiveCategoryFilter = null;
+        OnlyMissingFilter = false;
+        OnlyHighRatedFilter = false;
+        try { ActiveSelectionChanged?.Invoke(); } catch { }
+    }
 
     public static void SetActivePlaylist(PlaylistDocument? playlist)
     {
@@ -849,7 +891,12 @@ public static class PlaylistService
 
         void ApplyTo(TrackItem target)
         {
-            if (target.Bookmarks.Any(b => Math.Abs(b.Seconds - cleanSec) < 0.75)) return;
+            var existing = target.Bookmarks.FirstOrDefault(b => Math.Abs(b.Seconds - cleanSec) < 0.75);
+            if (existing is not null)
+            {
+                if (!string.IsNullOrWhiteSpace(label)) existing.Label = cleanLabel;
+                return;
+            }
             target.Bookmarks.Add(new TrackCueBookmark { Seconds = cleanSec, Label = cleanLabel });
             target.Bookmarks.Sort((a, b) => a.Seconds.CompareTo(b.Seconds));
         }
