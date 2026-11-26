@@ -500,7 +500,7 @@ public static class PlaylistService
     public static void SortTracks(PlaylistDocument playlist, string sortKey)
     {
         if (playlist.Tracks.Count <= 1) return;
-        PushUndo(playlist, sortKey == "shuffle" ? "Listeyi karıştırma" : "Sıralama");
+        PushUndo(playlist, sortKey switch { "shuffle" => "Listeyi karıştırma", "reverse" => "Sırayı tersine çevirme", _ => "Sıralama" });
         playlist.Tracks = sortKey switch
         {
             "title-asc" => [.. playlist.Tracks.OrderBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
@@ -512,6 +512,7 @@ public static class PlaylistService
             "rating" => [.. playlist.Tracks.OrderByDescending(t => t.Rating).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
             "duration" => [.. playlist.Tracks.OrderByDescending(t => t.DurationSeconds).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
             "shuffle" => ShuffleList(playlist.Tracks),
+            "reverse" => [.. playlist.Tracks.AsEnumerable().Reverse()],
             _ => playlist.Tracks
         };
         SavePlaylist(playlist);

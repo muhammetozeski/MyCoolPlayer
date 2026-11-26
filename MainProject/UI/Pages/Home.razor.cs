@@ -542,6 +542,7 @@ public partial class Home
             ContextMenuItem.Cmd("En Çok Dinlenenler", () => { if (pl is not null) PlaylistService.SortTracks(pl, "plays"); }, disabled: pl is null),
             ContextMenuItem.Cmd("Süreye Göre (Uzundan Kısaya)", () => { if (pl is not null) PlaylistService.SortTracks(pl, "duration"); }, disabled: pl is null),
             ContextMenuItem.Cmd("Kalıcı Karıştır", () => { if (pl is not null) { PlaylistService.SortTracks(pl, "shuffle"); ShowToast("Liste karıştırıldı"); } }, disabled: pl is null),
+            ContextMenuItem.Cmd("Sırayı Tersine Çevir", () => { if (pl is not null) { PlaylistService.SortTracks(pl, "reverse"); ShowToast("Liste sırası tersine çevrildi (Ctrl+Z)"); } }, disabled: pl is null),
             ContextMenuItem.Sep(),
             ContextMenuItem.Cmd("Tümünü Seç", () => { PlaylistService.SelectAllTracks(FilteredTracks); ShowToast($"{FilteredTracks.Count} parça seçildi"); }, "Ctrl+A", disabled: FilteredTracks.Count == 0),
             ContextMenuItem.Cmd($"Süzülen {FilteredTracks.Count} Parçadan Yeni Playlist", CreatePlaylistFromFilteredTracks, disabled: FilteredTracks.Count == 0 || (!HasActiveTrackFilter && string.IsNullOrWhiteSpace(SearchQuery))),
@@ -732,6 +733,7 @@ public partial class Home
             ContextMenuItem.Cmd("Ada Göre Sırala (A–Z)", () => PlaylistService.SortTracks(pl, "title-asc")),
             ContextMenuItem.Cmd("Formata Göre Sırala", () => PlaylistService.SortTracks(pl, "format")),
             ContextMenuItem.Cmd("Listeyi Kalıcı Karıştır", () => { PlaylistService.SortTracks(pl, "shuffle"); ShowToast("Liste karıştırıldı"); }),
+            ContextMenuItem.Cmd("Sırayı Tersine Çevir", () => { PlaylistService.SortTracks(pl, "reverse"); ShowToast("Liste sırası tersine çevrildi (Ctrl+Z)"); }),
             ContextMenuItem.Cmd("Yinelenenleri Temizle", () => { int n = PlaylistService.RemoveDuplicates(pl); ShowToast(n > 0 ? $"{n} yinelenen kaldırıldı" : "Yinelenen yok"); }),
             ContextMenuItem.Cmd("Olası Kopyaları Bul (Benzer Ad)", () => { var d = PlaylistService.CreateProbableDuplicatesPlaylist(pl); if (d is not null) { PlaylistService.SetActivePlaylist(d); ShowToast($"{d.Tracks.Count} olası kopya listelendi"); } else ShowToast("Olası benzer kopya bulunamadı"); }),
             ContextMenuItem.Cmd("Eksik Parçaları Temizle", () => { int r = PlaylistService.RemoveMissingTracks(pl); ShowToast(r > 0 ? $"{r} eksik kaldırıldı" : "Eksik yok"); }),
@@ -1901,6 +1903,26 @@ public partial class Home
             LiveTracker = AudioEngine.GetTrackerSnapshot();
             StateHasChanged();
         }
+    }
+
+    void OpenTrackerOrderPickerMenu(MouseEventArgs e)
+    {
+        if (LiveTracker is not { TotalOrders: > 1 } trk) return;
+        List<ContextMenuItem> items = [ContextMenuItem.Section($"Order Bölümüne Atla (00–{trk.TotalOrders - 1:D2})")];
+        int step = trk.TotalOrders > 24 ? (int)Math.Ceiling(trk.TotalOrders / 24.0) : 1;
+        for (int ord = 0; ord < trk.TotalOrders; ord += step)
+        {
+            int target = ord;
+            items.Add(ContextMenuItem.Cmd($"ORD {target:D2}", () =>
+            {
+                if (AudioEngine.JumpTrackerOrder(target))
+                {
+                    LiveTracker = AudioEngine.GetTrackerSnapshot();
+                    ShowToast($"Pattern atlandı: ORD {target:D2}");
+                }
+            }, isChecked: trk.CurrentOrder == target));
+        }
+        OpenContextMenu(e, "Pattern Order Atlama", items);
     }
 
     void CycleTrackerTempo()

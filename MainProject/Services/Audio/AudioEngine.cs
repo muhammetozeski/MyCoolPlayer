@@ -154,8 +154,15 @@ public static class AudioEngine
     {
         var snap = _activeStream?.GetTrackerSnapshot();
         if (snap is null || snap.TotalOrders <= 1) return false;
-        int next = Math.Clamp(snap.CurrentOrder + delta, 0, snap.TotalOrders - 1);
-        bool ok = _activeStream?.SeekOrder(next) ?? false;
+        return JumpTrackerOrder(snap.CurrentOrder + delta);
+    }
+
+    public static bool JumpTrackerOrder(int order)
+    {
+        var snap = _activeStream?.GetTrackerSnapshot();
+        if (snap is null || snap.TotalOrders <= 1) return false;
+        int target = Math.Clamp(order, 0, snap.TotalOrders - 1);
+        bool ok = _activeStream?.SeekOrder(target) ?? false;
         if (ok) { MasterPipe.TriggerAntiPopFade(); NotifyStateChanged(); }
         return ok;
     }

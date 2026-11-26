@@ -1047,12 +1047,21 @@
                  @oncontextmenu="@(e => OpenTracksEmptyContextMenu(e))">
                 @if (ActivePlaylist is null || IndexedTracks.Count == 0)
                 {
+                    bool filteredEmpty = ActivePlaylist is { Tracks.Count: > 0 } && (HasActiveTrackFilter || !string.IsNullOrWhiteSpace(SearchQuery));
                     <div class="mcp-empty">
-                        <div class="mcp-empty-ico">@AppIcons.Music(24)</div>
-                        <div>@Strings.EmptyPlaylistHint</div>
+                        <div class="mcp-empty-ico">@(filteredEmpty ? AppIcons.Search(24) : AppIcons.Music(24))</div>
+                        <div>@(filteredEmpty ? $"Aktif süzgeçle eşleşen parça yok ({ActivePlaylist!.Tracks.Count} parça gizli)" : Strings.EmptyPlaylistHint)</div>
                         <div class="mcp-empty-acts">
-                            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="AddAudioFilesAsync">@AppIcons.FilePlus(13)<span>@Strings.AddFiles</span></CoreButton>
-                            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="ImportExternalPlaylistAsync">@AppIcons.FolderOpen(13)<span>@Strings.OpenPlaylist</span></CoreButton>
+                            @if (filteredEmpty)
+                            {
+                                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary"
+                                            OnClick="@(() => { ClearTrackFilters(); SearchQuery = string.Empty; })">Filtreyi &amp; Aramayı Temizle</CoreButton>
+                            }
+                            else
+                            {
+                                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="AddAudioFilesAsync">@AppIcons.FilePlus(13)<span>@Strings.AddFiles</span></CoreButton>
+                                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="ImportExternalPlaylistAsync">@AppIcons.FolderOpen(13)<span>@Strings.OpenPlaylist</span></CoreButton>
+                            }
                         </div>
                     </div>
                 }
@@ -1159,7 +1168,8 @@
                     <span class="mcp-trk-type">@trk.TrackerType</span>
                     <span class="mcp-trk-ord-ctl">
                         <button type="button" title="Önceki Pattern (ORD)" @onclick="@(() => StepTrackerOrder(-1))">‹</button>
-                        <span>ORD @trk.CurrentOrder.ToString("D2")/@trk.TotalOrders.ToString("D2")</span>
+                        <button type="button" class="mcp-trk-ord-jump" title="Tıkla: Doğrudan bir Order bölümüne atla"
+                                @onclick="OpenTrackerOrderPickerMenu">ORD @trk.CurrentOrder.ToString("D2")/@trk.TotalOrders.ToString("D2")</button>
                         <button type="button" title="Sonraki Pattern (ORD)" @onclick="@(() => StepTrackerOrder(+1))">›</button>
                     </span>
                     <span>PAT @trk.CurrentPattern.ToString("D2")</span>
