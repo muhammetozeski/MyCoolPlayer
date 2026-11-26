@@ -76,7 +76,10 @@
                 }
                 @if (PlaylistService.SelectedTracks.Count > 1)
                 {
-                    <span class="mcp-hdr-pill sel">@PlaylistService.SelectedTracks.Count seçili</span>
+                    <button type="button" class="mcp-hdr-pill sel" title="Tıkla: Çoklu seçimi temizle"
+                            @onpointerdown:stopPropagation="true"
+                            @onclick:stopPropagation="true"
+                            @onclick="@(() => PlaylistService.ClearTrackSelection())">@FormatSelectionSummary() ×</button>
                 }
                 @if (HasActiveTrackFilter)
                 {
@@ -932,6 +935,7 @@
                          data-dnd-label="@pl.Name"
                          @onclick="@(() => SelectPlaylist(pl))"
                          @ondblclick="@(() => PlayPlaylistFromStartAsync(pl))"
+                         @onmouseup="@(e => OnPlaylistRowAuxClick(e, pl))"
                          @oncontextmenu:preventDefault="true"
                          @oncontextmenu:stopPropagation="true"
                          @oncontextmenu="@(e => OpenPlaylistContextMenu(e, pl))">
@@ -1032,6 +1036,7 @@
                              data-dnd-label="@(isSelected && PlaylistService.SelectedTracks.Count > 1 ? $"{PlaylistService.SelectedTracks.Count} parça" : track.DisplayTitle)"
                              @onclick="@(e => OnTrackRowClick(e, track))"
                              @ondblclick="@(() => PlayTrackFromActivePlaylistAsync(track))"
+                             @onmouseup="@(e => OnTrackRowAuxClick(e, track))"
                              @oncontextmenu:preventDefault="true"
                              @oncontextmenu:stopPropagation="true"
                              @oncontextmenu="@(e => OpenTrackContextMenu(e, track, row.Index))">
@@ -1136,6 +1141,12 @@
                             @oncontextmenu:preventDefault="true"
                             @oncontextmenu:stopPropagation="true"
                             @oncontextmenu="@(() => SetTrackerInterpolation(8))">@FormatTrackerInterp(AppSettings.TrackerInterpolation.Value)</button>
+                    @if (!string.IsNullOrWhiteSpace(trk.EmbeddedComments) && trk.SampleNames is { Length: > 0 })
+                    {
+                        <button type="button" class="mcp-trk-pill @(ShowTrackerSamples ? "on" : "")"
+                                title="Gömülü Yorumlar (MSG) ile Sample Adları (SMP) arasında geçiş yap"
+                                @onclick="@(() => ShowTrackerSamples = !ShowTrackerSamples)">@(ShowTrackerSamples ? "SMP" : "MSG")</button>
+                    }
                     @if (trk.ChannelMuted is not null && trk.ChannelMuted.Any(m => m))
                     {
                         <button type="button" class="mcp-trk-unmute" @onclick="UnmuteAllTrackerChannels">@Strings.UnmuteAllChannels</button>
@@ -1178,7 +1189,11 @@
                     }
                 </div>
 
-                @if (!string.IsNullOrWhiteSpace(trk.EmbeddedComments))
+                @if (ShowTrackerSamples && trk.SampleNames is { Length: > 0 })
+                {
+                    <pre class="mcp-trk-notes">@string.Join("\n", trk.SampleNames)</pre>
+                }
+                else if (!string.IsNullOrWhiteSpace(trk.EmbeddedComments))
                 {
                     <pre class="mcp-trk-notes">@trk.EmbeddedComments</pre>
                 }

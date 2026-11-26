@@ -475,7 +475,11 @@
     .mcp-trow.playing { background: @surfTint; color: @primaryLight; font-weight: 600; }
     .mcp-trow.missing { color: @warning; opacity: 0.8; }
 
-    .mcp-hdr-pill.sel { background: @surfTint; border-color: @primary; color: @primaryLight; }
+    .mcp-hdr-pill.sel {
+        background: @surfTint; border: 1px solid @primary; color: @primaryLight;
+        cursor: pointer; font-family: inherit; outline: none;
+    }
+    .mcp-hdr-pill.sel:hover { background: @primary; color: #FFFFFF; }
     .mcp-filter-chip {
         height: 18px; padding: 0 7px; border-radius: 999px;
         border: 1px solid @accent; background: @surfDark; color: @accent;

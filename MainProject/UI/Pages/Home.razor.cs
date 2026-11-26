@@ -103,6 +103,7 @@ public partial class Home
     bool SidecarModalOpen { get; set; }
     bool HistoryModalOpen { get; set; }
     bool UpNextModalOpen { get; set; }
+    bool ShowTrackerSamples { get; set; }
     bool IsShellIntegrated { get; set; }
     string CacheSizeLabel { get; set; } = "0 KB";
     string[] AvailableSoundFonts => Services.Audio.Decoders.MidiSynthStream.GetAvailableSoundFonts();
@@ -1213,9 +1214,11 @@ public partial class Home
 
     void OpenTrackerContextMenu(MouseEventArgs e)
     {
-        string? copyText = !string.IsNullOrWhiteSpace(LiveTracker?.EmbeddedComments)
-            ? LiveTracker.EmbeddedComments
-            : (LiveTracker?.SampleNames is { Length: > 0 } ? string.Join(Environment.NewLine, LiveTracker.SampleNames) : null);
+        string? copyText = ShowTrackerSamples && LiveTracker?.SampleNames is { Length: > 0 }
+            ? string.Join(Environment.NewLine, LiveTracker.SampleNames)
+            : (!string.IsNullOrWhiteSpace(LiveTracker?.EmbeddedComments)
+                ? LiveTracker.EmbeddedComments
+                : (LiveTracker?.SampleNames is { Length: > 0 } ? string.Join(Environment.NewLine, LiveTracker.SampleNames) : null));
 
         List<ContextMenuItem> items =
         [
@@ -1227,6 +1230,7 @@ public partial class Home
                     ShowToast("Tracker mesajı kopyalandı");
                 }
             }, disabled: string.IsNullOrWhiteSpace(copyText)),
+            ContextMenuItem.Cmd("Örnek Adlarını (Samples) Göster", () => ShowTrackerSamples = !ShowTrackerSamples, isChecked: ShowTrackerSamples, disabled: LiveTracker?.SampleNames is not { Length: > 0 }),
             ContextMenuItem.Cmd("Tüm Kanalları Aç (Unmute)", UnmuteAllTrackerChannels, disabled: LiveTracker is null),
             ContextMenuItem.Sep(),
             ContextMenuItem.Section("Tracker Tempo"),
@@ -1983,6 +1987,28 @@ public partial class Home
             PlaylistService.SelectTrackRange(FilteredTracks, track);
         else
             PlaylistService.SetSelectedTrack(track);
+    }
+
+    void OnTrackRowAuxClick(MouseEventArgs e, TrackItem track)
+    {
+        if (e.Button != 1) return;
+        AudioEngine.PlayNextInQueue(track);
+        ShowToast($"Sonraki: {track.DisplayTitle}");
+    }
+
+    void OnPlaylistRowAuxClick(MouseEventArgs e, PlaylistDocument pl)
+    {
+        if (e.Button != 1) return;
+        QuickAddCurrentToPlaylist(pl);
+    }
+
+    static string FormatSelectionSummary()
+    {
+        int cnt = PlaylistService.SelectedTracks.Count;
+        double sec = 0;
+        foreach (var t in PlaylistService.SelectedTracks)
+            if (t.DurationSeconds > 0) sec += t.DurationSeconds;
+        return sec >= 1.0 ? $"{cnt} seçili · {TrackItem.FormatTime(TimeSpan.FromSeconds(sec))}" : $"{cnt} seçili";
     }
 
     void SetCategoryFilter(AudioFormatCategory? category) => PlaylistService.SetTrackCategoryFilter(category);
