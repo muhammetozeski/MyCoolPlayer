@@ -513,6 +513,44 @@ public partial class Home
         OpenContextMenu(e, "Araç Çubuğu", items);
     }
 
+    void OpenPlaylistsEmptyContextMenu(MouseEventArgs e)
+    {
+        List<ContextMenuItem> items =
+        [
+            ContextMenuItem.Cmd("Yeni Playlist Oluştur", ToggleNewPlaylistBox),
+            ContextMenuItem.CmdAsync("Playlist Aç / İçe Aktar...", ImportExternalPlaylistAsync),
+            ContextMenuItem.Cmd("Kütüphane & Dinleme Özeti...", OpenLibraryOverviewModal),
+            ContextMenuItem.Sep(),
+            ContextMenuItem.Section("Playlistleri Sırala"),
+            ContextMenuItem.Cmd("Kısayol [1–9] Üstte", () => { PlaylistService.SortPlaylists("hotkey"); ShowToast("Playlistler kısayol sırasına dizildi"); }),
+            ContextMenuItem.Cmd("Ada Göre (A–Z)", () => { PlaylistService.SortPlaylists("name-asc"); ShowToast("Playlistler A–Z sıralandı"); }),
+            ContextMenuItem.Cmd("Parça Sayısına Göre", () => { PlaylistService.SortPlaylists("count-desc"); ShowToast("Playlistler parça sayısına göre sıralandı"); }),
+            ContextMenuItem.Sep(),
+            ContextMenuItem.CmdAsync("Tüm Playlistleri GUID ile Onar", RepairAllPlaylistsAsync),
+            ContextMenuItem.Cmd(Strings.BackupWorkspaceLabel, CreateWorkspaceBackupZip)
+        ];
+        OpenContextMenu(e, "Playlistler", items);
+    }
+
+    void JumpToAdjacentBookmark(int direction)
+    {
+        var cur = AudioEngine.CurrentTrack;
+        if (cur is not { Bookmarks.Count: > 0 } || !AudioEngine.CanSeek)
+        {
+            ShowToast("Bu parçada yer imi yok (B ile ekle)");
+            return;
+        }
+        double pos = AudioEngine.Position.TotalSeconds;
+        var sorted = cur.Bookmarks.OrderBy(b => b.Seconds).ToList();
+        TrackCueBookmark target;
+        if (direction > 0)
+            target = sorted.FirstOrDefault(b => b.Seconds > pos + 0.35) ?? sorted[0];
+        else
+            target = sorted.LastOrDefault(b => b.Seconds < pos - 1.25) ?? sorted[^1];
+        AudioEngine.Seek(TimeSpan.FromSeconds(target.Seconds));
+        ShowToast($"Yer imi: {target.Label}");
+    }
+
     void OpenTracksEmptyContextMenu(MouseEventArgs e)
     {
         var pl = ActivePlaylist;
@@ -3010,6 +3048,8 @@ public partial class Home
                 else if (key == "[") { AudioEngine.SetLoopAHere(); ShowToast($"Döngü A: {TrackItem.FormatTime(AudioEngine.Position)}"); }
                 else if (key == "]") { AudioEngine.SetLoopBHere(); ShowToast($"Döngü B: {TrackItem.FormatTime(AudioEngine.Position)}"); }
                 else if (key == "\\") { AudioEngine.ClearAbLoop(); ShowToast("A-B döngüsü temizlendi"); }
+                else if (key == ",") JumpToAdjacentBookmark(-1);
+                else if (key == ".") JumpToAdjacentBookmark(+1);
                 break;
         }
         await InvokeAsync(StateHasChanged);

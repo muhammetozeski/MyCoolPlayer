@@ -456,7 +456,7 @@
         </div>
         <div class="mcp-insp-grid">
             <div class="mcp-insp-row"><span>Kategori &amp; Kültür</span><span class="mcp-insp-val"><strong>@FormatCatalog.GetCategoryDisplayName(tr.Category)</strong> · @(LocManager.Current == "tr" ? desc.CultureNoteTr : desc.CultureNoteEn)</span></div>
-            <div class="mcp-insp-row"><span>Boyut / Süre / Bitrate</span><strong>@(File.Exists(tr.FilePath) ? FormatFileSize(new FileInfo(tr.FilePath).Length) : "Eksik") · @tr.FormattedDuration@(File.Exists(tr.FilePath) && tr.DurationSeconds > 1 ? $" · {(int)Math.Round(new FileInfo(tr.FilePath).Length * 8.0 / tr.DurationSeconds / 1000.0)} kbps" : "") · @tr.Bookmarks.Count yer imi</strong></div>
+            <div class="mcp-insp-row"><span>Boyut / Süre / Bitrate</span><strong>@(File.Exists(tr.FilePath) ? FormatFileSize(new FileInfo(tr.FilePath).Length) : "Eksik") · @tr.FormattedDuration@(File.Exists(tr.FilePath) && tr.DurationSeconds > 1 ? $" · {(int)Math.Round(new FileInfo(tr.FilePath).Length * 8.0 / tr.DurationSeconds / 1000.0)} kbps" : "") · @tr.Bookmarks.Count yer imi@(tr.PlayCount > 0 ? $" · {tr.PlayCount}× çalma" : "")</strong></div>
             <div class="mcp-insp-row span2"><span>Dosya Yolu</span><code class="mcp-insp-path copyable" title="Tıkla: Dosya yolunu panoya kopyala" @onclick="@(() => { WindowHostBridge.CopyTextToClipboard?.Invoke(tr.FilePath); ShowToast("Dosya yolu kopyalandı"); })">@tr.FilePath</code></div>
             <div class="mcp-insp-row"><span>GUID (⧇)</span><code class="mcp-insp-path copyable" title="Tıkla: ⧇GUID⧇ kimliğini panoya kopyala" @onclick="@(() => { if (!string.IsNullOrEmpty(tr.TrackGuid)) { string full = TrackIdentityService.FormatDelimitedGuid(tr.TrackGuid); WindowHostBridge.CopyTextToClipboard?.Invoke(full); ShowToast($"GUID kopyalandı: {full}"); } })">@(!string.IsNullOrEmpty(tr.TrackGuid) ? TrackIdentityService.FormatDelimitedGuid(tr.TrackGuid) : "Henüz damgalanmadı")</code></div>
             <div class="mcp-insp-row">
@@ -957,7 +957,7 @@
 
             <div class="mcp-scroll"
                  @oncontextmenu:preventDefault="true"
-                 @oncontextmenu="@(e => OpenZoneContextMenu(e, LayoutService.ZonePlaylistBar))">
+                 @oncontextmenu="@(e => OpenPlaylistsEmptyContextMenu(e))">
                 @for (int i = 0; i < PlaylistService.Playlists.Count; i++)
                 {
                     int plIdx = i;
