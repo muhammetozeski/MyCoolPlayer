@@ -441,8 +441,8 @@
         <div class="mcp-insp-grid">
             <div class="mcp-insp-row"><span>Kategori &amp; Kültür</span><span class="mcp-insp-val"><strong>@FormatCatalog.GetCategoryDisplayName(tr.Category)</strong> · @(LocManager.Current == "tr" ? desc.CultureNoteTr : desc.CultureNoteEn)</span></div>
             <div class="mcp-insp-row"><span>Boyut / Süre / Bitrate</span><strong>@(File.Exists(tr.FilePath) ? FormatFileSize(new FileInfo(tr.FilePath).Length) : "Eksik") · @tr.FormattedDuration@(File.Exists(tr.FilePath) && tr.DurationSeconds > 1 ? $" · {(int)Math.Round(new FileInfo(tr.FilePath).Length * 8.0 / tr.DurationSeconds / 1000.0)} kbps" : "") · @tr.Bookmarks.Count yer imi</strong></div>
-            <div class="mcp-insp-row span2"><span>Dosya Yolu</span><code class="mcp-insp-path">@tr.FilePath</code></div>
-            <div class="mcp-insp-row"><span>GUID (⧇)</span><code class="mcp-insp-path">@(!string.IsNullOrEmpty(tr.TrackGuid) ? TrackIdentityService.FormatDelimitedGuid(tr.TrackGuid) : "Henüz damgalanmadı")</code></div>
+            <div class="mcp-insp-row span2"><span>Dosya Yolu</span><code class="mcp-insp-path copyable" title="Tıkla: Dosya yolunu panoya kopyala" @onclick="@(() => { WindowHostBridge.CopyTextToClipboard?.Invoke(tr.FilePath); ShowToast("Dosya yolu kopyalandı"); })">@tr.FilePath</code></div>
+            <div class="mcp-insp-row"><span>GUID (⧇)</span><code class="mcp-insp-path copyable" title="Tıkla: ⧇GUID⧇ kimliğini panoya kopyala" @onclick="@(() => { if (!string.IsNullOrEmpty(tr.TrackGuid)) { string full = TrackIdentityService.FormatDelimitedGuid(tr.TrackGuid); WindowHostBridge.CopyTextToClipboard?.Invoke(full); ShowToast($"GUID kopyalandı: {full}"); } })">@(!string.IsNullOrEmpty(tr.TrackGuid) ? TrackIdentityService.FormatDelimitedGuid(tr.TrackGuid) : "Henüz damgalanmadı")</code></div>
             <div class="mcp-insp-row">
                 <span>Parça Ses Telafisi (@($"{tr.GainDb:+0.#;-0.#;0} dB"))</span>
                 <div class="mcp-insp-badges">
@@ -755,6 +755,10 @@
 
             <!-- 60 FPS Precision Visualizer Canvas -->
             <div class="mcp-viz-wrap"
+                 title="Çift Tık: Sonraki mod · Fare Tekerleği: Hassasiyet · Sağ Tık: Seçenekler"
+                 @ondblclick="CycleNextVisualizerModeAsync"
+                 @onwheel="OnVisualizerWheel"
+                 @onwheel:preventDefault="true"
                  @oncontextmenu:preventDefault="true"
                  @oncontextmenu:stopPropagation="true"
                  @oncontextmenu="OpenVisualizerContextMenu">
@@ -991,7 +995,7 @@
     {
         <div class="mcp-col">
             <div class="mcp-toolbar tracks-tb">
-                <div class="mcp-search-box">
+                <div class="mcp-search-box" title="Ara veya operatör kullan: fmt:xm  r>=4  has:bm  has:note  has:guid  unplayed  -hariç">
                     <span class="mcp-search-ico">@AppIcons.Search(12)</span>
                     <CoreInput IsGrouped="false"
                                Placeholder="@Strings.SearchPlaceholder"

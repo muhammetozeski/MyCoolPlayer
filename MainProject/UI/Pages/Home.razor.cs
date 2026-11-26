@@ -543,6 +543,7 @@ public partial class Home
             ContextMenuItem.Cmd("Kalıcı Karıştır", () => { if (pl is not null) { PlaylistService.SortTracks(pl, "shuffle"); ShowToast("Liste karıştırıldı"); } }, disabled: pl is null),
             ContextMenuItem.Sep(),
             ContextMenuItem.Cmd("Tümünü Seç", () => { PlaylistService.SelectAllTracks(FilteredTracks); ShowToast($"{FilteredTracks.Count} parça seçildi"); }, "Ctrl+A", disabled: FilteredTracks.Count == 0),
+            ContextMenuItem.Cmd($"Süzülen {FilteredTracks.Count} Parçadan Yeni Playlist", CreatePlaylistFromFilteredTracks, disabled: FilteredTracks.Count == 0 || (!HasActiveTrackFilter && string.IsNullOrWhiteSpace(SearchQuery))),
             ContextMenuItem.Cmd(PlaylistService.CanUndo ? $"Geri Al ({PlaylistService.LastUndoLabel})" : "Geri Al", UndoLastPlaylistAction, "Ctrl+Z", disabled: !PlaylistService.CanUndo),
             ContextMenuItem.CmdAsync("Tüm Süre & Sanatçıları Tara", EnrichActivePlaylistMetadataAsync, disabled: pl is null),
             ContextMenuItem.CmdAsync("Tüm Parçaların Sesini Ölç (-14 dBFS)", () => AnalyzePlaylistLoudnessFromMenuAsync(pl), disabled: pl is null || IsAnalyzingLoudness),
@@ -1494,6 +1495,37 @@ public partial class Home
         if (!AudioEngine.CanSeek || AudioEngine.Duration <= TimeSpan.Zero) return;
         double deltaSec = e.DeltaY < 0 ? 5.0 : -5.0;
         AudioEngine.Seek(AudioEngine.Position + TimeSpan.FromSeconds(deltaSec));
+    }
+
+    async Task CycleNextVisualizerModeAsync()
+    {
+        int curIdx = Array.FindIndex(VisualizerModes, m => string.Equals(m.Id, SelectedVisualizerMode, StringComparison.OrdinalIgnoreCase));
+        var next = VisualizerModes[(curIdx + 1) % VisualizerModes.Length];
+        await SelectVisualizerModeAsync(next.Id);
+        ShowToast($"Görselleştirici: {next.Label()}");
+    }
+
+    void OnVisualizerWheel(WheelEventArgs e)
+    {
+        float delta = e.DeltaY < 0 ? 0.15f : -0.15f;
+        VisualizerSensitivity = MathF.Round(Math.Clamp(VisualizerSensitivity + delta, 0.60f, 3.00f), 2);
+        AppSettings.VisualizerSensitivity.Value = VisualizerSensitivity;
+        ApplicationServices.SaveSettings();
+        ShowToast($"Hassasiyet: {VisualizerSensitivity:F2}x");
+    }
+
+    void CreatePlaylistFromFilteredTracks()
+    {
+        if (FilteredTracks.Count == 0) return;
+        string suffix = !string.IsNullOrWhiteSpace(SearchQuery)
+            ? SearchQuery.Trim()
+            : (HasActiveTrackFilter ? ActiveTrackFilterLabel : "Süzülen");
+        string name = $"{ActivePlaylist?.Name ?? "Liste"} ({suffix})";
+        var created = PlaylistService.CreatePlaylistFromTracks(name, FilteredTracks.ToList());
+        PlaylistService.SetActivePlaylist(created);
+        ClearTrackFilters();
+        SearchQuery = string.Empty;
+        ShowToast($"'{created.Name}' oluşturuldu ({created.Tracks.Count} parça)");
     }
 
     void StartEditTrackNote(TrackItem track) { NoteEditingTrack = track; NoteEditValue = track.Note ?? string.Empty; }
