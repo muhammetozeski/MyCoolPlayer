@@ -286,7 +286,12 @@
     .mcp-time { font-size: 10.5px; font-variant-numeric: tabular-nums; color: @textSecondary; min-width: 38px; text-align: center; }
     .mcp-time-btn { border: none; background: transparent; padding: 0; cursor: pointer; font-family: inherit; }
     .mcp-time-btn:hover { color: @primaryLight; }
-    .mcp-ab-chip { font-size: 10px; font-weight: 700; color: @accent; white-space: nowrap; }
+    .mcp-ab-chip {
+        font-size: 10px; font-weight: 700; color: @accent; white-space: nowrap;
+        border: none; outline: none; background: transparent; padding: 1px 4px;
+        border-radius: 3px; cursor: pointer; font-family: inherit;
+    }
+    .mcp-ab-chip:hover { background: rgba(245, 158, 11, 0.16); }
 
     .mcp-transport-row {
         height: 30px; flex-shrink: 0;

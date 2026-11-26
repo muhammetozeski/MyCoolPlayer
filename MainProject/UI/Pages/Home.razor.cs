@@ -766,6 +766,8 @@ public partial class Home
             ContextMenuItem.Cmd("Playlisti Klonla", () => { var dup = PlaylistService.DuplicatePlaylist(pl); PlaylistService.SetActivePlaylist(dup); ShowToast($"'{dup.Name}' klonlandı"); }),
             ContextMenuItem.Cmd("Kısayol Tuşu Değiştir (1–9)", () => CycleHotkeySlot(pl), pl.HotkeySlot.HasValue ? $"[{pl.HotkeySlot}]" : "Yok"),
             ContextMenuItem.Cmd("Kısayol Tuşunu Kaldır", () => PlaylistService.SetHotkeySlot(pl, null), disabled: !pl.HotkeySlot.HasValue),
+            ContextMenuItem.Cmd("↑ Playlisti Yukarı Taşı", () => PlaylistService.MovePlaylist(pl, -1), disabled: PlaylistService.Playlists.Count < 2),
+            ContextMenuItem.Cmd("↓ Playlisti Aşağı Taşı", () => PlaylistService.MovePlaylist(pl, +1), disabled: PlaylistService.Playlists.Count < 2),
             ContextMenuItem.Sep(),
             ContextMenuItem.Section("Sırala & Düzenle"),
             ContextMenuItem.Cmd("Ada Göre Sırala (A–Z)", () => PlaylistService.SortTracks(pl, "title-asc")),

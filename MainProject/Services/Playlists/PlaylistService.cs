@@ -30,7 +30,8 @@ public static class PlaylistService
         int MissingTracks,
         int GuidStampedTracks,
         TimeSpan TotalDuration,
-        Dictionary<AudioFormatCategory, int> CategoryCounts);
+        Dictionary<AudioFormatCategory, int> CategoryCounts,
+        Dictionary<string, int> ExtensionCounts);
 
     public sealed record BatchGuidAuditResult(int TotalChecked, int NewlyStamped, int AlreadyStamped, int Missing);
     public sealed record UncategorizedScanResult(int ScannedFiles, int UncategorizedCount, PlaylistDocument? CreatedPlaylist);
@@ -346,6 +347,18 @@ public static class PlaylistService
         _playlists.Clear();
         _playlists.AddRange(sorted);
         NotifyChanged();
+    }
+
+    public static bool MovePlaylist(PlaylistDocument playlist, int delta)
+    {
+        int idx = _playlists.IndexOf(playlist);
+        if (idx < 0) return false;
+        int next = Math.Clamp(idx + delta, 0, _playlists.Count - 1);
+        if (next == idx) return false;
+        _playlists.RemoveAt(idx);
+        _playlists.Insert(next, playlist);
+        NotifyChanged();
+        return true;
     }
 
     /// <summary>Adds a track to a playlist, stamps its GUID asynchronously (if enabled), and persists the playlist.</summary>
@@ -1265,6 +1278,7 @@ public static class PlaylistService
     public static PlaylistStats GetPlaylistStats(PlaylistDocument playlist)
     {
         Dictionary<AudioFormatCategory, int> cats = [];
+        Dictionary<string, int> exts = new(StringComparer.OrdinalIgnoreCase);
         int missing = 0;
         int guidCount = 0;
         double totalSec = 0;
@@ -1275,9 +1289,11 @@ public static class PlaylistService
             if (!string.IsNullOrWhiteSpace(t.TrackGuid)) guidCount++;
             if (t.DurationSeconds > 0) totalSec += t.DurationSeconds;
             cats[t.Category] = cats.TryGetValue(t.Category, out int c) ? c + 1 : 1;
+            string badge = string.IsNullOrWhiteSpace(t.FormatBadge) ? "?" : t.FormatBadge;
+            exts[badge] = exts.TryGetValue(badge, out int ec) ? ec + 1 : 1;
         }
 
-        return new PlaylistStats(playlist.Tracks.Count, missing, guidCount, TimeSpan.FromSeconds(totalSec), cats);
+        return new PlaylistStats(playlist.Tracks.Count, missing, guidCount, TimeSpan.FromSeconds(totalSec), cats, exts);
     }
 
     public static void ExportMcppl(PlaylistDocument playlist, string targetPath)

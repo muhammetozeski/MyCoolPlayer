@@ -282,6 +282,17 @@
                 }
             </div>
         }
+        @if (st.ExtensionCounts.Count > 0)
+        {
+            <div class="mcp-stats-cats">
+                @foreach (var kv in st.ExtensionCounts.OrderByDescending(x => x.Value).Take(6))
+                {
+                    string extBadge = kv.Key;
+                    <button type="button" class="mcp-stat-pill jump" title="Tıkla: Sadece .@extBadge parçalarını süz"
+                            @onclick="@(() => { PlaylistService.SetActivePlaylist(spl); ClearTrackFilters(); SearchQuery = "fmt:" + extBadge.ToLowerInvariant(); ClosePlaylistStatsModal(); })">.@extBadge: @kv.Value</button>
+                }
+            </div>
+        }
     <div class="mcp-dialog-acts">
         <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="ClosePlaylistStatsModal">@Strings.Ok</CoreButton>
     </div>
@@ -842,7 +853,12 @@
                         @onclick="ToggleRemainingTimeDisplay">@FormatRightDurationText()</button>
                 @if (AudioEngine.LoopA is { } la)
                 {
-                    <span class="mcp-ab-chip">A @TrackItem.FormatTime(la)@(AudioEngine.LoopB is { } lb ? $" → B {TrackItem.FormatTime(lb)}" : " …")</span>
+                    <button type="button" class="mcp-ab-chip"
+                            title="Sol Tık: A noktasına sar · Sağ Tık: A-B döngüsünü temizle"
+                            @onclick="@(() => { AudioEngine.Seek(la); ShowToast($"A noktası: {TrackItem.FormatTime(la)}"); })"
+                            @oncontextmenu:preventDefault="true"
+                            @oncontextmenu:stopPropagation="true"
+                            @oncontextmenu="@(() => { AudioEngine.ClearAbLoop(); ShowToast("A-B döngüsü temizlendi"); })">A @TrackItem.FormatTime(la)@(AudioEngine.LoopB is { } lb ? $" → B {TrackItem.FormatTime(lb)}" : " …")</button>
                 }
             </div>
 
