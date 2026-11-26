@@ -723,6 +723,12 @@ public partial class Home
         items.Add(ContextMenuItem.Cmd("Hiç Dinlenmemişler", () => CreateSmartPlaylistFromMenu("unplayed")));
         items.Add(ContextMenuItem.Cmd("Puanlanmamışlar", () => CreateSmartPlaylistFromMenu("unrated")));
         items.Add(ContextMenuItem.Cmd("Çoklu Listedeki Ortak Parçalar", CreateCrossPlaylistDuplicatesFromMenu));
+        items.Add(ContextMenuItem.Sep());
+        items.Add(ContextMenuItem.Section("Playlistleri Sırala"));
+        items.Add(ContextMenuItem.Cmd("Kısayol [1–9] Üstte", () => { PlaylistService.SortPlaylists("hotkey"); ShowToast("Playlistler kısayol sırasına dizildi"); }));
+        items.Add(ContextMenuItem.Cmd("Playlist Adına Göre (A–Z)", () => { PlaylistService.SortPlaylists("name-asc"); ShowToast("Playlistler A–Z sıralandı"); }));
+        items.Add(ContextMenuItem.Cmd("Parça Sayısına Göre", () => { PlaylistService.SortPlaylists("count-desc"); ShowToast("Playlistler parça sayısına göre sıralandı"); }));
+        items.Add(ContextMenuItem.Sep());
         items.Add(ContextMenuItem.CmdAsync(Strings.FindUncategorizedLabel, FindUncategorizedInFolderAsync));
         items.Add(ContextMenuItem.CmdAsync(Strings.BatchStampGuidLabel, BatchStampAllPlaylistsAsync));
         items.Add(ContextMenuItem.Cmd(Strings.BackupWorkspaceLabel, CreateWorkspaceBackupZip));
@@ -902,6 +908,10 @@ public partial class Home
             new("KOMUT", "Parça Sonu Sessizliği Atla", AppSettings.SkipSilenceEnabled.Value ? "Açık (kapatmak için seç)" : "Kapalı (açmak için seç)", () => { ToggleSkipSilence(); return Task.CompletedTask; }),
             new("KOMUT", Strings.FindUncategorizedLabel, "Hiçbir playlistte olmayan parçaları topla", FindUncategorizedInFolderAsync),
             new("KOMUT", "Çoklu Listedeki Ortak Parçalar", "2+ playlistte birden bulunan parçaları inceleme listesinde topla", () => { CreateCrossPlaylistDuplicatesFromMenu(); return Task.CompletedTask; }),
+            new("KOMUT", "Retro & Demoscene Seçkisi", "Tüm Keygen, Konsol, Egzotik ve Codec2 parçalarını topla", () => { CreateSmartPlaylistFromMenu("retro"); return Task.CompletedTask; }),
+            new("KOMUT", "Hiç Dinlenmemişler", "Henüz 0 kez çalınan parçaları kürasyon listesinde topla", () => { CreateSmartPlaylistFromMenu("unplayed"); return Task.CompletedTask; }),
+            new("KOMUT", "Playlistleri Kısayol [1–9] Sırasına Diz", "1–9 kısayol atanmış listeleri en üste al", () => { PlaylistService.SortPlaylists("hotkey"); ShowToast("Playlistler kısayol sırasına dizildi"); return Task.CompletedTask; }),
+            new("KOMUT", "Playlistleri A–Z Sırala", "Tüm playlistleri alfabetik sırala", () => { PlaylistService.SortPlaylists("name-asc"); ShowToast("Playlistler A–Z sıralandı"); return Task.CompletedTask; }),
             new("KOMUT", Strings.BatchStampGuidLabel, "Tüm playlistlerde ⧇ ADS + Comment damgala", BatchStampAllPlaylistsAsync),
             new("KOMUT", "Aktif Playlist Süre & Sanatçı Tara", "Eksik süre ve sanatçı etiketlerini doldur", EnrichActivePlaylistMetadataAsync),
             new("KOMUT", Strings.BackupWorkspaceLabel, "Playlist + GUID + Düzen .zip yedeği", () => { CreateWorkspaceBackupZip(); return Task.CompletedTask; }),

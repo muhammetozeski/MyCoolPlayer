@@ -291,6 +291,21 @@ public static class PlaylistService
     public static PlaylistDocument? GetByHotkeySlot(int slot) =>
         _playlists.FirstOrDefault(p => p.HotkeySlot == slot);
 
+    /// <summary>Sorts the playlist list itself by hotkey slot, alphabetical name, or track count.</summary>
+    public static void SortPlaylists(string mode)
+    {
+        if (_playlists.Count <= 1) return;
+        List<PlaylistDocument> sorted = mode switch
+        {
+            "name-asc" => [.. _playlists.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)],
+            "count-desc" => [.. _playlists.OrderByDescending(p => p.Tracks.Count).ThenBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)],
+            _ => [.. _playlists.OrderBy(p => p.HotkeySlot ?? 99).ThenBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)]
+        };
+        _playlists.Clear();
+        _playlists.AddRange(sorted);
+        NotifyChanged();
+    }
+
     /// <summary>Adds a track to a playlist, stamps its GUID asynchronously (if enabled), and persists the playlist.</summary>
     public static bool AddTrack(PlaylistDocument playlist, TrackItem track, bool preventDuplicates = true)
     {
@@ -306,6 +321,12 @@ public static class PlaylistService
         clone.Artist = track.Artist;
         clone.DurationSeconds = track.DurationSeconds;
         clone.TrackGuid = track.TrackGuid ?? TrackIdentityService.ReadGuid(track.FilePath);
+        clone.Rating = track.Rating;
+        clone.GainDb = track.GainDb;
+        clone.Note = track.Note;
+        clone.PlayCount = track.PlayCount;
+        if (track.Bookmarks.Count > 0)
+            clone.Bookmarks = [.. track.Bookmarks.Select(b => new TrackCueBookmark { Seconds = b.Seconds, Label = b.Label })];
         clone.IsMissing = !File.Exists(clone.FilePath);
 
         playlist.Tracks.Add(clone);
