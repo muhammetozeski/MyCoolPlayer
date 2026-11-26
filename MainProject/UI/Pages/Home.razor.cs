@@ -2802,21 +2802,57 @@ public partial class Home
             if (OnlyMissingFilter && !t.IsMissing) continue;
             if (OnlyHighRatedFilter && t.Rating < 4) continue;
             if (ActiveCategoryFilter is { } cat && t.Category != cat) continue;
-            if (q.Length > 0 &&
-                !t.DisplayTitle.Contains(q, StringComparison.OrdinalIgnoreCase) &&
-                !(t.Artist?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false) &&
-                !(t.Note?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false) &&
-                !t.FileName.Contains(q, StringComparison.OrdinalIgnoreCase) &&
-                !t.FolderName.Contains(q, StringComparison.OrdinalIgnoreCase))
-            {
+            if (q.Length > 0 && !MatchesTrackSearchQuery(t, q))
                 continue;
-            }
             filtered.Add(t);
             indexed.Add(new IndexedTrack(i, t));
         }
 
         FilteredTracks = filtered;
         IndexedTracks = indexed;
+    }
+
+    static bool MatchesTrackSearchQuery(TrackItem t, string query)
+    {
+        foreach (string rawTok in query.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            bool negate = rawTok.Length > 1 && rawTok[0] == '-';
+            string tok = negate ? rawTok[1..] : rawTok;
+            bool hit = MatchesSingleSearchToken(t, tok);
+            if (negate ? hit : !hit) return false;
+        }
+        return true;
+    }
+
+    static bool MatchesSingleSearchToken(TrackItem t, string tok)
+    {
+        if (tok.StartsWith("fmt:", StringComparison.OrdinalIgnoreCase))
+        {
+            string want = tok[4..].TrimStart('.');
+            return want.Length == 0 || t.Extension.TrimStart('.').Equals(want, StringComparison.OrdinalIgnoreCase);
+        }
+        if (tok.StartsWith("r>=", StringComparison.OrdinalIgnoreCase) && int.TryParse(tok[3..], out int minR))
+            return t.Rating >= minR;
+        if (tok.StartsWith("r:", StringComparison.OrdinalIgnoreCase) && int.TryParse(tok[2..], out int eqR))
+            return t.Rating == eqR;
+        if (tok.StartsWith('★') && int.TryParse(tok[1..], out int starMin))
+            return t.Rating >= starMin;
+        if (tok.Equals("has:bm", StringComparison.OrdinalIgnoreCase))
+            return t.Bookmarks.Count > 0;
+        if (tok.Equals("has:note", StringComparison.OrdinalIgnoreCase))
+            return !string.IsNullOrWhiteSpace(t.Note);
+        if (tok.Equals("has:guid", StringComparison.OrdinalIgnoreCase))
+            return !string.IsNullOrWhiteSpace(t.TrackGuid);
+        if (tok.Equals("has:gain", StringComparison.OrdinalIgnoreCase))
+            return MathF.Abs(t.GainDb) >= 0.1f;
+        if (tok.Equals("unplayed", StringComparison.OrdinalIgnoreCase) || tok.Equals("pc:0", StringComparison.OrdinalIgnoreCase))
+            return t.PlayCount <= 0;
+
+        return t.DisplayTitle.Contains(tok, StringComparison.OrdinalIgnoreCase) ||
+               (t.Artist?.Contains(tok, StringComparison.OrdinalIgnoreCase) ?? false) ||
+               (t.Note?.Contains(tok, StringComparison.OrdinalIgnoreCase) ?? false) ||
+               t.FileName.Contains(tok, StringComparison.OrdinalIgnoreCase) ||
+               t.FolderName.Contains(tok, StringComparison.OrdinalIgnoreCase);
     }
 
     void ShowToast(string message)

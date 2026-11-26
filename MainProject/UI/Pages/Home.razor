@@ -423,7 +423,20 @@
                 }
                 <h3>@tr.DisplayTitle</h3>
             </div>
-            <span class="mcp-fmt-tag cat-@((int)tr.Category)">@tr.FormatBadge</span>
+            <div class="mcp-insp-head-acts">
+                <div class="mcp-insp-stars" title="Puan ver (aynı yıldıza tekrar tıkla: temizle)">
+                    @for (int st = 1; st <= 5; st++)
+                    {
+                        int starVal = st;
+                        bool lit = tr.Rating >= starVal;
+                        <button type="button" class="mcp-star-btn @(lit ? "lit" : "")"
+                                @onclick="@(() => { int next = tr.Rating == starVal ? 0 : starVal; PlaylistService.SetTrackRating(tr, next); ShowToast(next > 0 ? $"Puan: {new string('★', next)}" : "Puan temizlendi"); })">★</button>
+                    }
+                </div>
+                <button type="button" class="mcp-vmode" title="Not / #etiket düzenle (E)"
+                        @onclick="@(() => StartEditTrackNote(tr))">Not</button>
+                <span class="mcp-fmt-tag cat-@((int)tr.Category)">@tr.FormatBadge</span>
+            </div>
         </div>
         <div class="mcp-insp-grid">
             <div class="mcp-insp-row"><span>Kategori &amp; Kültür</span><span class="mcp-insp-val"><strong>@FormatCatalog.GetCategoryDisplayName(tr.Category)</strong> · @(LocManager.Current == "tr" ? desc.CultureNoteTr : desc.CultureNoteEn)</span></div>

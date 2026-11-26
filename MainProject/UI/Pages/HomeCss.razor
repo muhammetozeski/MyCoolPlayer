@@ -637,6 +637,13 @@
     }
     .mcp-insp-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
     .mcp-insp-badges { display: flex; flex-wrap: wrap; gap: 5px; }
+    .mcp-insp-head-acts { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .mcp-insp-stars { display: inline-flex; align-items: center; gap: 1px; }
+    .mcp-star-btn {
+        border: none; outline: none; background: transparent; cursor: pointer;
+        padding: 0 1px; font-size: 13px; line-height: 1; color: @textMuted; opacity: 0.45;
+    }
+    .mcp-star-btn:hover, .mcp-star-btn.lit { color: @accent; opacity: 1; }
     .mcp-bm-chip {
         display: inline-flex; align-items: center; border-radius: 4px; overflow: hidden;
         border: 1px solid @primary; background: @surfTint;
