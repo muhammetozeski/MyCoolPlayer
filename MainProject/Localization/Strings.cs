@@ -111,4 +111,7 @@ public static class Strings
     public static string CrossfadeLabel = "Parça Geçişi (Crossfade)";
     public static string PreampLabel = "Preamp";
     public static string BalanceLabel = "Denge";
+    public static string FindUncategorizedLabel = "Klasörde Listelenmemişleri Bul...";
+    public static string BatchStampGuidLabel = "Tümünü GUID Damgala";
+    public static string BackupWorkspaceLabel = "Yedek Al (.zip)";
 }

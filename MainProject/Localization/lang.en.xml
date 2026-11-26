@@ -107,4 +107,7 @@
   <s name="CrossfadeLabel">Track Crossfade</s>
   <s name="PreampLabel">Preamp</s>
   <s name="BalanceLabel">Balance</s>
+  <s name="FindUncategorizedLabel">Find Uncategorized in Folder...</s>
+  <s name="BatchStampGuidLabel">Batch Stamp All GUIDs</s>
+  <s name="BackupWorkspaceLabel">Backup Workspace (.zip)</s>
 </strings>

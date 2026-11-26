@@ -641,10 +641,13 @@ public partial class Home
         }
 
         items.Add(ContextMenuItem.Sep());
-        items.Add(ContextMenuItem.Section("Akıllı Liste Oluştur"));
+        items.Add(ContextMenuItem.Section("Akıllı Liste & Arşiv"));
         items.Add(ContextMenuItem.Cmd("★4+ Favori Seçkim", () => CreateSmartPlaylistFromMenu("top-rated")));
         items.Add(ContextMenuItem.Cmd("Keygen Koleksiyonu", () => CreateSmartPlaylistFromMenu("keygen")));
         items.Add(ContextMenuItem.Cmd("En Çok Dinlenenler (Top 50)", () => CreateSmartPlaylistFromMenu("most-played")));
+        items.Add(ContextMenuItem.CmdAsync(Strings.FindUncategorizedLabel, FindUncategorizedInFolderAsync));
+        items.Add(ContextMenuItem.CmdAsync(Strings.BatchStampGuidLabel, BatchStampAllPlaylistsAsync));
+        items.Add(ContextMenuItem.Cmd(Strings.BackupWorkspaceLabel, CreateWorkspaceBackupZip));
 
         items.Add(ContextMenuItem.Sep());
         items.Add(ContextMenuItem.CmdAsync(".mcppl Olarak Dışa Aktar", () => ExportPlaylistMcpplAsync(pl)));
@@ -811,6 +814,9 @@ public partial class Home
             new("KOMUT", "Kompakt Şerit Modu (Shade)", "Oynatıcıyı 44px şeride katla/aç", () => { TogglePlayerShadeMode(); return Task.CompletedTask; }),
             new("KOMUT", "Pencereleri Hizala", "Tüm modülleri düzenli yerleştir", () => { ArrangeWindows(); return Task.CompletedTask; }),
             new("KOMUT", "Tüm Playlistleri GUID ile Onar", "Taşınan dosyaları ⧇ kimliğiyle bul", RepairAllPlaylistsAsync),
+            new("KOMUT", Strings.FindUncategorizedLabel, "Hiçbir playlistte olmayan parçaları topla", FindUncategorizedInFolderAsync),
+            new("KOMUT", Strings.BatchStampGuidLabel, "Tüm playlistlerde ⧇ ADS + Comment damgala", BatchStampAllPlaylistsAsync),
+            new("KOMUT", Strings.BackupWorkspaceLabel, "Playlist + GUID + Düzen .zip yedeği", () => { CreateWorkspaceBackupZip(); return Task.CompletedTask; }),
             new("KOMUT", "Keygen Tracker Penceresi", "Aç / Gizle", () => { ToggleWindow(LayoutService.PanelTracker); return Task.CompletedTask; }),
             new("KOMUT", "10-Band Equalizer Penceresi", "Aç / Gizle", () => { ToggleWindow(LayoutService.PanelEq); return Task.CompletedTask; }),
             new("KOMUT", "Ayarlar Penceresi", "Tema, Dil, GUID, Profiller", () => { ToggleWindow(LayoutService.PanelSettings); return Task.CompletedTask; }),
@@ -1515,6 +1521,52 @@ public partial class Home
         if (created is null) { ShowToast("Bu ölçüte uyan parça bulunamadı"); return; }
         PlaylistService.SetActivePlaylist(created);
         ShowToast($"'{created.Name}' ({created.Tracks.Count} parça) oluşturuldu");
+    }
+
+    async Task FindUncategorizedInFolderAsync()
+    {
+        if (WindowHostBridge.PickFolderAsync is null) return;
+        string? folder = await WindowHostBridge.PickFolderAsync();
+        if (string.IsNullOrWhiteSpace(folder)) return;
+        ShowToast("Listelenmemiş müzikler taranıyor...");
+        var res = await PlaylistService.FindUncategorizedTracksInFolderAsync(folder);
+        if (res.CreatedPlaylist is not null)
+        {
+            PlaylistService.SetActivePlaylist(res.CreatedPlaylist);
+            _ = PlaylistService.EnrichPlaylistMetadataAsync(res.CreatedPlaylist);
+            ShowToast($"{res.UncategorizedCount} listelenmemiş parça → '{res.CreatedPlaylist.Name}'");
+        }
+        else
+        {
+            ShowToast($"Taranan {res.ScannedFiles} parçanın tamamı zaten playlistlerde");
+        }
+    }
+
+    async Task BatchStampAllPlaylistsAsync()
+    {
+        if (IsRepairing) return;
+        IsRepairing = true;
+        ShowToast("Tüm playlistler GUID damgalanıyor...");
+        try
+        {
+            var res = await PlaylistService.BatchStampAllPlaylistsAsync();
+            ShowToast($"GUID: {res.NewlyStamped} yeni, {res.AlreadyStamped} mevcut, {res.Missing} eksik");
+        }
+        finally { IsRepairing = false; }
+    }
+
+    void CreateWorkspaceBackupZip()
+    {
+        try
+        {
+            var (zipPath, count) = PlaylistService.CreateWorkspaceBackupZip();
+            ShowToast($"Yedek alındı ({count} dosya): {Path.GetFileName(zipPath)}");
+            WindowHostBridge.OpenInExplorer?.Invoke(zipPath);
+        }
+        catch (Exception ex)
+        {
+            ShowToast($"Yedekleme hatası: {ex.Message}");
+        }
     }
 
     void IngestDroppedOrPickedPaths(string[] paths)

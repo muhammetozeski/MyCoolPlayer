@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
 using MyCoolPlayer.MainProject.DataModels;
@@ -30,6 +31,9 @@ public static class PlaylistService
         int GuidStampedTracks,
         TimeSpan TotalDuration,
         Dictionary<AudioFormatCategory, int> CategoryCounts);
+
+    public sealed record BatchGuidAuditResult(int TotalChecked, int NewlyStamped, int AlreadyStamped, int Missing);
+    public sealed record UncategorizedScanResult(int ScannedFiles, int UncategorizedCount, PlaylistDocument? CreatedPlaylist);
 
     public static IReadOnlyList<PlaylistDocument> Playlists => _playlists;
     public static PlaylistDocument? ActivePlaylist { get; private set; }
@@ -479,6 +483,148 @@ public static class PlaylistService
 
         if (picked.Tracks.Count == 0) return null;
         return CreatePlaylistFromTracks(picked.Name, picked.Tracks);
+    }
+
+    /// <summary>
+    /// Scans a user-chosen folder and collects ONLY audio files that do not yet exist in any playlist
+    /// (checked by both full path and move-proof GUID), creating a new curation playlist for them.
+    /// </summary>
+    public static async Task<UncategorizedScanResult> FindUncategorizedTracksInFolderAsync(string folderPath, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(folderPath) || !Directory.Exists(folderPath))
+            return new UncategorizedScanResult(0, 0, null);
+
+        HashSet<string> knownPaths = new(StringComparer.OrdinalIgnoreCase);
+        HashSet<string> knownGuids = new(StringComparer.OrdinalIgnoreCase);
+        foreach (var pl in _playlists)
+        {
+            foreach (var t in pl.Tracks)
+            {
+                if (!string.IsNullOrWhiteSpace(t.FilePath)) knownPaths.Add(t.FilePath);
+                if (!string.IsNullOrWhiteSpace(t.TrackGuid)) knownGuids.Add(t.TrackGuid);
+            }
+        }
+
+        var (scanned, fresh) = await Task.Run(() =>
+        {
+            int count = 0;
+            List<TrackItem> found = [];
+            var opts = new EnumerationOptions { IgnoreInaccessible = true, RecurseSubdirectories = true, AttributesToSkip = FileAttributes.System };
+            foreach (string file in Directory.EnumerateFiles(folderPath, "*", opts))
+            {
+                if (ct.IsCancellationRequested) break;
+                if (!FormatCatalog.IsSupportedAudioFile(file)) continue;
+                count++;
+                if (knownPaths.Contains(file)) continue;
+                string? existingGuid = TrackIdentityService.ReadGuid(file);
+                if (!string.IsNullOrWhiteSpace(existingGuid) && knownGuids.Contains(existingGuid)) continue;
+
+                var item = TrackItem.FromFilePath(file);
+                if (!string.IsNullOrWhiteSpace(existingGuid)) item.TrackGuid = existingGuid;
+                found.Add(item);
+            }
+            return (count, found);
+        }, ct).ConfigureAwait(false);
+
+        if (fresh.Count == 0)
+            return new UncategorizedScanResult(scanned, 0, null);
+
+        string folderTitle = Path.GetFileName(folderPath.TrimEnd('\\', '/'));
+        string plName = string.IsNullOrWhiteSpace(folderTitle) ? "Listelenmemiş" : $"Listelenmemiş ({folderTitle})";
+        var created = CreatePlaylistFromTracks(plName, fresh);
+        return new UncategorizedScanResult(scanned, fresh.Count, created);
+    }
+
+    /// <summary>Stamps and verifies move-proof GUIDs across every track in every playlist.</summary>
+    public static async Task<BatchGuidAuditResult> BatchStampAllPlaylistsAsync(CancellationToken ct = default)
+    {
+        var snapshot = _playlists.ToList();
+        return await Task.Run(() =>
+        {
+            int total = 0, newly = 0, already = 0, missing = 0;
+            HashSet<string> processedPaths = new(StringComparer.OrdinalIgnoreCase);
+            foreach (var pl in snapshot)
+            {
+                bool dirty = false;
+                foreach (var t in pl.Tracks)
+                {
+                    if (ct.IsCancellationRequested) break;
+                    total++;
+                    if (!File.Exists(t.FilePath))
+                    {
+                        t.IsMissing = true;
+                        missing++;
+                        continue;
+                    }
+                    t.IsMissing = false;
+                    bool hadGuid = !string.IsNullOrWhiteSpace(t.TrackGuid);
+                    bool isPlayingNow = string.Equals(AudioEngine.CurrentTrack?.FilePath, t.FilePath, StringComparison.OrdinalIgnoreCase);
+                    if (processedPaths.Add(t.FilePath))
+                    {
+                        string? g = TrackIdentityService.EnsureTrackGuid(t, writeCommentTag: !isPlayingNow);
+                        if (!string.IsNullOrWhiteSpace(g))
+                        {
+                            if (!hadGuid) { newly++; dirty = true; }
+                            else already++;
+                        }
+                    }
+                    else
+                    {
+                        string? g = TrackIdentityService.ReadGuid(t.FilePath);
+                        if (!string.IsNullOrWhiteSpace(g) && string.IsNullOrWhiteSpace(t.TrackGuid))
+                        {
+                            t.TrackGuid = g;
+                            newly++;
+                            dirty = true;
+                        }
+                        else if (hadGuid) already++;
+                    }
+                }
+                if (dirty) SavePlaylist(pl);
+            }
+            if (newly > 0) NotifyChanged();
+            return new BatchGuidAuditResult(total, newly, already, missing);
+        }, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Creates a timestamped ZIP snapshot of all .mcppl playlists, GUID index, layout config, and settings.</summary>
+    public static (string ZipPath, int FileCount) CreateWorkspaceBackupZip()
+    {
+        string backupsDir = Path.Combine(AppPaths.UserData, "Backups");
+        Directory.CreateDirectory(backupsDir);
+        string zipPath = Path.Combine(backupsDir, $"MyCoolPlayer_Backup_{DateTime.Now:yyyyMMdd_HHmmss}.zip");
+        int count = 0;
+
+        using (var archive = ZipFile.Open(zipPath, ZipArchiveMode.Create))
+        {
+            if (Directory.Exists(FilePaths.PlaylistsDirectory))
+            {
+                foreach (string file in Directory.EnumerateFiles(FilePaths.PlaylistsDirectory, "*" + AppConstants.CustomPlaylistExtension))
+                {
+                    archive.CreateEntryFromFile(file, $"Playlists/{Path.GetFileName(file)}", CompressionLevel.Optimal);
+                    count++;
+                }
+            }
+            if (File.Exists(FilePaths.TrackIdentityIndex))
+            {
+                archive.CreateEntryFromFile(FilePaths.TrackIdentityIndex, "IdentityData/TrackIdentityIndex.json", CompressionLevel.Optimal);
+                count++;
+            }
+            if (File.Exists(FilePaths.LayoutConfigFile))
+            {
+                archive.CreateEntryFromFile(FilePaths.LayoutConfigFile, "LayoutData/LayoutConfig.json", CompressionLevel.Optimal);
+                count++;
+            }
+            string cfgFile = Path.Combine(AppPaths.UserData, "config.txt");
+            if (File.Exists(cfgFile))
+            {
+                archive.CreateEntryFromFile(cfgFile, "config.txt", CompressionLevel.Optimal);
+                count++;
+            }
+        }
+
+        Log($"Created workspace backup '{Path.GetFileName(zipPath)}' ({count} file(s)).", isRun: IsLogEnabled);
+        return (zipPath, count);
     }
 
     public static PlaylistDocument DuplicatePlaylist(PlaylistDocument source)
