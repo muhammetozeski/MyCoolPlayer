@@ -1389,6 +1389,32 @@ public partial class Home
     void CycleRepeat() => AudioEngine.CycleRepeat();
     void ToggleMute() => AudioEngine.ToggleMute();
 
+    async Task StepSelectedTrackAsync(int delta)
+    {
+        if (FilteredTracks.Count == 0) return;
+        int curIdx = SelectedTrack is not null ? FilteredTracks.IndexOf(SelectedTrack) : -1;
+        int nextIdx = curIdx < 0
+            ? (delta > 0 ? 0 : FilteredTracks.Count - 1)
+            : Math.Clamp(curIdx + delta, 0, FilteredTracks.Count - 1);
+        PlaylistService.SetSelectedTrack(FilteredTracks[nextIdx]);
+        try { await JS.InvokeVoidAsync("mcpVisualizer.scrollTracksToIndex", nextIdx); } catch { }
+    }
+
+    void EnqueueSelectedToUpNext()
+    {
+        if (PlaylistService.SelectedTracks.Count > 1)
+        {
+            var list = PlaylistService.SelectedTracks.ToList();
+            AudioEngine.EnqueueUpNextRange(list);
+            ShowToast($"{list.Count} parça Sıradaki kuyruğa eklendi");
+            return;
+        }
+        var target = SelectedTrack ?? AudioEngine.CurrentTrack;
+        if (target is null) { ShowToast("Önce bir parça seç"); return; }
+        AudioEngine.EnqueueUpNext(target);
+        ShowToast($"Kuyruğa eklendi: {target.DisplayTitle}");
+    }
+
     void OnSeekInput(ChangeEventArgs e)
     {
         if (double.TryParse(e.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out double val))
@@ -2343,6 +2369,10 @@ public partial class Home
         {
             case "F1": ShortcutsModalOpen = !ShortcutsModalOpen; break;
             case "Space": TogglePlayPause(); break;
+            case "Enter":
+                if (!CommandPaletteOpen && !ShortcutsModalOpen && !HistoryModalOpen && InspectedTrack is null && SelectedTrack is { } selToPlay)
+                    await PlayTrackFromActivePlaylistAsync(selToPlay);
+                break;
             case "Delete":
                 if (ActivePlaylist is not null && PlaylistService.SelectedTracks.Count > 0)
                 {
@@ -2365,6 +2395,11 @@ public partial class Home
                 else if (key is "b" or "B") AddCurrentTrackBookmark();
                 else if (key is "g" or "G") await ScrollToPlayingTrackAsync();
                 else if (key is "r" or "R") await PlayRandomDiscoveryAsync();
+                else if (key is "j" or "J") await StepSelectedTrackAsync(+1);
+                else if (key is "k" or "K") await StepSelectedTrackAsync(-1);
+                else if (key is "q" or "Q") EnqueueSelectedToUpNext();
+                else if (key is "s" or "S") { ToggleShuffle(); ShowToast(AudioEngine.Shuffle ? "Karıştır: Açık" : "Karıştır: Kapalı"); }
+                else if (key is "l" or "L") { CycleRepeat(); ShowToast(AudioEngine.Repeat switch { RepeatMode.All => Strings.RepeatAll, RepeatMode.One => Strings.RepeatOne, _ => Strings.RepeatOff }); }
                 else if (key == "[") { AudioEngine.SetLoopAHere(); ShowToast($"Döngü A: {TrackItem.FormatTime(AudioEngine.Position)}"); }
                 else if (key == "]") { AudioEngine.SetLoopBHere(); ShowToast($"Döngü B: {TrackItem.FormatTime(AudioEngine.Position)}"); }
                 else if (key == "\\") { AudioEngine.ClearAbLoop(); ShowToast("A-B döngüsü temizlendi"); }
