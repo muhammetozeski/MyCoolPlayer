@@ -1441,6 +1441,17 @@ public partial class Home
         return AudioEngine.PlayFromListAsync(list, track);
     }
 
+    async Task PlayTrackAtFirstBookmarkAsync(TrackItem track)
+    {
+        await PlayTrackFromActivePlaylistAsync(track);
+        if (track.Bookmarks.Count > 0)
+        {
+            var sec = TimeSpan.FromSeconds(track.Bookmarks[0].Seconds);
+            AudioEngine.Seek(sec);
+            ShowToast($"Yer imi: {track.Bookmarks[0].Label}");
+        }
+    }
+
     Task PlayPlaylistFromStartAsync(PlaylistDocument pl)
     {
         PlaylistService.SetActivePlaylist(pl);
@@ -2580,7 +2591,11 @@ public partial class Home
                 else if (key is "r" or "R") await PlayRandomDiscoveryAsync();
                 else if (key is "j" or "J") await StepSelectedTrackAsync(+1);
                 else if (key is "k" or "K") await StepSelectedTrackAsync(-1);
-                else if (key is "q" or "Q") EnqueueSelectedToUpNext();
+                else if (key is "q" or "Q")
+                {
+                    if (shift) UpNextModalOpen = !UpNextModalOpen;
+                    else EnqueueSelectedToUpNext();
+                }
                 else if (key is "s" or "S") { ToggleShuffle(); ShowToast(AudioEngine.Shuffle ? "Karıştır: Açık" : "Karıştır: Kapalı"); }
                 else if (key is "l" or "L") { CycleRepeat(); ShowToast(AudioEngine.Repeat switch { RepeatMode.All => Strings.RepeatAll, RepeatMode.One => Strings.RepeatOne, _ => Strings.RepeatOff }); }
                 else if (key is "i" or "I")

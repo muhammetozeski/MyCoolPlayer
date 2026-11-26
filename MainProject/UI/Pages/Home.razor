@@ -265,7 +265,9 @@
             <div class="mcp-stats-cats">
                 @foreach (var kv in st.CategoryCounts.OrderByDescending(x => x.Value))
                 {
-                    <span class="mcp-stat-pill cat-@((int)kv.Key)">@GetCategoryShortName(kv.Key): @kv.Value</span>
+                    var cat = kv.Key;
+                    <button type="button" class="mcp-stat-pill jump cat-@((int)cat)" title="Tıkla: Bu kategoriye göre süz"
+                            @onclick="@(() => { PlaylistService.SetActivePlaylist(spl); SetCategoryFilter(cat); ClosePlaylistStatsModal(); })">@GetCategoryShortName(cat): @kv.Value</button>
                 }
             </div>
         }
@@ -1012,6 +1014,13 @@
                                 @if (MathF.Abs(track.GainDb) >= 0.1f)
                                 {
                                     <span class="mcp-rating-tag" title="Parça ses telafisi">@($"{track.GainDb:+0.#;-0.#;0}dB")</span>
+                                }
+                                @if (track.Bookmarks.Count > 0)
+                                {
+                                    <button type="button" class="mcp-note-tag"
+                                            title="İlk yer iminden başlat (@track.Bookmarks[0].Label)"
+                                            @onclick:stopPropagation="true"
+                                            @onclick="@(() => PlayTrackAtFirstBookmarkAsync(track))">⚑@track.Bookmarks.Count</button>
                                 }
                                 @if (!string.IsNullOrWhiteSpace(track.Note))
                                 {
