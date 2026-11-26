@@ -1608,6 +1608,10 @@ public partial class Home
             : 0.0;
         int state = cur is null ? 0 : (AudioEngine.IsPlaying ? 1 : 2);
         WindowHostBridge.UpdateTaskbarStatus?.Invoke(title, ratio, state);
+        string smtcArtist = cur is null
+            ? string.Empty
+            : (!string.IsNullOrWhiteSpace(cur.Artist) ? cur.Artist : $"{FormatCatalog.GetCategoryDisplayName(cur.Category)} · {cur.FormatBadge}");
+        WindowHostBridge.UpdateMediaSessionMetadata?.Invoke(cur?.DisplayTitle ?? string.Empty, smtcArtist, state);
     }
 
     void QuickAddCurrentToPlaylist(PlaylistDocument target)

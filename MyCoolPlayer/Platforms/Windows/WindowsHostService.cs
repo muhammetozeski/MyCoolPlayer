@@ -307,6 +307,7 @@ internal static class WindowsHostService
         InitInteractionTimer(nativeWindow.DispatcherQueue);
         ApplyGlobalMediaKeys(hwnd, Settings.EnableGlobalMediaKeys.Value);
         ApplyWindowOpacity(hwnd, Settings.WindowOpacity.Value);
+        WindowsSmtcService.Initialize(hwnd);
         WindowsTrayService.Initialize(
             hwnd,
             onToggleShow: () => nativeWindow.DispatcherQueue.TryEnqueue(ToggleTrayVisibilityInternal),
@@ -322,6 +323,7 @@ internal static class WindowsHostService
         {
             if (_closingAll) return;
             _closingAll = true;
+            WindowsSmtcService.Dispose();
             WindowsTrayService.Dispose();
             SingleInstanceService.Shutdown();
             ApplyGlobalMediaKeys(hwnd, false);
@@ -929,6 +931,9 @@ internal static class WindowsHostService
 
         WindowHostBridge.IsHiddenToTray = () => _hiddenToTray;
         WindowHostBridge.IsTrayIconActive = () => WindowsTrayService.IsActive;
+        WindowHostBridge.IsSmtcActive = () => WindowsSmtcService.IsActive;
+        WindowHostBridge.UpdateMediaSessionMetadata = (title, artist, state) =>
+            mainNative.DispatcherQueue.TryEnqueue(() => WindowsSmtcService.UpdateMetadata(title, artist, state));
 
         WindowHostBridge.CloseAllWindows = () =>
             mainNative.DispatcherQueue.TryEnqueue(() => _mainWindow?.NativeWindow.Close());
