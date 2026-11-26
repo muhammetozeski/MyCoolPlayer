@@ -928,6 +928,25 @@ public partial class Home
         InspectedCoverDataUri = null;
     }
 
+    void StepInspectedTrack(int delta)
+    {
+        if (InspectedTrack is null || FilteredTracks.Count < 2) return;
+        int curIdx = FilteredTracks.FindIndex(t => string.Equals(t.FilePath, InspectedTrack.FilePath, StringComparison.OrdinalIgnoreCase));
+        int nextIdx = curIdx < 0 ? 0 : (curIdx + delta + FilteredTracks.Count) % FilteredTracks.Count;
+        OpenTrackInspector(FilteredTracks[nextIdx]);
+    }
+
+    void OnGainBadgeClick(MouseEventArgs e, TrackItem track)
+    {
+        if (e.ShiftKey)
+        {
+            SearchQuery = string.Equals(SearchQuery.Trim(), "has:gain", StringComparison.OrdinalIgnoreCase) ? string.Empty : "has:gain";
+            ShowToast(string.IsNullOrEmpty(SearchQuery) ? "Süzgeç temizlendi" : "Süzgeç: Ses telafili parçalar");
+            return;
+        }
+        OpenTrackInspector(track);
+    }
+
     void RestampInspectedTrack()
     {
         if (InspectedTrack is null) return;

@@ -434,6 +434,12 @@
                 <h3>@tr.DisplayTitle</h3>
             </div>
             <div class="mcp-insp-head-acts">
+                @if (FilteredTracks.Count > 1)
+                {
+                    <button type="button" class="mcp-vmode" title="Önceki parçayı incele" @onclick="@(() => StepInspectedTrack(-1))">‹</button>
+                    <button type="button" class="mcp-vmode" title="Sonraki parçayı incele" @onclick="@(() => StepInspectedTrack(+1))">›</button>
+                }
+                <button type="button" class="mcp-vmode" title="Bu parçayı oynat" @onclick="@(() => PlayTrackFromActivePlaylistAsync(tr))">▶</button>
                 <div class="mcp-insp-stars" title="Puan ver (aynı yıldıza tekrar tıkla: temizle)">
                     @for (int st = 1; st <= 5; st++)
                     {
@@ -1090,7 +1096,10 @@
                                 }
                                 @if (MathF.Abs(track.GainDb) >= 0.1f)
                                 {
-                                    <span class="mcp-rating-tag" title="Parça ses telafisi">@($"{track.GainDb:+0.#;-0.#;0}dB")</span>
+                                    <button type="button" class="mcp-rating-tag clickable"
+                                            title="Parça ses telafisi · Tıkla: İncele · Shift+Tık: Telafili parçaları süz (has:gain)"
+                                            @onclick:stopPropagation="true"
+                                            @onclick="@(e => OnGainBadgeClick(e, track))">@($"{track.GainDb:+0.#;-0.#;0}dB")</button>
                                 }
                                 @if (track.Bookmarks.Count > 0)
                                 {
