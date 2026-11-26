@@ -360,6 +360,46 @@
     </div>
 </CoreModal>
 
+<!-- ==================== TEMPLATE CoreModal: UP NEXT QUEUE MANAGER ==================== -->
+<CoreModal IsVisible="@UpNextModalOpen"
+           Appearance="ControlAppearance.Compact"
+           ContentClass="mcp-dialog mcp-dialog-wide"
+           OnBackdropClick="@(() => UpNextModalOpen = false)">
+    <div class="mcp-insp-head">
+        <h3>Sıradaki Çal Kuyruğu (@AudioEngine.UpNextQueue.Count)</h3>
+        <span class="mcp-fmt-tag">Q</span>
+    </div>
+    @if (AudioEngine.UpNextQueue.Count == 0)
+    {
+        <p class="mcp-muted">Sıradaki çal kuyruğu boş. Parça seçip Q tuşuna bas veya sağ tıkla.</p>
+    }
+    else
+    {
+        <div class="mcp-pal-list">
+            @for (int qi = 0; qi < AudioEngine.UpNextQueue.Count; qi++)
+            {
+                int idx = qi;
+                var qt = AudioEngine.UpNextQueue[idx];
+                <div class="mcp-hist-row">
+                    <button type="button" class="mcp-pal-item" @onclick="@(() => { UpNextModalOpen = false; _ = AudioEngine.PlayFromUpNextAtAsync(idx); })">
+                        <span class="mcp-pal-kind">@(idx + 1)</span>
+                        <span class="mcp-pal-title">@qt.DisplayTitle</span>
+                        <span class="mcp-pal-sub">@qt.FormatBadge</span>
+                    </button>
+                    <button type="button" class="mcp-tiny" title="Yukarı" disabled="@(idx == 0)" @onclick="@(() => AudioEngine.MoveUpNext(idx, idx - 1))">@AppIcons.ArrowUp(11)</button>
+                    <button type="button" class="mcp-tiny" title="Aşağı" disabled="@(idx == AudioEngine.UpNextQueue.Count - 1)" @onclick="@(() => AudioEngine.MoveUpNext(idx, idx + 1))">@AppIcons.ArrowDown(11)</button>
+                    <button type="button" class="mcp-tiny danger" title="Çıkar" @onclick="@(() => AudioEngine.RemoveFromUpNext(idx))">@AppIcons.Close(11)</button>
+                </div>
+            }
+        </div>
+    }
+    <div class="mcp-dialog-acts">
+        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(AudioEngine.UpNextQueue.Count == 0)" OnClick="CreatePlaylistFromUpNextQueue">Playliste Dönüştür</CoreButton>
+        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(AudioEngine.UpNextQueue.Count == 0)" OnClick="@(() => { AudioEngine.ClearUpNext(); ShowToast("Kuyruk temizlendi"); })">Temizle</CoreButton>
+        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="@(() => UpNextModalOpen = false)">@Strings.Close</CoreButton>
+    </div>
+</CoreModal>
+
 <!-- ==================== TEMPLATE CoreModal: TRACK INSPECTOR & GUID ==================== -->
 <CoreModal IsVisible="@(InspectedTrack is not null)"
            Appearance="ControlAppearance.Compact"
@@ -752,8 +792,8 @@
                         @if (AudioEngine.UpNextQueue.Count > 0)
                         {
                             <button type="button" class="mcp-status-pill queue"
-                                    title="Sıradaki Çal Kuyruğu (@AudioEngine.UpNextQueue.Count parça)"
-                                    @onclick="@(e => OpenUpNextContextMenu(e))"
+                                    title="Sıradaki Çal Kuyruğu (@AudioEngine.UpNextQueue.Count parça) · Sol Tık: Yönet · Sağ Tık: Hızlı Menü"
+                                    @onclick="@(() => UpNextModalOpen = true)"
                                     @oncontextmenu:preventDefault="true"
                                     @oncontextmenu:stopPropagation="true"
                                     @oncontextmenu="@(e => OpenUpNextContextMenu(e))">Q:@AudioEngine.UpNextQueue.Count</button>

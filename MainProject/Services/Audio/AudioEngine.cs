@@ -611,6 +611,17 @@ public static class AudioEngine
         NotifyStateChanged();
     }
 
+    public static void MoveUpNext(int fromIndex, int toIndex)
+    {
+        if (fromIndex < 0 || fromIndex >= _upNext.Count) return;
+        toIndex = Math.Clamp(toIndex, 0, _upNext.Count - 1);
+        if (fromIndex == toIndex) return;
+        var item = _upNext[fromIndex];
+        _upNext.RemoveAt(fromIndex);
+        _upNext.Insert(toIndex, item);
+        NotifyStateChanged();
+    }
+
     public static void ClearUpNext()
     {
         if (_upNext.Count == 0) return;

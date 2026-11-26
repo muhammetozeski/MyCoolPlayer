@@ -93,6 +93,7 @@ public partial class Home
     bool ShortcutsModalOpen { get; set; }
     bool SidecarModalOpen { get; set; }
     bool HistoryModalOpen { get; set; }
+    bool UpNextModalOpen { get; set; }
     bool IsShellIntegrated { get; set; }
     string CacheSizeLabel { get; set; } = "0 KB";
     string[] AvailableSoundFonts => Services.Audio.Decoders.MidiSynthStream.GetAvailableSoundFonts();
@@ -846,6 +847,8 @@ public partial class Home
             items.Add(ContextMenuItem.CmdAsync($"{idx + 1}. {t.DisplayTitle}", () => AudioEngine.PlayFromUpNextAtAsync(idx), t.FormatBadge));
         }
         items.Add(ContextMenuItem.Sep());
+        items.Add(ContextMenuItem.Cmd("Kuyruk Yöneticisini Aç...", () => UpNextModalOpen = true));
+        items.Add(ContextMenuItem.Cmd("Kuyruktan Yeni Playlist Oluştur", CreatePlaylistFromUpNextQueue, disabled: AudioEngine.UpNextQueue.Count == 0));
         items.Add(ContextMenuItem.Cmd("Sıradakine Geç", () => _ = AudioEngine.NextAsync(), disabled: AudioEngine.UpNextQueue.Count == 0));
         items.Add(ContextMenuItem.Cmd("Kuyruğu Temizle", () => { AudioEngine.ClearUpNext(); ShowToast("Sıradaki kuyruğu temizlendi"); }, danger: true, disabled: AudioEngine.UpNextQueue.Count == 0));
         OpenContextMenu(e, "Sıradaki Çal Kuyruğu", items);
@@ -1458,6 +1461,15 @@ public partial class Home
             : Math.Clamp(curIdx + delta, 0, FilteredTracks.Count - 1);
         PlaylistService.SetSelectedTrack(FilteredTracks[nextIdx]);
         try { await JS.InvokeVoidAsync("mcpVisualizer.scrollTracksToIndex", nextIdx); } catch { }
+    }
+
+    void CreatePlaylistFromUpNextQueue()
+    {
+        if (AudioEngine.UpNextQueue.Count == 0) return;
+        var created = PlaylistService.CreatePlaylistFromTracks("Sıradaki Seçki", AudioEngine.UpNextQueue.ToList());
+        PlaylistService.SetActivePlaylist(created);
+        UpNextModalOpen = false;
+        ShowToast($"'{created.Name}' ({created.Tracks.Count} parça) oluşturuldu");
     }
 
     void EnqueueSelectedToUpNext()
