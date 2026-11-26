@@ -68,6 +68,7 @@ public partial class Home
     TrackItem? SelectedTrack => PlaylistService.SelectedTrack;
 
     string SearchQuery { get; set; } = string.Empty;
+    string PlaylistSearchQuery { get; set; } = string.Empty;
     string NewPlaylistName { get; set; } = string.Empty;
     bool ShowNewPlaylistInput { get; set; }
     bool IsRepairing { get; set; }
@@ -652,6 +653,29 @@ public partial class Home
         items.Add(ContextMenuItem.Cmd(selected is not null ? $"Seçili {selected.Count} Parçayı Kaldır" : "Listeden Kaldır", () => RemoveSelectedOrSingleTracks(index), "Del", danger: true));
 
         OpenContextMenu(e, header, items);
+    }
+
+    void OpenHotkeySlotContextMenu(MouseEventArgs e, PlaylistDocument pl)
+    {
+        List<ContextMenuItem> items = [ContextMenuItem.Section("Doğrudan Kısayol Slotu Ata (1–9)")];
+        for (int slot = 1; slot <= 9; slot++)
+        {
+            int s = slot;
+            var owner = PlaylistService.GetByHotkeySlot(s);
+            string suffix = owner is null ? "Boş" : (ReferenceEquals(owner, pl) ? "Mevcut" : owner.Name);
+            items.Add(ContextMenuItem.Cmd(
+                $"Slot [{s}] — {suffix}",
+                () =>
+                {
+                    PlaylistService.SetHotkeySlot(pl, s);
+                    ShowToast($"'{pl.Name}' → [{s}] tuşuna atandı");
+                },
+                $"[{s}]",
+                isChecked: pl.HotkeySlot == s));
+        }
+        items.Add(ContextMenuItem.Sep());
+        items.Add(ContextMenuItem.Cmd("Kısayolu Kaldır", () => { PlaylistService.SetHotkeySlot(pl, null); ShowToast($"'{pl.Name}' kısayolu kaldırıldı"); }, disabled: !pl.HotkeySlot.HasValue));
+        OpenContextMenu(e, $"{pl.Name} — Kısayol", items);
     }
 
     void OpenPlaylistContextMenu(MouseEventArgs e, PlaylistDocument pl)
@@ -2400,6 +2424,15 @@ public partial class Home
                 else if (key is "q" or "Q") EnqueueSelectedToUpNext();
                 else if (key is "s" or "S") { ToggleShuffle(); ShowToast(AudioEngine.Shuffle ? "Karıştır: Açık" : "Karıştır: Kapalı"); }
                 else if (key is "l" or "L") { CycleRepeat(); ShowToast(AudioEngine.Repeat switch { RepeatMode.All => Strings.RepeatAll, RepeatMode.One => Strings.RepeatOne, _ => Strings.RepeatOff }); }
+                else if (key is "i" or "I")
+                {
+                    if (InspectedTrack is not null) CloseTrackInspector();
+                    else if ((SelectedTrack ?? AudioEngine.CurrentTrack) is { } tInsp) OpenTrackInspector(tInsp);
+                }
+                else if (key is "e" or "E")
+                {
+                    if ((SelectedTrack ?? AudioEngine.CurrentTrack) is { } tNote) StartEditTrackNote(tNote);
+                }
                 else if (key == "[") { AudioEngine.SetLoopAHere(); ShowToast($"Döngü A: {TrackItem.FormatTime(AudioEngine.Position)}"); }
                 else if (key == "]") { AudioEngine.SetLoopBHere(); ShowToast($"Döngü B: {TrackItem.FormatTime(AudioEngine.Position)}"); }
                 else if (key == "\\") { AudioEngine.ClearAbLoop(); ShowToast("A-B döngüsü temizlendi"); }

@@ -803,6 +803,21 @@
                 </div>
             }
 
+            @if (PlaylistService.Playlists.Count >= 6)
+            {
+                <div class="mcp-inline-bar">
+                    <CoreInput IsGrouped="false"
+                               Placeholder="Playlist ara..."
+                               Value="@PlaylistSearchQuery"
+                               ValueChanged="@(v => PlaylistSearchQuery = v ?? string.Empty)"
+                               CustomClass="mcp-raw-input" />
+                    @if (!string.IsNullOrEmpty(PlaylistSearchQuery))
+                    {
+                        <button type="button" class="mcp-search-clr" title="Temizle" @onclick="@(() => PlaylistSearchQuery = string.Empty)">×</button>
+                    }
+                </div>
+            }
+
             <div class="mcp-scroll"
                  @oncontextmenu:preventDefault="true"
                  @oncontextmenu="@(e => OpenZoneContextMenu(e, LayoutService.ZonePlaylistBar))">
@@ -810,6 +825,8 @@
                 {
                     int plIdx = i;
                     var pl = PlaylistService.Playlists[plIdx];
+                    if (!string.IsNullOrWhiteSpace(PlaylistSearchQuery) && !pl.Name.Contains(PlaylistSearchQuery.Trim(), StringComparison.OrdinalIgnoreCase))
+                        continue;
                     bool active = ActivePlaylist == pl;
                     <div class="mcp-pl-row @(active ? "active" : "")"
                          data-dnd-kind="playlist"
@@ -823,9 +840,12 @@
                          @oncontextmenu="@(e => OpenPlaylistContextMenu(e, pl))">
                         <button type="button"
                                 class="mcp-slot @(pl.HotkeySlot.HasValue ? "set" : "")"
-                                title="Kısayol 1–9"
+                                title="Sol Tık: Sıradaki slot · Sağ Tık: 1–9 doğrudan seç"
                                 @onclick:stopPropagation="true"
-                                @onclick="@(() => CycleHotkeySlot(pl))">
+                                @onclick="@(() => CycleHotkeySlot(pl))"
+                                @oncontextmenu:preventDefault="true"
+                                @oncontextmenu:stopPropagation="true"
+                                @oncontextmenu="@(e => OpenHotkeySlotContextMenu(e, pl))">
                             @(pl.HotkeySlot.HasValue ? pl.HotkeySlot.Value.ToString() : "·")
                         </button>
 
