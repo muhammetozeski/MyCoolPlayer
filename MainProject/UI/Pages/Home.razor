@@ -668,6 +668,7 @@
                             </div>
 
                             <span class="mcp-tfolder" title="@track.FolderName">@track.FolderName</span>
+                            <span class="mcp-tdur">@(track.DurationSeconds > 0 ? track.FormattedDuration : "")</span>
                             <span class="mcp-fmt-tag cat-@((int)track.Category)">@track.FormatBadge</span>
 
                             <div class="mcp-tacts" @onclick:stopPropagation="true">
@@ -783,117 +784,149 @@
 
     RenderFragment RenderSettingsBody() => __builder =>
     {
-        <div class="mcp-settings mcp-scroll">
-            <div class="mcp-set-sec">
-                <div class="mcp-set-title">@Strings.Theme</div>
-                <div class="mcp-theme-grid">
-                    @foreach (var th in AppThemes.All)
-                    {
-                        string themeName = th.Name;
-                        bool active = ThemeManager.Current.Name == themeName;
-                        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"mcp-theme-card {(active ? "active" : "")}")" OnClick="@(() => SelectTheme(themeName))">
-                            <span class="mcp-swatch" style="background:@th.Primary.ToRgbaHex(true);"></span>
-                            <span>@themeName</span>
-                        </CoreButton>
-                    }
-                </div>
+        <div class="mcp-settings-shell">
+            <div class="mcp-set-tabs">
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"mcp-set-tab {(ActiveSettingsTab == 0 ? "on" : "")}")" OnClick="@(() => ActiveSettingsTab = 0)">Görünüm &amp; Hız</CoreButton>
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"mcp-set-tab {(ActiveSettingsTab == 1 ? "on" : "")}")" OnClick="@(() => ActiveSettingsTab = 1)">Ses, MIDI &amp; GUID</CoreButton>
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"mcp-set-tab {(ActiveSettingsTab == 2 ? "on" : "")}")" OnClick="@(() => ActiveSettingsTab = 2)">Pencere &amp; Profiller</CoreButton>
             </div>
 
-            <div class="mcp-set-sec">
-                <div class="mcp-set-title">@Strings.Language</div>
-                <div class="mcp-set-row">
-                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"mcp-btn {(LocManager.Current == "tr" ? "primary" : "")}")" OnClick="@(() => SelectLanguage("tr"))">Türkçe</CoreButton>
-                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"mcp-btn {(LocManager.Current == "en" ? "primary" : "")}")" OnClick="@(() => SelectLanguage("en"))">English</CoreButton>
-                </div>
-            </div>
-
-            <div class="mcp-set-sec">
-                <div class="mcp-set-title">Oynatma Hızı (@($"{AudioEngine.PlaybackSpeed:0.##}x")) &amp; @Strings.Sensitivity (@($"{VisualizerSensitivity:F2}x"))</div>
-                <div class="mcp-set-row">
-                    @foreach (float sp in new[] { 0.75f, 1.0f, 1.25f, 1.5f, 2.0f })
-                    {
-                        float rate = sp;
-                        <CoreButton Appearance="ControlAppearance.Bare"
-                                    CustomClass="@($"mcp-vmode {(MathF.Abs(AudioEngine.PlaybackSpeed - rate) < 0.02f ? "on" : "")}")"
-                                    OnClick="@(() => SetPlaybackSpeed(rate))">@($"{rate:0.##}x")</CoreButton>
-                    }
-                </div>
-                <div class="mcp-set-row">
-                    <span class="mcp-set-lbl">@Strings.Sensitivity</span>
-                    <input type="range" min="0.5" max="3.5" step="0.05"
-                           value="@VisualizerSensitivity.ToString(System.Globalization.CultureInfo.InvariantCulture)"
-                           @oninput="OnSensitivityInput"
-                           class="mcp-slider mcp-seek-slider" />
-                </div>
-            </div>
-
-            <div class="mcp-set-sec">
-                <div class="mcp-set-title">GUID &amp; Kimlik</div>
-                <label class="mcp-chk">
-                    <input type="checkbox" checked="@AppSettings.AutoStampGuid.Value" @onchange="@(e => { AppSettings.AutoStampGuid.Value = (bool)(e.Value ?? true); ApplicationServices.SaveSettings(); })" />
-                    <span>@Strings.AutoStampGuidLabel</span>
-                </label>
-                <label class="mcp-chk">
-                    <input type="checkbox" checked="@AppSettings.WriteGuidToComment.Value" @onchange="@(e => { AppSettings.WriteGuidToComment.Value = (bool)(e.Value ?? true); ApplicationServices.SaveSettings(); })" />
-                    <span>@Strings.WriteGuidToCommentLabel</span>
-                </label>
-                <label class="mcp-chk">
-                    <input type="checkbox" checked="@AppSettings.WriteGuidToNtfsAds.Value" @onchange="@(e => { AppSettings.WriteGuidToNtfsAds.Value = (bool)(e.Value ?? true); ApplicationServices.SaveSettings(); })" />
-                    <span>@Strings.WriteGuidToAdsLabel</span>
-                </label>
-                <label class="mcp-chk">
-                    <input type="checkbox" checked="@AppSettings.EnableLogging.Value" @onchange="@(e => { AppSettings.EnableLogging.Value = (bool)(e.Value ?? true); ApplicationServices.SaveSettings(); })" />
-                    <span>@Strings.EnableLoggingLabel</span>
-                </label>
-            </div>
-
-            <div class="mcp-set-sec">
-                <div class="mcp-set-title">Ses &amp; Sistem</div>
-                <label class="mcp-chk">
-                    <input type="checkbox" checked="@AppSettings.SoftLimiterEnabled.Value" @onchange="@(e => { AppSettings.SoftLimiterEnabled.Value = (bool)(e.Value ?? true); ApplicationServices.SaveSettings(); })" />
-                    <span>Soft Limiter (yüksek EQ / %150 seste kırpılma koruması)</span>
-                </label>
-                <label class="mcp-chk">
-                    <input type="checkbox" checked="@AppSettings.EnableGlobalMediaKeys.Value" @onchange="@(e => ToggleGlobalMediaKeys((bool)(e.Value ?? true)))" />
-                    <span>Global Windows medya tuşları (arka planda Play/Next/Prev)</span>
-                </label>
-                <label class="mcp-chk">
-                    <input type="checkbox" checked="@AppSettings.ResumeLastSession.Value" @onchange="@(e => { AppSettings.ResumeLastSession.Value = (bool)(e.Value ?? true); ApplicationServices.SaveSettings(); })" />
-                    <span>Oturum devamı (son parçayı açılışta hazır getir)</span>
-                </label>
-            </div>
-
-            <div class="mcp-set-sec">
-                <div class="mcp-set-title">Pencereler, Profiller &amp; Özelleştirme</div>
-                <label class="mcp-chk">
-                    <input type="checkbox" checked="@IsAlwaysOnTop" @onchange="@(_ => ToggleAlwaysOnTop())" />
-                    <span>Tüm pencereleri her zaman üstte tut</span>
-                </label>
-                <div class="mcp-set-row">
-                    <CoreInput IsGrouped="false"
-                               Placeholder="Profil adı (örn. Stüdyo)"
-                               Value="@NewPresetName"
-                               ValueChanged="@(v => NewPresetName = v ?? string.Empty)"
-                               CustomClass="mcp-raw-input" />
-                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="SaveCurrentLayoutPreset">Profil Kaydet</CoreButton>
-                </div>
-                @if (LayoutService.Config.SavedPresets.Count > 0)
+            <div class="mcp-settings mcp-scroll">
+                @if (ActiveSettingsTab == 0)
                 {
-                    <div class="mcp-preset-list">
-                        @foreach (var pr in LayoutService.Config.SavedPresets.ToList())
-                        {
-                            string pName = pr.Name;
-                            <span class="mcp-preset-chip">
-                                <button type="button" class="mcp-preset-load" @onclick="@(() => LoadLayoutPreset(pName))">@pName</button>
-                                <button type="button" class="mcp-preset-del" title="Profili sil" @onclick="@(() => DeleteLayoutPreset(pName))">×</button>
-                            </span>
-                        }
+                    <div class="mcp-set-sec">
+                        <div class="mcp-set-title">@Strings.Theme</div>
+                        <div class="mcp-theme-grid">
+                            @foreach (var th in AppThemes.All)
+                            {
+                                string themeName = th.Name;
+                                bool active = ThemeManager.Current.Name == themeName;
+                                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"mcp-theme-card {(active ? "active" : "")}")" OnClick="@(() => SelectTheme(themeName))">
+                                    <span class="mcp-swatch" style="background:@th.Primary.ToRgbaHex(true);"></span>
+                                    <span>@themeName</span>
+                                </CoreButton>
+                            }
+                        </div>
+                    </div>
+
+                    <div class="mcp-set-sec">
+                        <div class="mcp-set-title">@Strings.Language</div>
+                        <div class="mcp-set-row">
+                            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"mcp-btn {(LocManager.Current == "tr" ? "primary" : "")}")" OnClick="@(() => SelectLanguage("tr"))">Türkçe</CoreButton>
+                            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"mcp-btn {(LocManager.Current == "en" ? "primary" : "")}")" OnClick="@(() => SelectLanguage("en"))">English</CoreButton>
+                        </div>
+                    </div>
+
+                    <div class="mcp-set-sec">
+                        <div class="mcp-set-title">Oynatma Hızı (@($"{AudioEngine.PlaybackSpeed:0.##}x")) &amp; @Strings.Sensitivity (@($"{VisualizerSensitivity:F2}x"))</div>
+                        <div class="mcp-set-row">
+                            @foreach (float sp in new[] { 0.75f, 1.0f, 1.25f, 1.5f, 2.0f })
+                            {
+                                float rate = sp;
+                                <CoreButton Appearance="ControlAppearance.Bare"
+                                            CustomClass="@($"mcp-vmode {(MathF.Abs(AudioEngine.PlaybackSpeed - rate) < 0.02f ? "on" : "")}")"
+                                            OnClick="@(() => SetPlaybackSpeed(rate))">@($"{rate:0.##}x")</CoreButton>
+                            }
+                        </div>
+                        <div class="mcp-set-row">
+                            <span class="mcp-set-lbl">@Strings.Sensitivity</span>
+                            <input type="range" min="0.5" max="3.5" step="0.05"
+                                   value="@VisualizerSensitivity.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                   @oninput="OnSensitivityInput"
+                                   class="mcp-slider mcp-seek-slider" />
+                        </div>
                     </div>
                 }
-                <div class="mcp-set-row">
-                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="ArrangeWindows">@AppIcons.Grid(13)<span>Pencereleri Hizala</span></CoreButton>
-                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="ResetToolbarZones">Butonları Sıfırla</CoreButton>
-                </div>
+                else if (ActiveSettingsTab == 1)
+                {
+                    <div class="mcp-set-sec">
+                        <div class="mcp-set-title">MIDI SoundFont (.sf2)</div>
+                        <div class="mcp-set-row wrap">
+                            @foreach (string sf in AvailableSoundFonts)
+                            {
+                                string sfName = sf;
+                                bool isCur = string.Equals(AppSettings.SelectedSoundFont.Value, sfName, StringComparison.OrdinalIgnoreCase);
+                                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"mcp-vmode {(isCur ? "on" : "")}")"
+                                            OnClick="@(() => SelectSoundFont(sfName))">@Path.GetFileNameWithoutExtension(sfName)</CoreButton>
+                            }
+                        </div>
+                    </div>
+
+                    <div class="mcp-set-sec">
+                        <div class="mcp-set-title">Ses Motoru &amp; Oturum</div>
+                        <label class="mcp-chk">
+                            <input type="checkbox" checked="@AppSettings.SoftLimiterEnabled.Value" @onchange="@(e => { AppSettings.SoftLimiterEnabled.Value = (bool)(e.Value ?? true); ApplicationServices.SaveSettings(); })" />
+                            <span>Soft Limiter (yüksek EQ / %150 seste kırpılma koruması)</span>
+                        </label>
+                        <label class="mcp-chk">
+                            <input type="checkbox" checked="@AppSettings.EnableGlobalMediaKeys.Value" @onchange="@(e => ToggleGlobalMediaKeys((bool)(e.Value ?? true)))" />
+                            <span>Global Windows medya tuşları (arka planda Play/Next/Prev)</span>
+                        </label>
+                        <label class="mcp-chk">
+                            <input type="checkbox" checked="@AppSettings.ResumeLastSession.Value" @onchange="@(e => { AppSettings.ResumeLastSession.Value = (bool)(e.Value ?? true); ApplicationServices.SaveSettings(); })" />
+                            <span>Oturum devamı (son parçayı açılışta hazır getir)</span>
+                        </label>
+                    </div>
+
+                    <div class="mcp-set-sec">
+                        <div class="mcp-set-title">GUID &amp; Kimlik</div>
+                        <label class="mcp-chk">
+                            <input type="checkbox" checked="@AppSettings.AutoStampGuid.Value" @onchange="@(e => { AppSettings.AutoStampGuid.Value = (bool)(e.Value ?? true); ApplicationServices.SaveSettings(); })" />
+                            <span>@Strings.AutoStampGuidLabel</span>
+                        </label>
+                        <label class="mcp-chk">
+                            <input type="checkbox" checked="@AppSettings.WriteGuidToComment.Value" @onchange="@(e => { AppSettings.WriteGuidToComment.Value = (bool)(e.Value ?? true); ApplicationServices.SaveSettings(); })" />
+                            <span>@Strings.WriteGuidToCommentLabel</span>
+                        </label>
+                        <label class="mcp-chk">
+                            <input type="checkbox" checked="@AppSettings.WriteGuidToNtfsAds.Value" @onchange="@(e => { AppSettings.WriteGuidToNtfsAds.Value = (bool)(e.Value ?? true); ApplicationServices.SaveSettings(); })" />
+                            <span>@Strings.WriteGuidToAdsLabel</span>
+                        </label>
+                        <label class="mcp-chk">
+                            <input type="checkbox" checked="@AppSettings.EnableLogging.Value" @onchange="@(e => { AppSettings.EnableLogging.Value = (bool)(e.Value ?? true); ApplicationServices.SaveSettings(); })" />
+                            <span>@Strings.EnableLoggingLabel</span>
+                        </label>
+                    </div>
+                }
+                else
+                {
+                    <div class="mcp-set-sec">
+                        <div class="mcp-set-title">Düzen Profilleri</div>
+                        <div class="mcp-set-row">
+                            <CoreInput IsGrouped="false"
+                                       Placeholder="Profil adı (örn. Stüdyo)"
+                                       Value="@NewPresetName"
+                                       ValueChanged="@(v => NewPresetName = v ?? string.Empty)"
+                                       CustomClass="mcp-raw-input" />
+                            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="SaveCurrentLayoutPreset">Profil Kaydet</CoreButton>
+                        </div>
+                        @if (LayoutService.Config.SavedPresets.Count > 0)
+                        {
+                            <div class="mcp-preset-list">
+                                @foreach (var pr in LayoutService.Config.SavedPresets.ToList())
+                                {
+                                    string pName = pr.Name;
+                                    <span class="mcp-preset-chip">
+                                        <button type="button" class="mcp-preset-load" @onclick="@(() => LoadLayoutPreset(pName))">@pName</button>
+                                        <button type="button" class="mcp-preset-del" title="Profili sil" @onclick="@(() => DeleteLayoutPreset(pName))">×</button>
+                                    </span>
+                                }
+                            </div>
+                        }
+                    </div>
+
+                    <div class="mcp-set-sec">
+                        <div class="mcp-set-title">Pencereler &amp; Araç Çubukları</div>
+                        <label class="mcp-chk">
+                            <input type="checkbox" checked="@IsAlwaysOnTop" @onchange="@(_ => ToggleAlwaysOnTop())" />
+                            <span>Tüm pencereleri her zaman üstte tut</span>
+                        </label>
+                        <div class="mcp-set-row">
+                            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="ArrangeWindows">@AppIcons.Grid(13)<span>Pencereleri Hizala</span></CoreButton>
+                            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="ResetToolbarZones">Butonları Sıfırla</CoreButton>
+                        </div>
+                    </div>
+                }
             </div>
         </div>
     };

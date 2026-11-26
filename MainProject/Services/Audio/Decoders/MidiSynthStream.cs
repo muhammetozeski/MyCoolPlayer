@@ -44,6 +44,17 @@ public sealed class MidiSynthStream : IAudioTrackStream
         _sequencer.Play(_midiFile, loop: false);
     }
 
+    public static string[] GetAvailableSoundFonts()
+    {
+        if (!Directory.Exists(AppPaths.SoundFontsDirectory)) return [];
+        return Directory.GetFiles(AppPaths.SoundFontsDirectory, "*.sf2")
+            .Select(Path.GetFileName)
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .Select(n => n!)
+            .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
+
     public static string ResolveSoundFont()
     {
         string preferred = Settings.SelectedSoundFont.Value;

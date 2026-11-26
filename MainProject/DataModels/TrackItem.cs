@@ -17,6 +17,7 @@ public sealed class TrackItem
     public double DurationSeconds { get; set; }
     public string? TrackGuid { get; set; }
     public bool IsMissing { get; set; }
+    public int PlayCount { get; set; }
     public List<TrackCueBookmark> Bookmarks { get; set; } = [];
 
     /// <summary>Precomputed lowercase search blob for instant zero-allocation filtering across 20,000+ tracks.</summary>

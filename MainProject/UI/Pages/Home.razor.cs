@@ -82,6 +82,8 @@ public partial class Home
     bool CommandPaletteOpen { get; set; }
     string CommandPaletteQuery { get; set; } = string.Empty;
     string NewPresetName { get; set; } = string.Empty;
+    int ActiveSettingsTab { get; set; }
+    string[] AvailableSoundFonts => Services.Audio.Decoders.MidiSynthStream.GetAvailableSoundFonts();
 
     sealed record PaletteEntry(string Kind, string Title, string Subtitle, Func<Task> Run);
 
@@ -134,6 +136,7 @@ public partial class Home
         if (ActivePanelId == LayoutService.PanelPlayer)
         {
             AudioEngine.MissingTrackEncountered += HandleMissingTrackEncountered;
+            AudioEngine.TrackStarted += HandleTrackStartedRecord;
             WindowHostBridge.NativeFilesDropped += HandleNativeFilesDropped;
             WindowHostBridge.DebugKeyDispatched += HandleDebugKeyDispatched;
             ProcessStartupCommandLineArgs();
@@ -484,6 +487,8 @@ public partial class Home
             ContextMenuItem.Cmd("Sanatçıya Göre", () => { if (pl is not null) PlaylistService.SortTracks(pl, "artist"); }, disabled: pl is null),
             ContextMenuItem.Cmd("Formata Göre", () => { if (pl is not null) PlaylistService.SortTracks(pl, "format"); }, disabled: pl is null),
             ContextMenuItem.Cmd("Klasöre Göre", () => { if (pl is not null) PlaylistService.SortTracks(pl, "folder"); }, disabled: pl is null),
+            ContextMenuItem.Cmd("En Çok Dinlenenler", () => { if (pl is not null) PlaylistService.SortTracks(pl, "plays"); }, disabled: pl is null),
+            ContextMenuItem.Cmd("Süreye Göre (Uzundan Kısaya)", () => { if (pl is not null) PlaylistService.SortTracks(pl, "duration"); }, disabled: pl is null),
             ContextMenuItem.Cmd("Kalıcı Karıştır", () => { if (pl is not null) { PlaylistService.SortTracks(pl, "shuffle"); ShowToast("Liste karıştırıldı"); } }, disabled: pl is null),
             ContextMenuItem.Sep(),
             ContextMenuItem.Cmd("Tümünü Seç", () => { PlaylistService.SelectAllTracks(FilteredTracks); ShowToast($"{FilteredTracks.Count} parça seçildi"); }, "Ctrl+A", disabled: FilteredTracks.Count == 0),
@@ -551,6 +556,7 @@ public partial class Home
                 ShowToast($"GUID kopyalandı: {full}");
             }
         }));
+        items.Add(ContextMenuItem.Cmd("Aynı Klasördeki Tüm Müzikleri Ekle", () => AddSiblingTracksFromFolder(track)));
         items.Add(ContextMenuItem.Cmd("Klasörde Göster", () => WindowHostBridge.OpenInExplorer?.Invoke(track.FilePath)));
         items.Add(ContextMenuItem.Cmd("Dosya Yolunu Kopyala", () => { WindowHostBridge.CopyTextToClipboard?.Invoke(track.FilePath); ShowToast("Yol kopyalandı"); }));
         items.Add(ContextMenuItem.Sep());
@@ -828,6 +834,30 @@ public partial class Home
 
         return results.Take(24).ToList();
     }
+
+    void SelectSoundFont(string sfName)
+    {
+        AppSettings.SelectedSoundFont.Value = sfName;
+        ApplicationServices.SaveSettings();
+        ShowToast($"MIDI SoundFont: {Path.GetFileNameWithoutExtension(sfName)}");
+    }
+
+    void AddSiblingTracksFromFolder(TrackItem track)
+    {
+        string? dir = Path.GetDirectoryName(track.FilePath);
+        if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir) || ActivePlaylist is null) return;
+        List<TrackItem> siblings = [];
+        foreach (string f in Directory.EnumerateFiles(dir))
+        {
+            if (FormatCatalog.IsSupportedAudioFile(f))
+                siblings.Add(TrackItem.FromFilePath(f));
+        }
+        int added = PlaylistService.AddTracks(ActivePlaylist, siblings);
+        if (added > 0) _ = PlaylistService.EnrichPlaylistMetadataAsync(ActivePlaylist);
+        ShowToast(added > 0 ? $"Klasörden {added} yeni parça eklendi" : "Bu klasördeki tüm müzikler zaten listede");
+    }
+
+    void HandleTrackStartedRecord(TrackItem track) => PlaylistService.RecordTrackPlayed(track);
 
     void ToggleGlobalMediaKeys(bool enabled)
     {
@@ -1303,7 +1333,11 @@ public partial class Home
             }
         }
 
-        if (batch.Count > 0) addedTracks = PlaylistService.AddTracks(target, batch);
+        if (batch.Count > 0)
+        {
+            addedTracks = PlaylistService.AddTracks(target, batch);
+            _ = PlaylistService.EnrichPlaylistMetadataAsync(target);
+        }
         if (addedTracks > 0) ShowToast($"{addedTracks} parça '{target.Name}' listesine eklendi");
         else if (importedLists > 0) ShowToast($"{importedLists} playlist açıldı");
     }
@@ -1560,6 +1594,7 @@ public partial class Home
         if (ActivePanelId == LayoutService.PanelPlayer)
         {
             AudioEngine.MissingTrackEncountered -= HandleMissingTrackEncountered;
+            AudioEngine.TrackStarted -= HandleTrackStartedRecord;
             WindowHostBridge.NativeFilesDropped -= HandleNativeFilesDropped;
             WindowHostBridge.DebugKeyDispatched -= HandleDebugKeyDispatched;
         }

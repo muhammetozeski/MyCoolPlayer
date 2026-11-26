@@ -384,7 +384,7 @@
     .mcp-trow {
         height: 30px;
         display: grid;
-        grid-template-columns: 22px minmax(0, 1fr) 115px 46px 66px;
+        grid-template-columns: 22px minmax(0, 1fr) 105px 40px 44px 66px;
         align-items: center;
         gap: 6px;
         padding: 0 6px;
@@ -393,6 +393,7 @@
         border-bottom: 1px solid rgba(255, 255, 255, 0.025);
         cursor: pointer;
     }
+    .mcp-tdur { font-size: 10.5px; color: @textMuted; text-align: right; font-variant-numeric: tabular-nums; }
     .mcp-trow:hover { background: @surfNormal; }
     .mcp-trow.selected { background: @surfStrong; box-shadow: inset 2px 0 0 @primary; }
     .mcp-trow.playing { background: @surfTint; color: @primaryLight; font-weight: 600; }
@@ -455,7 +456,21 @@
         padding: 8px;
         display: flex; flex-direction: column; gap: 6px;
     }
-    .mcp-pal-head { flex-shrink: 0; }
+    .mcp-pal-head { flex-shrink: 0; width: 100%; }
+    .mcp-pal-head > *, .mcp-pal-head input { width: 100% !important; box-sizing: border-box; }
+    .mcp-settings-shell { display: flex; flex-direction: column; height: 100%; overflow: hidden; }
+    .mcp-set-tabs {
+        display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 4px; padding: 6px 10px 4px; border-bottom: 1px solid @borderDef; flex-shrink: 0;
+    }
+    .mcp-set-tab {
+        height: 26px; border-radius: 4px; border: 1px solid @borderDef;
+        background: @surfDark; color: @textSecondary; font-size: 11px; font-weight: 700;
+        cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+    }
+    .mcp-set-tab:hover { color: @textPrimary; border-color: @primary; }
+    .mcp-set-tab.on { background: @surfTint; border-color: @primary; color: @primaryLight; }
+    .mcp-set-row.wrap { flex-wrap: wrap; }
     .mcp-pal-list {
         overflow-y: auto; max-height: calc(100vh - 76px);
         display: flex; flex-direction: column; gap: 2px;

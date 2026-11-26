@@ -414,6 +414,8 @@ public static class PlaylistService
             "artist" => [.. playlist.Tracks.OrderBy(t => t.Artist ?? string.Empty, StringComparer.CurrentCultureIgnoreCase).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
             "format" => [.. playlist.Tracks.OrderBy(t => t.FormatBadge, StringComparer.OrdinalIgnoreCase).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
             "folder" => [.. playlist.Tracks.OrderBy(t => t.FolderName, StringComparer.CurrentCultureIgnoreCase).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
+            "plays" => [.. playlist.Tracks.OrderByDescending(t => t.PlayCount).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
+            "duration" => [.. playlist.Tracks.OrderByDescending(t => t.DurationSeconds).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
             "shuffle" => ShuffleList(playlist.Tracks),
             _ => playlist.Tracks
         };
@@ -555,6 +557,64 @@ public static class PlaylistService
         NotifyChanged();
     }
 
+    public static void RecordTrackPlayed(TrackItem track)
+    {
+        track.PlayCount++;
+        bool anyChanged = false;
+        foreach (var pl in _playlists)
+        {
+            bool dirty = false;
+            foreach (var t in pl.Tracks)
+            {
+                bool same = string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase) ||
+                    (!string.IsNullOrWhiteSpace(track.TrackGuid) && string.Equals(t.TrackGuid, track.TrackGuid, StringComparison.OrdinalIgnoreCase));
+                if (same)
+                {
+                    if (!ReferenceEquals(t, track)) t.PlayCount++;
+                    if (track.DurationSeconds > 0 && t.DurationSeconds <= 0)
+                        t.DurationSeconds = track.DurationSeconds;
+                    dirty = true;
+                }
+            }
+            if (dirty) { SavePlaylist(pl); anyChanged = true; }
+        }
+        if (anyChanged) NotifyChanged();
+    }
+
+    /// <summary>Quietly fills missing DurationSeconds and Artist/Title tags in background without blocking playback.</summary>
+    public static Task EnrichPlaylistMetadataAsync(PlaylistDocument playlist, int maxItems = 40) =>
+        Task.Run(() =>
+        {
+            var targets = playlist.Tracks.Where(t => t.DurationSeconds <= 0 && !t.IsMissing && File.Exists(t.FilePath)).Take(maxItems).ToList();
+            if (targets.Count == 0) return;
+
+            int updated = 0;
+            foreach (var t in targets)
+            {
+                try
+                {
+                    using var tf = TagLib.File.Create(t.FilePath);
+                    double dur = tf.Properties?.Duration.TotalSeconds ?? 0;
+                    if (dur > 0.1)
+                    {
+                        t.DurationSeconds = dur;
+                        if (string.IsNullOrWhiteSpace(t.Artist) && !string.IsNullOrWhiteSpace(tf.Tag?.FirstPerformer))
+                            t.Artist = tf.Tag.FirstPerformer.Trim();
+                        if (!string.IsNullOrWhiteSpace(tf.Tag?.Title))
+                            t.Title = tf.Tag.Title.Trim();
+                        updated++;
+                    }
+                }
+                catch { }
+            }
+
+            if (updated > 0)
+            {
+                SavePlaylist(playlist);
+                NotifyChanged();
+            }
+        });
+
     public static PlaylistStats GetPlaylistStats(PlaylistDocument playlist)
     {
         Dictionary<AudioFormatCategory, int> cats = [];
@@ -656,6 +716,7 @@ public static class PlaylistService
                 Title = t.Title,
                 Artist = t.Artist,
                 DurationSeconds = t.DurationSeconds,
+                PlayCount = t.PlayCount,
                 Bookmarks = t.Bookmarks.Count > 0 ? t.Bookmarks : null
             };
             sb.AppendLine(JsonSerializer.Serialize(entry, CompactJson));
@@ -782,6 +843,7 @@ public static class PlaylistService
                 if (!string.IsNullOrWhiteSpace(entry.Title)) item.Title = entry.Title;
                 if (!string.IsNullOrWhiteSpace(entry.Artist)) item.Artist = entry.Artist;
                 if (entry.DurationSeconds > 0) item.DurationSeconds = entry.DurationSeconds;
+                if (entry.PlayCount > 0) item.PlayCount = entry.PlayCount;
                 if (entry.Bookmarks is { Count: > 0 })
                     item.Bookmarks = [.. entry.Bookmarks.OrderBy(b => b.Seconds)];
                 item.TrackGuid = entry.TrackGuid;
