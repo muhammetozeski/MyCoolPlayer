@@ -1615,6 +1615,48 @@ public partial class Home
         }
     }
 
+    static readonly int[] TrackerInterpCycle = [8, 1, 2];
+
+    void CycleTrackerInterpolation()
+    {
+        int cur = AppSettings.TrackerInterpolation.Value;
+        int idx = Array.IndexOf(TrackerInterpCycle, cur);
+        SetTrackerInterpolation(TrackerInterpCycle[(idx + 1) % TrackerInterpCycle.Length]);
+    }
+
+    void SetTrackerInterpolation(int taps)
+    {
+        AudioEngine.SetTrackerInterpolation(taps);
+        ShowToast($"Tracker Filtre: {FormatTrackerInterp(taps)}");
+        StateHasChanged();
+    }
+
+    static string FormatTrackerInterp(int taps) => taps switch
+    {
+        1 => "RAW",
+        2 => "LIN",
+        _ => "SINC"
+    };
+
+    static (string Note, string Inst, string Fx) SplitTrackerCell(string cell)
+    {
+        if (string.IsNullOrWhiteSpace(cell)) return ("...", "..", "...");
+        string[] parts = cell.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        string note = parts.Length > 0 ? parts[0] : "...";
+        string inst = parts.Length > 1 ? parts[1] : "..";
+        string fx = parts.Length > 2 ? string.Join(' ', parts.Skip(2)) : "...";
+        return (note, inst, fx);
+    }
+
+    static bool IsDotToken(string s)
+    {
+        foreach (char c in s)
+        {
+            if (c != '.' && c != ' ') return false;
+        }
+        return true;
+    }
+
     async Task ToggleVisualizerPeakHoldAsync()
     {
         AppSettings.VisualizerPeakHold.Value = !AppSettings.VisualizerPeakHold.Value;

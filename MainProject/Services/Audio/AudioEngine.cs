@@ -240,6 +240,16 @@ public static class AudioEngine
         return true;
     }
 
+    public static bool SetTrackerInterpolation(int taps)
+    {
+        int valid = taps is 1 or 2 or 8 ? taps : 8;
+        Settings.TrackerInterpolation.Value = valid;
+        ApplicationServices.SaveSettings();
+        if (_activeStream is Decoders.OpenMptStream ompt)
+            return ompt.SetInterpolation(valid);
+        return true;
+    }
+
     public static void Initialize()
     {
         MasterPipe.Volume = Math.Clamp(Settings.Volume.Value, 0f, 1.5f);

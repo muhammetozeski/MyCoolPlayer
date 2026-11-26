@@ -1026,6 +1026,12 @@
                             @oncontextmenu:preventDefault="true"
                             @oncontextmenu:stopPropagation="true"
                             @oncontextmenu="@(() => SetTrackerPitch(1.0))">PCH @($"{trk.PitchFactor:0.##}x")</button>
+                    <button type="button" class="mcp-trk-pill @(AppSettings.TrackerInterpolation.Value != 8 ? "on" : "")"
+                            title="OpenMPT Örnekleme Filtresi · Sol Tık: RAW (Amiga/DOS) / LIN / SINC · Sağ Tık: SINC"
+                            @onclick="CycleTrackerInterpolation"
+                            @oncontextmenu:preventDefault="true"
+                            @oncontextmenu:stopPropagation="true"
+                            @oncontextmenu="@(() => SetTrackerInterpolation(8))">@FormatTrackerInterp(AppSettings.TrackerInterpolation.Value)</button>
                     @if (trk.ChannelMuted is not null && trk.ChannelMuted.Any(m => m))
                     {
                         <button type="button" class="mcp-trk-unmute" @onclick="UnmuteAllTrackerChannels">@Strings.UnmuteAllChannels</button>
@@ -1057,7 +1063,12 @@
                             <span class="mcp-rnum">@r.RowNumber.ToString("X2")</span>
                             @foreach (string cell in r.Cells)
                             {
-                                <span class="mcp-rcell">@cell</span>
+                                var tok = SplitTrackerCell(cell);
+                                <span class="mcp-rcell">
+                                    <span class="@(IsDotToken(tok.Note) ? "mcp-td" : "mcp-tn")">@tok.Note</span>
+                                    <span class="@(IsDotToken(tok.Inst) ? "mcp-td" : "mcp-ti")">@tok.Inst</span>
+                                    <span class="@(IsDotToken(tok.Fx) ? "mcp-td" : "mcp-te")">@tok.Fx</span>
+                                </span>
                             }
                         </div>
                     }

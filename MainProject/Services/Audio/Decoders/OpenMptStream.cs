@@ -264,9 +264,10 @@ public sealed class OpenMptStream : IAudioTrackStream
             }
         }
 
-        // High-quality 8-tap sinc interpolation + crisp stereo separation
-        OpenMptNative.openmpt_module_set_render_param(_module, 4, 8);   // INTERPOLATIONFILTER_LENGTH = 8
-        OpenMptNative.openmpt_module_set_render_param(_module, 2, 100); // STEREOSEPARATION = 100%
+        // Configurable interpolation filter (1=Raw Amiga/DOS, 2=Linear, 8=Sinc) + crisp stereo separation
+        int interpTaps = Settings.TrackerInterpolation.Value is 1 or 2 or 8 ? Settings.TrackerInterpolation.Value : 8;
+        OpenMptNative.openmpt_module_set_render_param(_module, 4, interpTaps); // INTERPOLATIONFILTER_LENGTH
+        OpenMptNative.openmpt_module_set_render_param(_module, 2, 100);        // STEREOSEPARATION = 100%
 
         _duration = TimeSpan.FromSeconds(Math.Max(0.1, OpenMptNative.openmpt_module_get_duration_seconds(_module)));
         _trackerType = OpenMptNative.GetMetadataString(_module, "type_long");
@@ -327,6 +328,16 @@ public sealed class OpenMptStream : IAudioTrackStream
             _duration = TimeSpan.FromSeconds(Math.Max(0.1, OpenMptNative.openmpt_module_get_duration_seconds(_module)));
             _ended = false;
             return true;
+        }
+    }
+
+    public bool SetInterpolation(int taps)
+    {
+        int valid = taps is 1 or 2 or 8 ? taps : 8;
+        lock (_sync)
+        {
+            if (_disposed || _module == IntPtr.Zero) return false;
+            return OpenMptNative.openmpt_module_set_render_param(_module, 4, valid) != 0;
         }
     }
 

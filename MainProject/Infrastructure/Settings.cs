@@ -66,6 +66,7 @@ public static class Settings
     public static readonly Setting<float> EqPreampDb = new(0f);
     public static readonly Setting<float> StereoBalance = new(0f);
     public static readonly Setting<float> StereoWidth = new(1.0f);
+    public static readonly Setting<int> TrackerInterpolation = new(8); // 1=RAW Amiga/DOS, 2=Linear, 8=Sinc
     public static readonly Setting<string> AudioOutputDeviceId = new("");
     public static readonly Setting<float> CrossfadeSeconds = new(0f);
 }
