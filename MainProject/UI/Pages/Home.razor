@@ -309,6 +309,45 @@
     }
 </CoreModal>
 
+<!-- ==================== TEMPLATE CoreModal: PLAYBACK HISTORY (CTRL+H) ==================== -->
+<CoreModal IsVisible="@HistoryModalOpen"
+           Appearance="ControlAppearance.Compact"
+           ContentClass="mcp-dialog mcp-dialog-wide"
+           OnBackdropClick="@(() => HistoryModalOpen = false)">
+    <div class="mcp-insp-head">
+        <h3>Son Çalınanlar Geçmişi (@AudioEngine.HistoryEntries.Count)</h3>
+        <span class="mcp-fmt-tag">Ctrl+H</span>
+    </div>
+    @if (AudioEngine.HistoryEntries.Count == 0)
+    {
+        <p class="mcp-muted">Bu oturumda henüz parça çalınmadı.</p>
+    }
+    else
+    {
+        <div class="mcp-pal-list">
+            @foreach (var entry in AudioEngine.HistoryEntries)
+            {
+                var captured = entry.Track;
+                <div class="mcp-hist-row">
+                    <button type="button" class="mcp-pal-item" @onclick="@(() => { HistoryModalOpen = false; _ = AudioEngine.PlayTrackAsync(captured); })">
+                        <span class="mcp-pal-kind">@entry.PlayedAt.ToString("HH:mm")</span>
+                        <span class="mcp-pal-title">@captured.DisplayTitle</span>
+                        <span class="mcp-pal-sub">@captured.FormatBadge</span>
+                    </button>
+                    @if (ActivePlaylist is { } apl)
+                    {
+                        <button type="button" class="mcp-pl-add" title="Aktif playliste (@apl.Name) ekle"
+                                @onclick="@(() => AddSpecificTrackToPlaylist(captured, apl))">+</button>
+                    }
+                </div>
+            }
+        </div>
+    }
+    <div class="mcp-dialog-acts">
+        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="@(() => HistoryModalOpen = false)">@Strings.Close</CoreButton>
+    </div>
+</CoreModal>
+
 <!-- ==================== TEMPLATE CoreModal: TRACK INSPECTOR & GUID ==================== -->
 <CoreModal IsVisible="@(InspectedTrack is not null)"
            Appearance="ControlAppearance.Compact"
@@ -427,6 +466,7 @@
         <div class="mcp-sc-item"><kbd>1 – 9</kbd><span>Çalan/seçiliyi playliste ekle</span></div>
         <div class="mcp-sc-item"><kbd>Ctrl + 1..5</kbd><span>Parçaya ★1–★5 puan ver</span></div>
         <div class="mcp-sc-item"><kbd>Ctrl + K</kbd><span>Hızlı Komut &amp; Parça Paleti</span></div>
+        <div class="mcp-sc-item"><kbd>Ctrl + H</kbd><span>Son Çalınanlar Geçmişi (60)</span></div>
         <div class="mcp-sc-item"><kbd>B</kbd><span>Aktif saniyeye yer imi ekle</span></div>
         <div class="mcp-sc-item"><kbd>[ / ] / \</kbd><span>A-B döngüsü A / B / Temizle</span></div>
         <div class="mcp-sc-item"><kbd>Ctrl + Z</kbd><span>Son playlist işlemini geri al</span></div>

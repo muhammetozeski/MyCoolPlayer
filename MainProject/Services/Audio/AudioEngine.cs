@@ -31,10 +31,13 @@ public static class AudioEngine
     static CancellationTokenSource? _loadCts;
     static long _loadGeneration;
 
+    public sealed record PlaybackHistoryEntry(TrackItem Track, DateTimeOffset PlayedAt);
+
     static List<TrackItem> _queue = [];
     static int _queueIndex = -1;
     static readonly List<TrackItem> _upNext = [];
     static readonly List<TrackItem> _history = [];
+    static readonly List<PlaybackHistoryEntry> _historyEntries = [];
     static readonly Random Rng = new();
     static DateTimeOffset? _sleepDeadlineUtc;
     static bool _stopAfterCurrentTrack;
@@ -44,6 +47,7 @@ public static class AudioEngine
     public static TimeSpan? LoopA { get; private set; }
     public static TimeSpan? LoopB { get; private set; }
     public static IReadOnlyList<TrackItem> History => _history;
+    public static IReadOnlyList<PlaybackHistoryEntry> HistoryEntries => _historyEntries;
     public static IReadOnlyList<TrackItem> UpNextQueue => _upNext;
     public static bool StopAfterCurrentTrack
     {
@@ -652,7 +656,11 @@ public static class AudioEngine
     {
         _history.RemoveAll(t => string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase));
         _history.Insert(0, track);
-        if (_history.Count > 15) _history.RemoveRange(15, _history.Count - 15);
+        if (_history.Count > 60) _history.RemoveRange(60, _history.Count - 60);
+
+        _historyEntries.RemoveAll(e => string.Equals(e.Track.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase));
+        _historyEntries.Insert(0, new PlaybackHistoryEntry(track, DateTimeOffset.Now));
+        if (_historyEntries.Count > 60) _historyEntries.RemoveRange(60, _historyEntries.Count - 60);
     }
 
     public static void CheckAbLoopTick()

@@ -89,6 +89,7 @@ public partial class Home
     string NoteEditValue { get; set; } = string.Empty;
     bool ShortcutsModalOpen { get; set; }
     bool SidecarModalOpen { get; set; }
+    bool HistoryModalOpen { get; set; }
     bool IsShellIntegrated { get; set; }
     string[] AvailableSoundFonts => Services.Audio.Decoders.MidiSynthStream.GetAvailableSoundFonts();
     List<AudioEngine.AudioDeviceOption> AvailableOutputDevices { get; set; } = [];
@@ -403,6 +404,7 @@ public partial class Home
             ContextMenuItem.Sep(),
             ContextMenuItem.Cmd("Her Zaman Üstte Tut", ToggleAlwaysOnTop, isChecked: IsAlwaysOnTop),
             ContextMenuItem.Cmd("Komut & Parça Paleti", OpenCommandPalette, "Ctrl+K"),
+            ContextMenuItem.Cmd("Son Çalınanlar Geçmişi", () => HistoryModalOpen = true, "Ctrl+H"),
             ContextMenuItem.Cmd("Kütüphane & Dinleme Özeti", OpenLibraryOverviewModal),
             ContextMenuItem.Cmd("Klavye Kısayolları", () => ShortcutsModalOpen = true, "F1"),
             ContextMenuItem.Cmd("Kompakt Şerit Modu (Shade)", TogglePlayerShadeMode, "Çift Tık", isChecked: WindowHostBridge.IsPlayerShadeMode),
@@ -597,6 +599,7 @@ public partial class Home
             }
         }));
         items.Add(ContextMenuItem.Cmd("Aynı Klasördeki Tüm Müzikleri Ekle", () => AddSiblingTracksFromFolder(track)));
+        items.Add(ContextMenuItem.CmdAsync("Parçayı .wav Olarak Dönüştür...", () => ExportTrackToWavAsync(track, null, null)));
         items.Add(ContextMenuItem.Cmd("Klasörde Göster", () => WindowHostBridge.OpenInExplorer?.Invoke(track.FilePath)));
         items.Add(ContextMenuItem.Cmd("Dosya Yolunu Kopyala", () => { WindowHostBridge.CopyTextToClipboard?.Invoke(track.FilePath); ShowToast("Yol kopyalandı"); }));
         items.Add(ContextMenuItem.Sep());
@@ -723,6 +726,7 @@ public partial class Home
         [
             ContextMenuItem.Cmd("Bu Saniyeye Yer İmi Ekle", AddCurrentTrackBookmark, "B", disabled: cur is null || !AudioEngine.CanSeek || AudioEngine.Duration <= TimeSpan.Zero),
             ContextMenuItem.Cmd("A-B Döngüsü (A → B → Temizle)", () => AudioEngine.CycleAbLoop(), disabled: !AudioEngine.CanSeek),
+            ContextMenuItem.CmdAsync("A-B Aralığını .wav Klip Kaydet...", () => ExportTrackToWavAsync(cur, AudioEngine.LoopA, AudioEngine.LoopB), disabled: cur is null || AudioEngine.LoopA is null || AudioEngine.LoopB is null),
             ContextMenuItem.Cmd("Başa Sar (00:00)", () => AudioEngine.Seek(TimeSpan.Zero), disabled: !AudioEngine.CanSeek)
         ];
 
@@ -843,6 +847,7 @@ public partial class Home
             new("KOMUT", "Pencereleri Hizala", "Tüm modülleri düzenli yerleştir", () => { ArrangeWindows(); return Task.CompletedTask; }),
             new("KOMUT", "Tüm Playlistleri GUID ile Onar", "Taşınan dosyaları ⧇ kimliğiyle bul", RepairAllPlaylistsAsync),
             new("KOMUT", "Kütüphane & Dinleme Özeti", "Toplam parça, GUID kapsamı ve en çok dinlenenler", () => { OpenLibraryOverviewModal(); return Task.CompletedTask; }),
+            new("KOMUT", "Son Çalınanlar Geçmişi (Ctrl+H)", "Oturumda dinlenen son 60 parça", () => { HistoryModalOpen = true; return Task.CompletedTask; }),
             new("KOMUT", Strings.FindUncategorizedLabel, "Hiçbir playlistte olmayan parçaları topla", FindUncategorizedInFolderAsync),
             new("KOMUT", Strings.BatchStampGuidLabel, "Tüm playlistlerde ⧇ ADS + Comment damgala", BatchStampAllPlaylistsAsync),
             new("KOMUT", Strings.BackupWorkspaceLabel, "Playlist + GUID + Düzen .zip yedeği", () => { CreateWorkspaceBackupZip(); return Task.CompletedTask; }),
@@ -1208,6 +1213,27 @@ public partial class Home
         var (copied, bundleDir) = await PlaylistService.ExportPortableBundleAsync(pl, folder);
         ShowToast($"{copied} dosya paketlendi → {Path.GetFileName(bundleDir)}");
         WindowHostBridge.OpenInExplorer?.Invoke(bundleDir);
+    }
+
+    async Task ExportTrackToWavAsync(TrackItem? track, TimeSpan? start, TimeSpan? end)
+    {
+        if (track is null || !File.Exists(track.FilePath) || WindowHostBridge.PickSaveFileAsync is null) return;
+        string suffix = start is not null && end is not null ? "_clip" : string.Empty;
+        string suggested = Path.GetFileNameWithoutExtension(track.FilePath) + suffix;
+        string? target = await WindowHostBridge.PickSaveFileAsync(suggested, ".wav");
+        if (string.IsNullOrWhiteSpace(target)) return;
+
+        ShowToast("WAV dönüştürülüyor...");
+        try
+        {
+            var res = await AudioExporterService.ExportToWavAsync(track.FilePath, target, start, end);
+            ShowToast($"WAV kaydedildi ({res.DurationSeconds:F1}s · {FormatFileSize(res.BytesWritten)})");
+            WindowHostBridge.OpenInExplorer?.Invoke(res.OutputPath);
+        }
+        catch (Exception ex)
+        {
+            ShowToast($"WAV hatası: {ex.Message}");
+        }
     }
 
     void ToggleAlwaysOnTop()
@@ -1906,6 +1932,13 @@ public partial class Home
         {
             if (CommandPaletteOpen) CloseCommandPalette();
             else OpenCommandPalette();
+            await InvokeAsync(StateHasChanged);
+            return;
+        }
+
+        if (ctrl && key is "h" or "H")
+        {
+            HistoryModalOpen = !HistoryModalOpen;
             await InvokeAsync(StateHasChanged);
             return;
         }
