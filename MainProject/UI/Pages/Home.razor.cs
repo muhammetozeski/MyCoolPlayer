@@ -542,6 +542,7 @@ public partial class Home
         [
             ContextMenuItem.Cmd("Yeni Playlist Oluştur", ToggleNewPlaylistBox),
             ContextMenuItem.CmdAsync("Playlist Aç / İçe Aktar...", ImportExternalPlaylistAsync),
+            ContextMenuItem.CmdAsync("Klasördeki Playlistleri Toplu İçe Aktar...", ImportPlaylistsFromFolderAsync),
             ContextMenuItem.Cmd("Kütüphane & Dinleme Özeti...", OpenLibraryOverviewModal),
             ContextMenuItem.Sep(),
             ContextMenuItem.Section("Playlistleri Sırala"),
@@ -1214,6 +1215,7 @@ public partial class Home
             new("KOMUT", "Hızlı 5 sn A-B Döngüsü", "Mevcut saniyeden 5 saniyelik A-B döngüsü kur", () => { AudioEngine.SetQuickAbLoop(5); return Task.CompletedTask; }),
             new("KOMUT", "Hızlı 10 sn A-B Döngüsü", "Mevcut saniyeden 10 saniyelik A-B döngüsü kur", () => { AudioEngine.SetQuickAbLoop(10); return Task.CompletedTask; }),
             new("KOMUT", "Aktif Playlist Ses Seviyesini Dengele (-14 dBFS)", "Tüm parçaların RMS/Tepe sesini ölçüp GainDb uygula", () => AnalyzePlaylistLoudnessFromMenuAsync(ActivePlaylist)),
+            new("KOMUT", "Klasördeki Playlistleri Toplu İçe Aktar...", "Klasördeki tüm .dpl / .m3u8 / .pls / .mcppl listelerini aktar", ImportPlaylistsFromFolderAsync),
             new("KOMUT", "Rastgele Keşif Çal (R)", "Koleksiyondan rastgele bir parçaya zıpla", PlayRandomDiscoveryAsync),
             new("KOMUT", "Parça Sonu Sessizliği Atla", AppSettings.SkipSilenceEnabled.Value ? "Açık (kapatmak için seç)" : "Kapalı (açmak için seç)", () => { ToggleSkipSilence(); return Task.CompletedTask; }),
             new("KOMUT", Strings.FindUncategorizedLabel, "Hiçbir playlistte olmayan parçaları topla", FindUncategorizedInFolderAsync),
@@ -2537,6 +2539,15 @@ public partial class Home
         if (string.IsNullOrWhiteSpace(target)) return;
         PlaylistService.ExportPls(pl, target);
         ShowToast($"Dışa aktarıldı: {Path.GetFileName(target)}");
+    }
+
+    async Task ImportPlaylistsFromFolderAsync()
+    {
+        if (WindowHostBridge.PickFolderAsync is null) return;
+        string? folder = await WindowHostBridge.PickFolderAsync();
+        if (string.IsNullOrWhiteSpace(folder)) return;
+        var (imported, tracks) = PlaylistService.ImportPlaylistsFromFolder(folder);
+        ShowToast(imported > 0 ? $"{imported} playlist ({tracks} parça) içe aktarıldı" : "Klasörde desteklenen playlist dosyası bulunamadı");
     }
 
     async Task ExportPlaylistDplAsync(PlaylistDocument? pl)

@@ -920,7 +920,7 @@
                 @RenderButtonZone(LayoutService.ZoneTransport, isTransport: true)
 
                 <div class="mcp-tr-right" @onwheel="OnVolumeWheel" @onwheel:preventDefault="true" title="Fare tekerleği ile ses ayarla">
-                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-ico-btn" OnClick="ToggleMute" title="@Strings.Mute">
+                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"mcp-ico-btn {(AudioEngine.IsMuted ? "muted-on" : "")}")" OnClick="ToggleMute" title="@Strings.Mute">
                         @AppIcons.ForAction("mute", false, AudioEngine.IsMuted, AudioEngine.Volume)
                     </CoreButton>
                     <input type="range" min="0" max="150" step="1"
@@ -928,7 +928,7 @@
                            @oninput="OnVolumeInput"
                            class="mcp-slider mcp-vol-slider" />
                     <button type="button"
-                            class="mcp-vol-pct @(AudioEngine.Volume > 1.005f ? "boost" : "")"
+                            class="mcp-vol-pct @(AudioEngine.IsMuted ? "muted" : (AudioEngine.Volume > 1.005f ? "boost" : ""))"
                             title="Tıkla: %100 / %85 ses sıfırla (100% üstü: Preamp Boost)"
                             @onclick="ResetVolumeQuick">@($"{(int)Math.Round(AudioEngine.Volume * 100)}%")</button>
                 </div>
@@ -1235,8 +1235,9 @@
                         int pct = (int)Math.Clamp(trk.ChannelLevels[ch] * 100f, 0f, 100f);
                         bool isMuted = trk.ChannelMuted is not null && ch < trk.ChannelMuted.Length && trk.ChannelMuted[ch];
                         <button type="button" class="mcp-ch-vu @(isMuted ? "muted" : "")"
-                                title="C@(ch + 1) · Sol Tık: Sustur (Mute) · Sağ Tık: Solo"
+                                title="C@(ch + 1) · Sol Tık: Sustur (Mute) · Çift Tık / Sağ Tık: Solo"
                                 @onclick="@(() => ToggleTrackerChannelMute(chIdx))"
+                                @ondblclick="@(() => SoloTrackerChannel(chIdx))"
                                 @oncontextmenu:preventDefault="true"
                                 @oncontextmenu:stopPropagation="true"
                                 @oncontextmenu="@(() => SoloTrackerChannel(chIdx))">

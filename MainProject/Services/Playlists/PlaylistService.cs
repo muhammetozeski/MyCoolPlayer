@@ -1399,6 +1399,26 @@ public static class PlaylistService
     }
 
     /// <summary>Opens and imports ANY supported playlist (.mcppl, .dpl, .m3u8, .m3u, .pls) into MyCoolPlayer.</summary>
+    public static (int ImportedCount, int TotalTracks) ImportPlaylistsFromFolder(string folderPath, int maxPlaylists = 100)
+    {
+        if (string.IsNullOrWhiteSpace(folderPath) || !Directory.Exists(folderPath)) return (0, 0);
+        HashSet<string> allowed = new(StringComparer.OrdinalIgnoreCase) { ".dpl", ".m3u8", ".m3u", ".pls", ".mcppl" };
+        int count = 0, tracks = 0;
+        foreach (string file in Directory.EnumerateFiles(folderPath, "*", SearchOption.TopDirectoryOnly).OrderBy(f => f, StringComparer.CurrentCultureIgnoreCase))
+        {
+            if (count >= maxPlaylists) break;
+            if (!allowed.Contains(Path.GetExtension(file))) continue;
+            try
+            {
+                var doc = ImportExternalPlaylist(file);
+                count++;
+                tracks += doc.Tracks.Count;
+            }
+            catch { }
+        }
+        return (count, tracks);
+    }
+
     public static PlaylistDocument ImportExternalPlaylist(string filePath)
     {
         if (!File.Exists(filePath))
