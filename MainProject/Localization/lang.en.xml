@@ -80,6 +80,7 @@
   <s name="PlaybackSpeedLabel">Playback Speed</s>
   <s name="AudioEngineSessionTitle">Audio Engine &amp; Session</s>
   <s name="SoftLimiterLabel">Soft Limiter (prevent clipping on high EQ / 150% volume)</s>
+  <s name="AutoNormalizeLabel">Auto-loudness normalizer (smooth RMS leveling across formats)</s>
   <s name="GlobalMediaKeysLabel">Global Windows media keys (Play/Next/Prev in background)</s>
   <s name="ResumeSessionLabel">Resume last session (restore last track on startup)</s>
   <s name="GuidIdentityTitle">GUID &amp; Identity</s>

@@ -72,6 +72,7 @@ public static class AudioEngine
     public static double LastLoadElapsedMs { get; private set; }
     public static float LastPcmRms => MasterPipe.LastRms;
     public static float LastPcmPeak => MasterPipe.LastPeak;
+    public static float ActiveNormalizeGain => MasterPipe.ActiveNormalizeGain;
     public static long BadSampleCount => MasterPipe.BadSampleCount;
 
     public static float Volume
@@ -613,6 +614,33 @@ public static class AudioEngine
         NotifyStateChanged();
     }
 
+    public static void SetLoopAHere()
+    {
+        if (!CanSeek || Duration <= TimeSpan.Zero) return;
+        LoopA = Position;
+        if (LoopB is { } b && b <= LoopA.Value + TimeSpan.FromMilliseconds(250))
+            LoopB = null;
+        NotifyStateChanged();
+    }
+
+    public static void SetLoopBHere()
+    {
+        if (!CanSeek || Duration <= TimeSpan.Zero) return;
+        TimeSpan pos = Position;
+        LoopA ??= TimeSpan.Zero;
+        if (pos > LoopA.Value + TimeSpan.FromMilliseconds(250))
+            LoopB = pos;
+        NotifyStateChanged();
+    }
+
+    public static void ClearAbLoop()
+    {
+        if (LoopA is null && LoopB is null) return;
+        LoopA = null;
+        LoopB = null;
+        NotifyStateChanged();
+    }
+
     public static void SetSleepTimerMinutes(int? minutes)
     {
         _sleepDeadlineUtc = minutes is > 0 ? DateTimeOffset.UtcNow.AddMinutes(minutes.Value) : null;
@@ -689,6 +717,7 @@ public static class AudioEngine
         public float PlaybackSpeed { get; set; } = 1.0f;
         public float LastRms { get; private set; }
         public float LastPeak { get; private set; }
+        public float ActiveNormalizeGain { get; private set; } = 1.0f;
         public long BadSampleCount { get; private set; }
         public event Action<IAudioTrackStream>? StreamEnded;
         public event Action<IAudioTrackStream, Exception>? StreamFaulted;
@@ -731,6 +760,7 @@ public static class AudioEngine
                 }
 
                 if (playing) _fadeRemainingFrames = AntiPopFadeFrames;
+                ActiveNormalizeGain = 1.0f;
                 LastRms = 0f;
                 LastPeak = 0f;
                 return previous;
@@ -891,8 +921,25 @@ public static class AudioEngine
                 Spectrum.PushInterleavedStereo(_mixBuf, 0, read);
             }
 
-            float gain = IsMuted ? 0f : Volume;
-            bool useLimiter = Settings.SoftLimiterEnabled.Value;
+            float normGain = 1.0f;
+            if (Settings.AutoNormalizeLoudness.Value && read > 0)
+            {
+                // Smooth RMS loudness normalizer (target ~ -13 dBFS = 0.22 RMS, gated above noise floor)
+                if (LastRms > 0.008f)
+                {
+                    float desired = Math.Clamp(0.22f / LastRms, 0.35f, 2.8f);
+                    float alpha = desired < ActiveNormalizeGain ? 0.09f : 0.022f;
+                    ActiveNormalizeGain += (desired - ActiveNormalizeGain) * alpha;
+                }
+                normGain = ActiveNormalizeGain;
+            }
+            else
+            {
+                ActiveNormalizeGain = 1.0f;
+            }
+
+            float gain = IsMuted ? 0f : Volume * normGain;
+            bool useLimiter = Settings.SoftLimiterEnabled.Value || Settings.AutoNormalizeLoudness.Value;
             if (gain == 0f)
             {
                 Array.Clear(_mixBuf, 0, floatCount);

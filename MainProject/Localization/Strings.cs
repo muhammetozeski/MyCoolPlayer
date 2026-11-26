@@ -84,6 +84,7 @@ public static class Strings
     public static string PlaybackSpeedLabel = "Oynatma Hızı";
     public static string AudioEngineSessionTitle = "Ses Motoru & Oturum";
     public static string SoftLimiterLabel = "Soft Limiter (yüksek EQ / %150 seste kırpılma koruması)";
+    public static string AutoNormalizeLabel = "Otomatik ses seviyesi dengeleme (formatlar arası RMS eşitleme)";
     public static string GlobalMediaKeysLabel = "Global Windows medya tuşları (arka planda Play/Next/Prev)";
     public static string ResumeSessionLabel = "Oturum devamı (son parçayı açılışta hazır getir)";
     public static string GuidIdentityTitle = "GUID & Kimlik";

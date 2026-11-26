@@ -472,6 +472,15 @@
     .mcp-seek-track-wrap {
         position: relative; flex: 1; display: flex; align-items: center;
     }
+    .mcp-seek-tip {
+        display: none;
+        position: absolute; bottom: 16px; transform: translateX(-50%);
+        padding: 1px 6px; border-radius: 3px;
+        background: @surfDark; border: 1px solid @primary; color: @textPrimary;
+        font-family: Consolas, monospace; font-size: 10px; font-weight: 700;
+        pointer-events: none; z-index: 20; white-space: nowrap;
+        box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55);
+    }
     .mcp-ab-band {
         position: absolute; top: 50%; transform: translateY(-50%);
         height: 8px; border-radius: 3px;

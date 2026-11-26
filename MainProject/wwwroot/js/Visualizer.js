@@ -365,7 +365,8 @@ window.mcpVisualizer = (() => {
             const isDigit = e.key >= "1" && e.key <= "9" && !e.ctrlKey && !e.altKey;
             const isRatingKey = e.ctrlKey && !e.altKey && e.key >= "0" && e.key <= "5";
             const isCtrlShortcut = e.ctrlKey && !e.altKey && (e.key === "a" || e.key === "A" || e.key === "z" || e.key === "Z" || e.key === "k" || e.key === "K");
-            if (isDigit || isRatingKey || isCtrlShortcut || e.code === "F1" || e.code === "Space" || e.code === "Delete" || e.code === "Escape" || e.code === "ArrowRight" || e.code === "ArrowLeft" || e.code === "ArrowUp" || e.code === "ArrowDown" || (!e.ctrlKey && !e.altKey && (e.key === "m" || e.key === "M" || e.key === "n" || e.key === "N" || e.key === "p" || e.key === "P" || e.key === "b" || e.key === "B"))) {
+            const isAbKey = !e.ctrlKey && !e.altKey && (e.key === "[" || e.key === "]" || e.key === "\\");
+            if (isDigit || isRatingKey || isCtrlShortcut || isAbKey || e.code === "F1" || e.code === "Space" || e.code === "Delete" || e.code === "Escape" || e.code === "ArrowRight" || e.code === "ArrowLeft" || e.code === "ArrowUp" || e.code === "ArrowDown" || (!e.ctrlKey && !e.altKey && (e.key === "m" || e.key === "M" || e.key === "n" || e.key === "N" || e.key === "p" || e.key === "P" || e.key === "b" || e.key === "B"))) {
                 e.preventDefault();
                 dotNetRef.invokeMethodAsync("HandleGlobalKey", e.code, e.key, e.ctrlKey, e.shiftKey);
             }
@@ -380,6 +381,32 @@ window.mcpVisualizer = (() => {
         }
     }
 
+    let seekHoverBound = false;
+    function bindSeekHover() {
+        if (seekHoverBound) return;
+        seekHoverBound = true;
+        document.addEventListener("mousemove", (e) => {
+            const wrap = e.target?.closest?.(".mcp-seek-track-wrap");
+            const tip = document.getElementById("mcp-seek-tip");
+            if (!tip) return;
+            if (!wrap) { tip.style.display = "none"; return; }
+            const dur = parseFloat(wrap.dataset.durationSec || "0");
+            if (!dur || dur <= 0.1) { tip.style.display = "none"; return; }
+            const r = wrap.getBoundingClientRect();
+            const ratio = Math.max(0, Math.min(1, (e.clientX - r.left) / Math.max(1, r.width)));
+            const sec = Math.floor(ratio * dur);
+            const m = Math.floor(sec / 60);
+            const s = sec % 60;
+            tip.textContent = `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+            tip.style.left = `${(ratio * 100).toFixed(2)}%`;
+            tip.style.display = "block";
+        });
+        document.addEventListener("mouseleave", () => {
+            const tip = document.getElementById("mcp-seek-tip");
+            if (tip) tip.style.display = "none";
+        });
+    }
+
     function dispose() {
         unbindKeys();
         if (resizeObserver) {
@@ -390,7 +417,7 @@ window.mcpVisualizer = (() => {
         ctx = null;
     }
 
-    return { init, setConfig, renderFrame, bindKeys, unbindKeys, dispose };
+    return { init, setConfig, renderFrame, bindKeys, unbindKeys, bindSeekHover, dispose };
 })();
 
 // Pointer-driven Cross-Window Drag & Drop (zero HTML5 native drag issues on <button> or WinUI AllowDrop!)

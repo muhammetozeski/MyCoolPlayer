@@ -217,6 +217,7 @@ public partial class Home
             if (ActivePanelId == LayoutService.PanelPlayer)
             {
                 await JS.InvokeVoidAsync("mcpVisualizer.init", "mcp-visualizer", SelectedVisualizerMode, BuildJsTheme());
+                await JS.InvokeVoidAsync("mcpVisualizer.bindSeekHover");
                 _visualizerReady = true;
             }
 
@@ -1887,6 +1888,9 @@ public partial class Home
                 else if (key is "n" or "N") await NextTrackAsync();
                 else if (key is "p" or "P") await PreviousTrackAsync();
                 else if (key is "b" or "B") AddCurrentTrackBookmark();
+                else if (key == "[") { AudioEngine.SetLoopAHere(); ShowToast($"Döngü A: {TrackItem.FormatTime(AudioEngine.Position)}"); }
+                else if (key == "]") { AudioEngine.SetLoopBHere(); ShowToast($"Döngü B: {TrackItem.FormatTime(AudioEngine.Position)}"); }
+                else if (key == "\\") { AudioEngine.ClearAbLoop(); ShowToast("A-B döngüsü temizlendi"); }
                 break;
         }
         await InvokeAsync(StateHasChanged);
