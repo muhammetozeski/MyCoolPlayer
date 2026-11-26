@@ -87,6 +87,7 @@ public partial class Home
     string NoteEditValue { get; set; } = string.Empty;
     bool ShortcutsModalOpen { get; set; }
     bool SidecarModalOpen { get; set; }
+    bool IsShellIntegrated { get; set; }
     string[] AvailableSoundFonts => Services.Audio.Decoders.MidiSynthStream.GetAvailableSoundFonts();
     List<AudioEngine.AudioDeviceOption> AvailableOutputDevices { get; set; } = [];
 
@@ -150,7 +151,10 @@ public partial class Home
         }
 
         if (ActivePanelId == LayoutService.PanelSettings)
+        {
             AvailableOutputDevices = AudioEngine.GetOutputDevices();
+            IsShellIntegrated = WindowsShellIntegrationService.IsRegistered();
+        }
 
         RefreshFilteredTracks();
     }
@@ -645,6 +649,17 @@ public partial class Home
                 {
                     int removed = PlaylistService.SubtractPlaylist(pl, other);
                     ShowToast(removed > 0 ? $"{removed} ortak parça ayıklandı" : "Ortak parça bulunamadı");
+                }));
+            }
+            items.Add(ContextMenuItem.Section("Ortak Parçalar (Kesişim)"));
+            foreach (var cmp in others.Take(4))
+            {
+                var other = cmp;
+                items.Add(ContextMenuItem.Cmd($"∩ '{other.Name}' ile ortaklar", () =>
+                {
+                    var inter = PlaylistService.IntersectPlaylists(pl, other);
+                    if (inter is not null) { PlaylistService.SetActivePlaylist(inter); ShowToast($"'{inter.Name}' ({inter.Tracks.Count} ortak parça)"); }
+                    else ShowToast("Ortak parça bulunamadı");
                 }));
             }
         }
@@ -1637,6 +1652,18 @@ public partial class Home
         {
             ShowToast($"Yedekleme hatası: {ex.Message}");
         }
+    }
+
+    void ToggleWindowsShellIntegration()
+    {
+        bool ok = IsShellIntegrated
+            ? WindowsShellIntegrationService.Unregister()
+            : WindowsShellIntegrationService.Register();
+        IsShellIntegrated = WindowsShellIntegrationService.IsRegistered();
+        if (ok)
+            ShowToast(IsShellIntegrated ? "Explorer sağ-tık ve .mcppl kaydedildi" : "Explorer entegrasyonu kaldırıldı");
+        else
+            ShowToast("Explorer entegrasyonu güncellenemedi");
     }
 
     void IngestDroppedOrPickedPaths(string[] paths)

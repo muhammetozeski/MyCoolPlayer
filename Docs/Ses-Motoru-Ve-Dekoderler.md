@@ -6,9 +6,12 @@
 
 - `AudioEngine.MasterMixerPipe`, doğrudan `IWaveProvider` uygular ve dekoderlere her zaman gerçek bir yönetilen `float[]` tamponu verir.
 - NAudio'nun `ISampleProvider → SampleToWaveProvider` katmanı `WaveBuffer` birleşim hilesiyle `byte[]` dizisini `float[]` gibi aktardığı için `Array.Copy` çağrılarında `ArrayTypeMismatchException` ve P/Invoke ses bozulması üretir; doğrudan `IWaveProvider` + `Buffer.BlockCopy` bunu kesin olarak önler.
-- Çıkış katmanı WASAPI paylaşım modunda (`useEventSync: false, latency: 65`) çalışır; aygıt başlatılamazsa `WaveOutEvent` yedeğine düşer.
-- Her okuma döngüsünde `NaN`/`Infinity` örnekleri sıfırlanır, 10-band biquad EQ (`EqualizerDsp`) ve FFT görselleştirici (`SpectrumAnalyzer`) ses kısma (`IsMuted`) adımından önce beslenir.
+- Çıkış katmanı WASAPI paylaşım modunda (`useEventSync: false, latency: 65`) çalışır; Ayarlar → `Ses, MIDI & GUID` sekmesinden sistemdeki aktif herhangi bir WASAPI çıkış cihazı (`Settings.AudioOutputDeviceId`) seçilebilir ve cihaz başlatılamazsa `WaveOutEvent` yedeğine düşer.
+- Her okuma döngüsünde `NaN`/`Infinity` örnekleri sıfırlanır; 10-band biquad EQ + Preamp (`-6..+6 dB`) + Stereo Denge (`L↔R`, `EqualizerDsp`) ve FFT görselleştirici (`SpectrumAnalyzer`) ses kısma (`IsMuted`) adımından önce beslenir.
+- `MasterMixerPipe`, opsiyonel `0–3 sn` çift akışlı **Crossfade** (giden akış fade-out + gelen akış fade-in), `> 0.88f` için `tanh` **Soft Limiter** ve play/seek tıklamasını önleyen `12 ms` anti-pop mikro fade uygular.
 - `PlaybackSpeed` (`0.5x–2.0x`), `1.0x` değerinde doğrudan kopyasız geçiş yapar; diğer hızlarda doğrusal örnekleme uygular.
+- `OpenMptStream`, `openmpt_module_ext` `"interactive"` arayüzü üzerinden gerçek kanal **Mute/Solo**, **Pattern Atlama (`ORD`)**, bağımsız **Tempo/Pitch (`0.75x–1.5x`)** ve gizli demoscene enstrüman/sample mesajlarını sunar.
+- `TrackSidecarService`, çalan parçayla aynı klasördeki eşleşen `.lrc` (senkronize zaman damgalı sözler), `.nfo` (CP437/UTF-8 ASCII sanat) ve `.txt` yan dosyalarını otomatik okur.
 
 ## Dekoder Zinciri ve Yerel İkililer (`AppData\Decoders`)
 

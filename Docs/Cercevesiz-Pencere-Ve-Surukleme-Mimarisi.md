@@ -14,6 +14,9 @@
 - Taşıma ve 8-yönlü kenar/köşe boyutlandırma, Windows'un modal taşıma döngüsüne girmeden `GetCursorPos` + `DispatcherQueueTimer` (8 ms) fark hesabıyla çalışır.
 - Ana Oynatıcı başlığından (`Alt` basılı değilken) sürüklendiğinde kenar mesafesi `<= 16 px` olan tüm kenetli yüzeyler BFS ile toplanır ve `BeginDeferWindowPos` / `DeferWindowPos` / `EndDeferWindowPos` ile tek karede birlikte hareket eder.
 - `Alt + Sürükle` ile Oynatıcı tek başına ayrılır; ikincil yüzeyler kendi başlıklarından çekilerek mıknatıstan koparılıp başka kenarlara `14 px` eşikle (`6 px` boşlukla) kenetlenebilir.
+- Oynatıcı başlığına çift tıklandığında 44 px tek satırlık **Kompakt Şerit Modu (Shade Mode)** açılıp kapatılır; `LayoutService.SaveLayoutPreset` ile pencere + araç çubuğu profilleri kaydedilip yüklenebilir.
+- `SingleInstanceService`, taşınabilir kurulum kökü başına Named Pipe IPC (`MyCoolPlayer_IPC_<hash>`) ile ikinci örneğin komut satırı dosyalarını çalışan örneğe aktarır.
+- `WindowsShellIntegrationService`, kullanıcının açık isteğiyle `HKCU\Software\Classes` altında yönetici yetkisi gerektirmeden `.mcppl` dosya ilişkilendirmesi ve Explorer sağ-tık *"MyCoolPlayer ile Çal"* girdilerini kaydeder/kaldırır.
 
 ## Pencereler Arası Pointer Sürükle-Bırak ve Şablon Birleştirme
 

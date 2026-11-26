@@ -15,12 +15,15 @@
 ## Eksik Parça Onarımı
 
 - Konumda olmayan bir parça oynatıldığında kullanıcıya `CoreModal` ile onarım sorulur; onaylandığında önce `TrackIdentityIndex.json`, ardından bilinen klasörlerde NTFS ADS ve Comment GUID taraması (son çare dosya adı eşleşmesi) yapılır.
-- Tek playlist veya tüm playlistler topluca onarılabilir (`PlaylistService.RepairPlaylistAsync` / `RepairAllPlaylistsAsync`).
+- Tek playlist veya tüm playlistler topluca onarılabilir (`PlaylistService.RepairPlaylistAsync` / `RepairAllPlaylistsAsync`) ve tek tıkla topluca GUID damgalanıp doğrulanabilir (`BatchStampAllPlaylistsAsync`).
+- `FindUncategorizedTracksInFolderAsync`, seçilen bir klasördeki mevcut hiçbir playlistte (yol veya GUID ile) yer almayan parçaları ayıklayıp yeni bir kürasyon listesi oluşturur.
+- `CreateWorkspaceBackupZip`, tüm `.mcppl` playlistleri, `TrackIdentityIndex.json`, `LayoutConfig.json` ve `config.txt` dosyalarını `UserData\Backups\` altında tarihli `.zip` arşivine paketler.
 
 ## Parse Hatası Almaz `.mcppl` Biçimi
 
 - Özel playlist dosyaları `UserData\Playlists\*.mcppl` altında UTF-8 JSONL biçiminde saklanır:
   - İlk satır: `#MCPPL/1 {"id":"...","name":"...","hotkey":1}`
-  - Sonraki her satır: tek başına geçerli bir JSON nesnesi (`TrackGuid`, `Path`, `RelativePath`, `Title`, `Artist`, `DurationSeconds`).
+  - Sonraki her satır: tek başına geçerli bir JSON nesnesi (`TrackGuid`, `Path`, `RelativePath`, `Title`, `Artist`, `DurationSeconds`, `bm` yer imleri, `pc` çalma sayısı, `rt` ★1–5 puan, `nt` not/etiketler).
 - Her satır bağımsız JSON nesnesi olduğu için satıra istenen kadar yeni alan eklense veya parça adında özel karakterler bulunsa bile ayrıştırıcı bozulmaz; bozuk tek bir satır varsa yalnız o satır atlanır.
-- Dışa/içe aktarım: `.mcppl`, `.dpl`, `.m3u8`, `.m3u` ve `.pls` açılabilir; `.mcppl` ve `.m3u8` olarak dışa aktarılabilir.
+- Dışa/içe aktarım: `.mcppl`, `.dpl`, `.m3u8`, `.m3u` ve `.pls` açılabilir; `.mcppl`, `.m3u8` ve dosyalarla taşınabilir klasör paketi (`ExportPortableBundleAsync`) olarak dışa aktarılabilir.
+- Çoklu seçim (`Ctrl`/`Shift`/`Ctrl+A`), 25 adımlı `Ctrl+Z` geri alma, klonlama, birleştirme, ayıklama (`SubtractPlaylist`), kesişim (`IntersectPlaylists`) ve akıllı liste üreticileri (`★4+`, `Keygen`, `En Çok Dinlenenler`) desteklenir.

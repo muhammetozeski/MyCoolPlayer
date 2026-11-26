@@ -24,13 +24,13 @@
   - Parçalar listede sürüklenip sıralanabilir veya Parçalar penceresinden Playlistler penceresine sürüklenerek eklenebilir.
   - Parça, playlist, buton, araç çubuğu, görselleştirici, başlık çubuğu, Tracker ve EQ için bağlama özel sağ tuş menüleri.
 - **Playlist-Odaklı Akış & Taşınmaya Dayanıklı GUID Kimliği:**
-  - Tek tık (`+`) veya `1`–`9` klavye tuşlarıyla anında playliste ekleme.
-  - Tek karakter ayırıcılı `⧇<guid>⧇` kimliği hem **NTFS ADS** (`:MyCoolPlayerGuid`) hem desteklenen formatların **Comment** alanına yazılır ve `UserData` indeksinde kalıcı tutulur.
-  - Dosyalar taşınsa veya adı değişse bile tekli veya toplu GUID onarımıyla playlistler otomatik düzeltilir.
-  - Parse hatası almaz satır-bazlı JSONL **`.mcppl`** playlist biçimi; `.dpl`, `.m3u8`, `.m3u` ve `.pls` içe aktarma, `.mcppl`/`.m3u8` dışa aktarma.
+  - Tek tık (`+` / canlı yeşil `✓` üyelik göstergesi) veya `1`–`9` klavye tuşlarıyla anında playliste ekleme/çıkarma.
+  - Çoklu parça seçimi (`Ctrl`/`Shift`/`Ctrl+A`), pencereler arası toplu sürükleme, 25 adımlı `Ctrl+Z` geri alma, `Ctrl+K` hızlı komut/parça paleti, Sıradaki Çal kuyruğu (`Up Next`), ★1–5 puanlama (`Ctrl+1..5`), not/#etiket arama, zaman damgası yer imleri (`B`) ve akıllı listeler.
+  - Tek karakter ayırıcılı `⧇<guid>⧇` kimliği hem **NTFS ADS** (`:MyCoolPlayerGuid`) hem desteklenen formatların **Comment** alanına yazılır ve `UserData` indeksinde kalıcı tutulur; tekli/toplu GUID onarımı, toplu GUID damgalama, klasörde listelenmemiş müzik tarama ve `.zip` çalışma alanı yedeği.
+  - Parse hatası almaz satır-bazlı JSONL **`.mcppl`** playlist biçimi; `.dpl`, `.m3u8`, `.m3u` ve `.pls` içe aktarma, `.mcppl`, `.m3u8` ve dosyalarla USB klasör paketi dışa aktarma.
 - **Yüksek Hassasiyetli Görselleştirici & Stüdyo Araçları:**
-  - 60 FPS Canvas görselleştirici (5 mod: Spektrum, Ayna, Osiloskop, Dairesel, Stüdyo + Stereo VU + hassasiyet ayarı).
-  - 10-Band EQ (6 ön ayar), oynatma hızı (`0.5x–2.0x`), A-B döngüsü, uyku zamanlayıcısı, son çalınanlar geçmişi ve 4 kompakt koyu tema (TR/EN).
+  - 30/60 FPS Canvas görselleştirici (7 mod: Spektrum, Ayna, Osiloskop, Dairesel, Keygen LED, Stereo VU, Stüdyo + Peak-Hold + hassasiyet ayarı).
+  - Kalıcı 10-Band EQ (6 ön ayar + Preamp + Stereo Denge), WASAPI ses çıkış cihazı seçici, `0–3 sn` çift akışlı Crossfade, `tanh` Soft Limiter, canlı MIDI SoundFont (`.sf2`) seçici, 44 px Kompakt Şerit Modu (Shade), düzen profilleri, global medya tuşları, tek-örnek IPC, `.nfo`/`.lrc`/`.txt` yan dosya okuyucu ve 4 kompakt koyu tema (TR/EN).
 
 ## Kurulum ve Çalıştırma
 

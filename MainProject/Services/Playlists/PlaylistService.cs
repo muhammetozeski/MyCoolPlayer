@@ -677,6 +677,23 @@ public static class PlaylistService
         return removed;
     }
 
+    /// <summary>Creates a new playlist containing only tracks present in BOTH playlists (by path or GUID).</summary>
+    public static PlaylistDocument? IntersectPlaylists(PlaylistDocument first, PlaylistDocument second)
+    {
+        if (ReferenceEquals(first, second) || first.Tracks.Count == 0 || second.Tracks.Count == 0)
+            return null;
+
+        HashSet<string> secondPaths = new(second.Tracks.Select(t => t.FilePath), StringComparer.OrdinalIgnoreCase);
+        HashSet<string> secondGuids = new(second.Tracks.Where(t => !string.IsNullOrWhiteSpace(t.TrackGuid)).Select(t => t.TrackGuid!), StringComparer.OrdinalIgnoreCase);
+
+        var common = first.Tracks.Where(t =>
+            secondPaths.Contains(t.FilePath) ||
+            (!string.IsNullOrWhiteSpace(t.TrackGuid) && secondGuids.Contains(t.TrackGuid))).ToList();
+
+        if (common.Count == 0) return null;
+        return CreatePlaylistFromTracks($"Ortak ({first.Name} ∩ {second.Name})", common);
+    }
+
     public static TrackCueBookmark AddTrackBookmark(TrackItem track, double seconds, string? label = null)
     {
         double cleanSec = Math.Max(0, Math.Round(seconds, 2));

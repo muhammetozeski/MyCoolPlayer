@@ -110,4 +110,6 @@
   <s name="FindUncategorizedLabel">Find Uncategorized in Folder...</s>
   <s name="BatchStampGuidLabel">Batch Stamp All GUIDs</s>
   <s name="BackupWorkspaceLabel">Backup Workspace (.zip)</s>
+  <s name="ShellIntegrateOn">Register Explorer Menu &amp; .mcppl</s>
+  <s name="ShellIntegrateOff">Remove Explorer Integration</s>
 </strings>
