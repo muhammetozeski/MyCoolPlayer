@@ -84,6 +84,7 @@ public partial class Home
     string ActiveTrackSortKey { get; set; } = string.Empty;
     TrackItem? InspectedTrack { get; set; }
     TrackIdentityService.TrackGuidDiagnostics? InspectedGuidDiag { get; set; }
+    string? InspectedCoverDataUri { get; set; }
     bool CommandPaletteOpen { get; set; }
     string CommandPaletteQuery { get; set; } = string.Empty;
     string NewPresetName { get; set; } = string.Empty;
@@ -860,12 +861,14 @@ public partial class Home
     {
         InspectedTrack = track;
         InspectedGuidDiag = TrackIdentityService.InspectFileGuidStatus(track.FilePath);
+        InspectedCoverDataUri = TrackArtService.ExtractArtDataUri(track.FilePath);
     }
 
     void CloseTrackInspector()
     {
         InspectedTrack = null;
         InspectedGuidDiag = null;
+        InspectedCoverDataUri = null;
     }
 
     void RestampInspectedTrack()
@@ -1048,7 +1051,15 @@ public partial class Home
         ShowToast(added > 0 ? $"Klasörden {added} yeni parça eklendi" : "Bu klasördeki tüm müzikler zaten listede");
     }
 
-    void HandleTrackStartedRecord(TrackItem track) => PlaylistService.RecordTrackPlayed(track);
+    void HandleTrackStartedRecord(TrackItem track)
+    {
+        PlaylistService.RecordTrackPlayed(track);
+        _ = Task.Run(() =>
+        {
+            var art = TrackArtService.ExtractArt(track.FilePath);
+            WindowHostBridge.UpdateMediaSessionThumbnail?.Invoke(art?.Bytes);
+        });
+    }
 
     void ToggleGlobalMediaKeys(bool enabled)
     {

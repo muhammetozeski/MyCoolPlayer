@@ -934,6 +934,8 @@ internal static class WindowsHostService
         WindowHostBridge.IsSmtcActive = () => WindowsSmtcService.IsActive;
         WindowHostBridge.UpdateMediaSessionMetadata = (title, artist, state) =>
             mainNative.DispatcherQueue.TryEnqueue(() => WindowsSmtcService.UpdateMetadata(title, artist, state));
+        WindowHostBridge.UpdateMediaSessionThumbnail = bytes =>
+            mainNative.DispatcherQueue.TryEnqueue(() => _ = WindowsSmtcService.UpdateThumbnailAsync(bytes));
 
         WindowHostBridge.CloseAllWindows = () =>
             mainNative.DispatcherQueue.TryEnqueue(() => _mainWindow?.NativeWindow.Close());

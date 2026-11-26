@@ -409,7 +409,13 @@
     {
         var desc = FormatCatalog.Describe(tr.Extension);
         <div class="mcp-insp-head">
-            <h3>@tr.DisplayTitle</h3>
+            <div class="mcp-insp-title-wrap">
+                @if (!string.IsNullOrEmpty(InspectedCoverDataUri))
+                {
+                    <img class="mcp-insp-cover" src="@InspectedCoverDataUri" alt="" />
+                }
+                <h3>@tr.DisplayTitle</h3>
+            </div>
             <span class="mcp-fmt-tag cat-@((int)tr.Category)">@tr.FormatBadge</span>
         </div>
         <div class="mcp-insp-grid">

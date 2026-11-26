@@ -67,6 +67,7 @@ public static class WindowHostBridge
     public static Func<bool>? IsTrayIconActive { get; set; }
     public static Func<bool>? IsSmtcActive { get; set; }
     public static Action<string, string, int>? UpdateMediaSessionMetadata { get; set; }
+    public static Action<byte[]?>? UpdateMediaSessionThumbnail { get; set; }
     public static Action? CloseAllWindows { get; set; }
     public static Action? ArrangeDefaultWindows { get; set; }
     public static Action<bool>? SetAlwaysOnTopAll { get; set; }

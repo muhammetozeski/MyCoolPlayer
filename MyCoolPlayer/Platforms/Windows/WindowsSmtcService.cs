@@ -2,6 +2,7 @@
 using MyCoolPlayer.MainProject.Services.Audio;
 using Windows.Media;
 using Windows.Media.Playback;
+using Windows.Storage.Streams;
 
 namespace MyCoolPlayer.Platforms.Windows;
 
@@ -81,6 +82,33 @@ internal static class WindowsSmtcService
             updater.Type = MediaPlaybackType.Music;
             updater.MusicProperties.Title = string.IsNullOrWhiteSpace(cleanTitle) ? "MyCoolPlayer" : cleanTitle;
             updater.MusicProperties.Artist = cleanArtist;
+            updater.Update();
+        }
+        catch { }
+    }
+
+    public static async Task UpdateThumbnailAsync(byte[]? imageBytes)
+    {
+        if (_smtc is null) return;
+        try
+        {
+            var updater = _smtc.DisplayUpdater;
+            if (imageBytes is null || imageBytes.Length < 64)
+            {
+                updater.Thumbnail = null;
+                updater.Update();
+                return;
+            }
+            var ras = new InMemoryRandomAccessStream();
+            using (var writer = new DataWriter(ras.GetOutputStreamAt(0)))
+            {
+                writer.WriteBytes(imageBytes);
+                await writer.StoreAsync();
+                await writer.FlushAsync();
+                writer.DetachStream();
+            }
+            ras.Seek(0);
+            updater.Thumbnail = RandomAccessStreamReference.CreateFromStream(ras);
             updater.Update();
         }
         catch { }
