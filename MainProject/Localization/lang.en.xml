@@ -114,4 +114,6 @@
   <s name="ShellIntegrateOn">Register Explorer Menu &amp; .mcppl</s>
   <s name="ShellIntegrateOff">Remove Explorer Integration</s>
   <s name="WindowOpacityLabel">Window Opacity</s>
+  <s name="MinimizeToTrayLabel">Minimize to system tray</s>
+  <s name="HideToTrayLabel">Hide to System Tray</s>
 </strings>

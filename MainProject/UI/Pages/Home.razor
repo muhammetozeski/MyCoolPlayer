@@ -1284,6 +1284,10 @@
                             <input type="checkbox" checked="@IsAlwaysOnTop" @onchange="@(_ => ToggleAlwaysOnTop())" />
                             <span>@Strings.AlwaysOnTopAllLabel</span>
                         </label>
+                        <label class="mcp-chk">
+                            <input type="checkbox" checked="@AppSettings.MinimizeToTray.Value" @onchange="@(e => ToggleMinimizeToTray((bool)(e.Value ?? false)))" />
+                            <span>@Strings.MinimizeToTrayLabel</span>
+                        </label>
                         <div class="mcp-set-row">
                             <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="ArrangeWindows">@AppIcons.Grid(13)<span>@Strings.ArrangeWindows</span></CoreButton>
                             <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="ResetToolbarZones">@Strings.ResetButtons</CoreButton>

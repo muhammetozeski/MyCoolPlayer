@@ -61,6 +61,10 @@ public static class WindowHostBridge
     public static Func<CrossWindowDragPayload, string, double, double, bool, Task<string>>? SimulateCrossWindowDropAsync { get; set; }
 
     public static Action? MinimizeAllWindows { get; set; }
+    public static Action? HideToTray { get; set; }
+    public static Action? RestoreFromTray { get; set; }
+    public static Func<bool>? IsHiddenToTray { get; set; }
+    public static Func<bool>? IsTrayIconActive { get; set; }
     public static Action? CloseAllWindows { get; set; }
     public static Action? ArrangeDefaultWindows { get; set; }
     public static Action<bool>? SetAlwaysOnTopAll { get; set; }

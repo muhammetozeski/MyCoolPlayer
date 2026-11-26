@@ -135,6 +135,12 @@ internal static class WindowsHostService
     [DllImport("user32.dll")]
     static extern bool SetLayeredWindowAttributes(IntPtr hwnd, uint crKey, byte bAlpha, uint dwFlags);
 
+    [DllImport("user32.dll")]
+    static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+    const int SW_HIDE = 0;
+    const int SW_SHOW = 5;
+
     static void ApplyWindowOpacity(IntPtr hwnd, int percent)
     {
         if (hwnd == IntPtr.Zero) return;
@@ -242,6 +248,7 @@ internal static class WindowsHostService
 
     static HostedWindow? _mainWindow;
     static bool _closingAll;
+    static bool _hiddenToTray;
     static int _expandedPlayerHeight = 266;
     const int ShadePlayerHeight = 44;
     static ActiveInteraction? _interaction;
@@ -300,11 +307,22 @@ internal static class WindowsHostService
         InitInteractionTimer(nativeWindow.DispatcherQueue);
         ApplyGlobalMediaKeys(hwnd, Settings.EnableGlobalMediaKeys.Value);
         ApplyWindowOpacity(hwnd, Settings.WindowOpacity.Value);
+        WindowsTrayService.Initialize(
+            hwnd,
+            onToggleShow: () => nativeWindow.DispatcherQueue.TryEnqueue(ToggleTrayVisibilityInternal),
+            onPlayPause: () => AudioEngine.TogglePlayPause(),
+            onNext: () => _ = AudioEngine.NextAsync(),
+            onPrev: () => _ = AudioEngine.PreviousAsync(),
+            onStop: () => AudioEngine.Stop(),
+            onExit: () => nativeWindow.DispatcherQueue.TryEnqueue(() => _mainWindow?.NativeWindow.Close()),
+            isHidden: () => _hiddenToTray,
+            isPlaying: () => AudioEngine.IsPlaying);
 
         nativeWindow.Closed += (_, _) =>
         {
             if (_closingAll) return;
             _closingAll = true;
+            WindowsTrayService.Dispose();
             SingleInstanceService.Shutdown();
             ApplyGlobalMediaKeys(hwnd, false);
             AudioEngine.PersistLastTrack();
@@ -356,6 +374,8 @@ internal static class WindowsHostService
         {
             // Zero non-client area: HTML owns 100% of the window rectangle down to the last pixel
             if (msg == WM_NCCALCSIZE) return IntPtr.Zero;
+            if (msg == WindowsTrayService.WM_TRAYICON && WindowsTrayService.HandleWindowMessage(hWnd, msg, wParam, lParam))
+                return IntPtr.Zero;
             if (msg == WM_HOTKEY)
             {
                 int hkId = wParam.ToInt32();
@@ -892,9 +912,23 @@ internal static class WindowsHostService
         WindowHostBridge.MinimizeAllWindows = () =>
             mainNative.DispatcherQueue.TryEnqueue(() =>
             {
+                if (Settings.MinimizeToTray.Value)
+                {
+                    HideToTrayInternal();
+                    return;
+                }
                 foreach (var hw in OpenWindows.Values)
                     hw.Presenter?.Minimize();
             });
+
+        WindowHostBridge.HideToTray = () =>
+            mainNative.DispatcherQueue.TryEnqueue(HideToTrayInternal);
+
+        WindowHostBridge.RestoreFromTray = () =>
+            mainNative.DispatcherQueue.TryEnqueue(RestoreFromTrayInternal);
+
+        WindowHostBridge.IsHiddenToTray = () => _hiddenToTray;
+        WindowHostBridge.IsTrayIconActive = () => WindowsTrayService.IsActive;
 
         WindowHostBridge.CloseAllWindows = () =>
             mainNative.DispatcherQueue.TryEnqueue(() => _mainWindow?.NativeWindow.Close());
@@ -983,6 +1017,11 @@ internal static class WindowsHostService
         WindowHostBridge.BringAllToFront = () =>
             mainNative.DispatcherQueue.TryEnqueue(() =>
             {
+                if (_hiddenToTray)
+                {
+                    RestoreFromTrayInternal();
+                    return;
+                }
                 foreach (var hw in OpenWindows.Values)
                 {
                     if (hw.Presenter?.State == OverlappedPresenterState.Minimized)
@@ -999,6 +1038,7 @@ internal static class WindowsHostService
                 {
                     _lastTaskbarTitle = title;
                     try { SetWindowTextW(_mainWindow.Hwnd, title); } catch { }
+                    try { WindowsTrayService.UpdateTooltip(title); } catch { }
                 }
                 EnsureTaskbarList();
                 if (_taskbarList is null) return;
@@ -1225,6 +1265,34 @@ internal static class WindowsHostService
         if (!panelId.Equals(LayoutService.PanelSettings, StringComparison.OrdinalIgnoreCase))
             LayoutService.SetPanelVisible(panelId, false);
         WindowHostBridge.RaiseOpenWindowsChanged();
+    }
+
+    static void HideToTrayInternal()
+    {
+        if (_hiddenToTray) return;
+        _hiddenToTray = true;
+        foreach (var hw in OpenWindows.Values)
+        {
+            if (hw.Hwnd != IntPtr.Zero) ShowWindow(hw.Hwnd, SW_HIDE);
+        }
+    }
+
+    static void RestoreFromTrayInternal()
+    {
+        _hiddenToTray = false;
+        foreach (var hw in OpenWindows.Values)
+        {
+            if (hw.Hwnd != IntPtr.Zero) ShowWindow(hw.Hwnd, SW_SHOW);
+            if (hw.Presenter?.State == OverlappedPresenterState.Minimized)
+                hw.Presenter.Restore();
+        }
+        _mainWindow?.NativeWindow.Activate();
+    }
+
+    static void ToggleTrayVisibilityInternal()
+    {
+        if (_hiddenToTray) RestoreFromTrayInternal();
+        else HideToTrayInternal();
     }
 
     static Task<T> RunOnUiAsync<T>(Microsoft.UI.Xaml.Window win, Func<Task<T>> action)

@@ -406,6 +406,7 @@ public partial class Home
             ContextMenuItem.Cmd("Zamanlayıcıyı İptal Et", () => SetSleepTimer(null), disabled: AudioEngine.SleepTimerRemaining is null),
             ContextMenuItem.Sep(),
             ContextMenuItem.Cmd("Her Zaman Üstte Tut", ToggleAlwaysOnTop, isChecked: IsAlwaysOnTop),
+            ContextMenuItem.Cmd(Strings.HideToTrayLabel, () => WindowHostBridge.HideToTray?.Invoke()),
             ContextMenuItem.Cmd("Komut & Parça Paleti", OpenCommandPalette, "Ctrl+K"),
             ContextMenuItem.Cmd("Son Çalınanlar Geçmişi", () => HistoryModalOpen = true, "Ctrl+H"),
             ContextMenuItem.Cmd("Kütüphane & Dinleme Özeti", OpenLibraryOverviewModal),
@@ -1500,6 +1501,13 @@ public partial class Home
         ApplicationServices.SaveSettings();
         WindowHostBridge.SetWindowOpacityAll?.Invoke(clamped);
         ShowToast($"Opaklık: {clamped}%");
+    }
+
+    void ToggleMinimizeToTray(bool enabled)
+    {
+        AppSettings.MinimizeToTray.Value = enabled;
+        ApplicationServices.SaveSettings();
+        ShowToast(enabled ? "Küçültme: Sistem tepsisine gizle" : "Küçültme: Görev çubuğu");
     }
 
     void ToggleSkipSilence()
