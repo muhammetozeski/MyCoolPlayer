@@ -86,6 +86,7 @@ public partial class Home
     TrackItem? NoteEditingTrack { get; set; }
     string NoteEditValue { get; set; } = string.Empty;
     bool ShortcutsModalOpen { get; set; }
+    bool SidecarModalOpen { get; set; }
     string[] AvailableSoundFonts => Services.Audio.Decoders.MidiSynthStream.GetAvailableSoundFonts();
     List<AudioEngine.AudioDeviceOption> AvailableOutputDevices { get; set; } = [];
 
@@ -241,7 +242,8 @@ public partial class Home
                 if (ActivePanelId == LayoutService.PanelPlayer)
                 {
                     AudioEngine.CheckAbLoopTick();
-                    if (_visualizerReady)
+                    bool shouldDraw = AppSettings.VisualizerFps.Value > 30 || (tick % 2 == 0);
+                    if (_visualizerReady && shouldDraw)
                     {
                         var frame = AudioEngine.Spectrum.CaptureFrame(VisualizerSensitivity, AudioEngine.IsPlaying);
                         await JS.InvokeVoidAsync("mcpVisualizer.renderFrame", ct, frame);
@@ -275,7 +277,8 @@ public partial class Home
         accent = AppColors.Accent.ToRgbaHex(false),
         success = AppColors.Success.ToRgbaHex(false),
         error = AppColors.Error.ToRgbaHex(false),
-        bg = AppColors.BackgroundDeep.ToRgbaHex(false)
+        bg = AppColors.BackgroundDeep.ToRgbaHex(false),
+        showPeaks = AppSettings.VisualizerPeakHold.Value
     };
 
     static string GetPanelTitle(string id) => id switch
@@ -431,6 +434,12 @@ public partial class Home
                 items.Add(ContextMenuItem.CmdAsync(t.DisplayTitle, () => AudioEngine.PlayTrackAsync(t), t.FormatBadge));
             }
         }
+
+        items.Add(ContextMenuItem.Sep());
+        items.Add(ContextMenuItem.Section("Görselleştirici Ayarları"));
+        items.Add(ContextMenuItem.CmdAsync("Tepe Tutma (Peak-Hold)", ToggleVisualizerPeakHoldAsync, isChecked: AppSettings.VisualizerPeakHold.Value));
+        items.Add(ContextMenuItem.Cmd("60 FPS (Akıcı)", () => SetVisualizerFps(60), isChecked: AppSettings.VisualizerFps.Value > 30));
+        items.Add(ContextMenuItem.Cmd("30 FPS (Düşük CPU)", () => SetVisualizerFps(30), isChecked: AppSettings.VisualizerFps.Value <= 30));
 
         items.Add(ContextMenuItem.Sep());
         items.Add(ContextMenuItem.Cmd("Keygen Tracker Penceresi", () => ToggleWindow(LayoutService.PanelTracker), isChecked: IsWindowOpen(LayoutService.PanelTracker)));
@@ -1318,6 +1327,67 @@ public partial class Home
         LiveTracker = AudioEngine.GetTrackerSnapshot();
         ShowToast("Tüm Tracker kanalları açıldı");
         StateHasChanged();
+    }
+
+    static readonly double[] TrackerFactorCycle = [1.0, 1.25, 1.5, 0.75];
+
+    void StepTrackerOrder(int delta)
+    {
+        if (AudioEngine.StepTrackerOrder(delta))
+        {
+            LiveTracker = AudioEngine.GetTrackerSnapshot();
+            StateHasChanged();
+        }
+    }
+
+    void CycleTrackerTempo()
+    {
+        double cur = LiveTracker?.TempoFactor ?? 1.0;
+        int idx = Array.FindIndex(TrackerFactorCycle, f => Math.Abs(f - cur) < 0.05);
+        SetTrackerTempo(TrackerFactorCycle[(idx + 1) % TrackerFactorCycle.Length]);
+    }
+
+    void SetTrackerTempo(double factor)
+    {
+        if (AudioEngine.SetTrackerTempo(factor))
+        {
+            LiveTracker = AudioEngine.GetTrackerSnapshot();
+            ShowToast($"Tracker Tempo: {factor:0.##}x");
+            StateHasChanged();
+        }
+    }
+
+    void CycleTrackerPitch()
+    {
+        double cur = LiveTracker?.PitchFactor ?? 1.0;
+        int idx = Array.FindIndex(TrackerFactorCycle, f => Math.Abs(f - cur) < 0.05);
+        SetTrackerPitch(TrackerFactorCycle[(idx + 1) % TrackerFactorCycle.Length]);
+    }
+
+    void SetTrackerPitch(double factor)
+    {
+        if (AudioEngine.SetTrackerPitch(factor))
+        {
+            LiveTracker = AudioEngine.GetTrackerSnapshot();
+            ShowToast($"Tracker Pitch: {factor:0.##}x");
+            StateHasChanged();
+        }
+    }
+
+    async Task ToggleVisualizerPeakHoldAsync()
+    {
+        AppSettings.VisualizerPeakHold.Value = !AppSettings.VisualizerPeakHold.Value;
+        ApplicationServices.SaveSettings();
+        if (_visualizerReady)
+            await JS.InvokeVoidAsync("mcpVisualizer.setConfig", SelectedVisualizerMode, BuildJsTheme());
+        ShowToast(AppSettings.VisualizerPeakHold.Value ? "Peak-Hold: Açık" : "Peak-Hold: Kapalı");
+    }
+
+    void SetVisualizerFps(int fps)
+    {
+        AppSettings.VisualizerFps.Value = fps <= 30 ? 30 : 60;
+        ApplicationServices.SaveSettings();
+        ShowToast($"Görselleştirici: {AppSettings.VisualizerFps.Value} FPS");
     }
 
     void QuickAddCurrentToPlaylist(PlaylistDocument target)

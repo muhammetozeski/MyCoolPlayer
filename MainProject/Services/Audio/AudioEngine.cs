@@ -145,7 +145,29 @@ public static class AudioEngine
     public static bool ToggleTrackerChannelMute(int ch) => _activeStream?.ToggleChannelMute(ch) ?? false;
     public static bool SoloTrackerChannel(int ch) => _activeStream?.SoloChannel(ch) ?? false;
     public static void UnmuteAllTrackerChannels() => _activeStream?.UnmuteAllChannels();
+    public static bool StepTrackerOrder(int delta)
+    {
+        var snap = _activeStream?.GetTrackerSnapshot();
+        if (snap is null || snap.TotalOrders <= 1) return false;
+        int next = Math.Clamp(snap.CurrentOrder + delta, 0, snap.TotalOrders - 1);
+        bool ok = _activeStream?.SeekOrder(next) ?? false;
+        if (ok) { MasterPipe.TriggerAntiPopFade(); NotifyStateChanged(); }
+        return ok;
+    }
+    public static bool SetTrackerTempo(double factor)
+    {
+        bool ok = _activeStream?.SetTrackerTempoFactor(factor) ?? false;
+        if (ok) NotifyStateChanged();
+        return ok;
+    }
+    public static bool SetTrackerPitch(double factor)
+    {
+        bool ok = _activeStream?.SetTrackerPitchFactor(factor) ?? false;
+        if (ok) NotifyStateChanged();
+        return ok;
+    }
     public static TrackerSnapshot? GetTrackerSnapshot() => _activeStream?.GetTrackerSnapshot();
+    public static TrackSidecarDocument? ActiveSidecar { get; private set; }
 
     public static event Action? StateChanged;
     public static event Action<TrackItem>? TrackStarted;
@@ -373,6 +395,7 @@ public static class AudioEngine
 
             ActiveDecoderName = newStream.DecoderName;
             ActiveComment = newStream.EmbeddedComment;
+            ActiveSidecar = TrackSidecarService.TryLoadForTrack(track.FilePath);
             LoopA = null;
             LoopB = null;
             IsPlaying = true;

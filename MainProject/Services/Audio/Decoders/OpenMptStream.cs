@@ -29,6 +29,9 @@ internal static class OpenMptNative
     public static extern double openmpt_module_set_position_seconds(IntPtr mod, double seconds);
 
     [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+    public static extern double openmpt_module_set_position_order_row(IntPtr mod, int order, int row);
+
+    [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
     public static extern UIntPtr openmpt_module_read_interleaved_float_stereo(
         IntPtr mod, int samplerate, UIntPtr count, float[] interleaved_stereo);
 
@@ -117,6 +120,12 @@ internal static class OpenMptNative
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     public delegate int GetChannelMuteDelegate(IntPtr modExt, int channel);
 
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    public delegate int SetDoubleFactorDelegate(IntPtr modExt, double factor);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    public delegate double GetDoubleFactorDelegate(IntPtr modExt);
+
     [StructLayout(LayoutKind.Sequential)]
     public struct OpenMptInteractiveInterface
     {
@@ -163,6 +172,10 @@ public sealed class OpenMptStream : IAudioTrackStream
     IntPtr _module;
     OpenMptNative.SetChannelMuteDelegate? _setChannelMute;
     OpenMptNative.GetChannelMuteDelegate? _getChannelMute;
+    OpenMptNative.SetDoubleFactorDelegate? _setTempoFactor;
+    OpenMptNative.GetDoubleFactorDelegate? _getTempoFactor;
+    OpenMptNative.SetDoubleFactorDelegate? _setPitchFactor;
+    OpenMptNative.GetDoubleFactorDelegate? _getPitchFactor;
     bool _disposed;
     bool _ended;
     TimeSpan _duration;
@@ -218,6 +231,14 @@ public sealed class OpenMptStream : IAudioTrackStream
                         _setChannelMute = Marshal.GetDelegateForFunctionPointer<OpenMptNative.SetChannelMuteDelegate>(iface.set_channel_mute_status);
                     if (iface.get_channel_mute_status != IntPtr.Zero)
                         _getChannelMute = Marshal.GetDelegateForFunctionPointer<OpenMptNative.GetChannelMuteDelegate>(iface.get_channel_mute_status);
+                    if (iface.set_tempo_factor != IntPtr.Zero)
+                        _setTempoFactor = Marshal.GetDelegateForFunctionPointer<OpenMptNative.SetDoubleFactorDelegate>(iface.set_tempo_factor);
+                    if (iface.get_tempo_factor != IntPtr.Zero)
+                        _getTempoFactor = Marshal.GetDelegateForFunctionPointer<OpenMptNative.GetDoubleFactorDelegate>(iface.get_tempo_factor);
+                    if (iface.set_pitch_factor != IntPtr.Zero)
+                        _setPitchFactor = Marshal.GetDelegateForFunctionPointer<OpenMptNative.SetDoubleFactorDelegate>(iface.set_pitch_factor);
+                    if (iface.get_pitch_factor != IntPtr.Zero)
+                        _getPitchFactor = Marshal.GetDelegateForFunctionPointer<OpenMptNative.GetDoubleFactorDelegate>(iface.get_pitch_factor);
                 }
             }
         }
@@ -387,6 +408,36 @@ public sealed class OpenMptStream : IAudioTrackStream
         }
     }
 
+    public bool SeekOrder(int order)
+    {
+        lock (_sync)
+        {
+            if (_disposed || _module == IntPtr.Zero || _totalOrders <= 0) return false;
+            int clamped = Math.Clamp(order, 0, _totalOrders - 1);
+            OpenMptNative.openmpt_module_set_position_order_row(_module, clamped, 0);
+            _ended = false;
+            return true;
+        }
+    }
+
+    public bool SetTrackerTempoFactor(double factor)
+    {
+        lock (_sync)
+        {
+            if (_disposed || _extModule == IntPtr.Zero || _setTempoFactor is null) return false;
+            return _setTempoFactor(_extModule, Math.Clamp(factor, 0.5, 2.0)) != 0;
+        }
+    }
+
+    public bool SetTrackerPitchFactor(double factor)
+    {
+        lock (_sync)
+        {
+            if (_disposed || _extModule == IntPtr.Zero || _setPitchFactor is null) return false;
+            return _setPitchFactor(_extModule, Math.Clamp(factor, 0.5, 2.0)) != 0;
+        }
+    }
+
     public TrackerSnapshot? GetTrackerSnapshot()
     {
         lock (_sync)
@@ -422,10 +473,13 @@ public sealed class OpenMptStream : IAudioTrackStream
                 rowViews.Add(new TrackerRowView(r, r == row, rCells));
             }
 
+            double tempoFactor = _extModule != IntPtr.Zero && _getTempoFactor is not null ? _getTempoFactor(_extModule) : 1.0;
+            double pitchFactor = _extModule != IntPtr.Zero && _getPitchFactor is not null ? _getPitchFactor(_extModule) : 1.0;
+
             return new TrackerSnapshot(
                 _trackerType, _songTitle, _comments,
                 order, _totalOrders, pattern, row, rows,
-                _channelCount, bpm, speed, cells, levels, [.. rowViews], muted, _sampleNames);
+                _channelCount, bpm, speed, cells, levels, [.. rowViews], muted, _sampleNames, tempoFactor, pitchFactor);
         }
     }
 

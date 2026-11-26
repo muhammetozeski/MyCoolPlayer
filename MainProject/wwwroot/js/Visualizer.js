@@ -12,7 +12,8 @@ window.mcpVisualizer = (() => {
         accent: "#F59E0B",
         success: "#10B981",
         error: "#F43F5E",
-        bg: "#090B10"
+        bg: "#090B10",
+        showPeaks: true
     };
     let lastFrame = null;
     let resizeObserver = null;
@@ -145,7 +146,7 @@ window.mcpVisualizer = (() => {
             ctx.fillRect(x, y, barW, h);
 
             const p = Math.max(0, Math.min(1, peaks[i]));
-            if (p > 0.02) {
+            if (theme.showPeaks !== false && p > 0.02) {
                 const py = baseY - p * drawH - 2;
                 ctx.fillStyle = p > 0.86 ? theme.error : theme.accent;
                 ctx.fillRect(x, Math.max(topY, py), barW, 2.2);
@@ -183,7 +184,7 @@ window.mcpVisualizer = (() => {
             ctx.fillRect(x, midY + 1, barW, h * 0.78);
 
             const p = Math.max(0, Math.min(1, peaks[i]));
-            if (p > 0.03) {
+            if (theme.showPeaks !== false && p > 0.03) {
                 ctx.fillStyle = theme.accent;
                 ctx.fillRect(x, midY - p * maxHalf - 2.5, barW, 2);
             }
@@ -253,7 +254,7 @@ window.mcpVisualizer = (() => {
             ctx.lineTo(cx + cos * (baseR + 2 + v * maxLen), cy + sin * (baseR + 2 + v * maxLen));
             ctx.stroke();
 
-            if (p > 0.05) {
+            if (theme.showPeaks !== false && p > 0.05) {
                 const px = cx + cos * (baseR + 4 + p * maxLen);
                 const py = cy + sin * (baseR + 4 + p * maxLen);
                 ctx.fillStyle = theme.accent;
@@ -286,7 +287,7 @@ window.mcpVisualizer = (() => {
             }
 
             const p = Math.max(0, Math.min(1, peaks[i]));
-            if (p > 0.04) {
+            if (theme.showPeaks !== false && p > 0.04) {
                 const pSeg = Math.min(maxSegs - 1, Math.floor(p * maxSegs));
                 ctx.fillStyle = "#F8FAFC";
                 const py = baseY - (pSeg + 1) * (segH + gap);

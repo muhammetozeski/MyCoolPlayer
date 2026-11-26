@@ -19,7 +19,9 @@ public sealed record TrackerSnapshot(
     float[] ChannelLevels,
     TrackerRowView[]? VisibleRows = null,
     bool[]? ChannelMuted = null,
-    string[]? SampleNames = null);
+    string[]? SampleNames = null,
+    double TempoFactor = 1.0,
+    double PitchFactor = 1.0);
 
 /// <summary>One formatted row in the live scrolling tracker matrix.</summary>
 public sealed record TrackerRowView(int RowNumber, bool IsCurrent, string[] Cells);
@@ -39,6 +41,9 @@ public interface IAudioTrackStream : ISampleProvider, IDisposable
     bool ToggleChannelMute(int channel) => false;
     bool SoloChannel(int channel) => false;
     void UnmuteAllChannels() { }
+    bool SeekOrder(int order) => false;
+    bool SetTrackerTempoFactor(double factor) => false;
+    bool SetTrackerPitchFactor(double factor) => false;
     void Seek(TimeSpan position);
     TrackerSnapshot? GetTrackerSnapshot() => null;
 }

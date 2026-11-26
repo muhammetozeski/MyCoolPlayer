@@ -391,8 +391,45 @@
         <div class="mcp-sc-item"><kbd>Tekerlek</kbd><span>Ses / Seek ince ayarı</span></div>
     </div>
     <div class="mcp-dialog-acts">
-        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="@(() => ShortcutsModalOpen = false)">Tamam</CoreButton>
+        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="@(() => ShortcutsModalOpen = false)">@Strings.Ok</CoreButton>
     </div>
+</CoreModal>
+
+<!-- ==================== TEMPLATE CoreModal: SIDECAR NFO / LRC / TXT VIEWER ==================== -->
+<CoreModal IsVisible="@(SidecarModalOpen && AudioEngine.ActiveSidecar is not null)"
+           Appearance="ControlAppearance.Compact"
+           ContentClass="mcp-dialog mcp-dialog-wide"
+           OnBackdropClick="@(() => SidecarModalOpen = false)">
+    @if (AudioEngine.ActiveSidecar is { } scDoc)
+    {
+        <div class="mcp-insp-head">
+            <h3>@Path.GetFileName(scDoc.FilePath)</h3>
+            <span class="mcp-fmt-tag cat-1">@scDoc.Kind</span>
+        </div>
+        @if (scDoc.IsSynced)
+        {
+            string? activeLine = scDoc.GetActiveLine(DisplayPosition);
+            <div class="mcp-lrc-box">
+                @foreach (var ln in scDoc.SyncedLines)
+                {
+                    double lsec = ln.Seconds;
+                    bool isCur = activeLine is not null && string.Equals(activeLine, ln.Text, StringComparison.Ordinal);
+                    <button type="button" class="mcp-lrc-row @(isCur ? "cur" : "")" @onclick="@(() => AudioEngine.Seek(TimeSpan.FromSeconds(lsec)))">
+                        <span class="mcp-lrc-ts">@TrackItem.FormatTime(TimeSpan.FromSeconds(lsec))</span>
+                        <span>@ln.Text</span>
+                    </button>
+                }
+            </div>
+        }
+        else
+        {
+            <pre class="mcp-nfo-box">@scDoc.RawText</pre>
+        }
+        <div class="mcp-dialog-acts">
+            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="@(() => WindowHostBridge.CopyTextToClipboard?.Invoke(scDoc.RawText))">Kopyala</CoreButton>
+            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="@(() => SidecarModalOpen = false)">@Strings.Close</CoreButton>
+        </div>
+    }
 </CoreModal>
 
 @code {
@@ -558,6 +595,12 @@
                         {
                             <button type="button" class="mcp-guid-chip" title="Parça Bilgisi & GUID: ⧇@g⧇"
                                     @onclick="@(() => OpenTrackInspector(curTrack))">⧇@g[..6]</button>
+                        }
+                        @if (AudioEngine.ActiveSidecar is { } sc)
+                        {
+                            <button type="button" class="mcp-status-pill sidecar"
+                                    title="@(sc.GetActiveLine(DisplayPosition) ?? Path.GetFileName(sc.FilePath))"
+                                    @onclick="@(() => SidecarModalOpen = true)">@sc.Kind</button>
                         }
                         @if (AudioEngine.SubsongCount > 1)
                         {
@@ -785,12 +828,28 @@
             {
                 <div class="mcp-trk-top">
                     <span class="mcp-trk-type">@trk.TrackerType</span>
-                    <span>ORD @trk.CurrentOrder.ToString("D2")/@trk.TotalOrders.ToString("D2")</span>
+                    <span class="mcp-trk-ord-ctl">
+                        <button type="button" title="Önceki Pattern (ORD)" @onclick="@(() => StepTrackerOrder(-1))">‹</button>
+                        <span>ORD @trk.CurrentOrder.ToString("D2")/@trk.TotalOrders.ToString("D2")</span>
+                        <button type="button" title="Sonraki Pattern (ORD)" @onclick="@(() => StepTrackerOrder(+1))">›</button>
+                    </span>
                     <span>PAT @trk.CurrentPattern.ToString("D2")</span>
                     <span>ROW @trk.CurrentRow.ToString("D2")/@trk.PatternRows</span>
                     <span>@($"{trk.Bpm:F0}") BPM</span>
                     <span>SPD @trk.Speed</span>
                     <span>@trk.ChannelCount CH</span>
+                    <button type="button" class="mcp-trk-pill @(Math.Abs(trk.TempoFactor - 1.0) > 0.02 ? "on" : "")"
+                            title="Tracker Tempo · Sol Tık: Değiştir · Sağ Tık: 1.0x"
+                            @onclick="CycleTrackerTempo"
+                            @oncontextmenu:preventDefault="true"
+                            @oncontextmenu:stopPropagation="true"
+                            @oncontextmenu="@(() => SetTrackerTempo(1.0))">TMP @($"{trk.TempoFactor:0.##}x")</button>
+                    <button type="button" class="mcp-trk-pill @(Math.Abs(trk.PitchFactor - 1.0) > 0.02 ? "on" : "")"
+                            title="Tracker Pitch · Sol Tık: Değiştir · Sağ Tık: 1.0x"
+                            @onclick="CycleTrackerPitch"
+                            @oncontextmenu:preventDefault="true"
+                            @oncontextmenu:stopPropagation="true"
+                            @oncontextmenu="@(() => SetTrackerPitch(1.0))">PCH @($"{trk.PitchFactor:0.##}x")</button>
                     @if (trk.ChannelMuted is not null && trk.ChannelMuted.Any(m => m))
                     {
                         <button type="button" class="mcp-trk-unmute" @onclick="UnmuteAllTrackerChannels">@Strings.UnmuteAllChannels</button>
