@@ -929,6 +929,31 @@ public static class PlaylistService
         NotifyChanged();
     }
 
+    /// <summary>Sets per-track loudness trim (-12..+12 dB) across all matching playlist entries and persists to .mcppl.</summary>
+    public static void SetTrackGain(TrackItem track, float gainDb)
+    {
+        float clamped = MathF.Round(Math.Clamp(gainDb, -12f, 12f) * 2f) / 2f;
+        track.GainDb = clamped;
+        if (AudioEngine.CurrentTrack is { } cur &&
+            (string.Equals(cur.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase) ||
+             (!string.IsNullOrWhiteSpace(track.TrackGuid) && string.Equals(cur.TrackGuid, track.TrackGuid, StringComparison.OrdinalIgnoreCase))))
+        {
+            cur.GainDb = clamped;
+        }
+        foreach (var pl in _playlists)
+        {
+            bool dirty = false;
+            foreach (var t in pl.Tracks)
+            {
+                bool same = string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase) ||
+                    (!string.IsNullOrWhiteSpace(track.TrackGuid) && string.Equals(t.TrackGuid, track.TrackGuid, StringComparison.OrdinalIgnoreCase));
+                if (same) { t.GainDb = clamped; dirty = true; }
+            }
+            if (dirty) SavePlaylist(pl);
+        }
+        NotifyChanged();
+    }
+
     /// <summary>Exports a portable folder bundle containing copies of all existing tracks + relative .mcppl and .m3u8 files.</summary>
     public static Task<(int Copied, string BundleFolder)> ExportPortableBundleAsync(PlaylistDocument playlist, string parentFolder) =>
         Task.Run(() =>
@@ -1183,6 +1208,7 @@ public static class PlaylistService
                 DurationSeconds = t.DurationSeconds,
                 PlayCount = t.PlayCount,
                 Rating = t.Rating,
+                GainDb = MathF.Abs(t.GainDb) >= 0.05f ? t.GainDb : 0f,
                 Note = string.IsNullOrWhiteSpace(t.Note) ? null : t.Note.Trim(),
                 Bookmarks = t.Bookmarks.Count > 0 ? t.Bookmarks : null
             };
@@ -1312,6 +1338,7 @@ public static class PlaylistService
                 if (entry.DurationSeconds > 0) item.DurationSeconds = entry.DurationSeconds;
                 if (entry.PlayCount > 0) item.PlayCount = entry.PlayCount;
                 if (entry.Rating is >= 1 and <= 5) item.Rating = entry.Rating;
+                if (MathF.Abs(entry.GainDb) >= 0.05f) item.GainDb = Math.Clamp(entry.GainDb, -12f, 12f);
                 if (!string.IsNullOrWhiteSpace(entry.Note)) item.Note = entry.Note.Trim();
                 if (entry.Bookmarks is { Count: > 0 })
                     item.Bookmarks = [.. entry.Bookmarks.OrderBy(b => b.Seconds)];

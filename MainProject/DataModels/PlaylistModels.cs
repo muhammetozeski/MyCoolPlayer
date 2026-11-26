@@ -39,6 +39,10 @@ public sealed class PlaylistEntry
     [JsonPropertyName("rt")]
     public int Rating { get; set; }
 
+    [JsonPropertyName("gn")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public float GainDb { get; set; }
+
     [JsonPropertyName("nt")]
     public string? Note { get; set; }
 

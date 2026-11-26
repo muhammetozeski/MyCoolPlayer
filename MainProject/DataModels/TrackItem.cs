@@ -19,6 +19,7 @@ public sealed class TrackItem
     public bool IsMissing { get; set; }
     public int PlayCount { get; set; }
     public int Rating { get; set; } // 0..5 stars
+    public float GainDb { get; set; } // -12..+12 dB per-track loudness trim
     public string? Note { get; set; } // User note or #tags
     public List<TrackCueBookmark> Bookmarks { get; set; } = [];
 

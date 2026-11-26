@@ -995,8 +995,10 @@ public static class AudioEngine
                 ActiveNormalizeGain = 1.0f;
             }
 
-            float gain = IsMuted ? 0f : Volume * normGain;
-            bool useLimiter = Settings.SoftLimiterEnabled.Value || Settings.AutoNormalizeLoudness.Value;
+            float trackGainDb = CurrentTrack?.GainDb ?? 0f;
+            float trackGain = MathF.Abs(trackGainDb) >= 0.05f ? MathF.Pow(10f, Math.Clamp(trackGainDb, -12f, 12f) / 20f) : 1.0f;
+            float gain = IsMuted ? 0f : Volume * normGain * trackGain;
+            bool useLimiter = Settings.SoftLimiterEnabled.Value || Settings.AutoNormalizeLoudness.Value || trackGain > 1.02f;
             if (gain == 0f)
             {
                 Array.Clear(_mixBuf, 0, floatCount);

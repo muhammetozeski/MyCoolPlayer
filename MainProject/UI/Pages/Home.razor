@@ -372,7 +372,19 @@
             <div class="mcp-insp-row"><span>Kategori &amp; Kültür</span><span class="mcp-insp-val"><strong>@FormatCatalog.GetCategoryDisplayName(tr.Category)</strong> · @(LocManager.Current == "tr" ? desc.CultureNoteTr : desc.CultureNoteEn)</span></div>
             <div class="mcp-insp-row"><span>Boyut / Süre / Bitrate</span><strong>@(File.Exists(tr.FilePath) ? FormatFileSize(new FileInfo(tr.FilePath).Length) : "Eksik") · @tr.FormattedDuration@(File.Exists(tr.FilePath) && tr.DurationSeconds > 1 ? $" · {(int)Math.Round(new FileInfo(tr.FilePath).Length * 8.0 / tr.DurationSeconds / 1000.0)} kbps" : "") · @tr.Bookmarks.Count yer imi</strong></div>
             <div class="mcp-insp-row span2"><span>Dosya Yolu</span><code class="mcp-insp-path">@tr.FilePath</code></div>
-            <div class="mcp-insp-row span2"><span>GUID (⧇)</span><code class="mcp-insp-path">@(!string.IsNullOrEmpty(tr.TrackGuid) ? TrackIdentityService.FormatDelimitedGuid(tr.TrackGuid) : "Henüz damgalanmadı")</code></div>
+            <div class="mcp-insp-row"><span>GUID (⧇)</span><code class="mcp-insp-path">@(!string.IsNullOrEmpty(tr.TrackGuid) ? TrackIdentityService.FormatDelimitedGuid(tr.TrackGuid) : "Henüz damgalanmadı")</code></div>
+            <div class="mcp-insp-row">
+                <span>Parça Ses Telafisi (@($"{tr.GainDb:+0.#;-0.#;0} dB"))</span>
+                <div class="mcp-insp-badges">
+                    @foreach (float gDb in new[] { -6f, -3f, 0f, 3f, 6f })
+                    {
+                        float val = gDb;
+                        <CoreButton Appearance="ControlAppearance.Bare"
+                                    CustomClass="@($"mcp-vmode {(MathF.Abs(tr.GainDb - val) < 0.1f ? "on" : "")}")"
+                                    OnClick="@(() => SetTrackGainDb(tr, val))">@($"{val:+0;-0;0} dB")</CoreButton>
+                    }
+                </div>
+            </div>
             @if (!string.IsNullOrWhiteSpace(tr.Note))
             {
                 <div class="mcp-insp-row span2"><span>Not / Etiketler</span><span class="mcp-insp-val">@tr.Note</span></div>
@@ -917,6 +929,10 @@
                                 @if (track.Rating > 0)
                                 {
                                     <span class="mcp-rating-tag" title="Puan: @track.Rating / 5">★@track.Rating</span>
+                                }
+                                @if (MathF.Abs(track.GainDb) >= 0.1f)
+                                {
+                                    <span class="mcp-rating-tag" title="Parça ses telafisi">@($"{track.GainDb:+0.#;-0.#;0}dB")</span>
                                 }
                                 @if (!string.IsNullOrWhiteSpace(track.Note))
                                 {

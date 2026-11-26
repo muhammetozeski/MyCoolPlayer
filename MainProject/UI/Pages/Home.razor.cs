@@ -1584,6 +1584,12 @@ public partial class Home
         ShowToast(enabled ? "Küçültme: Sistem tepsisine gizle" : "Küçültme: Görev çubuğu");
     }
 
+    void SetTrackGainDb(TrackItem track, float db)
+    {
+        PlaylistService.SetTrackGain(track, db);
+        ShowToast(MathF.Abs(db) < 0.05f ? "Parça ses telafisi: 0 dB" : $"Parça ses telafisi: {db:+0.#;-0.#;0} dB");
+    }
+
     void ToggleSkipSilence()
     {
         AppSettings.SkipSilenceEnabled.Value = !AppSettings.SkipSilenceEnabled.Value;
