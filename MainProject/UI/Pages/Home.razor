@@ -1043,10 +1043,13 @@
              @oncontextmenu:stopPropagation="true"
              @oncontextmenu="OpenEqContextMenu">
             <div class="mcp-eq-top">
-                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"mcp-btn {(AudioEngine.Equalizer.Enabled ? "primary" : "")}")"
-                            OnClick="@(() => { AudioEngine.Equalizer.Enabled = !AudioEngine.Equalizer.Enabled; AudioEngine.Equalizer.SaveToSettings(); })">
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"mcp-btn {(AudioEngine.Equalizer.Enabled && !AudioEngine.Equalizer.Bypassed ? "primary" : "")}")"
+                            OnClick="@(() => { AudioEngine.Equalizer.Bypassed = false; AudioEngine.Equalizer.Enabled = !AudioEngine.Equalizer.Enabled; AudioEngine.Equalizer.SaveToSettings(); })">
                     @(AudioEngine.Equalizer.Enabled ? Strings.EqOn : Strings.EqOff)
                 </CoreButton>
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"mcp-vmode {(AudioEngine.Equalizer.Bypassed ? "on" : "")}")"
+                            title="A/B Bypass: EQ ayarlarını kaybetmeden ham sesle karşılaştır"
+                            OnClick="ToggleEqBypass">@(AudioEngine.Equalizer.Bypassed ? "A/B: HAM" : "A/B")</CoreButton>
                 @foreach (string preset in EqualizerDsp.Presets.Keys)
                 {
                     string pr = preset;
@@ -1054,7 +1057,32 @@
                     <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"mcp-vmode {(active ? "on" : "")}")"
                                 OnClick="@(() => ApplyEqPreset(pr))">@pr</CoreButton>
                 }
+                @foreach (var cp in AudioEngine.Equalizer.CustomPresets)
+                {
+                    string cpName = cp.Name;
+                    bool active = string.Equals(AudioEngine.Equalizer.ActivePreset, cpName, StringComparison.OrdinalIgnoreCase);
+                    <span class="mcp-preset-chip">
+                        <button type="button" class="mcp-preset-load @(active ? "on" : "")" @onclick="@(() => ApplyEqPreset(cpName))">@cpName</button>
+                        <button type="button" class="mcp-preset-del" title="Özel EQ ön ayarını sil" @onclick="@(() => DeleteCustomEqPreset(cpName))">×</button>
+                    </span>
+                }
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-vmode"
+                            title="Mevcut EQ eğrisini özel ön ayar olarak kaydet"
+                            OnClick="@(() => { ShowSaveEqPresetInput = !ShowSaveEqPresetInput; })">+ Kaydet</CoreButton>
             </div>
+
+            @if (ShowSaveEqPresetInput)
+            {
+                <div class="mcp-inline-bar">
+                    <CoreInput IsGrouped="false"
+                               Placeholder="Özel EQ adı (örn. Kulaklık)..."
+                               Value="@NewEqPresetName"
+                               ValueChanged="@(v => NewEqPresetName = v ?? string.Empty)"
+                               CustomClass="mcp-raw-input"
+                               @onkeydown="OnNewEqPresetKeyDown" />
+                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="SaveCustomEqPreset">@Strings.Save</CoreButton>
+                </div>
+            }
 
             <div class="mcp-eq-bands">
                 @for (int b = 0; b < 10; b++)
@@ -1066,6 +1094,8 @@
                         <input type="range" min="-12" max="12" step="0.5"
                                value="@gain.ToString(System.Globalization.CultureInfo.InvariantCulture)"
                                @oninput="@(e => OnEqBandInput(bandIdx, e))"
+                               @ondblclick="@(() => ResetEqBand(bandIdx))"
+                               title="Çift Tık: 0 dB"
                                class="mcp-eq-slider" />
                         <span class="mcp-eq-hz">@EqualizerDsp.BandLabels[bandIdx]</span>
                     </div>

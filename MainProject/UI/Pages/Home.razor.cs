@@ -865,6 +865,7 @@ public partial class Home
         List<PaletteEntry> commands =
         [
             new("KOMUT", "Kompakt Şerit Modu (Shade)", "Oynatıcıyı 44px şeride katla/aç", () => { TogglePlayerShadeMode(); return Task.CompletedTask; }),
+            new("KOMUT", Strings.HideToTrayLabel, "Tüm pencereleri sistem tepsisine gizle", () => { WindowHostBridge.HideToTray?.Invoke(); return Task.CompletedTask; }),
             new("KOMUT", "Pencereleri Hizala", "Tüm modülleri düzenli yerleştir", () => { ArrangeWindows(); return Task.CompletedTask; }),
             new("KOMUT", "Tüm Playlistleri GUID ile Onar", "Taşınan dosyaları ⧇ kimliğiyle bul", RepairAllPlaylistsAsync),
             new("KOMUT", "Kütüphane & Dinleme Özeti", "Toplam parça, GUID kapsamı ve en çok dinlenenler", () => { OpenLibraryOverviewModal(); return Task.CompletedTask; }),
@@ -1111,12 +1112,58 @@ public partial class Home
         ShowToast(minutes is > 0 ? $"Uyku zamanlayıcısı: {minutes} dk" : "Uyku zamanlayıcısı iptal edildi");
     }
 
+    bool ShowSaveEqPresetInput;
+    string NewEqPresetName = string.Empty;
+
     void ApplyEqPreset(string preset)
     {
+        AudioEngine.Equalizer.Bypassed = false;
         AudioEngine.Equalizer.ApplyPreset(preset);
         AudioEngine.Equalizer.Enabled = preset != "Flat";
         AudioEngine.Equalizer.SaveToSettings();
         StateHasChanged();
+    }
+
+    void ToggleEqBypass()
+    {
+        AudioEngine.Equalizer.Bypassed = !AudioEngine.Equalizer.Bypassed;
+        ShowToast(AudioEngine.Equalizer.Bypassed ? "EQ A/B: Ham Ses (Bypass)" : "EQ A/B: Aktif Eğri");
+        StateHasChanged();
+    }
+
+    void ResetEqBand(int band)
+    {
+        AudioEngine.Equalizer.SetGain(band, 0f);
+        AudioEngine.Equalizer.SaveToSettings();
+        StateHasChanged();
+    }
+
+    void SaveCustomEqPreset()
+    {
+        string name = NewEqPresetName.Trim();
+        if (name.Length == 0) return;
+        if (AudioEngine.Equalizer.SaveCustomPreset(name))
+        {
+            ShowSaveEqPresetInput = false;
+            NewEqPresetName = string.Empty;
+            ShowToast($"EQ ön ayarı kaydedildi: {name}");
+        }
+        else
+        {
+            ShowToast("Geçersiz veya yerleşik ön ayar adı");
+        }
+    }
+
+    void DeleteCustomEqPreset(string name)
+    {
+        if (AudioEngine.Equalizer.DeleteCustomPreset(name))
+            ShowToast($"EQ ön ayarı silindi: {name}");
+    }
+
+    void OnNewEqPresetKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") SaveCustomEqPreset();
+        else if (e.Key == "Escape") { ShowSaveEqPresetInput = false; NewEqPresetName = string.Empty; }
     }
 
     void OnEqBandInput(int band, ChangeEventArgs e)

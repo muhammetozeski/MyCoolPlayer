@@ -1,4 +1,8 @@
+using System.Text.Json;
+
 namespace MyCoolPlayer.MainProject.Services.Audio;
+
+public sealed record CustomEqPreset(string Name, float[] Gains, float PreampDb, float StereoWidth);
 
 /// <summary>Zero-allocation 10-band stereo biquad peaking equalizer DSP running inline in the master audio pipe.</summary>
 public sealed class EqualizerDsp
@@ -19,13 +23,19 @@ public sealed class EqualizerDsp
     readonly float[] _gainsDb = new float[10];
     readonly Biquad[] _left = new Biquad[10];
     readonly Biquad[] _right = new Biquad[10];
+    readonly List<CustomEqPreset> _customPresets = [];
     readonly int _sampleRate;
 
+    static string CustomPresetsFilePath => Path.Combine(AppPaths.UserData, "EqPresets.json");
+
     public bool Enabled { get; set; }
+    /// <summary>Instant A/B bypass without losing band gains, preamp, or stereo width.</summary>
+    public bool Bypassed { get; set; }
     public string ActivePreset { get; private set; } = "Flat";
     public float PreampDb { get; set; }
     public float Balance { get; set; } // -1.0 (Full Left) .. 0.0 (Center) .. +1.0 (Full Right)
     public float StereoWidth { get; set; } = 1.0f; // 0.0=Mono, 0.5=Amiga Crossfeed, 1.0=Normal, 1.4=Wide
+    public IReadOnlyList<CustomEqPreset> CustomPresets => _customPresets;
 
     public EqualizerDsp(int sampleRate = AppConstants.MasterSampleRate)
     {
@@ -51,13 +61,83 @@ public sealed class EqualizerDsp
 
     public void ApplyPreset(string presetName)
     {
-        if (!Presets.TryGetValue(presetName, out float[]? vals)) return;
-        ActivePreset = presetName;
-        for (int i = 0; i < 10; i++)
+        if (Presets.TryGetValue(presetName, out float[]? vals))
         {
-            _gainsDb[i] = vals[i];
-            UpdateBand(i, vals[i]);
+            ActivePreset = presetName;
+            for (int i = 0; i < 10; i++)
+            {
+                _gainsDb[i] = vals[i];
+                UpdateBand(i, vals[i]);
+            }
+            return;
         }
+        var custom = _customPresets.FirstOrDefault(p => string.Equals(p.Name, presetName, StringComparison.OrdinalIgnoreCase));
+        if (custom is not null && custom.Gains.Length == 10)
+        {
+            ActivePreset = custom.Name;
+            for (int i = 0; i < 10; i++)
+            {
+                _gainsDb[i] = Math.Clamp(custom.Gains[i], -12f, 12f);
+                UpdateBand(i, _gainsDb[i]);
+            }
+            PreampDb = Math.Clamp(custom.PreampDb, -6f, 6f);
+            StereoWidth = Math.Clamp(custom.StereoWidth, 0f, 1.5f);
+        }
+    }
+
+    public bool SaveCustomPreset(string name)
+    {
+        string clean = (name ?? string.Empty).Trim();
+        if (clean.Length == 0 || Presets.ContainsKey(clean)) return false;
+        if (clean.Length > 28) clean = clean[..28];
+        var snap = new CustomEqPreset(clean, [.. _gainsDb], Math.Clamp(PreampDb, -6f, 6f), Math.Clamp(StereoWidth, 0f, 1.5f));
+        int idx = _customPresets.FindIndex(p => string.Equals(p.Name, clean, StringComparison.OrdinalIgnoreCase));
+        if (idx >= 0) _customPresets[idx] = snap;
+        else _customPresets.Add(snap);
+        ActivePreset = clean;
+        PersistCustomPresets();
+        SaveToSettings();
+        return true;
+    }
+
+    public bool DeleteCustomPreset(string name)
+    {
+        int removed = _customPresets.RemoveAll(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
+        if (removed == 0) return false;
+        if (string.Equals(ActivePreset, name, StringComparison.OrdinalIgnoreCase))
+            ActivePreset = "Custom";
+        PersistCustomPresets();
+        SaveToSettings();
+        return true;
+    }
+
+    void LoadCustomPresets()
+    {
+        _customPresets.Clear();
+        try
+        {
+            if (!File.Exists(CustomPresetsFilePath)) return;
+            string json = File.ReadAllText(CustomPresetsFilePath);
+            var list = JsonSerializer.Deserialize<List<CustomEqPreset>>(json);
+            if (list is null) return;
+            foreach (var p in list)
+            {
+                if (!string.IsNullOrWhiteSpace(p.Name) && p.Gains is { Length: 10 })
+                    _customPresets.Add(p);
+            }
+        }
+        catch { }
+    }
+
+    void PersistCustomPresets()
+    {
+        try
+        {
+            Directory.CreateDirectory(AppPaths.UserData);
+            string json = JsonSerializer.Serialize(_customPresets, new JsonSerializerOptions { WriteIndented = true });
+            File.WriteAllText(CustomPresetsFilePath, json);
+        }
+        catch { }
     }
 
     public string SerializeGains() =>
@@ -76,11 +156,12 @@ public sealed class EqualizerDsp
 
     public void LoadFromSettings(bool enabled, string presetName, string csvGains, float preampDb = 0f, float balance = 0f, float stereoWidth = 1.0f)
     {
+        LoadCustomPresets();
         Enabled = enabled;
         PreampDb = Math.Clamp(preampDb, -6f, 6f);
         Balance = Math.Clamp(balance, -1f, 1f);
         StereoWidth = Math.Clamp(stereoWidth, 0f, 1.5f);
-        if (!string.IsNullOrWhiteSpace(presetName) && Presets.ContainsKey(presetName))
+        if (!string.IsNullOrWhiteSpace(presetName))
             ApplyPreset(presetName);
 
         if (!string.IsNullOrWhiteSpace(csvGains))
@@ -107,6 +188,7 @@ public sealed class EqualizerDsp
     /// <summary>Processes interleaved stereo float samples in place with zero allocations.</summary>
     public void ProcessInterleaved(float[] buffer, int offset, int count)
     {
+        if (Bypassed) return;
         bool hasPreamp = MathF.Abs(PreampDb) >= 0.05f;
         bool hasBalance = MathF.Abs(Balance) >= 0.01f;
         bool hasWidth = MathF.Abs(StereoWidth - 1.0f) >= 0.02f;
