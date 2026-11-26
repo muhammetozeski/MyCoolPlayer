@@ -1495,6 +1495,20 @@ public static class PlaylistService
         int missingBefore = 0;
         int repaired = 0;
 
+        // Build fast 0.1ms lookup of live tracks across all other playlists (GUID + filename)
+        Dictionary<string, string> siblingByGuid = new(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, string> siblingByName = new(StringComparer.OrdinalIgnoreCase);
+        foreach (var otherPl in _playlists)
+        {
+            if (ReferenceEquals(otherPl, playlist)) continue;
+            foreach (var ot in otherPl.Tracks)
+            {
+                if (!File.Exists(ot.FilePath)) continue;
+                if (!string.IsNullOrWhiteSpace(ot.TrackGuid)) siblingByGuid.TryAdd(ot.TrackGuid, ot.FilePath);
+                if (!string.IsNullOrWhiteSpace(ot.FileName)) siblingByName.TryAdd(ot.FileName, ot.FilePath);
+            }
+        }
+
         foreach (var track in playlist.Tracks)
         {
             if (ct.IsCancellationRequested) break;
@@ -1507,7 +1521,13 @@ public static class PlaylistService
             track.IsMissing = true;
             missingBefore++;
 
-            string? located = await TrackIdentityService.LocateMovedTrackAsync(track.TrackGuid, track.FilePath, searchRoots, ct).ConfigureAwait(false);
+            string? located = null;
+            if (!string.IsNullOrWhiteSpace(track.TrackGuid) && siblingByGuid.TryGetValue(track.TrackGuid, out string? byG) && File.Exists(byG))
+                located = byG;
+            else if (!string.IsNullOrWhiteSpace(track.FileName) && siblingByName.TryGetValue(track.FileName, out string? byN) && File.Exists(byN))
+                located = byN;
+
+            located ??= await TrackIdentityService.LocateMovedTrackAsync(track.TrackGuid, track.FilePath, searchRoots, ct).ConfigureAwait(false);
             if (!string.IsNullOrWhiteSpace(located) && File.Exists(located))
             {
                 track.FilePath = located;

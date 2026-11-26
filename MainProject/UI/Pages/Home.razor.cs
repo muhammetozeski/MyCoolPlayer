@@ -481,8 +481,31 @@ public partial class Home
     void OpenButtonContextMenu(MouseEventArgs e, string zoneId, ToolbarButtonItem btn, ButtonActionSpec spec)
     {
         string btnLabel = LocManager.Current == "tr" ? spec.LabelTr : spec.LabelEn;
-        List<ContextMenuItem> items =
-        [
+        List<ContextMenuItem> items = [];
+
+        if (btn.ActionId == "stop")
+        {
+            items.Add(ContextMenuItem.Cmd("Bu Parçadan Sonra Dur", () => { AudioEngine.StopAfterCurrentTrack = !AudioEngine.StopAfterCurrentTrack; ShowToast(AudioEngine.StopAfterCurrentTrack ? "Parça bitince duracak" : "Parça sonu durdurma iptal"); }, isChecked: AudioEngine.StopAfterCurrentTrack));
+            items.Add(ContextMenuItem.Cmd("Uyku Zamanlayıcısı: 15 dk", () => SetSleepTimer(15)));
+            items.Add(ContextMenuItem.Cmd("Uyku Zamanlayıcısı: 30 dk", () => SetSleepTimer(30)));
+            items.Add(ContextMenuItem.Cmd("Uyku Zamanlayıcısı: İptal", () => SetSleepTimer(null), disabled: AudioEngine.SleepTimerRemaining is null));
+            items.Add(ContextMenuItem.Sep());
+        }
+        else if (btn.ActionId == "ab-loop")
+        {
+            items.Add(ContextMenuItem.Cmd("Hızlı 5 sn A-B Döngüsü", () => { AudioEngine.SetQuickAbLoop(5); ShowToast("5 sn A-B döngüsü kuruldu"); }, disabled: !AudioEngine.CanSeek));
+            items.Add(ContextMenuItem.Cmd("Hızlı 10 sn A-B Döngüsü", () => { AudioEngine.SetQuickAbLoop(10); ShowToast("10 sn A-B döngüsü kuruldu"); }, disabled: !AudioEngine.CanSeek));
+            items.Add(ContextMenuItem.Cmd("A-B Döngüsünü Temizle", () => { AudioEngine.ClearAbLoop(); ShowToast("A-B döngüsü temizlendi"); }, "\\", danger: true, disabled: AudioEngine.LoopA is null && AudioEngine.LoopB is null));
+            items.Add(ContextMenuItem.Sep());
+        }
+        else if (btn.ActionId == "play")
+        {
+            items.Add(ContextMenuItem.Cmd("Başa Sar (00:00)", () => { AudioEngine.Seek(TimeSpan.Zero); ShowToast("Başa sarıldı"); }, "0", disabled: !AudioEngine.CanSeek));
+            items.Add(ContextMenuItem.Cmd("Oynatma Hızını 1.0x Sıfırla", () => SetPlaybackSpeed(1.0f), disabled: MathF.Abs(AudioEngine.PlaybackSpeed - 1.0f) < 0.01f));
+            items.Add(ContextMenuItem.Sep());
+        }
+
+        items.AddRange([
             ContextMenuItem.Cmd("Bu Butonu Kopyala", () => { LayoutService.MoveOrCloneButton(zoneId, btn.InstanceId, zoneId, LayoutService.GetZoneButtons(zoneId).FindIndex(x => x.InstanceId == btn.InstanceId) + 1, copy: true); ShowToast("Buton kopyalandı"); }),
             ContextMenuItem.Cmd("Sola Taşı", () => LayoutService.StepButton(zoneId, btn.InstanceId, -1)),
             ContextMenuItem.Cmd("Sağa Taşı", () => LayoutService.StepButton(zoneId, btn.InstanceId, +1)),
@@ -494,7 +517,7 @@ public partial class Home
             ContextMenuItem.Sep(),
             ContextMenuItem.Cmd("Bu Alandan Kaldır", () => { LayoutService.RemoveButton(zoneId, btn.InstanceId); ShowToast("Buton kaldırıldı"); }, danger: true),
             ContextMenuItem.Cmd("Butonları Varsayılana Sıfırla", ResetToolbarZones)
-        ];
+        ]);
         OpenContextMenu(e, btnLabel, items);
     }
 

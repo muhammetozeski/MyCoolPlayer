@@ -1054,7 +1054,12 @@
                     <button type="button" class="mcp-col-btn @(ActiveTrackSortKey == "folder" ? "on" : "")" @onclick="@(() => SortActiveByColumn("folder"))">Klasör @(ActiveTrackSortKey == "folder" ? "▴" : "")</button>
                     <button type="button" class="mcp-col-btn right @(ActiveTrackSortKey == "duration" ? "on" : "")" @onclick="@(() => SortActiveByColumn("duration"))">Süre @(ActiveTrackSortKey == "duration" ? "▾" : "")</button>
                     <button type="button" class="mcp-col-btn center @(ActiveTrackSortKey == "format" ? "on" : "")" @onclick="@(() => SortActiveByColumn("format"))">Tür</button>
-                    <button type="button" class="mcp-col-btn right @(ActiveTrackSortKey == "rating" ? "on" : "")" @onclick="@(() => SortActiveByColumn("rating"))">★ Puan</button>
+                    <button type="button" class="mcp-col-btn right @(ActiveTrackSortKey is "rating" or "plays" ? "on" : "")"
+                            title="Sol Tık: ★ Puan · Sağ Tık / Shift+Tık: En Çok Dinlenenler"
+                            @onclick="@(e => SortActiveByColumn(e.ShiftKey ? "plays" : "rating"))"
+                            @oncontextmenu:preventDefault="true"
+                            @oncontextmenu:stopPropagation="true"
+                            @oncontextmenu="@(() => SortActiveByColumn("plays"))">@(ActiveTrackSortKey == "plays" ? "▶ Çalma ▾" : "★ Puan")</button>
                 </div>
             }
 
