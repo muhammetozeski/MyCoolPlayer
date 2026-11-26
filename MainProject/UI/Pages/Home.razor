@@ -904,7 +904,7 @@
                         {
                             <span class="mcp-subsong-pill" title="Alt-Parça (Subsong) değiştir">
                                 <button type="button" @onclick="@(() => AudioEngine.StepSubsong(-1))">‹</button>
-                                <span>@(AudioEngine.CurrentSubsong + 1)/@AudioEngine.SubsongCount</span>
+                                <button type="button" class="mcp-subsong-jump" title="Tıkla: Doğrudan bir alt-parçaya (Subsong) atla" @onclick="OpenSubsongPickerMenu">@(AudioEngine.CurrentSubsong + 1)/@AudioEngine.SubsongCount</button>
                                 <button type="button" @onclick="@(() => AudioEngine.StepSubsong(+1))">›</button>
                             </span>
                         }

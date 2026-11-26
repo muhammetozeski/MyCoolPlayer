@@ -1446,6 +1446,59 @@ public static class PlaylistService
         return sb.ToString().TrimEnd();
     }
 
+    public static string FormatPlaylistAsMarkdown(PlaylistDocument playlist)
+    {
+        static string Esc(string? s) => (s ?? string.Empty).Replace("|", "\\|").Replace("\r", " ").Replace("\n", " ").Trim();
+        var sb = new StringBuilder();
+        sb.AppendLine($"### {playlist.Name} ({playlist.Tracks.Count})");
+        sb.AppendLine();
+        sb.AppendLine("| # | Parça | Sanatçı | Format | Süre | Puan | Çalma | Telafi | Not |");
+        sb.AppendLine("| ---: | :--- | :--- | :---: | :---: | :---: | ---: | :---: | :--- |");
+        for (int i = 0; i < playlist.Tracks.Count; i++)
+        {
+            var t = playlist.Tracks[i];
+            string dur = t.DurationSeconds > 0 ? t.FormattedDuration : "—";
+            string rt = t.Rating > 0 ? new string('★', t.Rating) : "";
+            string gn = MathF.Abs(t.GainDb) >= 0.1f ? $"{t.GainDb:+0.#;-0.#;0} dB" : "";
+            sb.AppendLine($"| {i + 1} | {Esc(t.DisplayTitle)} | {Esc(t.Artist)} | {Esc(t.FormatBadge)} | {dur} | {rt} | {t.PlayCount} | {gn} | {Esc(t.Note)} |");
+        }
+        return sb.ToString().TrimEnd();
+    }
+
+    public static int ExportAsCsv(PlaylistDocument playlist, string targetPath)
+    {
+        static string Csv(string? s)
+        {
+            string val = s ?? string.Empty;
+            if (val.Contains('"') || val.Contains(',') || val.Contains('\n') || val.Contains('\r'))
+                return "\"" + val.Replace("\"", "\"\"") + "\"";
+            return val;
+        }
+        var sb = new StringBuilder();
+        sb.AppendLine("Index,Title,Artist,Format,Duration,Rating,PlayCount,GainDb,Note,Guid,FilePath");
+        for (int i = 0; i < playlist.Tracks.Count; i++)
+        {
+            var t = playlist.Tracks[i];
+            string dur = t.DurationSeconds > 0 ? t.FormattedDuration : string.Empty;
+            string gain = MathF.Abs(t.GainDb) >= 0.1f ? t.GainDb.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) : "0";
+            string guid = string.IsNullOrWhiteSpace(t.TrackGuid) ? string.Empty : TrackIdentityService.FormatDelimitedGuid(t.TrackGuid);
+            sb.AppendLine(string.Join(",",
+                (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                Csv(t.DisplayTitle),
+                Csv(t.Artist),
+                Csv(t.FormatBadge),
+                Csv(dur),
+                t.Rating.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                t.PlayCount.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                gain,
+                Csv(t.Note),
+                Csv(guid),
+                Csv(t.FilePath)));
+        }
+        File.WriteAllText(targetPath, sb.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+        return playlist.Tracks.Count;
+    }
+
     static string EnsureUniquePlaylistName(string baseName)
     {
         string clean = string.IsNullOrWhiteSpace(baseName) ? "Playlist" : baseName.Trim();

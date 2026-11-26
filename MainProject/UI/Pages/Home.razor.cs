@@ -719,6 +719,9 @@ public partial class Home
         items.Add(selected is not null
             ? ContextMenuItem.Cmd($"Seçili {selected.Count} Parça Adını Kopyala", () => CopyTrackNamesToClipboard(selected))
             : ContextMenuItem.Cmd("Parça Adını Kopyala", () => CopyTrackNamesToClipboard([track])));
+        items.Add(selected is not null
+            ? ContextMenuItem.Cmd($"Seçili {selected.Count} Dosya Yolunu Kopyala", () => CopyTrackPathsToClipboard(selected))
+            : ContextMenuItem.Cmd("Dosya Yolunu Kopyala", () => CopyTrackPathsToClipboard([track])));
         items.Add(ContextMenuItem.Cmd("GUID Damgala & Kopyala", () =>
         {
             string? g = TrackIdentityService.EnsureTrackGuid(track, writeCommentTag: !string.Equals(AudioEngine.CurrentTrack?.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase));
@@ -889,6 +892,8 @@ public partial class Home
         items.Add(ContextMenuItem.CmdAsync(".pls Olarak Dışa Aktar", () => ExportPlaylistPlsAsync(pl)));
         items.Add(ContextMenuItem.CmdAsync(".dpl (PotPlayer) Olarak Dışa Aktar", () => ExportPlaylistDplAsync(pl)));
         items.Add(ContextMenuItem.Cmd("Metin Listesi Olarak Kopyala", () => { WindowHostBridge.CopyTextToClipboard?.Invoke(PlaylistService.FormatPlaylistAsText(pl)); ShowToast($"'{pl.Name}' panoya kopyalandı"); }));
+        items.Add(ContextMenuItem.Cmd("Markdown Tablosu Olarak Kopyala", () => { WindowHostBridge.CopyTextToClipboard?.Invoke(PlaylistService.FormatPlaylistAsMarkdown(pl)); ShowToast($"'{pl.Name}' Markdown olarak kopyalandı"); }));
+        items.Add(ContextMenuItem.CmdAsync("CSV Tablosu Olarak Dışa Aktar (.csv)...", () => ExportPlaylistCsvAsync(pl)));
         if (pl.MissingCount > 0)
             items.Add(ContextMenuItem.CmdAsync($"Eksik Parçaları .txt Raporla ({pl.MissingCount})...", () => ExportMissingReportAsync(pl)));
         items.Add(ContextMenuItem.CmdAsync("Dosyalarla Klasöre Paketle (USB)...", () => ExportPlaylistBundleAsync(pl)));
@@ -2620,6 +2625,42 @@ public partial class Home
             string.IsNullOrWhiteSpace(t.Artist) ? t.DisplayTitle : $"{t.Artist} - {t.DisplayTitle}"));
         WindowHostBridge.CopyTextToClipboard?.Invoke(text);
         ShowToast(tracks.Count == 1 ? $"Kopyalandı: {tracks[0].DisplayTitle}" : $"{tracks.Count} parça adı panoya kopyalandı");
+    }
+
+    void CopyTrackPathsToClipboard(List<TrackItem> tracks)
+    {
+        if (tracks.Count == 0) return;
+        string text = string.Join(Environment.NewLine, tracks.Select(t => t.FilePath));
+        WindowHostBridge.CopyTextToClipboard?.Invoke(text);
+        ShowToast(tracks.Count == 1 ? "Dosya yolu panoya kopyalandı" : $"{tracks.Count} dosya yolu panoya kopyalandı");
+    }
+
+    async Task ExportPlaylistCsvAsync(PlaylistDocument pl)
+    {
+        if (WindowHostBridge.PickSaveFileAsync is null) return;
+        string? target = await WindowHostBridge.PickSaveFileAsync(pl.Name, ".csv");
+        if (string.IsNullOrWhiteSpace(target)) return;
+        int count = PlaylistService.ExportAsCsv(pl, target);
+        ShowToast($"{count} parça CSV olarak dışa aktarıldı: {Path.GetFileName(target)}");
+        WindowHostBridge.OpenInExplorer?.Invoke(target);
+    }
+
+    void OpenSubsongPickerMenu(MouseEventArgs e)
+    {
+        int total = AudioEngine.SubsongCount;
+        if (total <= 1) return;
+        List<ContextMenuItem> items = [ContextMenuItem.Section($"Alt-Parça Seç (1–{total})")];
+        int step = total > 32 ? (int)Math.Ceiling(total / 32.0) : 1;
+        for (int i = 0; i < total; i += step)
+        {
+            int idx = i;
+            items.Add(ContextMenuItem.Cmd($"Alt-Parça #{idx + 1:D2}", () =>
+            {
+                if (AudioEngine.SelectSubsong(idx))
+                    ShowToast($"Alt-parça: {idx + 1}/{total}");
+            }, isChecked: AudioEngine.CurrentSubsong == idx));
+        }
+        OpenContextMenu(e, "Alt-Parça (Subsong)", items);
     }
 
     async Task ExportPlaylistDplAsync(PlaylistDocument? pl)
