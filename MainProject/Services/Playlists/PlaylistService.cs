@@ -775,6 +775,23 @@ public static class PlaylistService
         return CreatePlaylistFromTracks($"Ortak ({first.Name} ∩ {second.Name})", common);
     }
 
+    /// <summary>Creates a new non-destructive playlist containing tracks in <paramref name="source"/> that are NOT in <paramref name="exclude"/>.</summary>
+    public static PlaylistDocument? DifferencePlaylists(PlaylistDocument source, PlaylistDocument exclude)
+    {
+        if (ReferenceEquals(source, exclude) || source.Tracks.Count == 0)
+            return null;
+
+        HashSet<string> exPaths = new(exclude.Tracks.Select(t => t.FilePath), StringComparer.OrdinalIgnoreCase);
+        HashSet<string> exGuids = new(exclude.Tracks.Where(t => !string.IsNullOrWhiteSpace(t.TrackGuid)).Select(t => t.TrackGuid!), StringComparer.OrdinalIgnoreCase);
+
+        var diff = source.Tracks.Where(t =>
+            !exPaths.Contains(t.FilePath) &&
+            (string.IsNullOrWhiteSpace(t.TrackGuid) || !exGuids.Contains(t.TrackGuid))).ToList();
+
+        if (diff.Count == 0) return null;
+        return CreatePlaylistFromTracks($"Fark ({source.Name} ∖ {exclude.Name})", diff);
+    }
+
     /// <summary>
     /// Finds tracks inside a playlist that likely represent the same song across different folders or formats
     /// (normalized title match) and groups them into a non-destructive review playlist.

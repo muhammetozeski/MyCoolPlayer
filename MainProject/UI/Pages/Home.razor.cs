@@ -61,7 +61,8 @@ public partial class Home
         ("KeygenPixels", () => "Keygen"),
         ("StereoMeters", () => "VU"),
         ("DualStudio", () => Strings.VizDualStudio),
-        ("Spectrogram", () => Strings.VizSpectrogram)
+        ("Spectrogram", () => Strings.VizSpectrogram),
+        ("PhaseScope", () => "Faz")
     ];
 
     PlaylistDocument? ActivePlaylist => PlaylistService.ActivePlaylist ?? PlaylistService.Playlists.FirstOrDefault();
@@ -759,6 +760,17 @@ public partial class Home
                     var inter = PlaylistService.IntersectPlaylists(pl, other);
                     if (inter is not null) { PlaylistService.SetActivePlaylist(inter); ShowToast($"'{inter.Name}' ({inter.Tracks.Count} ortak parça)"); }
                     else ShowToast("Ortak parça bulunamadı");
+                }));
+            }
+            items.Add(ContextMenuItem.Section("Fark Listesi (Yeni Liste)"));
+            foreach (var cmp in others.Take(4))
+            {
+                var other = cmp;
+                items.Add(ContextMenuItem.Cmd($"∖ '{other.Name}' içinde olmayanlar", () =>
+                {
+                    var diff = PlaylistService.DifferencePlaylists(pl, other);
+                    if (diff is not null) { PlaylistService.SetActivePlaylist(diff); ShowToast($"'{diff.Name}' ({diff.Tracks.Count} parça)"); }
+                    else ShowToast("Farklı parça bulunamadı");
                 }));
             }
         }

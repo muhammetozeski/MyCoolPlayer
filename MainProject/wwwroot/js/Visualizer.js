@@ -121,6 +121,9 @@ window.mcpVisualizer = (() => {
                 drawSpectrogram(bands);
                 drawStereoVu(leftRms, rightRms);
                 break;
+            case "PhaseScope":
+                drawPhaseScope(frame.leftWave, frame.rightWave, frame.phaseCorrelation || 0, leftRms, rightRms);
+                break;
             default:
                 drawPrecisionBars(bands, peaks, 8, height - 14);
                 drawStereoVu(leftRms, rightRms);
@@ -171,6 +174,109 @@ window.mcpVisualizer = (() => {
             }
         }
         ctx.drawImage(specCanvas, 0, 0, width, h);
+    }
+
+    function drawPhaseScope(leftWave, rightWave, corr, leftRms, rightRms) {
+        const radius = Math.max(22, Math.min(width * 0.25, height * 0.39));
+        const cx = Math.max(radius + 18, width * 0.34);
+        const cy = height * 0.54;
+
+        ctx.save();
+        ctx.strokeStyle = hexAlpha(theme.primary, 0.22);
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius * 0.5, 0, Math.PI * 2);
+        ctx.stroke();
+
+        const diag = radius * 0.7071;
+        ctx.strokeStyle = hexAlpha(theme.secondary, 0.22);
+        ctx.beginPath();
+        ctx.moveTo(cx - diag, cy - diag); ctx.lineTo(cx + diag, cy + diag);
+        ctx.moveTo(cx + diag, cy - diag); ctx.lineTo(cx - diag, cy + diag);
+        ctx.moveTo(cx, cy - radius); ctx.lineTo(cx, cy + radius);
+        ctx.moveTo(cx - radius, cy); ctx.lineTo(cx + radius, cy);
+        ctx.stroke();
+
+        ctx.font = "700 9px Consolas, monospace";
+        ctx.fillStyle = hexAlpha(theme.accent, 0.78);
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("L", cx - diag - 7, cy - diag - 4);
+        ctx.fillText("R", cx + diag + 7, cy - diag - 4);
+        ctx.fillText("M", cx, cy - radius - 6);
+
+        if (leftWave && rightWave && leftWave.length > 1) {
+            ctx.strokeStyle = hexAlpha(theme.success, 0.38);
+            ctx.lineWidth = 3.2;
+            ctx.beginPath();
+            for (let i = 0; i < leftWave.length; i++) {
+                const l = leftWave[i] || 0;
+                const r = rightWave[i] || 0;
+                const x = cx + (r - l) * 0.7071 * radius * 0.92;
+                const y = cy - (l + r) * 0.7071 * radius * 0.92;
+                if (i === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+
+            ctx.strokeStyle = theme.primary;
+            ctx.lineWidth = 1.4;
+            ctx.stroke();
+        }
+
+        const panelX = cx + radius + 24;
+        const panelW = Math.max(80, width - panelX - 14);
+        if (panelW >= 70) {
+            ctx.textAlign = "left";
+            ctx.fillStyle = "#94A3B8";
+            ctx.font = "700 9.5px Consolas, monospace";
+            const corrSign = corr >= 0 ? "+" : "";
+            ctx.fillText(`FAZ KORELASYON  ${corrSign}${corr.toFixed(2)}`, panelX, height * 0.24);
+
+            const barY = height * 0.35;
+            const barH = 10;
+            ctx.fillStyle = hexAlpha(theme.primary, 0.14);
+            ctx.fillRect(panelX, barY, panelW, barH);
+
+            const midX = panelX + panelW * 0.5;
+            const clampedCorr = Math.max(-1, Math.min(1, corr));
+            const fillW = Math.abs(clampedCorr) * (panelW * 0.5);
+            ctx.fillStyle = clampedCorr < -0.15 ? theme.error : (clampedCorr < 0.25 ? theme.accent : theme.success);
+            if (clampedCorr >= 0) ctx.fillRect(midX, barY, fillW, barH);
+            else ctx.fillRect(midX - fillW, barY, fillW, barH);
+
+            ctx.fillStyle = "#E2E8F0";
+            ctx.fillRect(midX - 0.5, barY - 2, 1, barH + 4);
+
+            ctx.font = "600 8.5px Consolas, monospace";
+            ctx.fillStyle = "#64748B";
+            ctx.fillText("-1", panelX, barY + barH + 9);
+            ctx.textAlign = "center";
+            ctx.fillText("0", midX, barY + barH + 9);
+            ctx.textAlign = "right";
+            ctx.fillText("+1", panelX + panelW, barY + barH + 9);
+
+            ctx.textAlign = "left";
+            const lrY = height * 0.68;
+            const lrW = panelW - 16;
+            const meters = [
+                { lbl: "L", v: Math.min(1, leftRms), y: lrY },
+                { lbl: "R", v: Math.min(1, rightRms), y: lrY + 13 }
+            ];
+            for (const m of meters) {
+                ctx.fillStyle = theme.accent;
+                ctx.fillText(m.lbl, panelX, m.y + 4);
+                ctx.fillStyle = hexAlpha(theme.primary, 0.14);
+                ctx.fillRect(panelX + 14, m.y, lrW, 7);
+                ctx.fillStyle = m.v > 0.85 ? theme.error : theme.primary;
+                ctx.fillRect(panelX + 14, m.y, lrW * m.v, 7);
+            }
+        }
+        ctx.restore();
     }
 
     function drawPrecisionBars(bands, peaks, topY, drawH) {

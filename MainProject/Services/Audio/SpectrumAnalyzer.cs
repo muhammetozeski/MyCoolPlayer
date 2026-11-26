@@ -8,8 +8,11 @@ public sealed class VisualizerFrame
     public required float[] Bands { get; init; }
     public required float[] Peaks { get; init; }
     public required float[] Waveform { get; init; }
+    public float[]? LeftWave { get; init; }
+    public float[]? RightWave { get; init; }
     public float LeftRms { get; init; }
     public float RightRms { get; init; }
+    public float PhaseCorrelation { get; init; }
     public float BeatEnergy { get; init; }
     public bool IsActive { get; init; }
 }
@@ -37,6 +40,9 @@ public sealed class SpectrumAnalyzer
     readonly float[] _outBands = new float[BandCount];
     readonly float[] _outPeaks = new float[BandCount];
     readonly float[] _outWave = new float[WaveformPoints];
+    readonly float[] _outLeft = new float[WaveformPoints];
+    readonly float[] _outRight = new float[WaveformPoints];
+    float _phaseCorrSmooth;
     readonly int[] _bandBinStart = new int[BandCount];
     readonly int[] _bandBinEnd = new int[BandCount];
     readonly float[] _bandWeight = new float[BandCount];
@@ -142,18 +148,26 @@ public sealed class SpectrumAnalyzer
                 _outPeaks[b] = _peakHold[b];
             }
             for (int i = 0; i < WaveformPoints; i++)
+            {
                 _outWave[i] *= 0.72f;
+                _outLeft[i] *= 0.72f;
+                _outRight[i] *= 0.72f;
+            }
             _rmsLeft *= 0.78f;
             _rmsRight *= 0.78f;
             _beatSmooth *= 0.80f;
+            _phaseCorrSmooth *= 0.85f;
 
             return new VisualizerFrame
             {
                 Bands = _outBands,
                 Peaks = _outPeaks,
                 Waveform = _outWave,
+                LeftWave = _outLeft,
+                RightWave = _outRight,
                 LeftRms = _rmsLeft,
                 RightRms = _rmsRight,
+                PhaseCorrelation = _phaseCorrSmooth,
                 BeatEnergy = _beatSmooth,
                 IsActive = false
             };
@@ -167,14 +181,26 @@ public sealed class SpectrumAnalyzer
             _imag[i] = 0.0;
         }
 
-        // Capture live waveform (last 512 samples downsampled to 128 crisp points)
+        // Capture live mono + L/R waveform (last 512 samples downsampled to 128 crisp points) & stereo phase correlation
         int waveSpan = Math.Min(512, _fftSize);
         int waveStart = (snapshotIdx - waveSpan) & mask;
+        float waveGain = MathF.Min(sensitivity, 2.5f);
+        double dotLR = 0.0, energyL = 0.0, energyR = 0.0;
         for (int i = 0; i < WaveformPoints; i++)
         {
             int idx = (waveStart + (i * waveSpan / WaveformPoints)) & mask;
-            _outWave[i] = Math.Clamp(_ringMono[idx] * MathF.Min(sensitivity, 2.5f), -1f, 1f);
+            float l = _ringLeft[idx];
+            float r = _ringRight[idx];
+            _outWave[i] = Math.Clamp(_ringMono[idx] * waveGain, -1f, 1f);
+            _outLeft[i] = Math.Clamp(l * waveGain, -1f, 1f);
+            _outRight[i] = Math.Clamp(r * waveGain, -1f, 1f);
+            dotLR += l * r;
+            energyL += l * l;
+            energyR += r * r;
         }
+        double denom = Math.Sqrt(energyL * energyR);
+        float instCorr = denom > 1e-8 ? (float)Math.Clamp(dotLR / denom, -1.0, 1.0) : 0f;
+        _phaseCorrSmooth = _phaseCorrSmooth * 0.75f + instCorr * 0.25f;
 
         ComputeFft(_real, _imag, _fftSize, _fftBits);
 
@@ -238,8 +264,11 @@ public sealed class SpectrumAnalyzer
             Bands = _outBands,
             Peaks = _outPeaks,
             Waveform = _outWave,
+            LeftWave = _outLeft,
+            RightWave = _outRight,
             LeftRms = Math.Clamp(_rmsLeft * 2.2f * sensitivity, 0f, 1f),
             RightRms = Math.Clamp(_rmsRight * 2.2f * sensitivity, 0f, 1f),
+            PhaseCorrelation = _phaseCorrSmooth,
             BeatEnergy = _beatSmooth,
             IsActive = true
         };
