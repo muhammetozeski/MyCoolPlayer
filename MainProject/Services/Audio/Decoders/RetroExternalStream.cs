@@ -35,8 +35,14 @@ public sealed class RetroExternalStream : IAudioTrackStream
     {
         Directory.CreateDirectory(FilePaths.RetroRenderCacheDirectory);
         var fi = new FileInfo(sourcePath);
-        string key = $"{sourcePath}|{fi.Length}|{fi.LastWriteTimeUtc.Ticks}";
-        string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)))[..16];
+        // Hash file length + first 8 KB of content (independent of LastWriteTimeUtc so NTFS ADS GUID stamping never invalidates cache)
+        byte[] headerSample = new byte[(int)Math.Min(8192, fi.Length)];
+        using (var fs = new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            _ = fs.Read(headerSample, 0, headerSample.Length);
+        using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        sha.AppendData(Encoding.UTF8.GetBytes($"{ext}|{fi.Length}|"));
+        sha.AppendData(headerSample);
+        string hash = Convert.ToHexString(sha.GetHashAndReset())[..16];
         string cachedWav = Path.Combine(FilePaths.RetroRenderCacheDirectory, $"{hash}.wav");
 
         if (File.Exists(cachedWav) && new FileInfo(cachedWav).Length > 1024)
@@ -97,26 +103,34 @@ public sealed class RetroExternalStream : IAudioTrackStream
             case ".ahx":
             case ".hvl":
                 yield return ("HivelyTracker (hvl2wav)", (src, dst) => RunTool("hvl2wav.exe", null, ["-fn48000", "-o" + dst, src]));
-                yield return ("NostalgicRenderer (Hively)", RunNostalgic);
+                yield return ("NostalgicRenderer (Hively)", (src, dst) => RunNostalgic(src, dst, 180, 30000));
                 break;
 
             case ".fc13":
             case ".fc14":
             case ".bp":
+                yield return ("NostalgicRenderer", (src, dst) => RunNostalgic(src, dst, 180, 30000));
+                break;
+
             case ".sid":
-                yield return ("NostalgicRenderer", RunNostalgic);
+                yield return ("NostalgicRenderer (SidPlay)", (src, dst) => RunNostalgic(src, dst, 60, 90000));
                 break;
         }
     }
 
-    static void RunNostalgic(string src, string dst)
+    static void RunNostalgic(string src, string dst, int seconds = 180, int timeoutMs = 30000)
     {
         string settingsDir = Path.Combine(AppPaths.AppCache, "NostalgicSettings");
         Directory.CreateDirectory(settingsDir);
-        RunTool("NostalgicRenderer.exe", "NostalgicRenderer", [src, dst, "180", settingsDir]);
+        string sidIni = Path.Combine(settingsDir, "SidPlay.ini");
+        if (!File.Exists(sidIni))
+        {
+            try { File.WriteAllText(sidIni, "[Options]\r\nMixer=Interpolate\r\n"); } catch { }
+        }
+        RunTool("NostalgicRenderer.exe", "NostalgicRenderer", [src, dst, seconds.ToString(), settingsDir], timeoutMs);
     }
 
-    static void RunTool(string exeName, string? subFolder, string[] args)
+    static void RunTool(string exeName, string? subFolder, string[] args, int timeoutMs = 25000)
     {
         string? exePath = NativeLibraryLoader.ResolveToolExecutable(exeName, subFolder);
         if (exePath is null)
@@ -137,7 +151,7 @@ public sealed class RetroExternalStream : IAudioTrackStream
         // Drain stdout & stderr concurrently to prevent OS pipe buffer deadlocks (e.g. NostalgicRenderer verbose output)
         Task<string> stdoutTask = proc.StandardOutput.ReadToEndAsync();
         Task<string> stderrTask = proc.StandardError.ReadToEndAsync();
-        if (!proc.WaitForExit(15000))
+        if (!proc.WaitForExit(timeoutMs))
         {
             try { proc.Kill(entireProcessTree: true); } catch { }
             throw new TimeoutException($"{exeName} timed out while rendering '{Path.GetFileName(args[0])}'.");

@@ -337,6 +337,20 @@ public static class PlaylistService
         SavePlaylist(clone);
     }
 
+    static string EnsureUniquePlaylistName(string baseName)
+    {
+        string clean = string.IsNullOrWhiteSpace(baseName) ? "Playlist" : baseName.Trim();
+        if (!_playlists.Any(p => string.Equals(p.Name, clean, StringComparison.OrdinalIgnoreCase)))
+            return clean;
+        for (int n = 2; n < 1000; n++)
+        {
+            string candidate = $"{clean} ({n})";
+            if (!_playlists.Any(p => string.Equals(p.Name, candidate, StringComparison.OrdinalIgnoreCase)))
+                return candidate;
+        }
+        return $"{clean} ({Guid.NewGuid().ToString("N")[..4]})";
+    }
+
     /// <summary>Opens and imports ANY supported playlist (.mcppl, .dpl, .m3u8, .m3u, .pls) into MyCoolPlayer.</summary>
     public static PlaylistDocument ImportExternalPlaylist(string filePath)
     {
@@ -345,7 +359,7 @@ public static class PlaylistService
 
         string ext = Path.GetExtension(filePath).ToLowerInvariant();
         string baseDir = Path.GetDirectoryName(Path.GetFullPath(filePath)) ?? string.Empty;
-        string name = Path.GetFileNameWithoutExtension(filePath);
+        string name = EnsureUniquePlaylistName(Path.GetFileNameWithoutExtension(filePath));
 
         List<TrackItem> imported = ext switch
         {
