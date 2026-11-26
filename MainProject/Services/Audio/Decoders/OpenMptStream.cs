@@ -72,6 +72,12 @@ internal static class OpenMptNative
     [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
     public static extern int openmpt_module_set_render_param(IntPtr mod, int param, int value);
 
+    [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int openmpt_module_get_num_subsongs(IntPtr mod);
+
+    [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int openmpt_module_select_subsong(IntPtr mod, int subsong);
+
     public static string GetMetadataString(IntPtr mod, string key)
     {
         IntPtr ptr = openmpt_module_get_metadata(mod, key);
@@ -96,12 +102,14 @@ public sealed class OpenMptStream : IAudioTrackStream
     IntPtr _module;
     bool _disposed;
     bool _ended;
-    readonly TimeSpan _duration;
+    TimeSpan _duration;
     readonly string _trackerType;
     readonly string _songTitle;
     readonly string _comments;
     readonly int _channelCount;
     readonly int _totalOrders;
+    readonly int _subsongCount;
+    int _currentSubsong;
 
     public WaveFormat WaveFormat { get; } = WaveFormat.CreateIeeeFloatWaveFormat(AppConstants.MasterSampleRate, AppConstants.MasterChannels);
     public string DecoderName => $"libopenmpt ({_trackerType})";
@@ -109,6 +117,8 @@ public sealed class OpenMptStream : IAudioTrackStream
     public bool CanSeek => true;
     public bool IsEnded => _ended;
     public string? EmbeddedComment => string.IsNullOrWhiteSpace(_comments) ? null : _comments;
+    public int SubsongCount => _subsongCount;
+    public int CurrentSubsong => _currentSubsong;
 
     public TimeSpan Position
     {
@@ -153,6 +163,22 @@ public sealed class OpenMptStream : IAudioTrackStream
             _comments = OpenMptNative.GetMetadataString(_module, "message");
         _channelCount = Math.Max(1, OpenMptNative.openmpt_module_get_num_channels(_module));
         _totalOrders = Math.Max(1, OpenMptNative.openmpt_module_get_num_orders(_module));
+        _subsongCount = Math.Max(1, OpenMptNative.openmpt_module_get_num_subsongs(_module));
+        _currentSubsong = 0;
+    }
+
+    public bool SelectSubsong(int index)
+    {
+        lock (_sync)
+        {
+            if (_disposed || _module == IntPtr.Zero || _subsongCount <= 1) return false;
+            int target = Math.Clamp(index, 0, _subsongCount - 1);
+            if (OpenMptNative.openmpt_module_select_subsong(_module, target) == 0) return false;
+            _currentSubsong = target;
+            _duration = TimeSpan.FromSeconds(Math.Max(0.1, OpenMptNative.openmpt_module_get_duration_seconds(_module)));
+            _ended = false;
+            return true;
+        }
     }
 
     public int Read(float[] buffer, int offset, int count)

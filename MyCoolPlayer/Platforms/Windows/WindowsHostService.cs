@@ -164,6 +164,8 @@ internal static class WindowsHostService
 
     static HostedWindow? _mainWindow;
     static bool _closingAll;
+    static int _expandedPlayerHeight = 266;
+    const int ShadePlayerHeight = 44;
     static ActiveInteraction? _interaction;
     static ActivePointerDrag? _pointerDrag;
     static DispatcherQueueTimer? _interactionTimer;
@@ -802,6 +804,27 @@ internal static class WindowsHostService
                 {
                     if (hw.Presenter is not null) hw.Presenter.IsAlwaysOnTop = top;
                 }
+            });
+
+        WindowHostBridge.TogglePlayerShadeMode = () =>
+            mainNative.DispatcherQueue.TryEnqueue(() =>
+            {
+                if (_mainWindow is null) return;
+                var pos = _mainWindow.AppWin.Position;
+                var sz = _mainWindow.AppWin.Size;
+                if (!WindowHostBridge.IsPlayerShadeMode)
+                {
+                    if (sz.Height > ShadePlayerHeight + 20) _expandedPlayerHeight = sz.Height;
+                    WindowHostBridge.IsPlayerShadeMode = true;
+                    _mainWindow.AppWin.MoveAndResize(new RectInt32(pos.X, pos.Y, sz.Width, ShadePlayerHeight));
+                }
+                else
+                {
+                    WindowHostBridge.IsPlayerShadeMode = false;
+                    int restoreH = Math.Max(220, _expandedPlayerHeight);
+                    _mainWindow.AppWin.MoveAndResize(new RectInt32(pos.X, pos.Y, sz.Width, restoreH));
+                }
+                WindowHostBridge.RaiseOpenWindowsChanged();
             });
 
         WindowHostBridge.OpenInExplorer = path =>

@@ -120,6 +120,27 @@ public static class AudioEngine
     public static TimeSpan Duration => _activeStream?.Duration ?? TimeSpan.Zero;
     public static TimeSpan Position => _activeStream?.Position ?? TimeSpan.Zero;
     public static bool CanSeek => _activeStream?.CanSeek ?? false;
+    public static int SubsongCount => _activeStream?.SubsongCount ?? 1;
+    public static int CurrentSubsong => _activeStream?.CurrentSubsong ?? 0;
+
+    public static bool SelectSubsong(int index)
+    {
+        if (_activeStream is null || _activeStream.SubsongCount <= 1) return false;
+        if (!_activeStream.SelectSubsong(index)) return false;
+        ActiveComment = _activeStream.EmbeddedComment;
+        LoopA = null;
+        LoopB = null;
+        NotifyStateChanged();
+        return true;
+    }
+
+    public static bool StepSubsong(int delta)
+    {
+        int count = SubsongCount;
+        if (count <= 1) return false;
+        int next = (CurrentSubsong + delta + count) % count;
+        return SelectSubsong(next);
+    }
     public static TrackerSnapshot? GetTrackerSnapshot() => _activeStream?.GetTrackerSnapshot();
 
     public static event Action? StateChanged;

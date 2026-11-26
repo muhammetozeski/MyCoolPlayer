@@ -31,6 +31,9 @@ public interface IAudioTrackStream : ISampleProvider, IDisposable
     bool CanSeek { get; }
     bool IsEnded { get; }
     string? EmbeddedComment { get; }
+    int SubsongCount => 1;
+    int CurrentSubsong => 0;
+    bool SelectSubsong(int index) => false;
     void Seek(TimeSpan position);
     TrackerSnapshot? GetTrackerSnapshot() => null;
 }

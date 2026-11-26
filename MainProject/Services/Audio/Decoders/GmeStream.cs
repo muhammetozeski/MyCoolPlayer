@@ -18,6 +18,9 @@ internal static class GmeNative
     public static extern IntPtr gme_start_track(IntPtr emu, int index);
 
     [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int gme_track_count(IntPtr emu);
+
+    [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
     public static extern IntPtr gme_play(IntPtr emu, int count, short[] outBuffer);
 
     [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
@@ -64,9 +67,11 @@ public sealed class GmeStream : IAudioTrackStream
     bool _disposed;
     bool _ended;
     short[] _scratch = new short[4096];
-    readonly TimeSpan _duration;
-    readonly string _systemName;
-    readonly string? _comment;
+    TimeSpan _duration;
+    string _systemName = "Chiptune";
+    string? _comment;
+    readonly int _subsongCount;
+    int _currentSubsong;
 
     public WaveFormat WaveFormat { get; } = WaveFormat.CreateIeeeFloatWaveFormat(AppConstants.MasterSampleRate, AppConstants.MasterChannels);
     public string DecoderName => $"libgme ({_systemName})";
@@ -74,6 +79,8 @@ public sealed class GmeStream : IAudioTrackStream
     public bool CanSeek => true;
     public bool IsEnded => _ended;
     public string? EmbeddedComment => _comment;
+    public int SubsongCount => _subsongCount;
+    public int CurrentSubsong => _currentSubsong;
 
     public TimeSpan Position
     {
@@ -97,10 +104,18 @@ public sealed class GmeStream : IAudioTrackStream
             throw new InvalidDataException($"libgme failed to open '{Path.GetFileName(filePath)}': {msg}");
         }
 
-        int playLengthMs = 180_000; // Default 3:00 if chip dump has no length tag
-        _systemName = "Chiptune";
+        _subsongCount = Math.Max(1, GmeNative.gme_track_count(_emu));
+        LoadSubsongLocked(0);
+    }
 
-        if (GmeNative.gme_track_info(_emu, out IntPtr infoPtr, 0) == IntPtr.Zero && infoPtr != IntPtr.Zero)
+    void LoadSubsongLocked(int index)
+    {
+        _currentSubsong = Math.Clamp(index, 0, Math.Max(0, _subsongCount - 1));
+        int playLengthMs = 180_000;
+        _systemName = "Chiptune";
+        _comment = null;
+
+        if (GmeNative.gme_track_info(_emu, out IntPtr infoPtr, _currentSubsong) == IntPtr.Zero && infoPtr != IntPtr.Zero)
         {
             try
             {
@@ -131,8 +146,19 @@ public sealed class GmeStream : IAudioTrackStream
         }
 
         _duration = TimeSpan.FromMilliseconds(Math.Max(5000, playLengthMs));
-        GmeNative.gme_start_track(_emu, 0);
+        GmeNative.gme_start_track(_emu, _currentSubsong);
         GmeNative.gme_set_fade(_emu, Math.Max(1000, playLengthMs - 4000));
+        _ended = false;
+    }
+
+    public bool SelectSubsong(int index)
+    {
+        lock (_sync)
+        {
+            if (_disposed || _emu == IntPtr.Zero || _subsongCount <= 1) return false;
+            LoadSubsongLocked(index);
+            return true;
+        }
     }
 
     public int Read(float[] buffer, int offset, int count)

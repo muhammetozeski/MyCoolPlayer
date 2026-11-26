@@ -58,6 +58,8 @@ public partial class Home
         ("MirrorSpectrum", () => Strings.VizMirrorSpectrum),
         ("Oscilloscope", () => Strings.VizOscilloscope),
         ("RadialPulse", () => Strings.VizRadialPulse),
+        ("KeygenPixels", () => "Keygen"),
+        ("StereoMeters", () => "VU"),
         ("DualStudio", () => Strings.VizDualStudio)
     ];
 
@@ -157,9 +159,28 @@ public partial class Home
         }
     }
 
+    bool _lastRenderedShade;
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!firstRender) return;
+        if (!firstRender)
+        {
+            if (ActivePanelId == LayoutService.PanelPlayer && _lastRenderedShade && !WindowHostBridge.IsPlayerShadeMode)
+            {
+                _lastRenderedShade = false;
+                try
+                {
+                    await JS.InvokeVoidAsync("mcpVisualizer.init", "mcp-visualizer", SelectedVisualizerMode, BuildJsTheme());
+                    _visualizerReady = true;
+                }
+                catch { }
+            }
+            else if (ActivePanelId == LayoutService.PanelPlayer)
+            {
+                _lastRenderedShade = WindowHostBridge.IsPlayerShadeMode;
+            }
+            return;
+        }
 
         try
         {
@@ -265,6 +286,7 @@ public partial class Home
     void EndCurrentWindowInteraction() => WindowHostBridge.EndPanelInteraction?.Invoke();
     void CloseCurrentWindow() => WindowHostBridge.ClosePanelWindow?.Invoke(ActivePanelId);
     void MinimizeAllWindows() => WindowHostBridge.MinimizeAllWindows?.Invoke();
+    void TogglePlayerShadeMode() => WindowHostBridge.TogglePlayerShadeMode?.Invoke();
     void ArrangeWindows() { WindowHostBridge.ArrangeDefaultWindows?.Invoke(); ShowToast("Pencereler hizalandı"); }
     void ResetToolbarZones() { LayoutService.ResetZonesToDefault(); ShowToast("Butonlar varsayılana sıfırlandı"); }
 
@@ -349,6 +371,7 @@ public partial class Home
             ContextMenuItem.Cmd("Zamanlayıcıyı İptal Et", () => SetSleepTimer(null), disabled: AudioEngine.SleepTimerRemaining is null),
             ContextMenuItem.Sep(),
             ContextMenuItem.Cmd("Her Zaman Üstte Tut", ToggleAlwaysOnTop, isChecked: IsAlwaysOnTop),
+            ContextMenuItem.Cmd("Kompakt Şerit Modu (Shade)", TogglePlayerShadeMode, "Çift Tık", isChecked: WindowHostBridge.IsPlayerShadeMode),
             ContextMenuItem.Cmd("Pencereleri Hizala", ArrangeWindows),
             ContextMenuItem.Cmd("Özelleştirme Modu", ToggleCustomizeMode, isChecked: LayoutService.CustomizeMode),
             ContextMenuItem.Cmd("Ayarlar", () => ToggleWindow(LayoutService.PanelSettings)),

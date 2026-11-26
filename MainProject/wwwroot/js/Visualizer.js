@@ -102,6 +102,13 @@ window.mcpVisualizer = (() => {
             case "MirrorSpectrum": drawMirrorSpectrum(bands, peaks); break;
             case "Oscilloscope": drawOscilloscope(wave, beat, 0, height); break;
             case "RadialPulse": drawRadialPulse(bands, peaks, beat); break;
+            case "KeygenPixels":
+                drawKeygenPixels(bands, peaks, 6, height - 10);
+                break;
+            case "StereoMeters":
+                drawOscilloscope(wave, beat, 2, height * 0.44);
+                drawStereoMeters(leftRms, rightRms, height * 0.48, height * 0.48);
+                break;
             case "DualStudio":
                 drawOscilloscope(wave, beat, 2, height * 0.38);
                 drawPrecisionBars(bands, peaks, height * 0.42, height * 0.54);
@@ -251,6 +258,71 @@ window.mcpVisualizer = (() => {
                 const py = cy + sin * (baseR + 4 + p * maxLen);
                 ctx.fillStyle = theme.accent;
                 ctx.fillRect(px - 1.5, py - 1.5, 3, 3);
+            }
+        }
+    }
+
+    function drawKeygenPixels(bands, peaks, topY, drawH) {
+        const count = bands.length;
+        const padX = 6;
+        const usableW = Math.max(10, width - padX * 2);
+        const step = usableW / count;
+        const barW = Math.max(2, Math.floor(step * 0.72));
+        const segH = 4;
+        const gap = 2;
+        const maxSegs = Math.max(4, Math.floor(drawH / (segH + gap)));
+        const baseY = topY + drawH;
+
+        for (let i = 0; i < count; i++) {
+            const v = Math.max(0, Math.min(1, bands[i]));
+            const lit = Math.round(v * maxSegs);
+            const x = Math.floor(padX + i * step + (step - barW) * 0.5);
+
+            for (let s = 0; s < lit; s++) {
+                const ratio = s / maxSegs;
+                ctx.fillStyle = ratio > 0.80 ? theme.error : (ratio > 0.52 ? theme.accent : theme.success);
+                const y = baseY - (s + 1) * (segH + gap);
+                ctx.fillRect(x, y, barW, segH);
+            }
+
+            const p = Math.max(0, Math.min(1, peaks[i]));
+            if (p > 0.04) {
+                const pSeg = Math.min(maxSegs - 1, Math.floor(p * maxSegs));
+                ctx.fillStyle = "#F8FAFC";
+                const py = baseY - (pSeg + 1) * (segH + gap);
+                ctx.fillRect(x, py, barW, 2);
+            }
+        }
+    }
+
+    function drawStereoMeters(leftRms, rightRms, topY, drawH) {
+        const padX = 24;
+        const maxW = Math.max(20, width - padX - 10);
+        const segs = 40;
+        const segGap = 2;
+        const segW = Math.max(2, (maxW - segGap * (segs - 1)) / segs);
+        const rowH = Math.max(8, Math.floor((drawH - 10) / 2));
+
+        const rows = [
+            { lbl: "L", val: Math.min(1, leftRms * 1.15), y: topY + 2 },
+            { lbl: "R", val: Math.min(1, rightRms * 1.15), y: topY + rowH + 6 }
+        ];
+
+        ctx.font = "700 10px Consolas, monospace";
+        ctx.textBaseline = "middle";
+        for (const r of rows) {
+            ctx.fillStyle = theme.accent;
+            ctx.fillText(r.lbl, 8, r.y + rowH * 0.5);
+            const lit = Math.round(r.val * segs);
+            for (let s = 0; s < segs; s++) {
+                const x = padX + s * (segW + segGap);
+                const ratio = s / segs;
+                if (s < lit) {
+                    ctx.fillStyle = ratio > 0.82 ? theme.error : (ratio > 0.58 ? theme.accent : theme.success);
+                } else {
+                    ctx.fillStyle = hexAlpha(theme.primary, 0.12);
+                }
+                ctx.fillRect(x, r.y, segW, rowH);
             }
         }
     }

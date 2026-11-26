@@ -21,12 +21,42 @@
     <div class="mcp-edge mcp-edge-sw" @onpointerdown="@(() => BeginResize(WindowHostBridge.HitBottomLeft))" @onpointerdown:stopPropagation="true"></div>
     <div class="mcp-edge mcp-edge-se" @onpointerdown="@(() => BeginResize(WindowHostBridge.HitBottomRight))" @onpointerdown:stopPropagation="true"></div>
 
-    <!-- ==================== CLEAN 28px ZERO-CHROME HEADER ==================== -->
+    <!-- ==================== CLEAN 28px ZERO-CHROME HEADER (or 44px SHADE BAR) ==================== -->
+    @if (ActivePanelId == LayoutService.PanelPlayer && WindowHostBridge.IsPlayerShadeMode)
+    {
+        <header class="mcp-shade-bar"
+                @oncontextmenu:preventDefault="true"
+                @oncontextmenu:stopPropagation="true"
+                @oncontextmenu="@(e => OpenHeaderContextMenu(e))">
+            <div class="mcp-shade-drag" @onpointerdown="BeginDragCurrentWindow" @ondblclick="TogglePlayerShadeMode" title="Sürükle: Taşı · Çift Tık: Genişlet">
+                <span class="mcp-hdr-ico">@AppIcons.Bolt(13)</span>
+                @if (AudioEngine.CurrentTrack is { } shCur)
+                {
+                    <span class="mcp-fmt-tag cat-@((int)shCur.Category)">@shCur.FormatBadge</span>
+                    <span class="mcp-shade-title">@shCur.DisplayTitle</span>
+                }
+                else
+                {
+                    <span class="mcp-shade-title muted">MYCOOLPLAYER</span>
+                }
+            </div>
+            <span class="mcp-time">@TrackItem.FormatTime(DisplayPosition) / @TrackItem.FormatTime(AudioEngine.Duration)</span>
+            <div class="mcp-shade-ctrls">
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-ico-btn" title="Önceki" OnClick="PreviousTrackAsync">@AppIcons.ForAction("prev")</CoreButton>
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-ico-btn on" title="Oynat/Duraklat" OnClick="TogglePlayPause">@AppIcons.ForAction("play", AudioEngine.IsPlaying)</CoreButton>
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-ico-btn" title="Sonraki" OnClick="NextTrackAsync">@AppIcons.ForAction("next")</CoreButton>
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-ico-btn" title="Tam Boyuta Genişlet" OnClick="TogglePlayerShadeMode">@AppIcons.ArrowDown(12)</CoreButton>
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-ico-btn close" title="Kapat" OnClick="CloseCurrentWindow">@AppIcons.Close(12)</CoreButton>
+            </div>
+        </header>
+    }
+    else
+    {
     <header class="mcp-hdr"
             @oncontextmenu:preventDefault="true"
             @oncontextmenu:stopPropagation="true"
             @oncontextmenu="@(e => OpenHeaderContextMenu(e))">
-        <div class="mcp-hdr-drag" @onpointerdown="BeginDragCurrentWindow">
+        <div class="mcp-hdr-drag" @onpointerdown="BeginDragCurrentWindow" @ondblclick="@(() => { if (ActivePanelId == LayoutService.PanelPlayer) TogglePlayerShadeMode(); })">
             <span class="mcp-hdr-ico">@GetPanelIcon(ActivePanelId)</span>
             <span class="mcp-hdr-title">@GetPanelTitle(ActivePanelId)</span>
             @if (ActivePanelId == LayoutService.PanelTracks && ActivePlaylist is not null)
@@ -118,6 +148,7 @@
                 break;
         }
     </div>
+    }
 </div>
 
 <!-- ==================== NON-BLOCKING TOAST ==================== -->
@@ -240,33 +271,30 @@
     @if (InspectedTrack is { } tr)
     {
         var desc = FormatCatalog.Describe(tr.Extension);
-        <h3>@tr.DisplayTitle</h3>
-        <div class="mcp-insp-rows">
-            <div class="mcp-insp-row"><span>Format</span><strong>@tr.FormatBadge · @FormatCatalog.GetCategoryDisplayName(tr.Category)</strong></div>
-            <div class="mcp-insp-row"><span>Kültür Notu</span><span class="mcp-insp-val">@(LocManager.Current == "tr" ? desc.CultureNoteTr : desc.CultureNoteEn)</span></div>
-            <div class="mcp-insp-row"><span>Dosya Yolu</span><code class="mcp-insp-path">@tr.FilePath</code></div>
-            @if (File.Exists(tr.FilePath))
-            {
-                <div class="mcp-insp-row"><span>Boyut / Süre</span><strong>@FormatFileSize(new FileInfo(tr.FilePath).Length) · @tr.FormattedDuration</strong></div>
-            }
-            <div class="mcp-insp-row"><span>GUID (⧇)</span><code class="mcp-insp-path">@(!string.IsNullOrEmpty(tr.TrackGuid) ? TrackIdentityService.FormatDelimitedGuid(tr.TrackGuid) : "Henüz damgalanmadı")</code></div>
+        <div class="mcp-insp-head">
+            <h3>@tr.DisplayTitle</h3>
+            <span class="mcp-fmt-tag cat-@((int)tr.Category)">@tr.FormatBadge</span>
+        </div>
+        <div class="mcp-insp-grid">
+            <div class="mcp-insp-row"><span>Kategori &amp; Kültür</span><span class="mcp-insp-val"><strong>@FormatCatalog.GetCategoryDisplayName(tr.Category)</strong> · @(LocManager.Current == "tr" ? desc.CultureNoteTr : desc.CultureNoteEn)</span></div>
+            <div class="mcp-insp-row"><span>Boyut / Süre / Yer İmi</span><strong>@(File.Exists(tr.FilePath) ? FormatFileSize(new FileInfo(tr.FilePath).Length) : "Eksik") · @tr.FormattedDuration · @tr.Bookmarks.Count yer imi</strong></div>
+            <div class="mcp-insp-row span2"><span>Dosya Yolu</span><code class="mcp-insp-path">@tr.FilePath</code></div>
+            <div class="mcp-insp-row span2"><span>GUID (⧇)</span><code class="mcp-insp-path">@(!string.IsNullOrEmpty(tr.TrackGuid) ? TrackIdentityService.FormatDelimitedGuid(tr.TrackGuid) : "Henüz damgalanmadı")</code></div>
+        </div>
+        <div class="mcp-insp-foot">
             @if (InspectedGuidDiag is { } dg)
             {
                 <div class="mcp-insp-badges">
-                    <span class="mcp-stat-pill @(dg.AdsGuid is not null ? "ok" : "")">NTFS ADS: @(dg.AdsGuid is not null ? "✓" : "—")</span>
-                    <span class="mcp-stat-pill @(dg.CommentGuid is not null ? "ok" : "")">Etiket Comment: @(dg.CommentGuid is not null ? "✓" : "—")</span>
-                    <span class="mcp-stat-pill @(dg.IndexedGuid is not null ? "ok" : "")">UserData İndeksi: @(dg.IndexedGuid is not null ? "✓" : "—")</span>
+                    <span class="mcp-stat-pill @(dg.AdsGuid is not null ? "ok" : "")">ADS: @(dg.AdsGuid is not null ? "✓" : "—")</span>
+                    <span class="mcp-stat-pill @(dg.CommentGuid is not null ? "ok" : "")">Etiket: @(dg.CommentGuid is not null ? "✓" : "—")</span>
+                    <span class="mcp-stat-pill @(dg.IndexedGuid is not null ? "ok" : "")">İndeks: @(dg.IndexedGuid is not null ? "✓" : "—")</span>
                 </div>
             }
-            @if (tr.Bookmarks.Count > 0)
-            {
-                <div class="mcp-insp-row"><span>Yer İmleri (@tr.Bookmarks.Count)</span><span class="mcp-insp-val">@string.Join(" · ", tr.Bookmarks.Select(b => b.Label))</span></div>
-            }
-        </div>
-        <div class="mcp-dialog-acts">
-            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="RestampInspectedTrack">GUID Damgala</CoreButton>
-            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="@(() => WindowHostBridge.OpenInExplorer?.Invoke(tr.FilePath))">Klasörde Göster</CoreButton>
-            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="CloseTrackInspector">Kapat</CoreButton>
+            <div class="mcp-dialog-acts">
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="RestampInspectedTrack">GUID Damgala</CoreButton>
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="@(() => WindowHostBridge.OpenInExplorer?.Invoke(tr.FilePath))">Klasörde Göster</CoreButton>
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="CloseTrackInspector">Kapat</CoreButton>
+            </div>
         </div>
     }
 </CoreModal>
@@ -424,6 +452,14 @@
                         {
                             <button type="button" class="mcp-guid-chip" title="Parça Bilgisi & GUID: ⧇@g⧇"
                                     @onclick="@(() => OpenTrackInspector(curTrack))">⧇@g[..6]</button>
+                        }
+                        @if (AudioEngine.SubsongCount > 1)
+                        {
+                            <span class="mcp-subsong-pill" title="Alt-Parça (Subsong) değiştir">
+                                <button type="button" @onclick="@(() => AudioEngine.StepSubsong(-1))">‹</button>
+                                <span>@(AudioEngine.CurrentSubsong + 1)/@AudioEngine.SubsongCount</span>
+                                <button type="button" @onclick="@(() => AudioEngine.StepSubsong(+1))">›</button>
+                            </span>
                         }
                         @if (AudioEngine.UpNextQueue.Count > 0)
                         {

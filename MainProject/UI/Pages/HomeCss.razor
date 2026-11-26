@@ -441,17 +441,49 @@
     }
     .mcp-status-pill.queue:hover { background: @accent; color: #0B0D12; }
 
-    .mcp-dialog-wide { width: min(440px, calc(100vw - 24px)); }
-    .mcp-insp-rows { display: flex; flex-direction: column; gap: 7px; margin: 10px 0; font-size: 11.5px; }
-    .mcp-insp-row { display: flex; flex-direction: column; gap: 2px; }
-    .mcp-insp-row > span:first-child { font-size: 10px; color: @textMuted; text-transform: uppercase; letter-spacing: 0.4px; }
-    .mcp-insp-val { color: @textSecondary; line-height: 1.35; }
+    .mcp-dialog-wide { width: min(740px, calc(100vw - 24px)); max-height: calc(100vh - 14px); overflow-y: auto; padding: 12px 14px; }
+    .mcp-insp-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+    .mcp-insp-head h3 { margin: 0; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .mcp-insp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; margin-bottom: 8px; font-size: 11px; }
+    .mcp-insp-row { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .mcp-insp-row.span2 { grid-column: span 2; }
+    .mcp-insp-row > span:first-child { font-size: 9.5px; color: @textMuted; text-transform: uppercase; letter-spacing: 0.4px; }
+    .mcp-insp-val { color: @textSecondary; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .mcp-insp-path {
-        font-family: Consolas, monospace; font-size: 10.5px; color: @primaryLight;
+        font-family: Consolas, monospace; font-size: 10px; color: @primaryLight;
         background: @surfDark; border: 1px solid @borderDef; border-radius: 4px;
-        padding: 4px 6px; word-break: break-all;
+        padding: 3px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block;
     }
-    .mcp-insp-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+    .mcp-insp-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .mcp-insp-badges { display: flex; flex-wrap: wrap; gap: 5px; }
+
+    .mcp-shade-bar {
+        height: 44px; width: 100%;
+        display: flex; align-items: center; gap: 8px;
+        padding: 0 8px;
+        background: @surfNormal;
+    }
+    .mcp-shade-drag {
+        flex: 1; min-width: 0; height: 100%;
+        display: flex; align-items: center; gap: 6px;
+        cursor: move;
+    }
+    .mcp-shade-title { font-size: 12px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: @textPrimary; }
+    .mcp-shade-title.muted { color: @textMuted; letter-spacing: 0.8px; }
+    .mcp-shade-ctrls { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
+
+    .mcp-subsong-pill {
+        display: inline-flex; align-items: center; gap: 3px;
+        height: 22px; padding: 0 4px; border-radius: 4px;
+        background: @surfDark; border: 1px solid @borderDef;
+        font-size: 10.5px; font-weight: 700; color: @accent;
+        font-variant-numeric: tabular-nums;
+    }
+    .mcp-subsong-pill button {
+        border: none; background: transparent; color: @textSecondary;
+        cursor: pointer; padding: 0 3px; font-size: 13px; line-height: 1;
+    }
+    .mcp-subsong-pill button:hover { color: @textPrimary; }
 
     .mcp-tplay {
         width: 20px; height: 20px;
