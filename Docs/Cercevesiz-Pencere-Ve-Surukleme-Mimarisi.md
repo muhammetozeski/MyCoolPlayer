@@ -19,6 +19,7 @@
 - `WindowsShellIntegrationService`, kullanıcının açık isteğiyle `HKCU\Software\Classes` altında yönetici yetkisi gerektirmeden `.mcppl` dosya ilişkilendirmesi ve Explorer sağ-tık *"MyCoolPlayer ile Çal"* girdilerini kaydeder/kaldırır.
 - `WindowsHostService`, yerel Windows entegrasyonu olarak `ITaskbarList3` görev çubuğu ilerleme çubuğu (yeşil çalıyor / kehribar duraklatıldı), `SetWindowTextW` dinamik pencere başlığı ve `WS_EX_LAYERED` (`SetLayeredWindowAttributes`, %70–%100) pencere opaklığı sunar.
 - `WindowsTrayService`, `Shell_NotifyIconW` ile harici paket olmadan sistem tepsisi (Tray) ikonu, canlı çalan parça ipucu, opsiyonel `MinimizeToTray` gizleme/geri getirme ve yerel Win32 sağ-tık mini menüsü (Oynat/Duraklat, Sonraki, Önceki, Durdur, Göster/Gizle, Çıkış) sağlar; kapanışta `NIM_DELETE` ve `DestroyIcon` çağrılır.
+- `WindowsSmtcService`, paketlenmemiş WinUI 3 masaüstü uygulaması için sessiz ve kaynaksız `MediaPlayer.SystemMediaTransportControls` üzerinden Windows 10/11 Hızlı Ayarlar / Ses OSD / Kilit Ekranı medya kartını ve donanım medya komutlarını sağlar.
 
 ## Pencereler Arası Pointer Sürükle-Bırak ve Şablon Birleştirme
 
