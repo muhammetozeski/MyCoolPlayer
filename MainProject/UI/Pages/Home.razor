@@ -387,6 +387,11 @@
                                     CustomClass="@($"mcp-vmode {(MathF.Abs(tr.GainDb - val) < 0.1f ? "on" : "")}")"
                                     OnClick="@(() => SetTrackGainDb(tr, val))">@($"{val:+0;-0;0} dB")</CoreButton>
                     }
+                    <CoreButton Appearance="ControlAppearance.Bare"
+                                CustomClass="mcp-vmode"
+                                Disabled="@IsAnalyzingLoudness"
+                                title="Parçanın RMS/Tepe sesini ölçüp otomatik ideal dB telafisi uygula (-14 dBFS)"
+                                OnClick="@(() => AnalyzeInspectedTrackLoudnessAsync(tr))">@(IsAnalyzingLoudness ? "…" : "Ölç")</CoreButton>
                 </div>
             </div>
             @if (!string.IsNullOrWhiteSpace(tr.Note))

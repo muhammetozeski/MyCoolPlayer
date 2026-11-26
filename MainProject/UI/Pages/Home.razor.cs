@@ -72,6 +72,7 @@ public partial class Home
     string NewPlaylistName { get; set; } = string.Empty;
     bool ShowNewPlaylistInput { get; set; }
     bool IsRepairing { get; set; }
+    bool IsAnalyzingLoudness { get; set; }
     bool IsAlwaysOnTop { get; set; } = AppSettings.AlwaysOnTop.Value;
 
     PlaylistDocument? RenamingPlaylist { get; set; }
@@ -1725,6 +1726,29 @@ public partial class Home
     {
         PlaylistService.SetTrackGain(track, db);
         ShowToast(MathF.Abs(db) < 0.05f ? "Parça ses telafisi: 0 dB" : $"Parça ses telafisi: {db:+0.#;-0.#;0} dB");
+    }
+
+    async Task AnalyzeInspectedTrackLoudnessAsync(TrackItem track)
+    {
+        if (IsAnalyzingLoudness || !File.Exists(track.FilePath)) return;
+        IsAnalyzingLoudness = true;
+        StateHasChanged();
+        try
+        {
+            var res = await TrackLoudnessService.AnalyzeAsync(track.FilePath);
+            if (res is null)
+            {
+                ShowToast("Ses seviyesi ölçülemedi");
+                return;
+            }
+            PlaylistService.SetTrackGain(track, res.RecommendedGainDb);
+            ShowToast($"RMS {res.RmsDbfs:0.#} · Tepe {res.PeakDbfs:0.#} dBFS → {res.RecommendedGainDb:+0.#;-0.#;0} dB");
+        }
+        finally
+        {
+            IsAnalyzingLoudness = false;
+            StateHasChanged();
+        }
     }
 
     void ToggleSkipSilence()
