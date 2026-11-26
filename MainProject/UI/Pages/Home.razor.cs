@@ -446,6 +446,13 @@ public partial class Home
         }
 
         items.Add(ContextMenuItem.Sep());
+        items.Add(ContextMenuItem.Cmd($"Hassasiyeti Sıfırla (1.65x)", () =>
+        {
+            VisualizerSensitivity = 1.65f;
+            AppSettings.VisualizerSensitivity.Value = 1.65f;
+            ApplicationServices.SaveSettings();
+            ShowToast("Görselleştirici hassasiyeti: 1.65x");
+        }, disabled: MathF.Abs(VisualizerSensitivity - 1.65f) < 0.02f));
         items.Add(ContextMenuItem.Section("Oynatma Hızı"));
         foreach (float sp in new[] { 0.75f, 1.0f, 1.25f, 1.5f, 2.0f })
         {
@@ -551,6 +558,7 @@ public partial class Home
             ContextMenuItem.Cmd("Parça Sayısına Göre", () => { PlaylistService.SortPlaylists("count-desc"); ShowToast("Playlistler parça sayısına göre sıralandı"); }),
             ContextMenuItem.Sep(),
             ContextMenuItem.CmdAsync("Tüm Playlistleri GUID ile Onar", RepairAllPlaylistsAsync),
+            ContextMenuItem.CmdAsync("Tüm Playlistleri .m3u8 Klasörüne Aktar...", ExportAllPlaylistsM3u8Async),
             ContextMenuItem.Cmd(Strings.BackupWorkspaceLabel, CreateWorkspaceBackupZip)
         ];
         OpenContextMenu(e, "Playlistler", items);
@@ -708,6 +716,9 @@ public partial class Home
         if (track.IsMissing)
             items.Add(ContextMenuItem.Cmd("GUID ile Onar...", () => PromptRepairTrack(track)));
 
+        items.Add(selected is not null
+            ? ContextMenuItem.Cmd($"Seçili {selected.Count} Parça Adını Kopyala", () => CopyTrackNamesToClipboard(selected))
+            : ContextMenuItem.Cmd("Parça Adını Kopyala", () => CopyTrackNamesToClipboard([track])));
         items.Add(ContextMenuItem.Cmd("GUID Damgala & Kopyala", () =>
         {
             string? g = TrackIdentityService.EnsureTrackGuid(track, writeCommentTag: !string.Equals(AudioEngine.CurrentTrack?.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase));
@@ -1216,6 +1227,7 @@ public partial class Home
             new("KOMUT", "Hızlı 10 sn A-B Döngüsü", "Mevcut saniyeden 10 saniyelik A-B döngüsü kur", () => { AudioEngine.SetQuickAbLoop(10); return Task.CompletedTask; }),
             new("KOMUT", "Aktif Playlist Ses Seviyesini Dengele (-14 dBFS)", "Tüm parçaların RMS/Tepe sesini ölçüp GainDb uygula", () => AnalyzePlaylistLoudnessFromMenuAsync(ActivePlaylist)),
             new("KOMUT", "Klasördeki Playlistleri Toplu İçe Aktar...", "Klasördeki tüm .dpl / .m3u8 / .pls / .mcppl listelerini aktar", ImportPlaylistsFromFolderAsync),
+            new("KOMUT", "Tüm Playlistleri .m3u8 Klasörüne Aktar...", "Tüm playlistleri standart .m3u8 olarak tek klasöre dışa aktar", ExportAllPlaylistsM3u8Async),
             new("KOMUT", "Rastgele Keşif Çal (R)", "Koleksiyondan rastgele bir parçaya zıpla", PlayRandomDiscoveryAsync),
             new("KOMUT", "Parça Sonu Sessizliği Atla", AppSettings.SkipSilenceEnabled.Value ? "Açık (kapatmak için seç)" : "Kapalı (açmak için seç)", () => { ToggleSkipSilence(); return Task.CompletedTask; }),
             new("KOMUT", Strings.FindUncategorizedLabel, "Hiçbir playlistte olmayan parçaları topla", FindUncategorizedInFolderAsync),
@@ -2548,6 +2560,25 @@ public partial class Home
         if (string.IsNullOrWhiteSpace(folder)) return;
         var (imported, tracks) = PlaylistService.ImportPlaylistsFromFolder(folder);
         ShowToast(imported > 0 ? $"{imported} playlist ({tracks} parça) içe aktarıldı" : "Klasörde desteklenen playlist dosyası bulunamadı");
+    }
+
+    async Task ExportAllPlaylistsM3u8Async()
+    {
+        if (WindowHostBridge.PickFolderAsync is null) return;
+        string? folder = await WindowHostBridge.PickFolderAsync();
+        if (string.IsNullOrWhiteSpace(folder)) return;
+        var (exported, tracks) = PlaylistService.ExportAllPlaylistsAsM3u8(folder);
+        ShowToast($"{exported} playlist ({tracks} parça) .m3u8 olarak aktarıldı");
+        WindowHostBridge.OpenInExplorer?.Invoke(folder);
+    }
+
+    void CopyTrackNamesToClipboard(List<TrackItem> tracks)
+    {
+        if (tracks.Count == 0) return;
+        string text = string.Join(Environment.NewLine, tracks.Select(t =>
+            string.IsNullOrWhiteSpace(t.Artist) ? t.DisplayTitle : $"{t.Artist} - {t.DisplayTitle}"));
+        WindowHostBridge.CopyTextToClipboard?.Invoke(text);
+        ShowToast(tracks.Count == 1 ? $"Kopyalandı: {tracks[0].DisplayTitle}" : $"{tracks.Count} parça adı panoya kopyalandı");
     }
 
     async Task ExportPlaylistDplAsync(PlaylistDocument? pl)

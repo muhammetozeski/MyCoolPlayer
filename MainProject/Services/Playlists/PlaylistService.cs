@@ -1329,6 +1329,27 @@ public static class PlaylistService
     }
 
     /// <summary>Exports a playlist in PotPlayer .dpl format for full round-trip compatibility.</summary>
+    public static (int ExportedCount, int TotalTracks) ExportAllPlaylistsAsM3u8(string folderPath)
+    {
+        if (string.IsNullOrWhiteSpace(folderPath)) return (0, 0);
+        Directory.CreateDirectory(folderPath);
+        int count = 0, tracks = 0;
+        HashSet<string> usedNames = new(StringComparer.OrdinalIgnoreCase);
+        foreach (var pl in _playlists)
+        {
+            string safe = SanitizeFileName(pl.Name);
+            string baseName = string.IsNullOrWhiteSpace(safe) ? "Playlist" : safe;
+            string candidate = baseName;
+            int n = 2;
+            while (!usedNames.Add(candidate)) candidate = $"{baseName}_{n++}";
+            string target = Path.Combine(folderPath, candidate + ".m3u8");
+            ExportM3u8(pl, target);
+            count++;
+            tracks += pl.Tracks.Count;
+        }
+        return (count, tracks);
+    }
+
     public static void ExportDpl(PlaylistDocument playlist, string targetPath)
     {
         var sb = new StringBuilder();
