@@ -396,8 +396,11 @@
     .mcp-note-tag {
         margin-left: 6px; font-size: 10px; color: @primaryLight;
         background: @surfDark; border: 1px solid @borderDef; border-radius: 3px;
-        padding: 0 5px;
+        padding: 0 5px; cursor: pointer; font-family: inherit; line-height: 1.4;
     }
+    .mcp-note-tag:hover { border-color: @primary; background: @surfTint; color: #FFFFFF; }
+    .mcp-fmt-tag.clickable { cursor: pointer; font-family: inherit; border: none; outline: none; padding: 1px 5px; }
+    .mcp-fmt-tag.clickable:hover { filter: brightness(1.22); }
     .mcp-stat-pill.jump {
         border: 1px solid @primary; background: @surfTint; color: @primaryLight;
         cursor: pointer; font-family: inherit;

@@ -529,9 +529,21 @@ public partial class Home
             ContextMenuItem.Sep(),
             ContextMenuItem.Cmd("Tümünü Seç", () => { PlaylistService.SelectAllTracks(FilteredTracks); ShowToast($"{FilteredTracks.Count} parça seçildi"); }, "Ctrl+A", disabled: FilteredTracks.Count == 0),
             ContextMenuItem.Cmd(PlaylistService.CanUndo ? $"Geri Al ({PlaylistService.LastUndoLabel})" : "Geri Al", UndoLastPlaylistAction, "Ctrl+Z", disabled: !PlaylistService.CanUndo),
+            ContextMenuItem.CmdAsync("Tüm Süre & Sanatçıları Tara", EnrichActivePlaylistMetadataAsync, disabled: pl is null),
             ContextMenuItem.Cmd("Yinelenenleri Temizle", DeduplicateActivePlaylist, disabled: pl is null),
             ContextMenuItem.Cmd("Eksik Parçaları Temizle", () => { if (pl is not null) { int r = PlaylistService.RemoveMissingTracks(pl); ShowToast(r > 0 ? $"{r} eksik kaldırıldı" : "Eksik parça yok"); } }, disabled: pl is null)
         ];
+        var hashTags = ExtractTopHashTags(pl);
+        if (hashTags.Count > 0)
+        {
+            items.Add(ContextMenuItem.Sep());
+            items.Add(ContextMenuItem.Section("#Etiketlere Göre Süz"));
+            foreach (var (tag, cnt) in hashTags)
+            {
+                string capturedTag = tag;
+                items.Add(ContextMenuItem.Cmd($"{capturedTag} ({cnt})", () => ToggleNoteTagFilter(capturedTag), isChecked: string.Equals(SearchQuery.Trim(), capturedTag, StringComparison.OrdinalIgnoreCase)));
+            }
+        }
         OpenContextMenu(e, pl?.Name ?? "Parçalar", items);
     }
 
@@ -874,6 +886,7 @@ public partial class Home
             new("KOMUT", "Parça Sonu Sessizliği Atla", AppSettings.SkipSilenceEnabled.Value ? "Açık (kapatmak için seç)" : "Kapalı (açmak için seç)", () => { ToggleSkipSilence(); return Task.CompletedTask; }),
             new("KOMUT", Strings.FindUncategorizedLabel, "Hiçbir playlistte olmayan parçaları topla", FindUncategorizedInFolderAsync),
             new("KOMUT", Strings.BatchStampGuidLabel, "Tüm playlistlerde ⧇ ADS + Comment damgala", BatchStampAllPlaylistsAsync),
+            new("KOMUT", "Aktif Playlist Süre & Sanatçı Tara", "Eksik süre ve sanatçı etiketlerini doldur", EnrichActivePlaylistMetadataAsync),
             new("KOMUT", Strings.BackupWorkspaceLabel, "Playlist + GUID + Düzen .zip yedeği", () => { CreateWorkspaceBackupZip(); return Task.CompletedTask; }),
             new("KOMUT", "Keygen Tracker Penceresi", "Aç / Gizle", () => { ToggleWindow(LayoutService.PanelTracker); return Task.CompletedTask; }),
             new("KOMUT", "10-Band Equalizer Penceresi", "Aç / Gizle", () => { ToggleWindow(LayoutService.PanelEq); return Task.CompletedTask; }),
@@ -1628,6 +1641,55 @@ public partial class Home
         OnlyMissingFilter = false;
         OnlyHighRatedFilter = false;
         RefreshFilteredTracks();
+    }
+
+    void ToggleCategoryFilter(AudioFormatCategory category)
+    {
+        if (ActiveCategoryFilter == category)
+            ClearTrackFilters();
+        else
+            SetCategoryFilter(category);
+    }
+
+    void ToggleNoteTagFilter(string note)
+    {
+        string token = note.Split([' ', ',', ';'], StringSplitOptions.RemoveEmptyEntries)
+            .FirstOrDefault(w => w.StartsWith('#') && w.Length > 1) ?? note.Trim();
+        if (token.Length == 0) return;
+        if (string.Equals(SearchQuery.Trim(), token, StringComparison.OrdinalIgnoreCase))
+            SearchQuery = string.Empty;
+        else
+            SearchQuery = token;
+        RefreshFilteredTracks();
+    }
+
+    static List<(string Tag, int Count)> ExtractTopHashTags(PlaylistDocument? pl)
+    {
+        if (pl is null || pl.Tracks.Count == 0) return [];
+        Dictionary<string, int> counts = new(StringComparer.OrdinalIgnoreCase);
+        foreach (var t in pl.Tracks)
+        {
+            if (string.IsNullOrWhiteSpace(t.Note)) continue;
+            foreach (string word in t.Note.Split([' ', ',', ';', '|'], StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (word.Length > 1 && word[0] == '#')
+                    counts[word] = counts.TryGetValue(word, out int c) ? c + 1 : 1;
+            }
+        }
+        return counts.OrderByDescending(kv => kv.Value).ThenBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
+            .Take(8).Select(kv => (kv.Key, kv.Value)).ToList();
+    }
+
+    async Task EnrichActivePlaylistMetadataAsync()
+    {
+        if (ActivePlaylist is null) return;
+        int beforeKnown = ActivePlaylist.Tracks.Count(t => t.DurationSeconds > 0);
+        ShowToast("Süre & sanatçı etiketleri taranıyor...");
+        await PlaylistService.EnrichPlaylistMetadataAsync(ActivePlaylist);
+        int afterKnown = ActivePlaylist.Tracks.Count(t => t.DurationSeconds > 0);
+        int updated = Math.Max(0, afterKnown - beforeKnown);
+        ShowToast(updated > 0 ? $"{updated} parçanın süre/etiket bilgisi güncellendi" : "Tüm desteklenen parçaların süresi güncel");
+        StateHasChanged();
     }
 
     void SetMissingOnlyFilter(bool on)

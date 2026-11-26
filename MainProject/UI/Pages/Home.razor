@@ -920,7 +920,10 @@
                                 }
                                 @if (!string.IsNullOrWhiteSpace(track.Note))
                                 {
-                                    <span class="mcp-note-tag" title="@track.Note">@track.Note</span>
+                                    string noteVal = track.Note;
+                                    <button type="button" class="mcp-note-tag" title="Tıkla: Bu not/etikete göre süz (@noteVal)"
+                                            @onclick:stopPropagation="true"
+                                            @onclick="@(() => ToggleNoteTagFilter(noteVal))">@noteVal</button>
                                 }
                                 @if (!string.IsNullOrWhiteSpace(track.Artist))
                                 {
@@ -930,7 +933,10 @@
 
                             <span class="mcp-tfolder" title="@track.FolderName">@track.FolderName</span>
                             <span class="mcp-tdur">@(track.DurationSeconds > 0 ? track.FormattedDuration : "")</span>
-                            <span class="mcp-fmt-tag cat-@((int)track.Category)">@track.FormatBadge</span>
+                            <button type="button" class="mcp-fmt-tag cat-@((int)track.Category) clickable"
+                                    title="Tıkla: @FormatCatalog.GetCategoryDisplayName(track.Category) kategorisine göre süz"
+                                    @onclick:stopPropagation="true"
+                                    @onclick="@(() => ToggleCategoryFilter(track.Category))">@track.FormatBadge</button>
 
                             <div class="mcp-tacts" @onclick:stopPropagation="true">
                                 @if (track.IsMissing)
