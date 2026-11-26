@@ -1055,6 +1055,35 @@ public partial class Home
         ShowToast($"'{created.Name}' oluşturuldu ({added} parça)");
     }
 
+    sealed record EqCurveData(string LinePath, string AreaPath, (string X, string Y)[] Points);
+
+    static EqCurveData BuildEqCurveSvg()
+    {
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        float[] xs = new float[10];
+        float[] ys = new float[10];
+        var pts = new (string X, string Y)[10];
+        for (int i = 0; i < 10; i++)
+        {
+            float g = Math.Clamp(AudioEngine.Equalizer.GetGain(i), -12f, 12f);
+            xs[i] = 23f + i * 46f;
+            ys[i] = 13f - (g / 12f) * 10.5f;
+            pts[i] = (xs[i].ToString("F1", inv), ys[i].ToString("F1", inv));
+        }
+        var sb = new System.Text.StringBuilder();
+        sb.Append($"M 0,{ys[0].ToString("F1", inv)} L {xs[0].ToString("F1", inv)},{ys[0].ToString("F1", inv)}");
+        for (int i = 0; i < 9; i++)
+        {
+            float mx = (xs[i] + xs[i + 1]) * 0.5f;
+            float my = (ys[i] + ys[i + 1]) * 0.5f;
+            sb.Append($" Q {xs[i].ToString("F1", inv)},{ys[i].ToString("F1", inv)} {mx.ToString("F1", inv)},{my.ToString("F1", inv)}");
+        }
+        sb.Append($" T {xs[9].ToString("F1", inv)},{ys[9].ToString("F1", inv)} L 460,{ys[9].ToString("F1", inv)}");
+        string line = sb.ToString();
+        string area = line + " L 460,13 L 0,13 Z";
+        return new EqCurveData(line, area, pts);
+    }
+
     static string FormatFileSize(long bytes)
     {
         if (bytes < 1024) return $"{bytes} B";
@@ -2885,13 +2914,35 @@ public partial class Home
                 break;
             case "ArrowRight": AudioEngine.Seek(AudioEngine.Position + TimeSpan.FromSeconds(shift ? 30 : 5)); break;
             case "ArrowLeft": AudioEngine.Seek(AudioEngine.Position - TimeSpan.FromSeconds(shift ? 30 : 5)); break;
-            case "ArrowUp": AudioEngine.Volume += 0.05f; break;
-            case "ArrowDown": AudioEngine.Volume -= 0.05f; break;
+            case "ArrowUp":
+                if (shift)
+                {
+                    AudioEngine.PlaybackSpeed = MathF.Round(Math.Clamp(AudioEngine.PlaybackSpeed + 0.05f, 0.5f, 2.0f), 2);
+                    AppSettings.PlaybackSpeed.Value = AudioEngine.PlaybackSpeed;
+                    ApplicationServices.SaveSettings();
+                    ShowToast($"Hız: {AudioEngine.PlaybackSpeed:0.##}x");
+                }
+                else AudioEngine.Volume += 0.05f;
+                break;
+            case "ArrowDown":
+                if (shift)
+                {
+                    AudioEngine.PlaybackSpeed = MathF.Round(Math.Clamp(AudioEngine.PlaybackSpeed - 0.05f, 0.5f, 2.0f), 2);
+                    AppSettings.PlaybackSpeed.Value = AudioEngine.PlaybackSpeed;
+                    ApplicationServices.SaveSettings();
+                    ShowToast($"Hız: {AudioEngine.PlaybackSpeed:0.##}x");
+                }
+                else AudioEngine.Volume -= 0.05f;
+                break;
+            case "Home":
+                if (AudioEngine.CanSeek) { AudioEngine.Seek(TimeSpan.Zero); ShowToast("Başa sarıldı (00:00)"); }
+                break;
             case "Escape":
                 HandleEscapeKey();
                 break;
             default:
-                if (key is "m" or "M") ToggleMute();
+                if (key == "0" && !ctrl) { if (AudioEngine.CanSeek) { AudioEngine.Seek(TimeSpan.Zero); ShowToast("Başa sarıldı (00:00)"); } }
+                else if (key is "m" or "M") ToggleMute();
                 else if (key is "n" or "N") await NextTrackAsync();
                 else if (key is "p" or "P") await PreviousTrackAsync();
                 else if (key is "b" or "B")

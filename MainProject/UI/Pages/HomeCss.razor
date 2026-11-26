@@ -810,18 +810,31 @@
     }
 
     /* ==================== 10-BAND EQ (Custom Studio Faders) ==================== */
-    .mcp-eq { flex: 1; min-height: 0; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
-    .mcp-eq-top { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
-    .mcp-eq-bands { flex: 1; display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; align-items: center; }
-    .mcp-eq-col { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 3px; }
-    .mcp-eq-db { font-size: 9.5px; color: @primaryLight; font-variant-numeric: tabular-nums; }
-    .mcp-eq-hz { font-size: 9.5px; color: @textMuted; }
+    .mcp-eq { flex: 1; min-height: 0; padding: 6px 9px; display: flex; flex-direction: column; gap: 4px; }
+    .mcp-eq-top { display: flex; align-items: center; gap: 3px; flex-wrap: wrap; }
+    .mcp-eq-top .mcp-btn { height: 22px; padding: 0 7px; font-size: 10px; }
+    .mcp-eq-top .mcp-vmode { height: 20px; padding: 0 5px; font-size: 9.5px; }
+    .mcp-eq-curve {
+        height: 24px; flex-shrink: 0; border-radius: 4px;
+        background: @surfDark; border: 1px solid @borderDef; overflow: hidden;
+        transition: opacity 0.15s ease;
+    }
+    .mcp-eq-curve.bypassed { opacity: 0.35; }
+    .mcp-eq-curve svg { width: 100%; height: 100%; display: block; }
+    .mcp-eq-zero { stroke: @borderDef; stroke-width: 1; stroke-dasharray: 3 3; }
+    .mcp-eq-area { fill: @surfTint; }
+    .mcp-eq-line { fill: none; stroke: @primaryLight; stroke-width: 1.8; vector-effect: non-scaling-stroke; }
+    .mcp-eq-dot { fill: @accent; }
+    .mcp-eq-bands { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; align-items: center; }
+    .mcp-eq-col { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 1px; }
+    .mcp-eq-db { font-size: 9.5px; color: @primaryLight; font-variant-numeric: tabular-nums; line-height: 1.1; }
+    .mcp-eq-hz { font-size: 9.5px; color: @textMuted; line-height: 1.1; }
     .mcp-eq-slider {
         -webkit-appearance: none;
         appearance: none;
         writing-mode: vertical-lr;
         direction: rtl;
-        height: 82px;
+        height: 58px;
         width: 4px;
         border-radius: 2px;
         background: @surfStrong;

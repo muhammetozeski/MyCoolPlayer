@@ -1301,6 +1301,22 @@
                 </div>
             }
 
+            <div class="mcp-eq-curve @((!AudioEngine.Equalizer.Enabled || AudioEngine.Equalizer.Bypassed) ? "bypassed" : "")"
+                 title="Canlı 10-Band Frekans Tepki Eğrisi (32 Hz – 16 kHz)">
+                @{
+                    var curve = BuildEqCurveSvg();
+                }
+                <svg viewBox="0 0 460 26" preserveAspectRatio="none">
+                    <line x1="0" y1="13" x2="460" y2="13" class="mcp-eq-zero" />
+                    <path d="@curve.AreaPath" class="mcp-eq-area" />
+                    <path d="@curve.LinePath" class="mcp-eq-line" />
+                    @foreach (var pt in curve.Points)
+                    {
+                        <circle cx="@pt.X" cy="@pt.Y" r="2.6" class="mcp-eq-dot" />
+                    }
+                </svg>
+            </div>
+
             <div class="mcp-eq-bands">
                 @for (int b = 0; b < 10; b++)
                 {
