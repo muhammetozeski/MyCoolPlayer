@@ -91,6 +91,21 @@ public static partial class TrackIdentityService
 
     static string NormalizeGuid(string raw) => raw.Replace("-", string.Empty).ToLowerInvariant();
 
+    public sealed record TrackGuidDiagnostics(string? AdsGuid, string? CommentGuid, string? IndexedGuid);
+
+    /// <summary>Inspects live NTFS ADS, TagLib Comment, and persistent UserData index GUID state for a file.</summary>
+    public static TrackGuidDiagnostics InspectFileGuidStatus(string filePath)
+    {
+        EnsureLoaded();
+        if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+            return new TrackGuidDiagnostics(null, null, PathToGuid.TryGetValue(filePath ?? string.Empty, out string? idx0) ? idx0 : null);
+
+        string? ads = ReadNtfsAdsGuid(filePath);
+        string? comment = ReadCommentTagGuid(filePath);
+        PathToGuid.TryGetValue(filePath, out string? indexed);
+        return new TrackGuidDiagnostics(ads, comment, indexed);
+    }
+
     /// <summary>Reads an existing GUID from NTFS ADS, TagLib comment, or the persistent index without modifying the file.</summary>
     public static string? ReadGuid(string filePath)
     {

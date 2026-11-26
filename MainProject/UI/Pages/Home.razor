@@ -232,6 +232,45 @@
     }
 </CoreModal>
 
+<!-- ==================== TEMPLATE CoreModal: TRACK INSPECTOR & GUID ==================== -->
+<CoreModal IsVisible="@(InspectedTrack is not null)"
+           Appearance="ControlAppearance.Compact"
+           ContentClass="mcp-dialog mcp-dialog-wide"
+           OnBackdropClick="CloseTrackInspector">
+    @if (InspectedTrack is { } tr)
+    {
+        var desc = FormatCatalog.Describe(tr.Extension);
+        <h3>@tr.DisplayTitle</h3>
+        <div class="mcp-insp-rows">
+            <div class="mcp-insp-row"><span>Format</span><strong>@tr.FormatBadge · @FormatCatalog.GetCategoryDisplayName(tr.Category)</strong></div>
+            <div class="mcp-insp-row"><span>Kültür Notu</span><span class="mcp-insp-val">@(LocManager.Current == "tr" ? desc.CultureNoteTr : desc.CultureNoteEn)</span></div>
+            <div class="mcp-insp-row"><span>Dosya Yolu</span><code class="mcp-insp-path">@tr.FilePath</code></div>
+            @if (File.Exists(tr.FilePath))
+            {
+                <div class="mcp-insp-row"><span>Boyut / Süre</span><strong>@FormatFileSize(new FileInfo(tr.FilePath).Length) · @tr.FormattedDuration</strong></div>
+            }
+            <div class="mcp-insp-row"><span>GUID (⧇)</span><code class="mcp-insp-path">@(!string.IsNullOrEmpty(tr.TrackGuid) ? TrackIdentityService.FormatDelimitedGuid(tr.TrackGuid) : "Henüz damgalanmadı")</code></div>
+            @if (InspectedGuidDiag is { } dg)
+            {
+                <div class="mcp-insp-badges">
+                    <span class="mcp-stat-pill @(dg.AdsGuid is not null ? "ok" : "")">NTFS ADS: @(dg.AdsGuid is not null ? "✓" : "—")</span>
+                    <span class="mcp-stat-pill @(dg.CommentGuid is not null ? "ok" : "")">Etiket Comment: @(dg.CommentGuid is not null ? "✓" : "—")</span>
+                    <span class="mcp-stat-pill @(dg.IndexedGuid is not null ? "ok" : "")">UserData İndeksi: @(dg.IndexedGuid is not null ? "✓" : "—")</span>
+                </div>
+            }
+            @if (tr.Bookmarks.Count > 0)
+            {
+                <div class="mcp-insp-row"><span>Yer İmleri (@tr.Bookmarks.Count)</span><span class="mcp-insp-val">@string.Join(" · ", tr.Bookmarks.Select(b => b.Label))</span></div>
+            }
+        </div>
+        <div class="mcp-dialog-acts">
+            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="RestampInspectedTrack">GUID Damgala</CoreButton>
+            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="@(() => WindowHostBridge.OpenInExplorer?.Invoke(tr.FilePath))">Klasörde Göster</CoreButton>
+            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="CloseTrackInspector">Kapat</CoreButton>
+        </div>
+    }
+</CoreModal>
+
 @code {
     RenderFragment RenderButtonZone(string zoneId, bool isTransport = false) => __builder =>
     {
@@ -289,7 +328,10 @@
         <div class="mcp-player">
             <!-- Track Info + Visualizer Mode Switcher -->
             <div class="mcp-now-row">
-                <div class="mcp-now-info">
+                <div class="mcp-now-info"
+                     @oncontextmenu:preventDefault="true"
+                     @oncontextmenu:stopPropagation="true"
+                     @oncontextmenu="OpenCurrentTrackContextMenu">
                     @if (AudioEngine.CurrentTrack is { } cur)
                     {
                         var desc = FormatCatalog.Describe(cur.Extension);
@@ -336,14 +378,32 @@
                 }
             </div>
 
-            <!-- Precision Studio Seek Bar -->
-            <div class="mcp-seek-row">
+            <!-- Precision Studio Seek Bar with Cue Bookmarks -->
+            <div class="mcp-seek-row"
+                 @oncontextmenu:preventDefault="true"
+                 @oncontextmenu:stopPropagation="true"
+                 @oncontextmenu="OpenSeekContextMenu">
                 <span class="mcp-time">@TrackItem.FormatTime(DisplayPosition)</span>
-                <input type="range" min="0" max="1000" step="1"
-                       value="@SeekSliderValue"
-                       @oninput="OnSeekInput"
-                       disabled="@(!AudioEngine.CanSeek || AudioEngine.Duration <= TimeSpan.Zero)"
-                       class="mcp-slider mcp-seek-slider" />
+                <div class="mcp-seek-track-wrap">
+                    <input type="range" min="0" max="1000" step="1"
+                           value="@SeekSliderValue"
+                           @oninput="OnSeekInput"
+                           disabled="@(!AudioEngine.CanSeek || AudioEngine.Duration <= TimeSpan.Zero)"
+                           class="mcp-slider mcp-seek-slider" />
+                    @if (AudioEngine.CurrentTrack is { Bookmarks.Count: > 0 } curBm && AudioEngine.Duration.TotalSeconds > 0.5)
+                    {
+                        @foreach (var bm in curBm.Bookmarks)
+                        {
+                            double pct = Math.Clamp(bm.Seconds / AudioEngine.Duration.TotalSeconds * 100.0, 0, 100);
+                            double sec = bm.Seconds;
+                            <button type="button" class="mcp-cue-mark"
+                                    style="left:@(pct.ToString("F2", System.Globalization.CultureInfo.InvariantCulture))%;"
+                                    title="Yer İmi: @bm.Label (Tıkla: Atla · Sağ Tık: Menü)"
+                                    @onclick:stopPropagation="true"
+                                    @onclick="@(() => AudioEngine.Seek(TimeSpan.FromSeconds(sec)))"></button>
+                        }
+                    }
+                </div>
                 <span class="mcp-time">@TrackItem.FormatTime(AudioEngine.Duration)</span>
                 @if (AudioEngine.LoopA is { } la)
                 {
@@ -360,9 +420,19 @@
                     }
                     else
                     {
-                        @if (AudioEngine.CurrentTrack is { TrackGuid: { Length: > 0 } g })
+                        @if (AudioEngine.CurrentTrack is { TrackGuid: { Length: > 0 } g } curTrack)
                         {
-                            <span class="mcp-guid-chip" title="Taşınmaya dayanıklı kimlik: ⧇@g⧇">⧇@g[..6]</span>
+                            <button type="button" class="mcp-guid-chip" title="Parça Bilgisi & GUID: ⧇@g⧇"
+                                    @onclick="@(() => OpenTrackInspector(curTrack))">⧇@g[..6]</button>
+                        }
+                        @if (AudioEngine.UpNextQueue.Count > 0)
+                        {
+                            <button type="button" class="mcp-status-pill queue"
+                                    title="Sıradaki Çal Kuyruğu (@AudioEngine.UpNextQueue.Count parça)"
+                                    @onclick="@(e => OpenUpNextContextMenu(e))"
+                                    @oncontextmenu:preventDefault="true"
+                                    @oncontextmenu:stopPropagation="true"
+                                    @oncontextmenu="@(e => OpenUpNextContextMenu(e))">Q:@AudioEngine.UpNextQueue.Count</button>
                         }
                         @if (MathF.Abs(AudioEngine.PlaybackSpeed - 1.0f) > 0.01f)
                         {

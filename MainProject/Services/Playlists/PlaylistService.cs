@@ -503,6 +503,58 @@ public static class PlaylistService
         return removed;
     }
 
+    public static TrackCueBookmark AddTrackBookmark(TrackItem track, double seconds, string? label = null)
+    {
+        double cleanSec = Math.Max(0, Math.Round(seconds, 2));
+        string cleanLabel = string.IsNullOrWhiteSpace(label) ? TrackItem.FormatTime(TimeSpan.FromSeconds(cleanSec)) : label.Trim();
+        var bm = new TrackCueBookmark { Seconds = cleanSec, Label = cleanLabel };
+
+        void ApplyTo(TrackItem target)
+        {
+            if (target.Bookmarks.Any(b => Math.Abs(b.Seconds - cleanSec) < 0.75)) return;
+            target.Bookmarks.Add(new TrackCueBookmark { Seconds = cleanSec, Label = cleanLabel });
+            target.Bookmarks.Sort((a, b) => a.Seconds.CompareTo(b.Seconds));
+        }
+
+        ApplyTo(track);
+        foreach (var pl in _playlists)
+        {
+            bool dirty = false;
+            foreach (var t in pl.Tracks)
+            {
+                bool same = string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase) ||
+                    (!string.IsNullOrWhiteSpace(track.TrackGuid) && string.Equals(t.TrackGuid, track.TrackGuid, StringComparison.OrdinalIgnoreCase));
+                if (same)
+                {
+                    if (!ReferenceEquals(t, track)) ApplyTo(t);
+                    dirty = true;
+                }
+            }
+            if (dirty) SavePlaylist(pl);
+        }
+
+        NotifyChanged();
+        return bm;
+    }
+
+    public static void RemoveTrackBookmark(TrackItem track, double seconds)
+    {
+        track.Bookmarks.RemoveAll(b => Math.Abs(b.Seconds - seconds) < 0.5);
+        foreach (var pl in _playlists)
+        {
+            bool dirty = false;
+            foreach (var t in pl.Tracks)
+            {
+                bool same = string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase) ||
+                    (!string.IsNullOrWhiteSpace(track.TrackGuid) && string.Equals(t.TrackGuid, track.TrackGuid, StringComparison.OrdinalIgnoreCase));
+                if (same && t.Bookmarks.RemoveAll(b => Math.Abs(b.Seconds - seconds) < 0.5) > 0)
+                    dirty = true;
+            }
+            if (dirty) SavePlaylist(pl);
+        }
+        NotifyChanged();
+    }
+
     public static PlaylistStats GetPlaylistStats(PlaylistDocument playlist)
     {
         Dictionary<AudioFormatCategory, int> cats = [];
@@ -603,7 +655,8 @@ public static class PlaylistService
                 RelativePath = rel,
                 Title = t.Title,
                 Artist = t.Artist,
-                DurationSeconds = t.DurationSeconds
+                DurationSeconds = t.DurationSeconds,
+                Bookmarks = t.Bookmarks.Count > 0 ? t.Bookmarks : null
             };
             sb.AppendLine(JsonSerializer.Serialize(entry, CompactJson));
         }
@@ -729,6 +782,8 @@ public static class PlaylistService
                 if (!string.IsNullOrWhiteSpace(entry.Title)) item.Title = entry.Title;
                 if (!string.IsNullOrWhiteSpace(entry.Artist)) item.Artist = entry.Artist;
                 if (entry.DurationSeconds > 0) item.DurationSeconds = entry.DurationSeconds;
+                if (entry.Bookmarks is { Count: > 0 })
+                    item.Bookmarks = [.. entry.Bookmarks.OrderBy(b => b.Seconds)];
                 item.TrackGuid = entry.TrackGuid;
                 item.IsMissing = !File.Exists(resolved);
                 doc.Tracks.Add(item);

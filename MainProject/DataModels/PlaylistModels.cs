@@ -2,6 +2,16 @@ using System.Text.Json.Serialization;
 
 namespace MyCoolPlayer.MainProject.DataModels;
 
+/// <summary>A timestamp cue/bookmark saved inside a track entry in .mcppl.</summary>
+public sealed class TrackCueBookmark
+{
+    [JsonPropertyName("s")]
+    public double Seconds { get; set; }
+
+    [JsonPropertyName("l")]
+    public string Label { get; set; } = string.Empty;
+}
+
 /// <summary>A single portable, parse-safe playlist record serialized as one JSONL line in .mcppl files.</summary>
 public sealed class PlaylistEntry
 {
@@ -22,6 +32,9 @@ public sealed class PlaylistEntry
 
     [JsonPropertyName("d")]
     public double DurationSeconds { get; set; }
+
+    [JsonPropertyName("bm")]
+    public List<TrackCueBookmark>? Bookmarks { get; set; }
 
     [JsonPropertyName("added")]
     public long AddedUnixUtc { get; set; } = DateTimeOffset.UtcNow.ToUnixTimeSeconds();

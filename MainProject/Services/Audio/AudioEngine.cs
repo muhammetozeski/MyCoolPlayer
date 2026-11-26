@@ -33,6 +33,7 @@ public static class AudioEngine
 
     static List<TrackItem> _queue = [];
     static int _queueIndex = -1;
+    static readonly List<TrackItem> _upNext = [];
     static readonly List<TrackItem> _history = [];
     static readonly Random Rng = new();
     static DateTimeOffset? _sleepDeadlineUtc;
@@ -43,6 +44,7 @@ public static class AudioEngine
     public static TimeSpan? LoopA { get; private set; }
     public static TimeSpan? LoopB { get; private set; }
     public static IReadOnlyList<TrackItem> History => _history;
+    public static IReadOnlyList<TrackItem> UpNextQueue => _upNext;
     public static bool StopAfterCurrentTrack
     {
         get => _stopAfterCurrentTrack;
@@ -310,7 +312,6 @@ public static class AudioEngine
 
     public static Task NextAsync()
     {
-        if (_queue.Count == 0) return Task.CompletedTask;
         if (Repeat == RepeatMode.One && CurrentTrack is not null)
         {
             Seek(TimeSpan.Zero);
@@ -319,6 +320,17 @@ public static class AudioEngine
             NotifyStateChanged();
             return Task.CompletedTask;
         }
+
+        // Priority Up Next queue plays first without disturbing main playlist cursor
+        if (_upNext.Count > 0)
+        {
+            var nextUp = _upNext[0];
+            _upNext.RemoveAt(0);
+            NotifyStateChanged();
+            return PlayTrackAsync(nextUp);
+        }
+
+        if (_queue.Count == 0) return Task.CompletedTask;
 
         int nextIdx;
         if (Shuffle && _queue.Count > 1)
@@ -361,17 +373,48 @@ public static class AudioEngine
     public static void ToggleShuffle() => Shuffle = !Shuffle;
     public static void ToggleMute() => IsMuted = !IsMuted;
 
-    /// <summary>Inserts a track right after the currently playing track in the active queue.</summary>
+    /// <summary>Places a track at the very front of the priority Up Next queue.</summary>
     public static void PlayNextInQueue(TrackItem track)
     {
-        if (_queue.Count == 0)
-        {
-            _queue.Add(track);
-            _queueIndex = -1;
-            return;
-        }
-        int insertAt = Math.Clamp(_queueIndex + 1, 0, _queue.Count);
-        _queue.Insert(insertAt, track);
+        _upNext.Insert(0, track);
+        NotifyStateChanged();
+    }
+
+    /// <summary>Appends a track to the end of the priority Up Next queue.</summary>
+    public static void EnqueueUpNext(TrackItem track)
+    {
+        _upNext.Add(track);
+        NotifyStateChanged();
+    }
+
+    public static void EnqueueUpNextRange(IEnumerable<TrackItem> tracks)
+    {
+        int before = _upNext.Count;
+        foreach (var t in tracks) _upNext.Add(t);
+        if (_upNext.Count != before) NotifyStateChanged();
+    }
+
+    public static void RemoveFromUpNext(int index)
+    {
+        if (index < 0 || index >= _upNext.Count) return;
+        _upNext.RemoveAt(index);
+        NotifyStateChanged();
+    }
+
+    public static void ClearUpNext()
+    {
+        if (_upNext.Count == 0) return;
+        _upNext.Clear();
+        NotifyStateChanged();
+    }
+
+    public static Task PlayFromUpNextAtAsync(int index)
+    {
+        if (index < 0 || index >= _upNext.Count) return Task.CompletedTask;
+        var item = _upNext[index];
+        _upNext.RemoveAt(index);
+        NotifyStateChanged();
+        return PlayTrackAsync(item);
     }
 
     /// <summary>3-step A-B Loop toggle: Set A -> Set B (loops A..B) -> Clear.</summary>

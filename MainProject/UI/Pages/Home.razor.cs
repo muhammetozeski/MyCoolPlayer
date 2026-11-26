@@ -75,6 +75,8 @@ public partial class Home
     TrackItem? MissingTrackDialogItem { get; set; }
     PlaylistDocument? StatsModalPlaylist { get; set; }
     PlaylistService.PlaylistStats? StatsModalData { get; set; }
+    TrackItem? InspectedTrack { get; set; }
+    TrackIdentityService.TrackGuidDiagnostics? InspectedGuidDiag { get; set; }
 
     AudioFormatCategory? ActiveCategoryFilter { get; set; }
     bool OnlyMissingFilter { get; set; }
@@ -471,6 +473,10 @@ public partial class Home
         [
             ContextMenuItem.CmdAsync("Oynat", () => PlayTrackFromActivePlaylistAsync(track), "Enter"),
             ContextMenuItem.Cmd("Hemen Sonraki Çal", () => { AudioEngine.PlayNextInQueue(track); ShowToast($"Sonraki: {track.DisplayTitle}"); }),
+            selected is not null
+                ? ContextMenuItem.Cmd($"Seçili {selected.Count} Parçayı Kuyruğa Ekle", () => { AudioEngine.EnqueueUpNextRange(selected); ShowToast($"{selected.Count} parça kuyruğa eklendi"); })
+                : ContextMenuItem.Cmd("Kuyruğa Ekle (Sıranın Sonuna)", () => { AudioEngine.EnqueueUpNext(track); ShowToast($"Kuyruğa eklendi: {track.DisplayTitle}"); }),
+            ContextMenuItem.Cmd("Parça Bilgisi & GUID...", () => OpenTrackInspector(track)),
             ContextMenuItem.Sep(),
             ContextMenuItem.Section(selected is not null ? $"{selected.Count} Parçayı Playliste Ekle" : "Playliste Ekle")
         ];
@@ -584,6 +590,114 @@ public partial class Home
         }, danger: true, disabled: PlaylistService.Playlists.Count <= 1));
 
         OpenContextMenu(e, pl.Name, items);
+    }
+
+    void OpenCurrentTrackContextMenu(MouseEventArgs e)
+    {
+        var cur = AudioEngine.CurrentTrack;
+        if (cur is null) { OpenHeaderContextMenu(e); return; }
+
+        List<ContextMenuItem> items =
+        [
+            ContextMenuItem.Cmd("Parça Bilgisi & GUID...", () => OpenTrackInspector(cur)),
+            ContextMenuItem.Cmd("Bu Saniyeye Yer İmi Ekle", AddCurrentTrackBookmark, "B", disabled: !AudioEngine.CanSeek || AudioEngine.Duration <= TimeSpan.Zero),
+            ContextMenuItem.Sep(),
+            ContextMenuItem.Section("Playliste Ekle")
+        ];
+        foreach (var pl in PlaylistService.Playlists)
+        {
+            var dst = pl;
+            string? hk = pl.HotkeySlot.HasValue ? $"[{pl.HotkeySlot.Value}]" : null;
+            items.Add(ContextMenuItem.Cmd($"+ {pl.Name}", () => AddSpecificTrackToPlaylist(cur, dst), hk));
+        }
+        items.Add(ContextMenuItem.Sep());
+        items.Add(ContextMenuItem.Cmd("Klasörde Göster", () => WindowHostBridge.OpenInExplorer?.Invoke(cur.FilePath)));
+        items.Add(ContextMenuItem.Cmd("Dosya Yolunu Kopyala", () => { WindowHostBridge.CopyTextToClipboard?.Invoke(cur.FilePath); ShowToast("Yol kopyalandı"); }));
+        OpenContextMenu(e, cur.DisplayTitle, items);
+    }
+
+    void OpenSeekContextMenu(MouseEventArgs e)
+    {
+        var cur = AudioEngine.CurrentTrack;
+        List<ContextMenuItem> items =
+        [
+            ContextMenuItem.Cmd("Bu Saniyeye Yer İmi Ekle", AddCurrentTrackBookmark, "B", disabled: cur is null || !AudioEngine.CanSeek || AudioEngine.Duration <= TimeSpan.Zero),
+            ContextMenuItem.Cmd("A-B Döngüsü (A → B → Temizle)", () => AudioEngine.CycleAbLoop(), disabled: !AudioEngine.CanSeek),
+            ContextMenuItem.Cmd("Başa Sar (00:00)", () => AudioEngine.Seek(TimeSpan.Zero), disabled: !AudioEngine.CanSeek)
+        ];
+
+        if (cur is { Bookmarks.Count: > 0 })
+        {
+            items.Add(ContextMenuItem.Sep());
+            items.Add(ContextMenuItem.Section("Yer İmlerine Atla"));
+            foreach (var bm in cur.Bookmarks.ToList())
+            {
+                double sec = bm.Seconds;
+                string lbl = bm.Label;
+                items.Add(ContextMenuItem.Cmd($"▸ {lbl}", () => AudioEngine.Seek(TimeSpan.FromSeconds(sec))));
+            }
+            items.Add(ContextMenuItem.Sep());
+            items.Add(ContextMenuItem.Section("Yer İmi Sil"));
+            foreach (var bm in cur.Bookmarks.ToList())
+            {
+                double sec = bm.Seconds;
+                string lbl = bm.Label;
+                items.Add(ContextMenuItem.Cmd($"× {lbl} sil", () => { PlaylistService.RemoveTrackBookmark(cur, sec); ShowToast($"Yer imi silindi: {lbl}"); }, danger: true));
+            }
+        }
+        OpenContextMenu(e, "Zaman Çubuğu & Yer İmleri", items);
+    }
+
+    void OpenUpNextContextMenu(MouseEventArgs e)
+    {
+        List<ContextMenuItem> items = [ContextMenuItem.Section($"Sıradaki Çal ({AudioEngine.UpNextQueue.Count})")];
+        for (int i = 0; i < AudioEngine.UpNextQueue.Count && i < 12; i++)
+        {
+            int idx = i;
+            var t = AudioEngine.UpNextQueue[idx];
+            items.Add(ContextMenuItem.CmdAsync($"{idx + 1}. {t.DisplayTitle}", () => AudioEngine.PlayFromUpNextAtAsync(idx), t.FormatBadge));
+        }
+        items.Add(ContextMenuItem.Sep());
+        items.Add(ContextMenuItem.Cmd("Sıradakine Geç", () => _ = AudioEngine.NextAsync(), disabled: AudioEngine.UpNextQueue.Count == 0));
+        items.Add(ContextMenuItem.Cmd("Kuyruğu Temizle", () => { AudioEngine.ClearUpNext(); ShowToast("Sıradaki kuyruğu temizlendi"); }, danger: true, disabled: AudioEngine.UpNextQueue.Count == 0));
+        OpenContextMenu(e, "Sıradaki Çal Kuyruğu", items);
+    }
+
+    void OpenTrackInspector(TrackItem track)
+    {
+        InspectedTrack = track;
+        InspectedGuidDiag = TrackIdentityService.InspectFileGuidStatus(track.FilePath);
+    }
+
+    void CloseTrackInspector()
+    {
+        InspectedTrack = null;
+        InspectedGuidDiag = null;
+    }
+
+    void RestampInspectedTrack()
+    {
+        if (InspectedTrack is null) return;
+        bool isPlayingNow = AudioEngine.CurrentTrack is not null &&
+            string.Equals(AudioEngine.CurrentTrack.FilePath, InspectedTrack.FilePath, StringComparison.OrdinalIgnoreCase);
+        string? g = TrackIdentityService.EnsureTrackGuid(InspectedTrack, writeCommentTag: !isPlayingNow);
+        InspectedGuidDiag = TrackIdentityService.InspectFileGuidStatus(InspectedTrack.FilePath);
+        ShowToast(!string.IsNullOrEmpty(g) ? $"GUID doğrulandı: ⧇{g[..8]}…" : "GUID damgalanamadı");
+    }
+
+    void AddCurrentTrackBookmark()
+    {
+        var cur = AudioEngine.CurrentTrack;
+        if (cur is null || AudioEngine.Duration <= TimeSpan.Zero) return;
+        var bm = PlaylistService.AddTrackBookmark(cur, AudioEngine.Position.TotalSeconds);
+        ShowToast($"Yer imi eklendi: {bm.Label}");
+    }
+
+    static string FormatFileSize(long bytes)
+    {
+        if (bytes < 1024) return $"{bytes} B";
+        if (bytes < 1024 * 1024) return $"{bytes / 1024.0:F1} KB";
+        return $"{bytes / (1024.0 * 1024.0):F2} MB";
     }
 
     void OpenTrackerContextMenu(MouseEventArgs e)
@@ -1187,6 +1301,7 @@ public partial class Home
                 if (key is "m" or "M") ToggleMute();
                 else if (key is "n" or "N") await NextTrackAsync();
                 else if (key is "p" or "P") await PreviousTrackAsync();
+                else if (key is "b" or "B") AddCurrentTrackBookmark();
                 break;
         }
         await InvokeAsync(StateHasChanged);

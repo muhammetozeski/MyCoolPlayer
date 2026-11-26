@@ -422,6 +422,36 @@
         font-size: 10.5px; font-weight: 700; padding: 3px 8px; border-radius: 4px;
         background: @surfStrong; color: @textSecondary;
     }
+    .mcp-stat-pill.ok { background: rgba(34, 197, 94, 0.22); color: #4ADE80; }
+
+    .mcp-seek-track-wrap {
+        position: relative; flex: 1; display: flex; align-items: center;
+    }
+    .mcp-cue-mark {
+        position: absolute; top: 50%; transform: translate(-50%, -50%);
+        width: 5px; height: 12px; padding: 0;
+        border: 1px solid #0B0D12; border-radius: 2px;
+        background: @accent; cursor: pointer; z-index: 3;
+    }
+    .mcp-cue-mark:hover { transform: translate(-50%, -50%) scale(1.25); }
+
+    .mcp-status-pill.queue {
+        border-color: @accent; color: @accent; background: @surfDark;
+        cursor: pointer;
+    }
+    .mcp-status-pill.queue:hover { background: @accent; color: #0B0D12; }
+
+    .mcp-dialog-wide { width: min(440px, calc(100vw - 24px)); }
+    .mcp-insp-rows { display: flex; flex-direction: column; gap: 7px; margin: 10px 0; font-size: 11.5px; }
+    .mcp-insp-row { display: flex; flex-direction: column; gap: 2px; }
+    .mcp-insp-row > span:first-child { font-size: 10px; color: @textMuted; text-transform: uppercase; letter-spacing: 0.4px; }
+    .mcp-insp-val { color: @textSecondary; line-height: 1.35; }
+    .mcp-insp-path {
+        font-family: Consolas, monospace; font-size: 10.5px; color: @primaryLight;
+        background: @surfDark; border: 1px solid @borderDef; border-radius: 4px;
+        padding: 4px 6px; word-break: break-all;
+    }
+    .mcp-insp-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
 
     .mcp-tplay {
         width: 20px; height: 20px;
