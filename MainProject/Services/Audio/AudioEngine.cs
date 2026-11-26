@@ -682,6 +682,19 @@ public static class AudioEngine
         NotifyStateChanged();
     }
 
+    public static float ActiveSleepFadeGain
+    {
+        get
+        {
+            if (_sleepDeadlineUtc is not { } dl) return 1.0f;
+            double rem = (dl - DateTimeOffset.UtcNow).TotalSeconds;
+            if (rem >= 15.0) return 1.0f;
+            if (rem <= 0.0) return 0.0f;
+            float t = (float)(rem / 15.0);
+            return t * t; // Smooth quadratic ear-friendly fade-out over the final 15 seconds
+        }
+    }
+
     static void RecordHistory(TrackItem track)
     {
         _history.RemoveAll(t => string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase));
@@ -1007,7 +1020,7 @@ public static class AudioEngine
 
             float trackGainDb = CurrentTrack?.GainDb ?? 0f;
             float trackGain = MathF.Abs(trackGainDb) >= 0.05f ? MathF.Pow(10f, Math.Clamp(trackGainDb, -12f, 12f) / 20f) : 1.0f;
-            float gain = IsMuted ? 0f : Volume * normGain * trackGain;
+            float gain = IsMuted ? 0f : Volume * normGain * trackGain * ActiveSleepFadeGain;
             bool useLimiter = Settings.SoftLimiterEnabled.Value || Settings.AutoNormalizeLoudness.Value || trackGain > 1.02f;
             if (gain == 0f)
             {

@@ -610,7 +610,10 @@
                     {
                         var desc = FormatCatalog.Describe(cur.Extension);
                         <span class="mcp-fmt-tag cat-@((int)cur.Category)">@cur.FormatBadge</span>
-                        <span class="mcp-now-title" title="@cur.FilePath">@cur.DisplayTitle</span>
+                        <span class="mcp-now-title clickable"
+                              title="Tıkla: Parça adını kopyala · Çift Tık: Parça Bilgisi (@cur.FilePath)"
+                              @onclick="CopyCurrentTrackTitle"
+                              @ondblclick="@(() => OpenTrackInspector(cur))">@cur.DisplayTitle</span>
                         @if (!string.IsNullOrWhiteSpace(cur.Artist))
                         {
                             <span class="mcp-now-artist">@cur.Artist</span>

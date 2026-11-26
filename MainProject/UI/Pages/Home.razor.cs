@@ -793,6 +793,7 @@ public partial class Home
             items.Add(ContextMenuItem.Cmd($"+ {pl.Name}", () => AddSpecificTrackToPlaylist(cur, dst), hk));
         }
         items.Add(ContextMenuItem.Sep());
+        items.Add(ContextMenuItem.Cmd("Parça Adını Kopyala", CopyCurrentTrackTitle));
         items.Add(ContextMenuItem.Cmd("Klasörde Göster", () => WindowHostBridge.OpenInExplorer?.Invoke(cur.FilePath)));
         items.Add(ContextMenuItem.Cmd("Dosya Yolunu Kopyala", () => { WindowHostBridge.CopyTextToClipboard?.Invoke(cur.FilePath); ShowToast("Yol kopyalandı"); }));
         OpenContextMenu(e, cur.DisplayTitle, items);
@@ -1173,7 +1174,15 @@ public partial class Home
     void SetSleepTimer(int? minutes)
     {
         AudioEngine.SetSleepTimerMinutes(minutes);
-        ShowToast(minutes is > 0 ? $"Uyku zamanlayıcısı: {minutes} dk" : "Uyku zamanlayıcısı iptal edildi");
+        ShowToast(minutes is > 0 ? $"Uyku zamanlayıcısı: {minutes} dk (son 15 sn fade-out)" : "Uyku zamanlayıcısı iptal edildi");
+    }
+
+    void CopyCurrentTrackTitle()
+    {
+        if (AudioEngine.CurrentTrack is not { } cur) return;
+        string text = string.IsNullOrWhiteSpace(cur.Artist) ? cur.DisplayTitle : $"{cur.Artist} - {cur.DisplayTitle}";
+        WindowHostBridge.CopyTextToClipboard?.Invoke(text);
+        ShowToast($"Kopyalandı: {text}");
     }
 
     bool ShowSaveEqPresetInput;
