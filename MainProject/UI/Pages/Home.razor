@@ -589,11 +589,14 @@
                             }
                         </span>
 
+                        @{
+                            bool isMember = PlaylistService.ContainsTrack(pl, AudioEngine.CurrentTrack ?? SelectedTrack);
+                        }
                         <button type="button"
-                                class="mcp-pl-add"
-                                title="Çalan veya seçili parçayı bu playliste ekle"
+                                class="mcp-pl-add @(isMember ? "in-pl" : "")"
+                                title="@(isMember ? "Bu playlistte zaten var · Tıkla: Çıkar" : "Çalan veya seçili parçayı bu playliste ekle")"
                                 @onclick:stopPropagation="true"
-                                @onclick="@(() => QuickAddCurrentToPlaylist(pl))">@AppIcons.Plus(12)</button>
+                                @onclick="@(() => ToggleCurrentTrackInPlaylist(pl))">@(isMember ? "✓" : "+")</button>
                     </div>
                 }
             </div>
@@ -661,6 +664,10 @@
                                     <span class="mcp-miss-badge">!</span>
                                 }
                                 <span>@track.DisplayTitle</span>
+                                @if (track.Rating > 0)
+                                {
+                                    <span class="mcp-rating-tag" title="Puan: @track.Rating / 5">★@track.Rating</span>
+                                }
                                 @if (!string.IsNullOrWhiteSpace(track.Artist))
                                 {
                                     <span class="mcp-tartist"> · @track.Artist</span>
@@ -703,16 +710,27 @@
                     <span>@($"{trk.Bpm:F0}") BPM</span>
                     <span>SPD @trk.Speed</span>
                     <span>@trk.ChannelCount CH</span>
+                    @if (trk.ChannelMuted is not null && trk.ChannelMuted.Any(m => m))
+                    {
+                        <button type="button" class="mcp-trk-unmute" @onclick="UnmuteAllTrackerChannels">Tümünü Aç</button>
+                    }
                 </div>
 
                 <div class="mcp-trk-vus">
                     @for (int ch = 0; ch < trk.ChannelLevels.Length; ch++)
                     {
+                        int chIdx = ch;
                         int pct = (int)Math.Clamp(trk.ChannelLevels[ch] * 100f, 0f, 100f);
-                        <div class="mcp-ch-vu">
-                            <span class="mcp-ch-lbl">C@(ch + 1)</span>
-                            <div class="mcp-ch-bar"><div class="mcp-ch-fill" style="width:@(pct)%;"></div></div>
-                        </div>
+                        bool isMuted = trk.ChannelMuted is not null && ch < trk.ChannelMuted.Length && trk.ChannelMuted[ch];
+                        <button type="button" class="mcp-ch-vu @(isMuted ? "muted" : "")"
+                                title="C@(ch + 1) · Sol Tık: Sustur (Mute) · Sağ Tık: Solo"
+                                @onclick="@(() => ToggleTrackerChannelMute(chIdx))"
+                                @oncontextmenu:preventDefault="true"
+                                @oncontextmenu:stopPropagation="true"
+                                @oncontextmenu="@(() => SoloTrackerChannel(chIdx))">
+                            <span class="mcp-ch-lbl">@(isMuted ? $"M{ch + 1}" : $"C{ch + 1}")</span>
+                            <div class="mcp-ch-bar"><div class="mcp-ch-fill" style="width:@(isMuted ? 0 : pct)%;"></div></div>
+                        </button>
                     }
                 </div>
 

@@ -415,6 +415,7 @@ public static class PlaylistService
             "format" => [.. playlist.Tracks.OrderBy(t => t.FormatBadge, StringComparer.OrdinalIgnoreCase).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
             "folder" => [.. playlist.Tracks.OrderBy(t => t.FolderName, StringComparer.CurrentCultureIgnoreCase).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
             "plays" => [.. playlist.Tracks.OrderByDescending(t => t.PlayCount).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
+            "rating" => [.. playlist.Tracks.OrderByDescending(t => t.Rating).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
             "duration" => [.. playlist.Tracks.OrderByDescending(t => t.DurationSeconds).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
             "shuffle" => ShuffleList(playlist.Tracks),
             _ => playlist.Tracks
@@ -551,6 +552,51 @@ public static class PlaylistService
                     (!string.IsNullOrWhiteSpace(track.TrackGuid) && string.Equals(t.TrackGuid, track.TrackGuid, StringComparison.OrdinalIgnoreCase));
                 if (same && t.Bookmarks.RemoveAll(b => Math.Abs(b.Seconds - seconds) < 0.5) > 0)
                     dirty = true;
+            }
+            if (dirty) SavePlaylist(pl);
+        }
+        NotifyChanged();
+    }
+
+    public static bool ContainsTrack(PlaylistDocument playlist, TrackItem? track)
+    {
+        if (track is null) return false;
+        return playlist.Tracks.Any(t =>
+            string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase) ||
+            (!string.IsNullOrWhiteSpace(track.TrackGuid) && string.Equals(t.TrackGuid, track.TrackGuid, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    /// <summary>Toggles a track inside a playlist (returns true if added, false if removed).</summary>
+    public static bool ToggleTrackInPlaylist(PlaylistDocument playlist, TrackItem track)
+    {
+        int existingIdx = playlist.Tracks.FindIndex(t =>
+            string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase) ||
+            (!string.IsNullOrWhiteSpace(track.TrackGuid) && string.Equals(t.TrackGuid, track.TrackGuid, StringComparison.OrdinalIgnoreCase)));
+        if (existingIdx >= 0)
+        {
+            RemoveTrackAt(playlist, existingIdx);
+            return false;
+        }
+        AddTrack(playlist, track);
+        return true;
+    }
+
+    public static void SetTrackRating(TrackItem track, int rating)
+    {
+        int clamped = Math.Clamp(rating, 0, 5);
+        track.Rating = clamped;
+        foreach (var pl in _playlists)
+        {
+            bool dirty = false;
+            foreach (var t in pl.Tracks)
+            {
+                bool same = string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase) ||
+                    (!string.IsNullOrWhiteSpace(track.TrackGuid) && string.Equals(t.TrackGuid, track.TrackGuid, StringComparison.OrdinalIgnoreCase));
+                if (same)
+                {
+                    t.Rating = clamped;
+                    dirty = true;
+                }
             }
             if (dirty) SavePlaylist(pl);
         }
@@ -717,6 +763,7 @@ public static class PlaylistService
                 Artist = t.Artist,
                 DurationSeconds = t.DurationSeconds,
                 PlayCount = t.PlayCount,
+                Rating = t.Rating,
                 Bookmarks = t.Bookmarks.Count > 0 ? t.Bookmarks : null
             };
             sb.AppendLine(JsonSerializer.Serialize(entry, CompactJson));
@@ -844,6 +891,7 @@ public static class PlaylistService
                 if (!string.IsNullOrWhiteSpace(entry.Artist)) item.Artist = entry.Artist;
                 if (entry.DurationSeconds > 0) item.DurationSeconds = entry.DurationSeconds;
                 if (entry.PlayCount > 0) item.PlayCount = entry.PlayCount;
+                if (entry.Rating is >= 1 and <= 5) item.Rating = entry.Rating;
                 if (entry.Bookmarks is { Count: > 0 })
                     item.Bookmarks = [.. entry.Bookmarks.OrderBy(b => b.Seconds)];
                 item.TrackGuid = entry.TrackGuid;

@@ -78,6 +78,54 @@ internal static class OpenMptNative
     [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
     public static extern int openmpt_module_select_subsong(IntPtr mod, int subsong);
 
+    [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+    public static extern IntPtr openmpt_module_ext_create_from_memory(
+        byte[] filedata, UIntPtr filesize,
+        IntPtr logfunc, IntPtr loguser,
+        IntPtr errfunc, IntPtr erruser,
+        out int error, out IntPtr error_message,
+        IntPtr ctls);
+
+    [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+    public static extern void openmpt_module_ext_destroy(IntPtr modExt);
+
+    [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+    public static extern IntPtr openmpt_module_ext_get_module(IntPtr modExt);
+
+    [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int openmpt_module_ext_get_interface(
+        IntPtr modExt,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string interfaceId,
+        ref OpenMptInteractiveInterface iface,
+        UIntPtr interfaceSize);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    public delegate int SetChannelMuteDelegate(IntPtr modExt, int channel, int mute);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    public delegate int GetChannelMuteDelegate(IntPtr modExt, int channel);
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct OpenMptInteractiveInterface
+    {
+        public IntPtr set_current_speed;
+        public IntPtr set_current_tempo;
+        public IntPtr set_tempo_factor;
+        public IntPtr get_tempo_factor;
+        public IntPtr set_pitch_factor;
+        public IntPtr get_pitch_factor;
+        public IntPtr set_global_volume;
+        public IntPtr get_global_volume;
+        public IntPtr set_channel_volume;
+        public IntPtr get_channel_volume;
+        public IntPtr set_channel_mute_status;
+        public IntPtr get_channel_mute_status;
+        public IntPtr set_instrument_mute_status;
+        public IntPtr get_instrument_mute_status;
+        public IntPtr play_note;
+        public IntPtr stop_note;
+    }
+
     public static string GetMetadataString(IntPtr mod, string key)
     {
         IntPtr ptr = openmpt_module_get_metadata(mod, key);
@@ -99,7 +147,10 @@ internal static class OpenMptNative
 public sealed class OpenMptStream : IAudioTrackStream
 {
     readonly object _sync = new();
+    IntPtr _extModule;
     IntPtr _module;
+    OpenMptNative.SetChannelMuteDelegate? _setChannelMute;
+    OpenMptNative.GetChannelMuteDelegate? _getChannelMute;
     bool _disposed;
     bool _ended;
     TimeSpan _duration;
@@ -136,17 +187,47 @@ public sealed class OpenMptStream : IAudioTrackStream
     public OpenMptStream(string filePath)
     {
         byte[] data = File.ReadAllBytes(filePath);
-        _module = OpenMptNative.openmpt_module_create_from_memory2(
-            data, (UIntPtr)data.Length,
-            IntPtr.Zero, IntPtr.Zero,
-            IntPtr.Zero, IntPtr.Zero,
-            out int err, out IntPtr errMsg, IntPtr.Zero);
+        try
+        {
+            _extModule = OpenMptNative.openmpt_module_ext_create_from_memory(
+                data, (UIntPtr)data.Length,
+                IntPtr.Zero, IntPtr.Zero,
+                IntPtr.Zero, IntPtr.Zero,
+                out _, out IntPtr extErrMsg, IntPtr.Zero);
+            if (extErrMsg != IntPtr.Zero) OpenMptNative.openmpt_free_string(extErrMsg);
+            if (_extModule != IntPtr.Zero)
+            {
+                _module = OpenMptNative.openmpt_module_ext_get_module(_extModule);
+                var iface = new OpenMptNative.OpenMptInteractiveInterface();
+                if (OpenMptNative.openmpt_module_ext_get_interface(_extModule, "interactive", ref iface, (UIntPtr)Marshal.SizeOf<OpenMptNative.OpenMptInteractiveInterface>()) != 0)
+                {
+                    if (iface.set_channel_mute_status != IntPtr.Zero)
+                        _setChannelMute = Marshal.GetDelegateForFunctionPointer<OpenMptNative.SetChannelMuteDelegate>(iface.set_channel_mute_status);
+                    if (iface.get_channel_mute_status != IntPtr.Zero)
+                        _getChannelMute = Marshal.GetDelegateForFunctionPointer<OpenMptNative.GetChannelMuteDelegate>(iface.get_channel_mute_status);
+                }
+            }
+        }
+        catch
+        {
+            _extModule = IntPtr.Zero;
+            _module = IntPtr.Zero;
+        }
 
         if (_module == IntPtr.Zero)
         {
-            string msg = errMsg != IntPtr.Zero ? Marshal.PtrToStringUTF8(errMsg) ?? $"error {err}" : $"error {err}";
-            if (errMsg != IntPtr.Zero) OpenMptNative.openmpt_free_string(errMsg);
-            throw new InvalidDataException($"libopenmpt failed to open '{Path.GetFileName(filePath)}': {msg}");
+            _module = OpenMptNative.openmpt_module_create_from_memory2(
+                data, (UIntPtr)data.Length,
+                IntPtr.Zero, IntPtr.Zero,
+                IntPtr.Zero, IntPtr.Zero,
+                out int err, out IntPtr errMsg, IntPtr.Zero);
+
+            if (_module == IntPtr.Zero)
+            {
+                string msg = errMsg != IntPtr.Zero ? Marshal.PtrToStringUTF8(errMsg) ?? $"error {err}" : $"error {err}";
+                if (errMsg != IntPtr.Zero) OpenMptNative.openmpt_free_string(errMsg);
+                throw new InvalidDataException($"libopenmpt failed to open '{Path.GetFileName(filePath)}': {msg}");
+            }
         }
 
         // High-quality 8-tap sinc interpolation + crisp stereo separation
@@ -219,6 +300,46 @@ public sealed class OpenMptStream : IAudioTrackStream
         }
     }
 
+    public bool ToggleChannelMute(int channel)
+    {
+        lock (_sync)
+        {
+            if (_disposed || _extModule == IntPtr.Zero || _setChannelMute is null || _getChannelMute is null) return false;
+            if (channel < 0 || channel >= _channelCount) return false;
+            int cur = _getChannelMute(_extModule, channel);
+            return _setChannelMute(_extModule, channel, cur == 0 ? 1 : 0) != 0;
+        }
+    }
+
+    public bool SoloChannel(int channel)
+    {
+        lock (_sync)
+        {
+            if (_disposed || _extModule == IntPtr.Zero || _setChannelMute is null || _getChannelMute is null) return false;
+            if (channel < 0 || channel >= _channelCount) return false;
+            bool alreadySolo = true;
+            for (int c = 0; c < _channelCount; c++)
+            {
+                bool muted = _getChannelMute(_extModule, c) != 0;
+                if (c == channel && muted) { alreadySolo = false; break; }
+                if (c != channel && !muted) { alreadySolo = false; break; }
+            }
+            for (int c = 0; c < _channelCount; c++)
+                _setChannelMute(_extModule, c, alreadySolo ? 0 : (c == channel ? 0 : 1));
+            return true;
+        }
+    }
+
+    public void UnmuteAllChannels()
+    {
+        lock (_sync)
+        {
+            if (_disposed || _extModule == IntPtr.Zero || _setChannelMute is null) return;
+            for (int c = 0; c < _channelCount; c++)
+                _setChannelMute(_extModule, c, 0);
+        }
+    }
+
     public TrackerSnapshot? GetTrackerSnapshot()
     {
         lock (_sync)
@@ -234,10 +355,12 @@ public sealed class OpenMptStream : IAudioTrackStream
             int visibleChannels = Math.Min(_channelCount, 12);
             string[] cells = new string[visibleChannels];
             float[] levels = new float[visibleChannels];
+            bool[] muted = new bool[visibleChannels];
             for (int ch = 0; ch < visibleChannels; ch++)
             {
                 cells[ch] = OpenMptNative.FormatCell(_module, pattern, row, ch);
                 levels[ch] = OpenMptNative.openmpt_module_get_current_channel_vu_mono(_module, ch);
+                muted[ch] = _extModule != IntPtr.Zero && _getChannelMute is not null && _getChannelMute(_extModule, ch) != 0;
             }
 
             // Build 9-row scrolling pattern matrix (-4..+4 around current row)
@@ -255,7 +378,7 @@ public sealed class OpenMptStream : IAudioTrackStream
             return new TrackerSnapshot(
                 _trackerType, _songTitle, _comments,
                 order, _totalOrders, pattern, row, rows,
-                _channelCount, bpm, speed, cells, levels, [.. rowViews]);
+                _channelCount, bpm, speed, cells, levels, [.. rowViews], muted);
         }
     }
 
@@ -265,7 +388,13 @@ public sealed class OpenMptStream : IAudioTrackStream
         {
             if (_disposed) return;
             _disposed = true;
-            if (_module != IntPtr.Zero)
+            if (_extModule != IntPtr.Zero)
+            {
+                OpenMptNative.openmpt_module_ext_destroy(_extModule);
+                _extModule = IntPtr.Zero;
+                _module = IntPtr.Zero;
+            }
+            else if (_module != IntPtr.Zero)
             {
                 OpenMptNative.openmpt_module_destroy(_module);
                 _module = IntPtr.Zero;

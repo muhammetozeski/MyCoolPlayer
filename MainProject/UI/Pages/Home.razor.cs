@@ -89,8 +89,9 @@ public partial class Home
 
     AudioFormatCategory? ActiveCategoryFilter { get; set; }
     bool OnlyMissingFilter { get; set; }
-    bool HasActiveTrackFilter => ActiveCategoryFilter is not null || OnlyMissingFilter;
-    string ActiveTrackFilterLabel => OnlyMissingFilter ? "Eksik" : (ActiveCategoryFilter is { } c ? GetCategoryShortName(c) : string.Empty);
+    bool OnlyHighRatedFilter { get; set; }
+    bool HasActiveTrackFilter => ActiveCategoryFilter is not null || OnlyMissingFilter || OnlyHighRatedFilter;
+    string ActiveTrackFilterLabel => OnlyMissingFilter ? "Eksik" : (OnlyHighRatedFilter ? "★4+" : (ActiveCategoryFilter is { } c ? GetCategoryShortName(c) : string.Empty));
 
     ContextMenuState? ActiveContextMenu { get; set; }
 
@@ -480,6 +481,7 @@ public partial class Home
             ContextMenuItem.Cmd("Codec2 / Telekom", () => SetCategoryFilter(AudioFormatCategory.Telecom), isChecked: ActiveCategoryFilter == AudioFormatCategory.Telecom),
             ContextMenuItem.Cmd("Kayıpsız (FLAC/WAV)", () => SetCategoryFilter(AudioFormatCategory.Lossless), isChecked: ActiveCategoryFilter == AudioFormatCategory.Lossless),
             ContextMenuItem.Cmd("Yalnızca Eksik Parçalar", () => SetMissingOnlyFilter(true), isChecked: OnlyMissingFilter),
+            ContextMenuItem.Cmd("Yüksek Puanlılar (★4+)", () => SetHighRatedOnlyFilter(true), isChecked: OnlyHighRatedFilter),
             ContextMenuItem.Sep(),
             ContextMenuItem.Section("Listeyi Sırala"),
             ContextMenuItem.Cmd("Ada Göre (A–Z)", () => { if (pl is not null) PlaylistService.SortTracks(pl, "title-asc"); }, disabled: pl is null),
@@ -487,6 +489,7 @@ public partial class Home
             ContextMenuItem.Cmd("Sanatçıya Göre", () => { if (pl is not null) PlaylistService.SortTracks(pl, "artist"); }, disabled: pl is null),
             ContextMenuItem.Cmd("Formata Göre", () => { if (pl is not null) PlaylistService.SortTracks(pl, "format"); }, disabled: pl is null),
             ContextMenuItem.Cmd("Klasöre Göre", () => { if (pl is not null) PlaylistService.SortTracks(pl, "folder"); }, disabled: pl is null),
+            ContextMenuItem.Cmd("Puana Göre (★5→★1)", () => { if (pl is not null) PlaylistService.SortTracks(pl, "rating"); }, disabled: pl is null),
             ContextMenuItem.Cmd("En Çok Dinlenenler", () => { if (pl is not null) PlaylistService.SortTracks(pl, "plays"); }, disabled: pl is null),
             ContextMenuItem.Cmd("Süreye Göre (Uzundan Kısaya)", () => { if (pl is not null) PlaylistService.SortTracks(pl, "duration"); }, disabled: pl is null),
             ContextMenuItem.Cmd("Kalıcı Karıştır", () => { if (pl is not null) { PlaylistService.SortTracks(pl, "shuffle"); ShowToast("Liste karıştırıldı"); } }, disabled: pl is null),
@@ -541,6 +544,16 @@ public partial class Home
         {
             items.Add(ContextMenuItem.Cmd($"Seçili {selected.Count} Parçadan Yeni Playlist", CreatePlaylistFromSelectedTracks));
         }
+
+        items.Add(ContextMenuItem.Sep());
+        items.Add(ContextMenuItem.Section("Puan Ver (Ctrl+1–5)"));
+        for (int stars = 5; stars >= 1; stars--)
+        {
+            int s = stars;
+            items.Add(ContextMenuItem.Cmd(new string('★', s) + new string('☆', 5 - s), () => RateTrackOrSelection(track, s), $"Ctrl+{s}", isChecked: track.Rating == s));
+        }
+        if (track.Rating > 0)
+            items.Add(ContextMenuItem.Cmd("Puanı Temizle", () => RateTrackOrSelection(track, 0), "Ctrl+0"));
 
         items.Add(ContextMenuItem.Sep());
         if (track.IsMissing)
@@ -1125,6 +1138,56 @@ public partial class Home
         else PlaylistService.SetHotkeySlot(pl, next);
     }
 
+    void ToggleCurrentTrackInPlaylist(PlaylistDocument target)
+    {
+        TrackItem? candidate = AudioEngine.CurrentTrack ?? SelectedTrack;
+        if (candidate is null) { ShowToast("Önce bir parça seç veya çal"); return; }
+        bool added = PlaylistService.ToggleTrackInPlaylist(target, candidate);
+        ShowToast(added ? $"'{candidate.DisplayTitle}' → {target.Name}" : $"'{candidate.DisplayTitle}' ← {target.Name} çıkarıldı");
+    }
+
+    void RateTrackOrSelection(TrackItem fallback, int stars)
+    {
+        if (PlaylistService.SelectedTracks.Count > 1 && PlaylistService.IsTrackSelected(fallback))
+        {
+            foreach (var t in PlaylistService.SelectedTracks.ToList())
+                PlaylistService.SetTrackRating(t, stars);
+            ShowToast(stars > 0 ? $"{PlaylistService.SelectedTracks.Count} parçaya ★{stars} verildi" : "Puanlar temizlendi");
+        }
+        else
+        {
+            PlaylistService.SetTrackRating(fallback, stars);
+            ShowToast(stars > 0 ? $"★{stars}: {fallback.DisplayTitle}" : "Puan temizlendi");
+        }
+    }
+
+    void ToggleTrackerChannelMute(int ch)
+    {
+        if (AudioEngine.ToggleTrackerChannelMute(ch))
+        {
+            LiveTracker = AudioEngine.GetTrackerSnapshot();
+            StateHasChanged();
+        }
+    }
+
+    void SoloTrackerChannel(int ch)
+    {
+        if (AudioEngine.SoloTrackerChannel(ch))
+        {
+            LiveTracker = AudioEngine.GetTrackerSnapshot();
+            ShowToast($"Kanal C{ch + 1} Solo");
+            StateHasChanged();
+        }
+    }
+
+    void UnmuteAllTrackerChannels()
+    {
+        AudioEngine.UnmuteAllTrackerChannels();
+        LiveTracker = AudioEngine.GetTrackerSnapshot();
+        ShowToast("Tüm Tracker kanalları açıldı");
+        StateHasChanged();
+    }
+
     void QuickAddCurrentToPlaylist(PlaylistDocument target)
     {
         TrackItem? candidate = AudioEngine.CurrentTrack ?? SelectedTrack;
@@ -1164,13 +1227,21 @@ public partial class Home
     {
         ActiveCategoryFilter = category;
         OnlyMissingFilter = false;
+        OnlyHighRatedFilter = false;
         RefreshFilteredTracks();
     }
 
     void SetMissingOnlyFilter(bool on)
     {
         OnlyMissingFilter = on;
-        if (on) ActiveCategoryFilter = null;
+        if (on) { ActiveCategoryFilter = null; OnlyHighRatedFilter = false; }
+        RefreshFilteredTracks();
+    }
+
+    void SetHighRatedOnlyFilter(bool on)
+    {
+        OnlyHighRatedFilter = on;
+        if (on) { ActiveCategoryFilter = null; OnlyMissingFilter = false; }
         RefreshFilteredTracks();
     }
 
@@ -1178,6 +1249,7 @@ public partial class Home
     {
         ActiveCategoryFilter = null;
         OnlyMissingFilter = false;
+        OnlyHighRatedFilter = false;
         RefreshFilteredTracks();
     }
 
@@ -1435,6 +1507,18 @@ public partial class Home
     [JSInvokable]
     public async Task HandleGlobalKey(string code, string key, bool ctrl, bool shift)
     {
+        if (ctrl && key is { Length: 1 } && key[0] is >= '0' and <= '5')
+        {
+            int stars = key[0] - '0';
+            var target = AudioEngine.CurrentTrack ?? SelectedTrack;
+            if (target is not null)
+            {
+                RateTrackOrSelection(target, stars);
+                await InvokeAsync(StateHasChanged);
+            }
+            return;
+        }
+
         if (ctrl && key is "k" or "K")
         {
             if (CommandPaletteOpen) CloseCommandPalette();
@@ -1528,6 +1612,7 @@ public partial class Home
         {
             var t = ActivePlaylist.Tracks[i];
             if (OnlyMissingFilter && !t.IsMissing) continue;
+            if (OnlyHighRatedFilter && t.Rating < 4) continue;
             if (ActiveCategoryFilter is { } cat && t.Category != cat) continue;
             if (q.Length > 0 &&
                 !t.DisplayTitle.Contains(q, StringComparison.OrdinalIgnoreCase) &&

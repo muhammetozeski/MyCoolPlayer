@@ -36,6 +36,9 @@ public sealed class PlaylistEntry
     [JsonPropertyName("pc")]
     public int PlayCount { get; set; }
 
+    [JsonPropertyName("rt")]
+    public int Rating { get; set; }
+
     [JsonPropertyName("bm")]
     public List<TrackCueBookmark>? Bookmarks { get; set; }
 

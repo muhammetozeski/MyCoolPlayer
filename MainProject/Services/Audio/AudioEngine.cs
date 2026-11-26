@@ -141,6 +141,10 @@ public static class AudioEngine
         int next = (CurrentSubsong + delta + count) % count;
         return SelectSubsong(next);
     }
+
+    public static bool ToggleTrackerChannelMute(int ch) => _activeStream?.ToggleChannelMute(ch) ?? false;
+    public static bool SoloTrackerChannel(int ch) => _activeStream?.SoloChannel(ch) ?? false;
+    public static void UnmuteAllTrackerChannels() => _activeStream?.UnmuteAllChannels();
     public static TrackerSnapshot? GetTrackerSnapshot() => _activeStream?.GetTrackerSnapshot();
 
     public static event Action? StateChanged;

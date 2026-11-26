@@ -376,9 +376,29 @@
         border-radius: 4px; border: 1px solid @borderDef;
         background: @surfDark; color: @textSecondary;
         cursor: pointer; padding: 0; flex-shrink: 0;
+        font-size: 12px; font-weight: 800; line-height: 1;
         display: inline-flex; align-items: center; justify-content: center;
     }
     .mcp-pl-add:hover { background: @primary; border-color: @primary; color: #FFFFFF; }
+    .mcp-pl-add.in-pl { background: rgba(34, 197, 94, 0.22); border-color: #22C55E; color: #4ADE80; }
+    .mcp-pl-add.in-pl:hover { background: rgba(239, 68, 68, 0.28); border-color: @error; color: #FCA5A5; }
+    .mcp-rating-tag {
+        margin-left: 5px; font-size: 10px; font-weight: 800; color: @accent;
+        letter-spacing: 0.2px;
+    }
+    .mcp-trk-unmute {
+        margin-left: auto; height: 18px; padding: 0 7px; border-radius: 3px;
+        border: 1px solid @accent; background: @surfDark; color: @accent;
+        font-size: 10px; font-weight: 700; cursor: pointer;
+    }
+    .mcp-trk-unmute:hover { background: @accent; color: #0B0D12; }
+    button.mcp-ch-vu {
+        border: 1px solid transparent; background: transparent; padding: 1px 3px;
+        border-radius: 3px; cursor: pointer; color: inherit; font-family: inherit;
+    }
+    button.mcp-ch-vu:hover { background: @surfNormal; border-color: @borderDef; }
+    button.mcp-ch-vu.muted { opacity: 0.45; }
+    button.mcp-ch-vu.muted .mcp-ch-lbl { color: @error; font-weight: 800; }
 
     /* Compact 30px Track Rows */
     .mcp-trow {
