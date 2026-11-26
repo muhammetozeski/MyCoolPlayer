@@ -151,12 +151,77 @@ public static class AudioEngine
     public static event Action<TrackItem>? TrackStarted;
     public static event Action<TrackItem>? MissingTrackEncountered;
 
+    public sealed record AudioDeviceOption(string Id, string Name);
+
+    public static float CrossfadeSeconds
+    {
+        get => Math.Clamp(Settings.CrossfadeSeconds.Value, 0f, 3f);
+        set
+        {
+            Settings.CrossfadeSeconds.Value = Math.Clamp(value, 0f, 3f);
+            ApplicationServices.SaveSettings();
+            NotifyStateChanged();
+        }
+    }
+
+    public static string SelectedOutputDeviceId => Settings.AudioOutputDeviceId.Value ?? string.Empty;
+
+    public static List<AudioDeviceOption> GetOutputDevices()
+    {
+        List<AudioDeviceOption> list = [new("", Strings.DefaultAudioDevice)];
+        if (!OperatingSystem.IsWindows()) return list;
+        try
+        {
+            using var enumerator = new MMDeviceEnumerator();
+            foreach (var dev in enumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active))
+            {
+                using (dev)
+                {
+                    list.Add(new(dev.ID, dev.FriendlyName));
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Log($"EnumerateAudioEndPoints failed: {ex.Message}", isRun: IsLogEnabled);
+        }
+        return list;
+    }
+
+    public static bool SetOutputDevice(string? deviceId)
+    {
+        string normalized = deviceId?.Trim() ?? string.Empty;
+        Settings.AudioOutputDeviceId.Value = normalized;
+        ApplicationServices.SaveSettings();
+
+        lock (DeviceLock)
+        {
+            if (_outputDevice is not null)
+            {
+                try { _outputDevice.Stop(); } catch { }
+                try { _outputDevice.Dispose(); } catch { }
+                _outputDevice = null;
+            }
+        }
+
+        if (IsPlaying || _activeStream is not null)
+            EnsureOutputDeviceRunning();
+
+        NotifyStateChanged();
+        return true;
+    }
+
     public static void Initialize()
     {
         MasterPipe.Volume = Math.Clamp(Settings.Volume.Value, 0f, 1.5f);
         MasterPipe.IsMuted = Settings.IsMuted.Value;
         MasterPipe.PlaybackSpeed = Math.Clamp(Settings.PlaybackSpeed.Value, 0.5f, 2.0f);
-        Equalizer.LoadFromSettings(Settings.EqEnabled.Value, Settings.EqPresetName.Value, Settings.EqBandGains.Value);
+        Equalizer.LoadFromSettings(
+            Settings.EqEnabled.Value,
+            Settings.EqPresetName.Value,
+            Settings.EqBandGains.Value,
+            Settings.EqPreampDb.Value,
+            Settings.StereoBalance.Value);
         MasterPipe.StreamEnded += OnActiveStreamEnded;
         MasterPipe.StreamFaulted += OnActiveStreamFaulted;
     }
@@ -174,7 +239,31 @@ public static class AudioEngine
 
             try
             {
-                var wasapi = new WasapiOut(AudioClientShareMode.Shared, useEventSync: false, latency: 65);
+                WasapiOut wasapi;
+                string preferredId = Settings.AudioOutputDeviceId.Value;
+                if (!string.IsNullOrWhiteSpace(preferredId) && OperatingSystem.IsWindows())
+                {
+                    MMDevice? selected = null;
+                    try
+                    {
+                        using var enumerator = new MMDeviceEnumerator();
+                        selected = enumerator.GetDevice(preferredId);
+                        if (selected.State != DeviceState.Active)
+                        {
+                            selected.Dispose();
+                            selected = null;
+                        }
+                    }
+                    catch { selected = null; }
+
+                    wasapi = selected is not null
+                        ? new WasapiOut(selected, AudioClientShareMode.Shared, useEventSync: false, latency: 65)
+                        : new WasapiOut(AudioClientShareMode.Shared, useEventSync: false, latency: 65);
+                }
+                else
+                {
+                    wasapi = new WasapiOut(AudioClientShareMode.Shared, useEventSync: false, latency: 65);
+                }
                 wasapi.Init(MasterPipe);
                 wasapi.Play();
                 _outputDevice = wasapi;
@@ -228,23 +317,29 @@ public static class AudioEngine
         _loadCts = cts;
 
         TrackItem? previousTrack = CurrentTrack;
-        // Immediately detach old stream so it can NEVER fire a late StreamEnded event during load
-        IAudioTrackStream? detached = MasterPipe.SwapStream(null, playing: false);
-        _activeStream = null;
-        if (detached is not null)
+        float crossfadeSec = CrossfadeSeconds;
+        bool useCrossfade = crossfadeSec >= 0.25f && IsPlaying && _activeStream is not null;
+
+        if (!useCrossfade)
         {
-            _ = Task.Run(() =>
+            // Immediately detach old stream so it can NEVER fire a late StreamEnded event during load
+            IAudioTrackStream? detached = MasterPipe.SwapStream(null, playing: false);
+            _activeStream = null;
+            if (detached is not null)
             {
-                try { detached.Dispose(); } catch { }
-                // Now that the previous file handle is closed, safely stamp its Comment tag if still needed
-                if (previousTrack is not null && Settings.AutoStampGuid.Value)
-                    TrackIdentityService.EnsureTrackGuid(previousTrack, writeCommentTag: true);
-            });
+                _ = Task.Run(() =>
+                {
+                    try { detached.Dispose(); } catch { }
+                    // Now that the previous file handle is closed, safely stamp its Comment tag if still needed
+                    if (previousTrack is not null && Settings.AutoStampGuid.Value)
+                        TrackIdentityService.EnsureTrackGuid(previousTrack, writeCommentTag: true);
+                });
+            }
         }
 
         CurrentTrack = track;
         IsLoading = true;
-        IsPlaying = false;
+        if (!useCrossfade) IsPlaying = false;
         LastError = null;
         NotifyStateChanged();
 
@@ -261,9 +356,17 @@ public static class AudioEngine
                 return false;
             }
 
-            IAudioTrackStream? previous = MasterPipe.SwapStream(newStream, playing: true);
+            IAudioTrackStream? previous = MasterPipe.SwapStream(newStream, playing: true, crossfadeSeconds: useCrossfade ? crossfadeSec : 0f);
             _activeStream = newStream;
-            previous?.Dispose();
+            if (previous is not null)
+            {
+                _ = Task.Run(() =>
+                {
+                    try { previous.Dispose(); } catch { }
+                    if (previousTrack is not null && Settings.AutoStampGuid.Value)
+                        TrackIdentityService.EnsureTrackGuid(previousTrack, writeCommentTag: true);
+                });
+            }
 
             if (newStream.Duration > TimeSpan.Zero)
                 track.DurationSeconds = newStream.Duration.TotalSeconds;
@@ -547,7 +650,11 @@ public static class AudioEngine
     {
         readonly object _streamLock = new();
         IAudioTrackStream? _current;
+        IAudioTrackStream? _fadingOut;
+        int _crossfadeTotalFrames;
+        int _crossfadeRemainingFrames;
         float[] _mixBuf = new float[8192];
+        float[] _fadeBuf = new float[8192];
         float[] _speedSrcBuf = new float[16384];
         volatile bool _playing;
         bool _endNotified;
@@ -570,14 +677,36 @@ public static class AudioEngine
             lock (_streamLock) _fadeRemainingFrames = AntiPopFadeFrames;
         }
 
-        public IAudioTrackStream? SwapStream(IAudioTrackStream? next, bool playing)
+        public IAudioTrackStream? SwapStream(IAudioTrackStream? next, bool playing, float crossfadeSeconds = 0f)
         {
+            IAudioTrackStream? toDisposeImmediately = null;
             lock (_streamLock)
             {
                 IAudioTrackStream? previous = _current;
                 _current = next;
                 _playing = playing;
                 _endNotified = false;
+
+                if (playing && next is not null && previous is not null && crossfadeSeconds >= 0.25f)
+                {
+                    // Finish any older fading-out stream before assigning the new outgoing stream
+                    toDisposeImmediately = _fadingOut;
+                    _fadingOut = previous;
+                    _crossfadeTotalFrames = Math.Max(AntiPopFadeFrames, (int)(crossfadeSeconds * AppConstants.MasterSampleRate));
+                    _crossfadeRemainingFrames = _crossfadeTotalFrames;
+                    _fadeRemainingFrames = 0;
+                    return toDisposeImmediately;
+                }
+
+                // No crossfade: dispose any active fade-out in background and return previous
+                if (_fadingOut is not null)
+                {
+                    var oldFade = _fadingOut;
+                    _fadingOut = null;
+                    _crossfadeRemainingFrames = 0;
+                    _ = Task.Run(() => { try { oldFade.Dispose(); } catch { } });
+                }
+
                 if (playing) _fadeRemainingFrames = AntiPopFadeFrames;
                 LastRms = 0f;
                 LastPeak = 0f;
@@ -612,6 +741,7 @@ public static class AudioEngine
             int read = 0;
             IAudioTrackStream? endedStream = null;
             IAudioTrackStream? faultedStream = null;
+            IAudioTrackStream? completedFadeStream = null;
             Exception? faultEx = null;
 
             lock (_streamLock)
@@ -672,7 +802,43 @@ public static class AudioEngine
                         faultEx = ex;
                     }
                 }
+
+                // Dual-stream seamless crossfade mix (outgoing fades out while incoming fades in)
+                if (_fadingOut is not null && _crossfadeRemainingFrames > 0)
+                {
+                    if (_fadeBuf.Length < floatCount) _fadeBuf = new float[floatCount];
+                    int fadeRead = 0;
+                    try { fadeRead = _fadingOut.Read(_fadeBuf, 0, floatCount); } catch { fadeRead = 0; }
+                    if (fadeRead < floatCount) Array.Clear(_fadeBuf, fadeRead, floatCount - fadeRead);
+
+                    int total = Math.Max(1, _crossfadeTotalFrames);
+                    int frames = Math.Max(read, fadeRead) / 2;
+                    for (int f = 0; f < frames; f++)
+                    {
+                        float outGain = _crossfadeRemainingFrames > 0 ? (float)_crossfadeRemainingFrames / total : 0f;
+                        float inGain = 1f - outGain;
+                        if (_crossfadeRemainingFrames > 0) _crossfadeRemainingFrames--;
+                        int idx = f * 2;
+                        float inL = idx < read ? _mixBuf[idx] : 0f;
+                        float inR = idx + 1 < read ? _mixBuf[idx + 1] : 0f;
+                        float outL = float.IsFinite(_fadeBuf[idx]) ? _fadeBuf[idx] : 0f;
+                        float outR = float.IsFinite(_fadeBuf[idx + 1]) ? _fadeBuf[idx + 1] : 0f;
+                        _mixBuf[idx] = inL * inGain + outL * outGain;
+                        _mixBuf[idx + 1] = inR * inGain + outR * outGain;
+                    }
+                    read = Math.Max(read, fadeRead);
+
+                    if (_crossfadeRemainingFrames <= 0 || fadeRead == 0)
+                    {
+                        completedFadeStream = _fadingOut;
+                        _fadingOut = null;
+                        _crossfadeRemainingFrames = 0;
+                    }
+                }
             }
+
+            if (completedFadeStream is not null)
+                _ = Task.Run(() => { try { completedFadeStream.Dispose(); } catch { } });
 
             if (read < floatCount)
                 Array.Clear(_mixBuf, read, floatCount - read);

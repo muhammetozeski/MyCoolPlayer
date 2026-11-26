@@ -87,6 +87,7 @@ public partial class Home
     string NoteEditValue { get; set; } = string.Empty;
     bool ShortcutsModalOpen { get; set; }
     string[] AvailableSoundFonts => Services.Audio.Decoders.MidiSynthStream.GetAvailableSoundFonts();
+    List<AudioEngine.AudioDeviceOption> AvailableOutputDevices { get; set; } = [];
 
     sealed record PaletteEntry(string Kind, string Title, string Subtitle, Func<Task> Run);
 
@@ -146,6 +147,9 @@ public partial class Home
             WindowHostBridge.DebugKeyDispatched += HandleDebugKeyDispatched;
             ProcessStartupCommandLineArgs();
         }
+
+        if (ActivePanelId == LayoutService.PanelSettings)
+            AvailableOutputDevices = AudioEngine.GetOutputDevices();
 
         RefreshFilteredTracks();
     }
@@ -1041,6 +1045,57 @@ public partial class Home
             AudioEngine.Equalizer.SetGain(band, db);
             AudioEngine.Equalizer.SaveToSettings();
         }
+    }
+
+    void OnEqPreampInput(ChangeEventArgs e)
+    {
+        if (float.TryParse(e.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out float db))
+        {
+            AudioEngine.Equalizer.PreampDb = Math.Clamp(db, -6f, 6f);
+            AudioEngine.Equalizer.SaveToSettings();
+        }
+    }
+
+    void ResetEqPreamp()
+    {
+        AudioEngine.Equalizer.PreampDb = 0f;
+        AudioEngine.Equalizer.SaveToSettings();
+    }
+
+    void OnStereoBalanceInput(ChangeEventArgs e)
+    {
+        if (float.TryParse(e.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out float val))
+        {
+            AudioEngine.Equalizer.Balance = Math.Clamp(val, -1f, 1f);
+            AudioEngine.Equalizer.SaveToSettings();
+        }
+    }
+
+    void ResetStereoBalance()
+    {
+        AudioEngine.Equalizer.Balance = 0f;
+        AudioEngine.Equalizer.SaveToSettings();
+    }
+
+    static string FormatStereoBalance(float bal)
+    {
+        if (MathF.Abs(bal) < 0.03f) return "C";
+        int pct = (int)MathF.Round(MathF.Abs(bal) * 100f);
+        return bal < 0f ? $"L{pct}" : $"R{pct}";
+    }
+
+    void OnOutputDeviceChanged(ChangeEventArgs e)
+    {
+        string id = e.Value?.ToString() ?? string.Empty;
+        AudioEngine.SetOutputDevice(id);
+        string name = AvailableOutputDevices.FirstOrDefault(d => d.Id == id)?.Name ?? Strings.DefaultAudioDevice;
+        ShowToast($"Çıkış: {name}");
+    }
+
+    void SetCrossfadeSeconds(float sec)
+    {
+        AudioEngine.CrossfadeSeconds = sec;
+        ShowToast(sec > 0f ? $"Crossfade: {sec:0} sn" : "Crossfade: Kapalı");
     }
 
     void OnVolumeWheel(WheelEventArgs e)

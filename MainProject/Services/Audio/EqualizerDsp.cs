@@ -23,6 +23,8 @@ public sealed class EqualizerDsp
 
     public bool Enabled { get; set; }
     public string ActivePreset { get; private set; } = "Flat";
+    public float PreampDb { get; set; }
+    public float Balance { get; set; } // -1.0 (Full Left) .. 0.0 (Center) .. +1.0 (Full Right)
 
     public EqualizerDsp(int sampleRate = AppConstants.MasterSampleRate)
     {
@@ -65,12 +67,16 @@ public sealed class EqualizerDsp
         Settings.EqEnabled.Value = Enabled;
         Settings.EqPresetName.Value = ActivePreset;
         Settings.EqBandGains.Value = SerializeGains();
+        Settings.EqPreampDb.Value = Math.Clamp(PreampDb, -6f, 6f);
+        Settings.StereoBalance.Value = Math.Clamp(Balance, -1f, 1f);
         ApplicationServices.SaveSettings();
     }
 
-    public void LoadFromSettings(bool enabled, string presetName, string csvGains)
+    public void LoadFromSettings(bool enabled, string presetName, string csvGains, float preampDb = 0f, float balance = 0f)
     {
         Enabled = enabled;
+        PreampDb = Math.Clamp(preampDb, -6f, 6f);
+        Balance = Math.Clamp(balance, -1f, 1f);
         if (!string.IsNullOrWhiteSpace(presetName) && Presets.ContainsKey(presetName))
             ApplyPreset(presetName);
 
@@ -98,19 +104,32 @@ public sealed class EqualizerDsp
     /// <summary>Processes interleaved stereo float samples in place with zero allocations.</summary>
     public void ProcessInterleaved(float[] buffer, int offset, int count)
     {
-        if (!Enabled) return;
+        bool hasPreamp = MathF.Abs(PreampDb) >= 0.05f;
+        bool hasBalance = MathF.Abs(Balance) >= 0.01f;
+        if (!Enabled && !hasPreamp && !hasBalance) return;
+
+        float preampLinear = hasPreamp ? MathF.Pow(10f, Math.Clamp(PreampDb, -6f, 6f) / 20f) : 1f;
+        float bal = Math.Clamp(Balance, -1f, 1f);
+        float leftGain = preampLinear * (bal > 0f ? 1f - bal : 1f);
+        float rightGain = preampLinear * (bal < 0f ? 1f + bal : 1f);
+
         for (int i = 0; i < count - 1; i += 2)
         {
             float l = buffer[offset + i];
             float r = buffer[offset + i + 1];
-            for (int b = 0; b < 10; b++)
+            if (Enabled)
             {
-                if (MathF.Abs(_gainsDb[b]) < 0.05f) continue;
-                l = _left[b].Process(l);
-                r = _right[b].Process(r);
+                for (int b = 0; b < 10; b++)
+                {
+                    if (MathF.Abs(_gainsDb[b]) < 0.05f) continue;
+                    l = _left[b].Process(l);
+                    r = _right[b].Process(r);
+                }
             }
-            buffer[offset + i] = Math.Clamp(l, -1f, 1f);
-            buffer[offset + i + 1] = Math.Clamp(r, -1f, 1f);
+            l *= leftGain;
+            r *= rightGain;
+            buffer[offset + i] = Math.Clamp(l, -1.5f, 1.5f);
+            buffer[offset + i + 1] = Math.Clamp(r, -1.5f, 1.5f);
         }
     }
 

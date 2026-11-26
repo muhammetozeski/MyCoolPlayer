@@ -106,4 +106,9 @@ public static class Strings
     public static string UnmuteAllChannels = "Tümünü Aç";
     public static string Minimize = "Küçült";
     public static string Hide = "Gizle";
+    public static string OutputDeviceLabel = "Ses Çıkış Cihazı (WASAPI)";
+    public static string DefaultAudioDevice = "(Varsayılan Sistem Cihazı)";
+    public static string CrossfadeLabel = "Parça Geçişi (Crossfade)";
+    public static string PreampLabel = "Preamp";
+    public static string BalanceLabel = "Denge";
 }

@@ -670,10 +670,10 @@
     }
 
     /* ==================== 10-BAND EQ (Custom Studio Faders) ==================== */
-    .mcp-eq { flex: 1; min-height: 0; padding: 8px 10px; display: flex; flex-direction: column; gap: 8px; }
+    .mcp-eq { flex: 1; min-height: 0; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
     .mcp-eq-top { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
     .mcp-eq-bands { flex: 1; display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; align-items: center; }
-    .mcp-eq-col { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 4px; }
+    .mcp-eq-col { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 3px; }
     .mcp-eq-db { font-size: 9.5px; color: @primaryLight; font-variant-numeric: tabular-nums; }
     .mcp-eq-hz { font-size: 9.5px; color: @textMuted; }
     .mcp-eq-slider {
@@ -681,7 +681,7 @@
         appearance: none;
         writing-mode: vertical-lr;
         direction: rtl;
-        height: 98px;
+        height: 82px;
         width: 4px;
         border-radius: 2px;
         background: @surfStrong;
@@ -698,13 +698,27 @@
         border: 1px solid #FFFFFF;
         cursor: ns-resize;
     }
+    .mcp-eq-foot {
+        display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
+        padding-top: 6px; border-top: 1px solid @borderDef; flex-shrink: 0;
+    }
+    .mcp-eq-ctl { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    .mcp-eq-ctl-lbl { font-size: 10px; font-weight: 700; text-transform: uppercase; color: @textMuted; white-space: nowrap; }
+    .mcp-eq-mini { flex: 1; min-width: 60px; }
+    .mcp-eq-ctl-val { font-size: 10px; font-variant-numeric: tabular-nums; color: @primaryLight; min-width: 38px; text-align: right; }
 
     /* ==================== INDEPENDENT SETTINGS WINDOW ==================== */
-    .mcp-settings { padding: 10px 12px; display: flex; flex-direction: column; gap: 12px; }
-    .mcp-set-sec { display: flex; flex-direction: column; gap: 7px; padding-bottom: 10px; border-bottom: 1px solid @borderDef; }
-    .mcp-set-sec:last-child { border-bottom: none; }
-    .mcp-set-title { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px; color: @textMuted; }
-    .mcp-set-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .mcp-settings { padding: 8px 12px; display: flex; flex-direction: column; gap: 8px; }
+    .mcp-set-sec { display: flex; flex-direction: column; gap: 5px; padding-bottom: 7px; border-bottom: 1px solid @borderDef; }
+    .mcp-set-sec:last-child { border-bottom: none; padding-bottom: 0; }
+    .mcp-set-title { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: @textMuted; }
+    .mcp-set-row { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+    .mcp-select {
+        flex: 1; min-width: 180px; height: 24px; padding: 0 7px;
+        border-radius: 4px; border: 1px solid @borderDef;
+        background: @bgDeep; color: @textPrimary; font-size: 11px; outline: none;
+    }
+    .mcp-select:focus { border-color: @primary; }
     .mcp-set-lbl { font-size: 11.5px; color: @textSecondary; }
     .mcp-theme-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
     .mcp-theme-card {
@@ -717,7 +731,7 @@
     .mcp-theme-card:hover { background: @surfNormal; color: @textPrimary; }
     .mcp-theme-card.active { border-color: @primary; background: @surfTint; color: @textPrimary; font-weight: 600; }
     .mcp-swatch { width: 11px; height: 11px; border-radius: 3px; flex-shrink: 0; }
-    .mcp-chk { display: flex; align-items: center; gap: 8px; font-size: 12px; color: @textPrimary; cursor: pointer; }
+    .mcp-chk { display: flex; align-items: center; gap: 7px; font-size: 11.5px; color: @textPrimary; cursor: pointer; }
     .mcp-chk input { accent-color: @primary; cursor: pointer; }
 
     /* ==================== SMART STUDIO CONTEXT MENU (CorePopup) ==================== */

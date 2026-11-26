@@ -102,4 +102,9 @@
   <s name="UnmuteAllChannels">Unmute All</s>
   <s name="Minimize">Minimize</s>
   <s name="Hide">Hide</s>
+  <s name="OutputDeviceLabel">Audio Output Device (WASAPI)</s>
+  <s name="DefaultAudioDevice">(System Default Device)</s>
+  <s name="CrossfadeLabel">Track Crossfade</s>
+  <s name="PreampLabel">Preamp</s>
+  <s name="BalanceLabel">Balance</s>
 </strings>
