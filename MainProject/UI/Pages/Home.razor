@@ -911,7 +911,10 @@
                            value="@((int)Math.Round(AudioEngine.Volume * 100))"
                            @oninput="OnVolumeInput"
                            class="mcp-slider mcp-vol-slider" />
-                    <span class="mcp-vol-pct">@($"{(int)Math.Round(AudioEngine.Volume * 100)}%")</span>
+                    <button type="button"
+                            class="mcp-vol-pct @(AudioEngine.Volume > 1.005f ? "boost" : "")"
+                            title="Tıkla: %100 / %85 ses sıfırla (100% üstü: Preamp Boost)"
+                            @onclick="ResetVolumeQuick">@($"{(int)Math.Round(AudioEngine.Volume * 100)}%")</button>
                 </div>
             </div>
         </div>
@@ -1302,7 +1305,9 @@
             }
 
             <div class="mcp-eq-curve @((!AudioEngine.Equalizer.Enabled || AudioEngine.Equalizer.Bypassed) ? "bypassed" : "")"
-                 title="Canlı 10-Band Frekans Tepki Eğrisi (32 Hz – 16 kHz)">
+                 title="Canlı 10-Band Frekans Eğrisi · Tıkla: A/B Bypass · Çift Tık: Flat Sıfırla"
+                 @onclick="ToggleEqBypass"
+                 @ondblclick="@(() => ApplyEqPreset("Flat"))">
                 @{
                     var curve = BuildEqCurveSvg();
                 }

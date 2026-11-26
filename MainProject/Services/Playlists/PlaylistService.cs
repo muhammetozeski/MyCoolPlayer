@@ -454,6 +454,24 @@ public static class PlaylistService
         try { ActiveSelectionChanged?.Invoke(); } catch { }
     }
 
+    public static bool MoveTracksToEdge(PlaylistDocument playlist, IEnumerable<TrackItem> tracks, bool toTop)
+    {
+        HashSet<TrackItem> targetSet = [.. tracks];
+        if (targetSet.Count == 0 || playlist.Tracks.Count < 2) return false;
+        var moving = playlist.Tracks.Where(t => targetSet.Contains(t)).ToList();
+        if (moving.Count == 0 || moving.Count == playlist.Tracks.Count) return false;
+        var remaining = playlist.Tracks.Where(t => !targetSet.Contains(t)).ToList();
+        List<TrackItem> nextOrder = toTop ? [.. moving, .. remaining] : [.. remaining, .. moving];
+        if (nextOrder.SequenceEqual(playlist.Tracks)) return false;
+
+        PushUndo(playlist, toTop ? "En üste taşıma" : "En alta taşıma");
+        playlist.Tracks.Clear();
+        playlist.Tracks.AddRange(nextOrder);
+        SavePlaylist(playlist);
+        NotifyChanged();
+        return true;
+    }
+
     public static int RemoveDuplicates(PlaylistDocument playlist)
     {
         HashSet<string> seenPaths = new(StringComparer.OrdinalIgnoreCase);

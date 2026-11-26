@@ -298,7 +298,13 @@
     .mcp-tr-left { display: flex; align-items: center; min-width: 0; overflow: hidden; }
     .mcp-tr-right { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
     .mcp-vol-slider { width: 82px; }
-    .mcp-vol-pct { font-size: 10.5px; color: @textSecondary; min-width: 30px; text-align: right; font-variant-numeric: tabular-nums; }
+    .mcp-vol-pct {
+        font-size: 10.5px; color: @textSecondary; min-width: 30px; text-align: right;
+        font-variant-numeric: tabular-nums; border: none; outline: none; background: transparent;
+        padding: 1px 3px; border-radius: 3px; cursor: pointer; font-family: inherit;
+    }
+    .mcp-vol-pct:hover { background: @surfNormal; color: @textPrimary; }
+    .mcp-vol-pct.boost { color: @accent; font-weight: 700; }
     .mcp-edit-hint { font-size: 10px; color: @accent; white-space: nowrap; }
     .mcp-guid-chip {
         font-family: Consolas, monospace; font-size: 10px; color: @textMuted;
@@ -817,7 +823,7 @@
     .mcp-eq-curve {
         height: 24px; flex-shrink: 0; border-radius: 4px;
         background: @surfDark; border: 1px solid @borderDef; overflow: hidden;
-        transition: opacity 0.15s ease;
+        transition: opacity 0.15s ease; cursor: pointer;
     }
     .mcp-eq-curve.bypassed { opacity: 0.35; }
     .mcp-eq-curve svg { width: 100%; height: 100%; display: block; }

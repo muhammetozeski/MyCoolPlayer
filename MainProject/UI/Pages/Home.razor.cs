@@ -612,6 +612,13 @@ public partial class Home
             items.Add(ContextMenuItem.Cmd($"Seçili {selected.Count} Parçadan Yeni Playlist", CreatePlaylistFromSelectedTracks));
         }
 
+        if (ActivePlaylist is not null && ActivePlaylist.Tracks.Count > 1)
+        {
+            var moveList = selected ?? [track];
+            items.Add(ContextMenuItem.Cmd("↑ En Üste Taşı", () => { if (PlaylistService.MoveTracksToEdge(ActivePlaylist, moveList, toTop: true)) ShowToast("En üste taşındı (Ctrl+Z)"); }));
+            items.Add(ContextMenuItem.Cmd("↓ En Alta Taşı", () => { if (PlaylistService.MoveTracksToEdge(ActivePlaylist, moveList, toTop: false)) ShowToast("En alta taşındı (Ctrl+Z)"); }));
+        }
+
         var moveTargets = PlaylistService.Playlists.Where(p => !ReferenceEquals(p, ActivePlaylist)).Take(5).ToList();
         if (ActivePlaylist is not null && moveTargets.Count > 0)
         {
@@ -1549,6 +1556,13 @@ public partial class Home
         float delta = e.DeltaY < 0 ? 0.05f : -0.05f;
         AudioEngine.Volume = Math.Clamp(AudioEngine.Volume + delta, 0f, 1.5f);
         ApplicationServices.SaveSettings();
+    }
+
+    void ResetVolumeQuick()
+    {
+        AudioEngine.Volume = MathF.Abs(AudioEngine.Volume - 1.0f) < 0.02f ? 0.85f : 1.0f;
+        ApplicationServices.SaveSettings();
+        ShowToast($"Ses: {(int)Math.Round(AudioEngine.Volume * 100)}%");
     }
 
     void OnSeekWheel(WheelEventArgs e)
