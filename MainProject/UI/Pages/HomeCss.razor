@@ -501,8 +501,19 @@
     .mcp-stat-pill.ok { background: rgba(34, 197, 94, 0.22); color: #4ADE80; }
 
     .mcp-seek-track-wrap {
-        position: relative; flex: 1; display: flex; align-items: center;
+        position: relative; flex: 1; display: flex; align-items: center; height: 18px;
     }
+    .mcp-seek-wave {
+        position: absolute; inset: 1px 0;
+        display: flex; align-items: center; justify-content: space-between; gap: 1px;
+        pointer-events: none; z-index: 1; opacity: 0.42;
+    }
+    .mcp-wf-bar {
+        flex: 1; min-width: 1px; border-radius: 1px;
+        background: @textMuted;
+    }
+    .mcp-wf-bar.played { background: @primaryLight; }
+    .mcp-seek-slider { position: relative; z-index: 2; background: transparent !important; }
     .mcp-seek-tip {
         display: none;
         position: absolute; bottom: 16px; transform: translateX(-50%);

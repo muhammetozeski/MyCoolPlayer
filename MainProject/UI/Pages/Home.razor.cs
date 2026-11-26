@@ -576,6 +576,18 @@ public partial class Home
             items.Add(ContextMenuItem.Cmd($"Seçili {selected.Count} Parçadan Yeni Playlist", CreatePlaylistFromSelectedTracks));
         }
 
+        var moveTargets = PlaylistService.Playlists.Where(p => !ReferenceEquals(p, ActivePlaylist)).Take(5).ToList();
+        if (ActivePlaylist is not null && moveTargets.Count > 0)
+        {
+            items.Add(ContextMenuItem.Sep());
+            items.Add(ContextMenuItem.Section(selected is not null ? $"{selected.Count} Parçayı Taşı (Ekle & Çıkar)" : "Başka Playliste Taşı"));
+            foreach (var dstPl in moveTargets)
+            {
+                var dst = dstPl;
+                items.Add(ContextMenuItem.Cmd($"↦ {dst.Name}", () => MoveTracksToAnotherPlaylist(selected ?? [track], index, dst)));
+            }
+        }
+
         items.Add(ContextMenuItem.Sep());
         items.Add(ContextMenuItem.Section("Puan Ver (Ctrl+1–5)"));
         for (int stars = 5; stars >= 1; stars--)
@@ -1517,6 +1529,17 @@ public partial class Home
     {
         bool added = PlaylistService.AddTrack(target, track);
         ShowToast(added ? $"'{track.DisplayTitle}' → {target.Name}" : $"Zaten '{target.Name}' içinde");
+    }
+
+    void MoveTracksToAnotherPlaylist(List<TrackItem> tracks, int fallbackIndex, PlaylistDocument target)
+    {
+        if (ActivePlaylist is null || ReferenceEquals(ActivePlaylist, target) || tracks.Count == 0) return;
+        PlaylistService.AddTracks(target, tracks, preventDuplicates: true);
+        if (tracks.Count > 1)
+            PlaylistService.RemoveTracks(ActivePlaylist, tracks);
+        else if (fallbackIndex >= 0 && fallbackIndex < ActivePlaylist.Tracks.Count)
+            PlaylistService.RemoveTrackAt(ActivePlaylist, fallbackIndex);
+        ShowToast(tracks.Count > 1 ? $"{tracks.Count} parça → {target.Name} taşındı" : $"'{tracks[0].DisplayTitle}' → {target.Name} taşındı");
     }
 
     void OnSearchChanged(string value)

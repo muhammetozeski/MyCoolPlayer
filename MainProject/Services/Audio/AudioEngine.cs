@@ -173,6 +173,8 @@ public static class AudioEngine
     }
     public static TrackerSnapshot? GetTrackerSnapshot() => _activeStream?.GetTrackerSnapshot();
     public static TrackSidecarDocument? ActiveSidecar { get; private set; }
+    public static byte[]? ActiveWaveformBins { get; private set; }
+    static CancellationTokenSource? _waveCts;
 
     public static event Action? StateChanged;
     public static event Action<TrackItem>? TrackStarted;
@@ -402,6 +404,24 @@ public static class AudioEngine
             ActiveDecoderName = newStream.DecoderName;
             ActiveComment = newStream.EmbeddedComment;
             ActiveSidecar = TrackSidecarService.TryLoadForTrack(track.FilePath);
+            ActiveWaveformBins = WaveformPeakService.TryGetCached(track.FilePath);
+            _waveCts?.Cancel();
+            if (ActiveWaveformBins is null)
+            {
+                var wCts = new CancellationTokenSource();
+                _waveCts = wCts;
+                string wavePath = track.FilePath;
+                _ = Task.Run(async () =>
+                {
+                    var bins = await WaveformPeakService.ComputeAsync(wavePath, wCts.Token).ConfigureAwait(false);
+                    if (bins is not null && !wCts.IsCancellationRequested &&
+                        string.Equals(CurrentTrack?.FilePath, wavePath, StringComparison.OrdinalIgnoreCase))
+                    {
+                        ActiveWaveformBins = bins;
+                        NotifyStateChanged();
+                    }
+                });
+            }
             LoopA = null;
             LoopB = null;
             IsPlaying = true;
