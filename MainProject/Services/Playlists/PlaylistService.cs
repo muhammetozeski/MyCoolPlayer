@@ -1068,6 +1068,46 @@ public static class PlaylistService
         if (anyChanged) NotifyChanged();
     }
 
+    /// <summary>Re-reads duration, title, and artist tags from disk for a single track and syncs all matching playlist entries.</summary>
+    public static bool RefreshSingleTrackMetadata(TrackItem track)
+    {
+        if (!File.Exists(track.FilePath)) return false;
+        try
+        {
+            using var tf = TagLib.File.Create(track.FilePath);
+            double dur = tf.Properties?.Duration.TotalSeconds ?? 0;
+            string? artist = tf.Tag?.FirstPerformer?.Trim();
+            string? title = tf.Tag?.Title?.Trim();
+            bool any = false;
+            if (dur > 0.1) { track.DurationSeconds = dur; any = true; }
+            if (!string.IsNullOrWhiteSpace(artist)) { track.Artist = artist; any = true; }
+            if (!string.IsNullOrWhiteSpace(title)) { track.Title = title; any = true; }
+            if (!any) return false;
+
+            foreach (var pl in _playlists)
+            {
+                bool dirty = false;
+                foreach (var t in pl.Tracks)
+                {
+                    bool same = string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase) ||
+                        (!string.IsNullOrWhiteSpace(track.TrackGuid) && string.Equals(t.TrackGuid, track.TrackGuid, StringComparison.OrdinalIgnoreCase));
+                    if (!same) continue;
+                    if (dur > 0.1) t.DurationSeconds = dur;
+                    if (!string.IsNullOrWhiteSpace(artist)) t.Artist = artist;
+                    if (!string.IsNullOrWhiteSpace(title)) t.Title = title;
+                    dirty = true;
+                }
+                if (dirty) SavePlaylist(pl);
+            }
+            NotifyChanged();
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     /// <summary>Quietly fills missing DurationSeconds and Artist/Title tags in background without blocking playback.</summary>
     public static Task EnrichPlaylistMetadataAsync(PlaylistDocument playlist, int maxItems = 40) =>
         Task.Run(() =>

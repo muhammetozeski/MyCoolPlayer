@@ -420,6 +420,7 @@
                 </div>
             }
             <div class="mcp-dialog-acts">
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="RefreshInspectedTrackMetadata">Etiketleri Yenile</CoreButton>
                 <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="RestampInspectedTrack">GUID Damgala</CoreButton>
                 <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="@(() => WindowHostBridge.OpenInExplorer?.Invoke(tr.FilePath))">Klasörde Göster</CoreButton>
                 <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="CloseTrackInspector">Kapat</CoreButton>
@@ -852,7 +853,7 @@
                             @(pl.HotkeySlot.HasValue ? pl.HotkeySlot.Value.ToString() : "·")
                         </button>
 
-                        <span class="mcp-pl-name">@pl.Name</span>
+                        <span class="mcp-pl-name" title="@FormatPlaylistTooltip(pl)">@pl.Name</span>
 
                         <span class="mcp-pl-cnt">
                             @pl.Tracks.Count

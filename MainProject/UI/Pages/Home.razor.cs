@@ -869,6 +869,29 @@ public partial class Home
         ShowToast(!string.IsNullOrEmpty(g) ? $"GUID doğrulandı: ⧇{g[..8]}…" : "GUID damgalanamadı");
     }
 
+    void RefreshInspectedTrackMetadata()
+    {
+        if (InspectedTrack is not { } tr || !File.Exists(tr.FilePath)) { ShowToast("Dosya diskte bulunamadı"); return; }
+        bool updated = PlaylistService.RefreshSingleTrackMetadata(tr);
+        InspectedGuidDiag = TrackIdentityService.InspectFileGuidStatus(tr.FilePath);
+        ShowToast(updated ? "Dosya etiketleri ve süre yenilendi" : "Yeni etiket bilgisi bulunamadı");
+        StateHasChanged();
+    }
+
+    static string FormatPlaylistTooltip(PlaylistDocument pl)
+    {
+        double totalSec = 0;
+        int guidCnt = 0;
+        foreach (var t in pl.Tracks)
+        {
+            if (t.DurationSeconds > 0) totalSec += t.DurationSeconds;
+            if (!string.IsNullOrWhiteSpace(t.TrackGuid)) guidCnt++;
+        }
+        string dur = totalSec >= 1.0 ? $" · {TrackItem.FormatTime(TimeSpan.FromSeconds(totalSec))}" : string.Empty;
+        string miss = pl.MissingCount > 0 ? $" · {pl.MissingCount} kayıp" : string.Empty;
+        return $"{pl.Name} · {pl.Tracks.Count} parça{dur} · {guidCnt} GUID{miss}";
+    }
+
     void AddCurrentTrackBookmark()
     {
         var cur = AudioEngine.CurrentTrack;
@@ -2455,8 +2478,8 @@ public partial class Home
                     if (n > 0) ShowToast($"{n} parça kaldırıldı (Ctrl+Z)");
                 }
                 break;
-            case "ArrowRight": AudioEngine.Seek(AudioEngine.Position + TimeSpan.FromSeconds(5)); break;
-            case "ArrowLeft": AudioEngine.Seek(AudioEngine.Position - TimeSpan.FromSeconds(5)); break;
+            case "ArrowRight": AudioEngine.Seek(AudioEngine.Position + TimeSpan.FromSeconds(shift ? 30 : 5)); break;
+            case "ArrowLeft": AudioEngine.Seek(AudioEngine.Position - TimeSpan.FromSeconds(shift ? 30 : 5)); break;
             case "ArrowUp": AudioEngine.Volume += 0.05f; break;
             case "ArrowDown": AudioEngine.Volume -= 0.05f; break;
             case "Escape":
