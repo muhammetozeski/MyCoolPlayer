@@ -244,7 +244,8 @@ public static class AudioEngine
             Settings.EqPresetName.Value,
             Settings.EqBandGains.Value,
             Settings.EqPreampDb.Value,
-            Settings.StereoBalance.Value);
+            Settings.StereoBalance.Value,
+            Settings.StereoWidth.Value);
         MasterPipe.StreamEnded += OnActiveStreamEnded;
         MasterPipe.StreamFaulted += OnActiveStreamFaulted;
     }

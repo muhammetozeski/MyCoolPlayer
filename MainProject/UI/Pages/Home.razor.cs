@@ -957,18 +957,35 @@ public partial class Home
 
     void OpenTrackerContextMenu(MouseEventArgs e)
     {
+        string? copyText = !string.IsNullOrWhiteSpace(LiveTracker?.EmbeddedComments)
+            ? LiveTracker.EmbeddedComments
+            : (LiveTracker?.SampleNames is { Length: > 0 } ? string.Join(Environment.NewLine, LiveTracker.SampleNames) : null);
+
         List<ContextMenuItem> items =
         [
-            ContextMenuItem.Cmd("Gömülü Yorumu Kopyala", () =>
+            ContextMenuItem.Cmd("Yorum / Sample Mesajını Kopyala", () =>
             {
-                if (!string.IsNullOrWhiteSpace(LiveTracker?.EmbeddedComments))
+                if (!string.IsNullOrWhiteSpace(copyText))
                 {
-                    WindowHostBridge.CopyTextToClipboard?.Invoke(LiveTracker.EmbeddedComments);
-                    ShowToast("Tracker yorumu kopyalandı");
+                    WindowHostBridge.CopyTextToClipboard?.Invoke(copyText);
+                    ShowToast("Tracker mesajı kopyalandı");
                 }
-            }, disabled: string.IsNullOrWhiteSpace(LiveTracker?.EmbeddedComments)),
-            ContextMenuItem.Cmd("Her Zaman Üstte Tut", ToggleAlwaysOnTop, isChecked: IsAlwaysOnTop),
+            }, disabled: string.IsNullOrWhiteSpace(copyText)),
+            ContextMenuItem.Cmd("Tüm Kanalları Aç (Unmute)", UnmuteAllTrackerChannels, disabled: LiveTracker is null),
             ContextMenuItem.Sep(),
+            ContextMenuItem.Section("Tracker Tempo"),
+            ContextMenuItem.Cmd("0.75x", () => SetTrackerTempo(0.75), isChecked: LiveTracker is not null && Math.Abs(LiveTracker.TempoFactor - 0.75) < 0.05),
+            ContextMenuItem.Cmd("1.0x (Normal)", () => SetTrackerTempo(1.0), isChecked: LiveTracker is not null && Math.Abs(LiveTracker.TempoFactor - 1.0) < 0.05),
+            ContextMenuItem.Cmd("1.25x", () => SetTrackerTempo(1.25), isChecked: LiveTracker is not null && Math.Abs(LiveTracker.TempoFactor - 1.25) < 0.05),
+            ContextMenuItem.Cmd("1.5x", () => SetTrackerTempo(1.5), isChecked: LiveTracker is not null && Math.Abs(LiveTracker.TempoFactor - 1.5) < 0.05),
+            ContextMenuItem.Sep(),
+            ContextMenuItem.Section("Tracker Pitch"),
+            ContextMenuItem.Cmd("0.75x", () => SetTrackerPitch(0.75), isChecked: LiveTracker is not null && Math.Abs(LiveTracker.PitchFactor - 0.75) < 0.05),
+            ContextMenuItem.Cmd("1.0x (Normal)", () => SetTrackerPitch(1.0), isChecked: LiveTracker is not null && Math.Abs(LiveTracker.PitchFactor - 1.0) < 0.05),
+            ContextMenuItem.Cmd("1.25x", () => SetTrackerPitch(1.25), isChecked: LiveTracker is not null && Math.Abs(LiveTracker.PitchFactor - 1.25) < 0.05),
+            ContextMenuItem.Cmd("1.5x", () => SetTrackerPitch(1.5), isChecked: LiveTracker is not null && Math.Abs(LiveTracker.PitchFactor - 1.5) < 0.05),
+            ContextMenuItem.Sep(),
+            ContextMenuItem.Cmd("Her Zaman Üstte Tut", ToggleAlwaysOnTop, isChecked: IsAlwaysOnTop),
             ContextMenuItem.Cmd("Pencereyi Gizle", CloseCurrentWindow)
         ];
         OpenContextMenu(e, "Keygen Tracker", items);
@@ -1117,6 +1134,22 @@ public partial class Home
         if (MathF.Abs(bal) < 0.03f) return "C";
         int pct = (int)MathF.Round(MathF.Abs(bal) * 100f);
         return bal < 0f ? $"L{pct}" : $"R{pct}";
+    }
+
+    static readonly (float Width, string Label)[] StereoWidthPresets =
+    [
+        (0.0f, "Mono"),
+        (0.5f, "Amiga"),
+        (1.0f, "100%"),
+        (1.4f, "Geniş")
+    ];
+
+    void SetStereoWidth(float width)
+    {
+        AudioEngine.Equalizer.StereoWidth = Math.Clamp(width, 0f, 1.5f);
+        AudioEngine.Equalizer.SaveToSettings();
+        string lbl = StereoWidthPresets.FirstOrDefault(p => MathF.Abs(p.Width - width) < 0.05f).Label ?? $"{(int)(width * 100)}%";
+        ShowToast($"Stereo Genişlik: {lbl}");
     }
 
     void OnOutputDeviceChanged(ChangeEventArgs e)

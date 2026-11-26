@@ -25,6 +25,7 @@ public sealed class EqualizerDsp
     public string ActivePreset { get; private set; } = "Flat";
     public float PreampDb { get; set; }
     public float Balance { get; set; } // -1.0 (Full Left) .. 0.0 (Center) .. +1.0 (Full Right)
+    public float StereoWidth { get; set; } = 1.0f; // 0.0=Mono, 0.5=Amiga Crossfeed, 1.0=Normal, 1.4=Wide
 
     public EqualizerDsp(int sampleRate = AppConstants.MasterSampleRate)
     {
@@ -69,14 +70,16 @@ public sealed class EqualizerDsp
         Settings.EqBandGains.Value = SerializeGains();
         Settings.EqPreampDb.Value = Math.Clamp(PreampDb, -6f, 6f);
         Settings.StereoBalance.Value = Math.Clamp(Balance, -1f, 1f);
+        Settings.StereoWidth.Value = Math.Clamp(StereoWidth, 0f, 1.5f);
         ApplicationServices.SaveSettings();
     }
 
-    public void LoadFromSettings(bool enabled, string presetName, string csvGains, float preampDb = 0f, float balance = 0f)
+    public void LoadFromSettings(bool enabled, string presetName, string csvGains, float preampDb = 0f, float balance = 0f, float stereoWidth = 1.0f)
     {
         Enabled = enabled;
         PreampDb = Math.Clamp(preampDb, -6f, 6f);
         Balance = Math.Clamp(balance, -1f, 1f);
+        StereoWidth = Math.Clamp(stereoWidth, 0f, 1.5f);
         if (!string.IsNullOrWhiteSpace(presetName) && Presets.ContainsKey(presetName))
             ApplyPreset(presetName);
 
@@ -106,12 +109,14 @@ public sealed class EqualizerDsp
     {
         bool hasPreamp = MathF.Abs(PreampDb) >= 0.05f;
         bool hasBalance = MathF.Abs(Balance) >= 0.01f;
-        if (!Enabled && !hasPreamp && !hasBalance) return;
+        bool hasWidth = MathF.Abs(StereoWidth - 1.0f) >= 0.02f;
+        if (!Enabled && !hasPreamp && !hasBalance && !hasWidth) return;
 
         float preampLinear = hasPreamp ? MathF.Pow(10f, Math.Clamp(PreampDb, -6f, 6f) / 20f) : 1f;
         float bal = Math.Clamp(Balance, -1f, 1f);
         float leftGain = preampLinear * (bal > 0f ? 1f - bal : 1f);
         float rightGain = preampLinear * (bal < 0f ? 1f + bal : 1f);
+        float width = Math.Clamp(StereoWidth, 0f, 1.5f);
 
         for (int i = 0; i < count - 1; i += 2)
         {
@@ -125,6 +130,13 @@ public sealed class EqualizerDsp
                     l = _left[b].Process(l);
                     r = _right[b].Process(r);
                 }
+            }
+            if (hasWidth)
+            {
+                float mid = (l + r) * 0.5f;
+                float side = (l - r) * 0.5f * width;
+                l = mid + side;
+                r = mid - side;
             }
             l *= leftGain;
             r *= rightGain;

@@ -60,6 +60,7 @@ public static class Settings
     public static readonly Setting<string> EqBandGains = new("0,0,0,0,0,0,0,0,0,0");
     public static readonly Setting<float> EqPreampDb = new(0f);
     public static readonly Setting<float> StereoBalance = new(0f);
+    public static readonly Setting<float> StereoWidth = new(1.0f);
     public static readonly Setting<string> AudioOutputDeviceId = new("");
     public static readonly Setting<float> CrossfadeSeconds = new(0f);
 }

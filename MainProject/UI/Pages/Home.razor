@@ -783,6 +783,10 @@
                                Value="@SearchQuery"
                                ValueChanged="OnSearchChanged"
                                CustomClass="mcp-search-input" />
+                    @if (!string.IsNullOrEmpty(SearchQuery))
+                    {
+                        <button type="button" class="mcp-search-clr" title="Aramayı temizle" @onclick="@(() => OnSearchChanged(string.Empty))">×</button>
+                    }
                 </div>
                 @RenderButtonZone(LayoutService.ZoneTracksBar)
             </div>
@@ -1023,6 +1027,16 @@
                            title="Çift Tık: Merkez (C)"
                            class="mcp-slider mcp-eq-mini" />
                     <span class="mcp-eq-ctl-val">@FormatStereoBalance(AudioEngine.Equalizer.Balance)</span>
+                </div>
+                <div class="mcp-eq-width">
+                    @foreach (var sw in StereoWidthPresets)
+                    {
+                        float wVal = sw.Width;
+                        <CoreButton Appearance="ControlAppearance.Bare"
+                                    CustomClass="@($"mcp-vmode {(MathF.Abs(AudioEngine.Equalizer.StereoWidth - wVal) < 0.05f ? "on" : "")}")"
+                                    title="Stereo Genişlik / Amiga Crossfeed"
+                                    OnClick="@(() => SetStereoWidth(wVal))">@sw.Label</CoreButton>
+                    }
                 </div>
             </div>
         </div>

@@ -328,6 +328,11 @@
         color: @textPrimary; font-size: 11.5px; font-family: inherit;
     }
     .mcp-search-input::placeholder { color: @textMuted; }
+    .mcp-search-clr {
+        border: none; background: transparent; color: @textMuted;
+        font-size: 13px; line-height: 1; padding: 0 2px; cursor: pointer; flex-shrink: 0;
+    }
+    .mcp-search-clr:hover { color: @textPrimary; }
 
     .mcp-inline-bar {
         display: flex; align-items: center; gap: 6px;
@@ -774,13 +779,14 @@
         cursor: ns-resize;
     }
     .mcp-eq-foot {
-        display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
+        display: flex; align-items: center; gap: 10px;
         padding-top: 6px; border-top: 1px solid @borderDef; flex-shrink: 0;
     }
-    .mcp-eq-ctl { display: flex; align-items: center; gap: 6px; min-width: 0; }
-    .mcp-eq-ctl-lbl { font-size: 10px; font-weight: 700; text-transform: uppercase; color: @textMuted; white-space: nowrap; }
-    .mcp-eq-mini { flex: 1; min-width: 60px; }
-    .mcp-eq-ctl-val { font-size: 10px; font-variant-numeric: tabular-nums; color: @primaryLight; min-width: 38px; text-align: right; }
+    .mcp-eq-ctl { flex: 1; display: flex; align-items: center; gap: 5px; min-width: 0; }
+    .mcp-eq-width { display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; }
+    .mcp-eq-ctl-lbl { font-size: 9.5px; font-weight: 700; text-transform: uppercase; color: @textMuted; white-space: nowrap; }
+    .mcp-eq-mini { flex: 1; min-width: 44px; max-width: 84px; }
+    .mcp-eq-ctl-val { font-size: 10px; font-variant-numeric: tabular-nums; color: @primaryLight; min-width: 30px; text-align: right; }
 
     /* ==================== INDEPENDENT SETTINGS WINDOW ==================== */
     .mcp-settings { padding: 8px 12px; display: flex; flex-direction: column; gap: 8px; }
