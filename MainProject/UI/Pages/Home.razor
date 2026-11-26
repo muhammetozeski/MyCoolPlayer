@@ -371,6 +371,8 @@
         </div>
     }
     <div class="mcp-dialog-acts">
+        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(AudioEngine.HistoryEntries.Count == 0)" OnClick="CreatePlaylistFromHistory">Geçmişten Playlist</CoreButton>
+        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(AudioEngine.HistoryEntries.Count == 0)" OnClick="@(() => { AudioEngine.ClearHistory(); ShowToast("Oturum geçmişi temizlendi"); })">Temizle</CoreButton>
         <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="@(() => HistoryModalOpen = false)">@Strings.Close</CoreButton>
     </div>
 </CoreModal>
@@ -1080,7 +1082,11 @@
                                 <span>@track.DisplayTitle</span>
                                 @if (track.Rating > 0)
                                 {
-                                    <span class="mcp-rating-tag" title="Puan: @track.Rating / 5">★@track.Rating</span>
+                                    int rVal = track.Rating;
+                                    <button type="button" class="mcp-rating-tag clickable"
+                                            title="Puan: @rVal / 5 · Tıkla: ★@rVal+ parçaları süz"
+                                            @onclick:stopPropagation="true"
+                                            @onclick="@(() => ToggleRatingFilter(rVal))">★@rVal</button>
                                 }
                                 @if (MathF.Abs(track.GainDb) >= 0.1f)
                                 {

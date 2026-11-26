@@ -646,6 +646,14 @@ public static class AudioEngine
         NotifyStateChanged();
     }
 
+    public static void ClearHistory()
+    {
+        if (_history.Count == 0 && _historyEntries.Count == 0) return;
+        _history.Clear();
+        _historyEntries.Clear();
+        NotifyStateChanged();
+    }
+
     public static Task PlayFromUpNextAtAsync(int index)
     {
         if (index < 0 || index >= _upNext.Count) return Task.CompletedTask;

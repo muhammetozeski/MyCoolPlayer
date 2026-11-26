@@ -2086,6 +2086,51 @@ public partial class Home
             SetCategoryFilter(category);
     }
 
+    void ToggleRatingFilter(int rating)
+    {
+        string tok = $"r>={rating}";
+        if (string.Equals(SearchQuery.Trim(), tok, StringComparison.OrdinalIgnoreCase))
+            SearchQuery = string.Empty;
+        else
+            SearchQuery = tok;
+        ShowToast(string.IsNullOrEmpty(SearchQuery) ? "Puan süzgeci temizlendi" : $"Süzgeç: ★{rating}+");
+    }
+
+    void CreatePlaylistFromHistory()
+    {
+        if (AudioEngine.HistoryEntries.Count == 0) return;
+        var tracks = AudioEngine.HistoryEntries.Select(e => e.Track).ToList();
+        var created = PlaylistService.CreatePlaylistFromTracks($"Oturum Geçmişi ({DateTime.Now:HH:mm})", tracks);
+        PlaylistService.SetActivePlaylist(created);
+        HistoryModalOpen = false;
+        ShowToast($"'{created.Name}' oluşturuldu ({created.Tracks.Count} parça)");
+    }
+
+    void HandleEscapeKey()
+    {
+        if (ActiveContextMenu is not null) { ActiveContextMenu = null; return; }
+        if (NamedBookmarkTrack is not null) { NamedBookmarkTrack = null; return; }
+        if (NoteEditingTrack is not null || NoteEditingTargets is not null) { CancelEditTrackNote(); return; }
+        if (RenamingPlaylist is not null) { CancelRenamePlaylist(); return; }
+        if (InspectedTrack is not null) { CloseTrackInspector(); return; }
+        if (CommandPaletteOpen) { CommandPaletteOpen = false; return; }
+        if (HistoryModalOpen) { HistoryModalOpen = false; return; }
+        if (UpNextModalOpen) { UpNextModalOpen = false; return; }
+        if (ShortcutsModalOpen) { ShortcutsModalOpen = false; return; }
+        if (SidecarModalOpen) { SidecarModalOpen = false; return; }
+        if (StatsModalPlaylist is not null) { ClosePlaylistStatsModal(); return; }
+        if (LibraryStatsModalData is not null) { LibraryStatsModalData = null; return; }
+        if (PlaylistService.SelectedTracks.Count > 1) { PlaylistService.ClearTrackSelection(); return; }
+        if (HasActiveTrackFilter || !string.IsNullOrWhiteSpace(SearchQuery))
+        {
+            ClearTrackFilters();
+            SearchQuery = string.Empty;
+            ShowToast("Filtreler temizlendi");
+            return;
+        }
+        PlaylistService.ClearTrackSelection();
+    }
+
     void OnFormatBadgeClick(MouseEventArgs e, TrackItem track)
     {
         if (e.ShiftKey)
@@ -2824,8 +2869,7 @@ public partial class Home
             case "ArrowUp": AudioEngine.Volume += 0.05f; break;
             case "ArrowDown": AudioEngine.Volume -= 0.05f; break;
             case "Escape":
-                ActiveContextMenu = null;
-                PlaylistService.ClearTrackSelection();
+                HandleEscapeKey();
                 break;
             default:
                 if (key is "m" or "M") ToggleMute();
