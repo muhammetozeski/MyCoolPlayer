@@ -1,0 +1,51 @@
+# MyCoolPlayer
+
+![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?style=flat-square)
+![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D6?style=flat-square)
+![UI](https://img.shields.io/badge/UI-MAUI%20Blazor%20Hybrid-3B82F6?style=flat-square)
+![Portable](https://img.shields.io/badge/Distribution-Portable-10B981?style=flat-square)
+
+**MyCoolPlayer**, playlist odaklı, sıfır çerçeveli modüler masaüstü yüzeylerine sahip, evrensel format destekli ve taşınmaya dayanıklı GUID kimlik sistemli Windows müzik oynatıcısıdır.
+
+## Özellikler
+
+- **Evrensel Ses & Retro Format Desteği (Çoklu Otomatik Fallback):**
+  - **Keygen Müzikleri:** `.xm`, `.it`, `.s3m`, `.mod`, `.mo3`, `.mtm` (`libopenmpt` — canlı akan 9 satırlık pattern notaları, kanal VU barları ve gömülü ASCII yorumlar)
+  - **Kaset & Konsol:** `.spc`, `.sid`, `.ym`, `.nsf`, `.gbs`, `.vgm`, `.ay`, `.sap` (`libgme`, `StSound`, `NostalgicRenderer`)
+  - **Egzotik & Demoscene:** `.v2m`, `.fc13`, `.fc14`, `.ahx`, `.hvl`, `.bp`, `.sc68`, `.d00`, `.rad`, `.hsc`, `.amd` (`V2Redux`, `AdPlug`, `SC68`, `HivelyTracker`, `NostalgicRenderer`)
+  - **Telsiz / Ultra-Düşük Bitrate:** `.c2` (yerel `libcodec2`), `.amr`, `.awb`, `.3gp`
+  - **MIDI / Sentez:** `.mid`, `.midi`, `.kar`, `.rmi` (`MeltySynth` + gömülü `.sf2` SoundFont desteği)
+  - **Kayıpsız & Dijital Medya:** `.flac`, `.wav`, `.ogg`, `.opus`, `.mp3`, `.m4a`, `.aac`, `.wma`, `.weba`, `.webm`, `.mp4`, `.mkv`, `.flv`, `.ts`, `.avi`, `.wmv`, `.mp2` (`NVorbis`, `NAudio/MediaFoundation`, anlık `FFmpeg` akışı)
+- **Sıfır Çerçeveli Modüler Masaüstü Pencereleri:**
+  - Oynatıcı, Playlistler, Parçalar, Keygen Tracker, 10-Band EQ ve Ayarlar kendi çerçevesiz `WS_POPUP` yüzeylerinde açılır; aralarında doğrudan masaüstü görünür.
+  - Kenetli kutular Oynatıcı'dan sürüklendiğinde `DeferWindowPos` ile birlikte hareket eder; `Alt + Sürükle` veya alt kutuları çekerek ayırabilir, 8 yönden boyutlandırabilir ve kenarlara manyetik olarak kenetleyebilirsin.
+- **Özelleştirilebilir Arayüz & Pencereler Arası Sürükle-Bırak:**
+  - Araç çubuğu butonları sürüklenerek sıralanabilir veya başka pencerelere taşınabilir; **`Alt + Sürükle`** ile herhangi bir buton başka bir alana kopyalanabilir.
+  - Parçalar listede sürüklenip sıralanabilir veya Parçalar penceresinden Playlistler penceresine sürüklenerek eklenebilir.
+  - Parça, playlist, buton, araç çubuğu, görselleştirici, başlık çubuğu, Tracker ve EQ için bağlama özel sağ tuş menüleri.
+- **Playlist-Odaklı Akış & Taşınmaya Dayanıklı GUID Kimliği:**
+  - Tek tık (`+`) veya `1`–`9` klavye tuşlarıyla anında playliste ekleme.
+  - Tek karakter ayırıcılı `⧇<guid>⧇` kimliği hem **NTFS ADS** (`:MyCoolPlayerGuid`) hem desteklenen formatların **Comment** alanına yazılır ve `UserData` indeksinde kalıcı tutulur.
+  - Dosyalar taşınsa veya adı değişse bile tekli veya toplu GUID onarımıyla playlistler otomatik düzeltilir.
+  - Parse hatası almaz satır-bazlı JSONL **`.mcppl`** playlist biçimi; `.dpl`, `.m3u8`, `.m3u` ve `.pls` içe aktarma, `.mcppl`/`.m3u8` dışa aktarma.
+- **Yüksek Hassasiyetli Görselleştirici & Stüdyo Araçları:**
+  - 60 FPS Canvas görselleştirici (5 mod: Spektrum, Ayna, Osiloskop, Dairesel, Stüdyo + Stereo VU + hassasiyet ayarı).
+  - 10-Band EQ (6 ön ayar), oynatma hızı (`0.5x–2.0x`), A-B döngüsü, uyku zamanlayıcısı, son çalınanlar geçmişi ve 4 kompakt koyu tema (TR/EN).
+
+## Kurulum ve Çalıştırma
+
+Bu sürüm **framework-dependent** taşınabilir (portable) Windows x64 paketidir.
+
+1. Bilgisayarında **[.NET 10 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/10.0)** kurulu olmalıdır.
+2. Release paketindeki `MyCoolPlayer-win-x64.zip` arşivini istediğin klasöre çıkar.
+3. Kök klasördeki `MyCoolPlayer.exe` dosyasını çalıştır (tüm uygulama dosyaları `AppData\`, ayar ve playlistlerin `UserData\`, önbellek ve loglar `AppCache\` içinde kalır).
+4. Müzik dosyalarını veya playlistleri doğrudan herhangi bir pencereye sürükleyip bırakabilir ya da komut satırından parametre olarak verebilirsin.
+
+> The executables are digitally signed. To let Windows verify the signature, run `Install-Certificate.cmd` from `SignatureTrust.zip` once. The programs run without it; only the signature stays unverified.
+
+## Kaynaktan Derleme
+
+```powershell
+pwsh -File scripts/Inspect-Architecture.ps1
+dotnet build MyCoolPlayer/MyCoolPlayer.csproj -c Release -f net10.0-windows10.0.19041.0
+```

@@ -1,0 +1,482 @@
+// MyCoolPlayer High-Sensitivity 60FPS Canvas Visualizer + Global Deck Keyboard Bridge + Pointer Cross-Window Drag
+window.mcpVisualizer = (() => {
+    let canvas = null;
+    let ctx = null;
+    let width = 600;
+    let height = 140;
+    let dpr = 1;
+    let mode = "PrecisionBars";
+    let theme = {
+        primary: "#38BDF8",
+        secondary: "#A78BFA",
+        accent: "#F59E0B",
+        success: "#10B981",
+        error: "#F43F5E",
+        bg: "#090B10"
+    };
+    let lastFrame = null;
+    let resizeObserver = null;
+    let keyHandler = null;
+
+    function syncSize() {
+        if (!canvas) return;
+        const rect = canvas.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        width = rect.width;
+        height = rect.height;
+        const targetW = Math.round(width * dpr);
+        const targetH = Math.round(height * dpr);
+        if (canvas.width !== targetW || canvas.height !== targetH) {
+            canvas.width = targetW;
+            canvas.height = targetH;
+        }
+    }
+
+    function init(canvasId, initialMode, initialTheme) {
+        canvas = document.getElementById(canvasId);
+        if (!canvas) return false;
+        ctx = canvas.getContext("2d", { alpha: true });
+        if (initialMode) mode = initialMode;
+        if (initialTheme) theme = { ...theme, ...initialTheme };
+        syncSize();
+
+        if (resizeObserver) resizeObserver.disconnect();
+        resizeObserver = new ResizeObserver(() => {
+            syncSize();
+            if (lastFrame) renderFrame(lastFrame);
+        });
+        resizeObserver.observe(canvas);
+        drawIdle();
+        return true;
+    }
+
+    function setConfig(newMode, newTheme) {
+        if (newMode) mode = newMode;
+        if (newTheme) theme = { ...theme, ...newTheme };
+        if (lastFrame) renderFrame(lastFrame);
+        else drawIdle();
+    }
+
+    function drawIdle() {
+        if (!ctx || !canvas) return;
+        syncSize();
+        ctx.save();
+        ctx.scale(dpr, dpr);
+        ctx.clearRect(0, 0, width, height);
+        ctx.strokeStyle = theme.primary + "33";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(0, height * 0.5);
+        ctx.lineTo(width, height * 0.5);
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    function renderFrame(frame) {
+        lastFrame = frame;
+        if (!ctx || !canvas) return;
+        syncSize();
+
+        const bands = frame.bands;
+        const peaks = frame.peaks;
+        const wave = frame.waveform;
+        const beat = frame.beatEnergy || 0;
+        const leftRms = frame.leftRms || 0;
+        const rightRms = frame.rightRms || 0;
+
+        ctx.save();
+        ctx.scale(dpr, dpr);
+        ctx.clearRect(0, 0, width, height);
+
+        if (beat > 0.04) {
+            const bgGrad = ctx.createRadialGradient(width * 0.5, height * 0.6, 8, width * 0.5, height * 0.6, width * 0.65);
+            bgGrad.addColorStop(0, hexAlpha(theme.primary, Math.min(0.22, beat * 0.28)));
+            bgGrad.addColorStop(0.55, hexAlpha(theme.secondary, Math.min(0.12, beat * 0.16)));
+            bgGrad.addColorStop(1, "rgba(0,0,0,0)");
+            ctx.fillStyle = bgGrad;
+            ctx.fillRect(0, 0, width, height);
+        }
+
+        switch (mode) {
+            case "MirrorSpectrum": drawMirrorSpectrum(bands, peaks); break;
+            case "Oscilloscope": drawOscilloscope(wave, beat, 0, height); break;
+            case "RadialPulse": drawRadialPulse(bands, peaks, beat); break;
+            case "DualStudio":
+                drawOscilloscope(wave, beat, 2, height * 0.38);
+                drawPrecisionBars(bands, peaks, height * 0.42, height * 0.54);
+                drawStereoVu(leftRms, rightRms);
+                break;
+            default:
+                drawPrecisionBars(bands, peaks, 8, height - 14);
+                drawStereoVu(leftRms, rightRms);
+                break;
+        }
+        ctx.restore();
+    }
+
+    function drawPrecisionBars(bands, peaks, topY, drawH) {
+        const count = bands.length;
+        const padX = 6;
+        const usableW = Math.max(10, width - padX * 2);
+        const step = usableW / count;
+        const barW = Math.max(2, step * 0.72);
+        const baseY = topY + drawH;
+
+        const barGrad = ctx.createLinearGradient(0, baseY, 0, topY);
+        barGrad.addColorStop(0, theme.primary);
+        barGrad.addColorStop(0.62, theme.secondary);
+        barGrad.addColorStop(0.92, theme.accent);
+        barGrad.addColorStop(1, theme.error);
+
+        ctx.fillStyle = barGrad;
+        for (let i = 0; i < count; i++) {
+            const v = Math.max(0, Math.min(1, bands[i]));
+            const h = Math.max(1.5, v * drawH);
+            const x = padX + i * step + (step - barW) * 0.5;
+            const y = baseY - h;
+            ctx.fillRect(x, y, barW, h);
+
+            const p = Math.max(0, Math.min(1, peaks[i]));
+            if (p > 0.02) {
+                const py = baseY - p * drawH - 2;
+                ctx.fillStyle = p > 0.86 ? theme.error : theme.accent;
+                ctx.fillRect(x, Math.max(topY, py), barW, 2.2);
+                ctx.fillStyle = barGrad;
+            }
+        }
+    }
+
+    function drawMirrorSpectrum(bands, peaks) {
+        const count = bands.length;
+        const midY = height * 0.5;
+        const maxHalf = height * 0.44;
+        const padX = 6;
+        const usableW = Math.max(10, width - padX * 2);
+        const step = usableW / count;
+        const barW = Math.max(2, step * 0.7);
+
+        const gradUp = ctx.createLinearGradient(0, midY, 0, midY - maxHalf);
+        gradUp.addColorStop(0, theme.primary);
+        gradUp.addColorStop(0.65, theme.secondary);
+        gradUp.addColorStop(1, theme.accent);
+
+        const gradDown = ctx.createLinearGradient(0, midY, 0, midY + maxHalf);
+        gradDown.addColorStop(0, hexAlpha(theme.primary, 0.75));
+        gradDown.addColorStop(1, hexAlpha(theme.secondary, 0.12));
+
+        for (let i = 0; i < count; i++) {
+            const v = Math.max(0, Math.min(1, bands[i]));
+            const h = Math.max(1.5, v * maxHalf);
+            const x = padX + i * step + (step - barW) * 0.5;
+
+            ctx.fillStyle = gradUp;
+            ctx.fillRect(x, midY - h, barW, h);
+            ctx.fillStyle = gradDown;
+            ctx.fillRect(x, midY + 1, barW, h * 0.78);
+
+            const p = Math.max(0, Math.min(1, peaks[i]));
+            if (p > 0.03) {
+                ctx.fillStyle = theme.accent;
+                ctx.fillRect(x, midY - p * maxHalf - 2.5, barW, 2);
+            }
+        }
+    }
+
+    function drawOscilloscope(wave, beat, topY, drawH) {
+        if (!wave || wave.length < 2) return;
+        const midY = topY + drawH * 0.5;
+        const amp = drawH * 0.44;
+        const stepX = width / (wave.length - 1);
+
+        ctx.strokeStyle = hexAlpha(theme.primary, 0.16);
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(0, midY);
+        ctx.lineTo(width, midY);
+        ctx.stroke();
+
+        ctx.save();
+        ctx.strokeStyle = hexAlpha(theme.secondary, 0.35 + beat * 0.35);
+        ctx.lineWidth = 5;
+        ctx.lineJoin = "round";
+        ctx.beginPath();
+        for (let i = 0; i < wave.length; i++) {
+            const x = i * stepX;
+            const y = midY - wave[i] * amp;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+
+        const beamGrad = ctx.createLinearGradient(0, 0, width, 0);
+        beamGrad.addColorStop(0, theme.primary);
+        beamGrad.addColorStop(0.5, theme.accent);
+        beamGrad.addColorStop(1, theme.secondary);
+        ctx.strokeStyle = beamGrad;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    function drawRadialPulse(bands, peaks, beat) {
+        const cx = width * 0.5;
+        const cy = height * 0.52;
+        const baseR = Math.min(width, height) * (0.20 + beat * 0.07);
+        const maxLen = Math.min(width, height) * 0.27;
+        const count = bands.length;
+
+        ctx.strokeStyle = hexAlpha(theme.primary, 0.45 + beat * 0.45);
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, baseR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        for (let i = 0; i < count; i++) {
+            const angle = (i / count) * Math.PI * 2 - Math.PI * 0.5;
+            const v = Math.max(0.03, Math.min(1, bands[i]));
+            const p = Math.max(0, Math.min(1, peaks[i]));
+            const cos = Math.cos(angle);
+            const sin = Math.sin(angle);
+
+            ctx.strokeStyle = i % 2 === 0 ? theme.primary : theme.secondary;
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.moveTo(cx + cos * (baseR + 2), cy + sin * (baseR + 2));
+            ctx.lineTo(cx + cos * (baseR + 2 + v * maxLen), cy + sin * (baseR + 2 + v * maxLen));
+            ctx.stroke();
+
+            if (p > 0.05) {
+                const px = cx + cos * (baseR + 4 + p * maxLen);
+                const py = cy + sin * (baseR + 4 + p * maxLen);
+                ctx.fillStyle = theme.accent;
+                ctx.fillRect(px - 1.5, py - 1.5, 3, 3);
+            }
+        }
+    }
+
+    function drawStereoVu(leftRms, rightRms) {
+        const barH = 3;
+        const yL = height - 8;
+        const yR = height - 4;
+        const padX = 6;
+        const maxW = Math.max(10, width - padX * 2);
+
+        ctx.fillStyle = hexAlpha(theme.primary, 0.16);
+        ctx.fillRect(padX, yL, maxW, barH);
+        ctx.fillRect(padX, yR, maxW, barH);
+
+        const grad = ctx.createLinearGradient(padX, 0, padX + maxW, 0);
+        grad.addColorStop(0, theme.success);
+        grad.addColorStop(0.7, theme.accent);
+        grad.addColorStop(1, theme.error);
+
+        ctx.fillStyle = grad;
+        ctx.fillRect(padX, yL, maxW * Math.min(1, leftRms), barH);
+        ctx.fillRect(padX, yR, maxW * Math.min(1, rightRms), barH);
+    }
+
+    function hexAlpha(hex, alpha) {
+        if (!hex || hex[0] !== "#" || hex.length < 7) return `rgba(56,189,248,${alpha})`;
+        const r = parseInt(hex.slice(1, 3), 16);
+        const g = parseInt(hex.slice(3, 5), 16);
+        const b = parseInt(hex.slice(5, 7), 16);
+        return `rgba(${r},${g},${b},${alpha})`;
+    }
+
+    function bindKeys(dotNetRef) {
+        unbindKeys();
+        keyHandler = (e) => {
+            const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : "";
+            if (tag === "input" || tag === "textarea" || tag === "select") return;
+            const isDigit = e.key >= "1" && e.key <= "9" && !e.ctrlKey && !e.altKey;
+            if (isDigit || e.code === "Space" || e.code === "ArrowRight" || e.code === "ArrowLeft" || e.code === "ArrowUp" || e.code === "ArrowDown" || e.key === "m" || e.key === "M" || e.key === "n" || e.key === "N" || e.key === "p" || e.key === "P") {
+                e.preventDefault();
+                dotNetRef.invokeMethodAsync("HandleGlobalKey", e.code, e.key, e.ctrlKey, e.shiftKey);
+            }
+        };
+        window.addEventListener("keydown", keyHandler);
+    }
+
+    function unbindKeys() {
+        if (keyHandler) {
+            window.removeEventListener("keydown", keyHandler);
+            keyHandler = null;
+        }
+    }
+
+    function dispose() {
+        unbindKeys();
+        if (resizeObserver) {
+            resizeObserver.disconnect();
+            resizeObserver = null;
+        }
+        canvas = null;
+        ctx = null;
+    }
+
+    return { init, setConfig, renderFrame, bindKeys, unbindKeys, dispose };
+})();
+
+// Pointer-driven Cross-Window Drag & Drop (zero HTML5 native drag issues on <button> or WinUI AllowDrop!)
+window.mcpDnd = (() => {
+    let ref = null;
+    let bound = false;
+    let pending = null;
+    let suppressNextClick = false;
+    let ghostEl = null;
+
+    function ensureGhost() {
+        if (ghostEl && document.body.contains(ghostEl)) return ghostEl;
+        ghostEl = document.createElement("div");
+        ghostEl.id = "mcp-drag-ghost";
+        ghostEl.style.display = "none";
+        document.body.appendChild(ghostEl);
+        return ghostEl;
+    }
+
+    function clearDrag() {
+        document.querySelectorAll(".dnd-before, .dnd-after, .dnd-over, .dnd-dragging").forEach(el => {
+            el.classList.remove("dnd-before", "dnd-after", "dnd-over", "dnd-dragging");
+        });
+        if (ghostEl) ghostEl.style.display = "none";
+    }
+
+    function onPointerDown(e) {
+        if (e.button !== 0 || !ref) return;
+        const el = e.target.closest("[data-dnd-kind]");
+        if (!el) return;
+        // Skip drag initiation if pressing small internal action buttons inside a track/playlist row
+        if (el.dataset.dndKind !== "btn" && e.target.closest("button")) return;
+
+        pending = {
+            el,
+            startX: e.clientX,
+            startY: e.clientY,
+            started: false,
+            payload: {
+                kind: el.dataset.dndKind || "",
+                zone: el.dataset.dndZone || "",
+                instanceId: el.dataset.dndInstance || "",
+                actionId: el.dataset.dndAction || "",
+                index: parseInt(el.dataset.dndIndex || "-1", 10),
+                itemId: el.dataset.dndId || "",
+                filePath: el.dataset.dndPath || "",
+                label: el.dataset.dndLabel || el.innerText?.trim() || el.dataset.dndAction || ""
+            }
+        };
+    }
+
+    function onPointerMove(e) {
+        if (!pending || pending.started) return;
+        if ((e.buttons & 1) === 0) { pending = null; return; }
+        const dist = Math.hypot(e.clientX - pending.startX, e.clientY - pending.startY);
+        if (dist < 6) return;
+
+        pending.started = true;
+        suppressNextClick = true;
+        pending.el.classList.add("dnd-dragging");
+        ref.invokeMethodAsync("StartPointerDrag", JSON.stringify(pending.payload));
+    }
+
+    function onPointerUp() {
+        if (pending && pending.started) {
+            setTimeout(() => { suppressNextClick = false; }, 120);
+        }
+        pending = null;
+    }
+
+    function onClickCapture(e) {
+        if (!suppressNextClick) return;
+        suppressNextClick = false;
+        e.preventDefault();
+        e.stopPropagation();
+    }
+
+    // Called from C# WindowsHostService on whichever open panel window the mouse is currently over
+    function inspectAt(clientX, clientY, payloadKind, isCopy, label) {
+        clearDrag();
+        const ghost = ensureGhost();
+        ghost.textContent = (isCopy ? "+ Kopyala: " : "↳ Taşı: ") + (label || payloadKind);
+        ghost.className = isCopy ? "mcp-drag-ghost copy" : "mcp-drag-ghost";
+        ghost.style.left = Math.max(4, Math.min(window.innerWidth - 150, clientX + 12)) + "px";
+        ghost.style.top = Math.max(4, Math.min(window.innerHeight - 28, clientY + 12)) + "px";
+        ghost.style.display = "block";
+
+        const hit = document.elementFromPoint(clientX, clientY);
+        if (!hit) return JSON.stringify({ targetKind: "", targetId: "", targetIndex: -1 });
+
+        const btnTarget = hit.closest("[data-dnd-kind='btn']");
+        const zoneTarget = hit.closest("[data-zone-id]");
+        const plTarget = hit.closest("[data-dnd-kind='playlist']");
+        const trackTarget = hit.closest("[data-dnd-kind='track']");
+
+        if (payloadKind === "btn") {
+            if (btnTarget) {
+                const r = btnTarget.getBoundingClientRect();
+                const after = clientX > r.left + r.width / 2;
+                btnTarget.classList.add(after ? "dnd-after" : "dnd-before");
+                const baseIdx = parseInt(btnTarget.dataset.dndIndex || "0", 10);
+                return JSON.stringify({
+                    targetKind: "zone",
+                    targetId: btnTarget.dataset.dndZone || zoneTarget?.dataset.zoneId || "",
+                    targetIndex: after ? baseIdx + 1 : baseIdx
+                });
+            }
+            if (zoneTarget) {
+                zoneTarget.classList.add("dnd-over");
+                return JSON.stringify({
+                    targetKind: "zone",
+                    targetId: zoneTarget.dataset.zoneId || "",
+                    targetIndex: 9999
+                });
+            }
+        } else if (payloadKind === "track") {
+            if (plTarget) {
+                plTarget.classList.add("dnd-over");
+                return JSON.stringify({
+                    targetKind: "playlist-add",
+                    targetId: plTarget.dataset.dndId || "",
+                    targetIndex: parseInt(plTarget.dataset.dndIndex || "0", 10)
+                });
+            }
+            if (trackTarget) {
+                const r = trackTarget.getBoundingClientRect();
+                const after = clientY > r.top + r.height / 2;
+                trackTarget.classList.add(after ? "dnd-after" : "dnd-before");
+                const baseIdx = parseInt(trackTarget.dataset.dndIndex || "0", 10);
+                return JSON.stringify({
+                    targetKind: "track-reorder",
+                    targetId: trackTarget.dataset.dndId || "",
+                    targetIndex: after ? baseIdx + 1 : baseIdx
+                });
+            }
+        } else if (payloadKind === "playlist" && plTarget) {
+            plTarget.classList.add("dnd-over");
+            return JSON.stringify({
+                targetKind: "playlist-reorder",
+                targetId: plTarget.dataset.dndId || "",
+                targetIndex: parseInt(plTarget.dataset.dndIndex || "0", 10)
+            });
+        }
+
+        return JSON.stringify({ targetKind: "", targetId: "", targetIndex: -1 });
+    }
+
+    function init(dotNetRef) {
+        ref = dotNetRef;
+        if (bound) return;
+        bound = true;
+        document.addEventListener("pointerdown", onPointerDown, true);
+        window.addEventListener("pointermove", onPointerMove, true);
+        window.addEventListener("pointerup", onPointerUp, true);
+        document.addEventListener("click", onClickCapture, true);
+    }
+
+    function dispose() {
+        clearDrag();
+        ref = null;
+    }
+
+    return { init, dispose, inspectAt, clearDrag };
+})();

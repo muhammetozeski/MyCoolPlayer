@@ -1,0 +1,9 @@
+<Solution>
+  <Project Path="Generators/Generators.csproj" />
+  <Project Path="MainProject/MainProject.csproj" />
+  <Project Path="MyCoolPlayer.Web.Client/MyCoolPlayer.Web.Client.csproj" />
+  <Project Path="MyCoolPlayer.Web/MyCoolPlayer.Web.csproj" />
+  <Project Path="MyCoolPlayer/MyCoolPlayer.csproj">
+    <Deploy Solution="Debug|*" />
+  </Project>
+</Solution>

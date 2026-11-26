@@ -1,0 +1,14 @@
+﻿<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:shared="clr-namespace:MyCoolPlayer.MainProject.UI;assembly=MainProject"
+             x:Class="MyCoolPlayer.MainPage"
+             BackgroundColor="Transparent">
+
+    <BlazorWebView x:Name="blazorWebView" HostPage="wwwroot/index.html" StartPath="/panel/player">
+        <BlazorWebView.RootComponents>
+            <RootComponent Selector="#app" ComponentType="{x:Type shared:Routes}" />
+        </BlazorWebView.RootComponents>
+    </BlazorWebView>
+
+</ContentPage>

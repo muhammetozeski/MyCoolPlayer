@@ -1,0 +1,1096 @@
+using System.Globalization;
+using System.Text.Json;
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
+using Microsoft.JSInterop;
+using MyCoolPlayer.MainProject.DataModels;
+using MyCoolPlayer.MainProject.Services.Audio;
+using MyCoolPlayer.MainProject.Services.Identity;
+using MyCoolPlayer.MainProject.Services.Layout;
+using MyCoolPlayer.MainProject.Services.Platform;
+using MyCoolPlayer.MainProject.Services.Playlists;
+using MyCoolPlayer.MainProject.UI.Components;
+using MyCoolPlayer.MainProject.UI.Elements.Core;
+using AppSettings = MyCoolPlayer.MainProject.Infrastructure.Settings;
+
+namespace MyCoolPlayer.MainProject.UI.Pages;
+
+/// <summary>
+/// Modular zero-chrome WS_POPUP desktop surface host unified with template CoreButton/CoreInput/CoreModal/CorePopup controls,
+/// pointer-driven cross-window drag &amp; Alt+Drag cloning, playback speed, sleep timer, history, smart sorting, and rich context menus.
+/// </summary>
+public partial class Home
+{
+    readonly record struct IndexedTrack(int Index, TrackItem Track);
+
+    sealed class ContextMenuState
+    {
+        public required PopupPoint AnchorPoint { get; init; }
+        public string? Header { get; init; }
+        public List<ContextMenuItem> Items { get; init; } = [];
+    }
+
+    sealed class ContextMenuItem
+    {
+        public string Label { get; init; } = string.Empty;
+        public string? Shortcut { get; init; }
+        public bool IsSeparator { get; init; }
+        public bool IsSectionTitle { get; init; }
+        public bool IsDanger { get; init; }
+        public bool IsChecked { get; init; }
+        public bool IsDisabled { get; init; }
+        public Func<Task>? Action { get; init; }
+
+        public static ContextMenuItem Sep() => new() { IsSeparator = true };
+        public static ContextMenuItem Section(string title) => new() { IsSectionTitle = true, Label = title };
+        public static ContextMenuItem Cmd(string label, Action action, string? shortcut = null, bool danger = false, bool isChecked = false, bool disabled = false) =>
+            new() { Label = label, Shortcut = shortcut, IsDanger = danger, IsChecked = isChecked, IsDisabled = disabled, Action = () => { action(); return Task.CompletedTask; } };
+        public static ContextMenuItem CmdAsync(string label, Func<Task> action, string? shortcut = null, bool danger = false, bool isChecked = false, bool disabled = false) =>
+            new() { Label = label, Shortcut = shortcut, IsDanger = danger, IsChecked = isChecked, IsDisabled = disabled, Action = action };
+    }
+
+    [Parameter] public string? SinglePanelId { get; set; }
+    string ActivePanelId => string.IsNullOrWhiteSpace(SinglePanelId) ? LayoutService.PanelPlayer : SinglePanelId!;
+
+    static readonly (string Id, Func<string> Label)[] VisualizerModes =
+    [
+        ("PrecisionBars", () => Strings.VizPrecisionBars),
+        ("MirrorSpectrum", () => Strings.VizMirrorSpectrum),
+        ("Oscilloscope", () => Strings.VizOscilloscope),
+        ("RadialPulse", () => Strings.VizRadialPulse),
+        ("DualStudio", () => Strings.VizDualStudio)
+    ];
+
+    PlaylistDocument? ActivePlaylist => PlaylistService.ActivePlaylist ?? PlaylistService.Playlists.FirstOrDefault();
+    TrackItem? SelectedTrack => PlaylistService.SelectedTrack;
+
+    string SearchQuery { get; set; } = string.Empty;
+    string NewPlaylistName { get; set; } = string.Empty;
+    bool ShowNewPlaylistInput { get; set; }
+    bool IsRepairing { get; set; }
+    bool IsAlwaysOnTop { get; set; } = AppSettings.AlwaysOnTop.Value;
+
+    PlaylistDocument? RenamingPlaylist { get; set; }
+    string RenamePlaylistValue { get; set; } = string.Empty;
+    TrackItem? MissingTrackDialogItem { get; set; }
+
+    ContextMenuState? ActiveContextMenu { get; set; }
+
+    string? ToastMessage { get; set; }
+    CancellationTokenSource? _toastCts;
+
+    string SelectedVisualizerMode { get; set; } = AppSettings.VisualizerMode.Value;
+    float VisualizerSensitivity { get; set; } = AppSettings.VisualizerSensitivity.Value;
+
+    List<TrackItem> FilteredTracks { get; set; } = [];
+    List<IndexedTrack> IndexedTracks { get; set; } = [];
+    TimeSpan DisplayPosition { get; set; }
+    TrackerSnapshot? LiveTracker { get; set; }
+
+    CancellationTokenSource? _loopCts;
+    DotNetObjectReference<Home>? _dotNetRef;
+    bool _visualizerReady;
+
+    int SeekSliderValue
+    {
+        get
+        {
+            var dur = AudioEngine.Duration;
+            if (dur <= TimeSpan.Zero) return 0;
+            return (int)Math.Clamp(DisplayPosition.TotalSeconds / dur.TotalSeconds * 1000.0, 0, 1000);
+        }
+    }
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        PlaylistService.Initialize();
+        LayoutService.Initialize();
+
+        AudioEngine.StateChanged += HandleAudioStateChanged;
+        PlaylistService.PlaylistsChanged += HandlePlaylistsChanged;
+        PlaylistService.ActiveSelectionChanged += HandleActiveSelectionChanged;
+        LayoutService.LayoutChanged += HandleLayoutChanged;
+        WindowHostBridge.OpenWindowsChanged += HandleOpenWindowsChanged;
+        LocManager.LanguageChanged += HandleLanguageChanged;
+        Events.MainEvents.OnDataChanged += HandleThemeChanged;
+
+        if (ActivePanelId == LayoutService.PanelPlayer)
+        {
+            AudioEngine.MissingTrackEncountered += HandleMissingTrackEncountered;
+            WindowHostBridge.NativeFilesDropped += HandleNativeFilesDropped;
+            WindowHostBridge.DebugKeyDispatched += HandleDebugKeyDispatched;
+            ProcessStartupCommandLineArgs();
+        }
+
+        RefreshFilteredTracks();
+    }
+
+    static bool _startupArgsProcessed;
+    void ProcessStartupCommandLineArgs()
+    {
+        if (_startupArgsProcessed) return;
+        _startupArgsProcessed = true;
+        string[] paths = Environment.GetCommandLineArgs()
+            .Skip(1)
+            .Select(a => a.Trim().Trim('"'))
+            .Where(a => !string.IsNullOrWhiteSpace(a) && !a.StartsWith("--", StringComparison.Ordinal) && (File.Exists(a) || Directory.Exists(a)))
+            .ToArray();
+        if (paths.Length == 0) return;
+
+        IngestDroppedOrPickedPaths(paths);
+        string? firstAudio = paths.FirstOrDefault(p => File.Exists(p) && FormatCatalog.IsSupportedAudioFile(p));
+        if (firstAudio is not null)
+        {
+            var item = ActivePlaylist?.Tracks.FirstOrDefault(t => string.Equals(t.FilePath, firstAudio, StringComparison.OrdinalIgnoreCase))
+                ?? TrackItem.FromFilePath(firstAudio);
+            _ = AudioEngine.PlayTrackAsync(item);
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+
+        try
+        {
+            _dotNetRef = DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("mcpDnd.init", _dotNetRef);
+            await JS.InvokeVoidAsync("mcpVisualizer.bindKeys", _dotNetRef);
+
+            if (ActivePanelId == LayoutService.PanelPlayer)
+            {
+                await JS.InvokeVoidAsync("mcpVisualizer.init", "mcp-visualizer", SelectedVisualizerMode, BuildJsTheme());
+                _visualizerReady = true;
+            }
+
+            if (ActivePanelId is LayoutService.PanelPlayer or LayoutService.PanelTracker)
+            {
+                _loopCts = new CancellationTokenSource();
+                _ = RunRealtimeLoopAsync(_loopCts.Token);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log($"Home[{ActivePanelId}] OnAfterRenderAsync failed: {ex}", isRun: true);
+        }
+    }
+
+    async Task RunRealtimeLoopAsync(CancellationToken ct)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(ActivePanelId == LayoutService.PanelPlayer ? 22 : 65));
+        int tick = 0;
+
+        try
+        {
+            while (await timer.WaitForNextTickAsync(ct))
+            {
+                tick++;
+
+                if (ActivePanelId == LayoutService.PanelPlayer)
+                {
+                    AudioEngine.CheckAbLoopTick();
+                    if (_visualizerReady)
+                    {
+                        var frame = AudioEngine.Spectrum.CaptureFrame(VisualizerSensitivity, AudioEngine.IsPlaying);
+                        await JS.InvokeVoidAsync("mcpVisualizer.renderFrame", ct, frame);
+                    }
+                    if (tick % 8 == 0 && (AudioEngine.IsPlaying || AudioEngine.SleepTimerRemaining is not null))
+                    {
+                        DisplayPosition = AudioEngine.Position;
+                        await InvokeAsync(StateHasChanged);
+                    }
+                }
+                else if (ActivePanelId == LayoutService.PanelTracker)
+                {
+                    var snap = AudioEngine.GetTrackerSnapshot();
+                    if (snap is not null || LiveTracker is not null)
+                    {
+                        LiveTracker = snap;
+                        await InvokeAsync(StateHasChanged);
+                    }
+                }
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (JSDisconnectedException) { }
+        catch { }
+    }
+
+    object BuildJsTheme() => new
+    {
+        primary = AppColors.Primary.ToRgbaHex(false),
+        secondary = AppColors.PrimaryLight.ToRgbaHex(false),
+        accent = AppColors.Accent.ToRgbaHex(false),
+        success = AppColors.Success.ToRgbaHex(false),
+        error = AppColors.Error.ToRgbaHex(false),
+        bg = AppColors.BackgroundDeep.ToRgbaHex(false)
+    };
+
+    static string GetPanelTitle(string id) => id switch
+    {
+        LayoutService.PanelPlayer => "MYCOOLPLAYER",
+        LayoutService.PanelPlaylists => "PLAYLİSTLER",
+        LayoutService.PanelTracks => "PARÇALAR",
+        LayoutService.PanelTracker => "KEYGEN TRACKER",
+        LayoutService.PanelEq => "10-BAND EQUALIZER",
+        LayoutService.PanelSettings => "AYARLAR",
+        _ => id.ToUpperInvariant()
+    };
+
+    static MarkupString GetPanelIcon(string id) => id switch
+    {
+        LayoutService.PanelPlayer => AppIcons.Bolt(13),
+        LayoutService.PanelPlaylists => AppIcons.ListMusic(13),
+        LayoutService.PanelTracks => AppIcons.Music(13),
+        LayoutService.PanelTracker => AppIcons.Tracker(13),
+        LayoutService.PanelEq => AppIcons.Equalizer(13),
+        LayoutService.PanelSettings => AppIcons.Settings(13),
+        _ => AppIcons.Bolt(13)
+    };
+
+    static bool IsWindowOpen(string panelId) => WindowHostBridge.IsPanelWindowOpen?.Invoke(panelId) ?? false;
+    void ToggleWindow(string panelId) => WindowHostBridge.TogglePanelWindow?.Invoke(panelId);
+    void BeginDragCurrentWindow() => WindowHostBridge.BeginPanelInteraction?.Invoke(ActivePanelId, WindowHostBridge.HitCaption);
+    void BeginResize(uint hit) => WindowHostBridge.BeginPanelInteraction?.Invoke(ActivePanelId, hit);
+    void EndCurrentWindowInteraction() => WindowHostBridge.EndPanelInteraction?.Invoke();
+    void CloseCurrentWindow() => WindowHostBridge.ClosePanelWindow?.Invoke(ActivePanelId);
+    void MinimizeAllWindows() => WindowHostBridge.MinimizeAllWindows?.Invoke();
+    void ArrangeWindows() { WindowHostBridge.ArrangeDefaultWindows?.Invoke(); ShowToast("Pencereler hizalandı"); }
+    void ResetToolbarZones() { LayoutService.ResetZonesToDefault(); ShowToast("Butonlar varsayılana sıfırlandı"); }
+
+    #region Pointer-Driven Cross-Window Drag & Alt+Drag Cloning
+    void ToggleCustomizeMode()
+    {
+        LayoutService.SetCustomizeMode(!LayoutService.CustomizeMode);
+        ShowToast(LayoutService.CustomizeMode ? "Özelleştirme açık: Sürükle=Taşı · Alt+Sürükle=Kopyala" : "Özelleştirme kapatıldı");
+    }
+
+    void ToggleCloneDragMode()
+    {
+        LayoutService.SetCloneDragMode(!LayoutService.CloneDragMode);
+        ShowToast(LayoutService.CloneDragMode ? "Sürükleme modu: Kopyala" : "Sürükleme modu: Taşı");
+    }
+
+    [JSInvokable]
+    public void StartPointerDrag(string payloadJson)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(payloadJson);
+            var r = doc.RootElement;
+            var payload = new CrossWindowDragPayload(
+                Kind: r.TryGetProperty("kind", out var k) ? k.GetString() ?? "" : "",
+                SourcePanel: ActivePanelId,
+                Zone: r.TryGetProperty("zone", out var z) ? z.GetString() ?? "" : "",
+                InstanceId: r.TryGetProperty("instanceId", out var i) ? i.GetString() ?? "" : "",
+                ActionId: r.TryGetProperty("actionId", out var a) ? a.GetString() ?? "" : "",
+                Index: r.TryGetProperty("index", out var ix) ? ix.GetInt32() : -1,
+                ItemId: r.TryGetProperty("itemId", out var id) ? id.GetString() ?? "" : "",
+                FilePath: r.TryGetProperty("filePath", out var fp) ? fp.GetString() ?? "" : "",
+                DisplayLabel: r.TryGetProperty("label", out var lb) ? lb.GetString() ?? "" : "");
+
+            WindowHostBridge.BeginCrossWindowDrag?.Invoke(payload);
+        }
+        catch (Exception ex)
+        {
+            Log($"StartPointerDrag error: {ex.Message}", isRun: true);
+        }
+    }
+    #endregion
+
+    #region Context Menus (Powered by Template CorePopup + PopupPoint)
+    void OpenContextMenu(MouseEventArgs e, string? header, List<ContextMenuItem> items)
+    {
+        ActiveContextMenu = new ContextMenuState
+        {
+            AnchorPoint = new PopupPoint(e.ClientX, e.ClientY),
+            Header = header,
+            Items = items
+        };
+        StateHasChanged();
+    }
+
+    void CloseContextMenu() => ActiveContextMenu = null;
+    void DismissContextMenuIfOpen() { if (ActiveContextMenu is not null) ActiveContextMenu = null; }
+
+    async Task InvokeContextMenuItemAsync(ContextMenuItem item)
+    {
+        ActiveContextMenu = null;
+        if (item.Action is not null)
+            await item.Action();
+        StateHasChanged();
+    }
+
+    void OpenHeaderContextMenu(MouseEventArgs e)
+    {
+        List<ContextMenuItem> items =
+        [
+            ContextMenuItem.Section("Pencereler"),
+            ContextMenuItem.Cmd("Playlistler", () => ToggleWindow(LayoutService.PanelPlaylists), isChecked: IsWindowOpen(LayoutService.PanelPlaylists)),
+            ContextMenuItem.Cmd("Parçalar", () => ToggleWindow(LayoutService.PanelTracks), isChecked: IsWindowOpen(LayoutService.PanelTracks)),
+            ContextMenuItem.Cmd("Keygen Tracker", () => ToggleWindow(LayoutService.PanelTracker), isChecked: IsWindowOpen(LayoutService.PanelTracker)),
+            ContextMenuItem.Cmd("10-Band Equalizer", () => ToggleWindow(LayoutService.PanelEq), isChecked: IsWindowOpen(LayoutService.PanelEq)),
+            ContextMenuItem.Sep(),
+            ContextMenuItem.Section("Uyku Zamanlayıcı"),
+            ContextMenuItem.Cmd("Bu Parça Bitince Dur", () => { AudioEngine.StopAfterCurrentTrack = !AudioEngine.StopAfterCurrentTrack; ShowToast(AudioEngine.StopAfterCurrentTrack ? "Parça bitince duracak" : "İptal edildi"); }, isChecked: AudioEngine.StopAfterCurrentTrack),
+            ContextMenuItem.Cmd("15 Dakika", () => SetSleepTimer(15)),
+            ContextMenuItem.Cmd("30 Dakika", () => SetSleepTimer(30)),
+            ContextMenuItem.Cmd("60 Dakika", () => SetSleepTimer(60)),
+            ContextMenuItem.Cmd("Zamanlayıcıyı İptal Et", () => SetSleepTimer(null), disabled: AudioEngine.SleepTimerRemaining is null),
+            ContextMenuItem.Sep(),
+            ContextMenuItem.Cmd("Her Zaman Üstte Tut", ToggleAlwaysOnTop, isChecked: IsAlwaysOnTop),
+            ContextMenuItem.Cmd("Pencereleri Hizala", ArrangeWindows),
+            ContextMenuItem.Cmd("Özelleştirme Modu", ToggleCustomizeMode, isChecked: LayoutService.CustomizeMode),
+            ContextMenuItem.Cmd("Ayarlar", () => ToggleWindow(LayoutService.PanelSettings)),
+            ContextMenuItem.Sep(),
+            ContextMenuItem.Cmd(ActivePanelId == LayoutService.PanelPlayer ? "Uygulamayı Kapat" : "Bu Pencereyi Gizle", CloseCurrentWindow, danger: ActivePanelId == LayoutService.PanelPlayer)
+        ];
+        OpenContextMenu(e, GetPanelTitle(ActivePanelId), items);
+    }
+
+    void OpenVisualizerContextMenu(MouseEventArgs e)
+    {
+        List<ContextMenuItem> items = [ContextMenuItem.Section("Görselleştirici Modu")];
+        foreach (var vm in VisualizerModes)
+        {
+            string id = vm.Id;
+            items.Add(ContextMenuItem.CmdAsync(vm.Label(), () => SelectVisualizerModeAsync(id), isChecked: SelectedVisualizerMode == id));
+        }
+
+        items.Add(ContextMenuItem.Sep());
+        items.Add(ContextMenuItem.Section("Oynatma Hızı"));
+        foreach (float sp in new[] { 0.75f, 1.0f, 1.25f, 1.5f, 2.0f })
+        {
+            float rate = sp;
+            items.Add(ContextMenuItem.Cmd(rate == 1.0f ? "1.0x (Normal)" : $"{rate:0.##}x", () => SetPlaybackSpeed(rate), isChecked: MathF.Abs(AudioEngine.PlaybackSpeed - rate) < 0.02f));
+        }
+
+        if (AudioEngine.History.Count > 0)
+        {
+            items.Add(ContextMenuItem.Sep());
+            items.Add(ContextMenuItem.Section("Son Çalınanlar"));
+            foreach (var hist in AudioEngine.History.Take(6))
+            {
+                var t = hist;
+                items.Add(ContextMenuItem.CmdAsync(t.DisplayTitle, () => AudioEngine.PlayTrackAsync(t), t.FormatBadge));
+            }
+        }
+
+        items.Add(ContextMenuItem.Sep());
+        items.Add(ContextMenuItem.Cmd("Keygen Tracker Penceresi", () => ToggleWindow(LayoutService.PanelTracker), isChecked: IsWindowOpen(LayoutService.PanelTracker)));
+        items.Add(ContextMenuItem.Cmd("10-Band EQ Penceresi", () => ToggleWindow(LayoutService.PanelEq), isChecked: IsWindowOpen(LayoutService.PanelEq)));
+        OpenContextMenu(e, "Oynatıcı & Görselleştirici", items);
+    }
+
+    void OpenButtonContextMenu(MouseEventArgs e, string zoneId, ToolbarButtonItem btn, ButtonActionSpec spec)
+    {
+        string btnLabel = LocManager.Current == "tr" ? spec.LabelTr : spec.LabelEn;
+        List<ContextMenuItem> items =
+        [
+            ContextMenuItem.Cmd("Bu Butonu Kopyala", () => { LayoutService.MoveOrCloneButton(zoneId, btn.InstanceId, zoneId, LayoutService.GetZoneButtons(zoneId).FindIndex(x => x.InstanceId == btn.InstanceId) + 1, copy: true); ShowToast("Buton kopyalandı"); }),
+            ContextMenuItem.Cmd("Sola Taşı", () => LayoutService.StepButton(zoneId, btn.InstanceId, -1)),
+            ContextMenuItem.Cmd("Sağa Taşı", () => LayoutService.StepButton(zoneId, btn.InstanceId, +1)),
+            ContextMenuItem.Sep(),
+            ContextMenuItem.Section("Başka Alana Kopyala"),
+            ContextMenuItem.Cmd("→ Oynatıcı Transport", () => { LayoutService.MoveOrCloneButton(zoneId, btn.InstanceId, LayoutService.ZoneTransport, 999, copy: true); ShowToast("Oynatıcı'ya kopyalandı"); }),
+            ContextMenuItem.Cmd("→ Playlist Araç Çubuğu", () => { LayoutService.MoveOrCloneButton(zoneId, btn.InstanceId, LayoutService.ZonePlaylistBar, 999, copy: true); ShowToast("Playlistler'e kopyalandı"); }),
+            ContextMenuItem.Cmd("→ Parçalar Araç Çubuğu", () => { LayoutService.MoveOrCloneButton(zoneId, btn.InstanceId, LayoutService.ZoneTracksBar, 999, copy: true); ShowToast("Parçalar'a kopyalandı"); }),
+            ContextMenuItem.Sep(),
+            ContextMenuItem.Cmd("Bu Alandan Kaldır", () => { LayoutService.RemoveButton(zoneId, btn.InstanceId); ShowToast("Buton kaldırıldı"); }, danger: true),
+            ContextMenuItem.Cmd("Butonları Varsayılana Sıfırla", ResetToolbarZones)
+        ];
+        OpenContextMenu(e, btnLabel, items);
+    }
+
+    void OpenZoneContextMenu(MouseEventArgs e, string zoneId)
+    {
+        List<ContextMenuItem> items = [ContextMenuItem.Section("Buraya Buton Ekle")];
+        foreach (var spec in LayoutService.Actions.Values)
+        {
+            string actId = spec.ActionId;
+            string lbl = LocManager.Current == "tr" ? spec.LabelTr : spec.LabelEn;
+            items.Add(ContextMenuItem.Cmd($"+ {lbl}", () => { LayoutService.AddButton(zoneId, actId); ShowToast($"'{lbl}' eklendi"); }));
+        }
+        items.Add(ContextMenuItem.Sep());
+        items.Add(ContextMenuItem.Cmd("Özelleştirme Modu", ToggleCustomizeMode, isChecked: LayoutService.CustomizeMode));
+        items.Add(ContextMenuItem.Cmd("Butonları Varsayılana Sıfırla", ResetToolbarZones));
+        OpenContextMenu(e, "Araç Çubuğu", items);
+    }
+
+    void OpenTracksEmptyContextMenu(MouseEventArgs e)
+    {
+        var pl = ActivePlaylist;
+        List<ContextMenuItem> items =
+        [
+            ContextMenuItem.CmdAsync("Dosya Ekle...", AddAudioFilesAsync),
+            ContextMenuItem.CmdAsync("Klasör Ekle...", AddFolderFilesAsync),
+            ContextMenuItem.CmdAsync("Playlist Aç...", ImportExternalPlaylistAsync),
+            ContextMenuItem.Sep(),
+            ContextMenuItem.Section("Listeyi Sırala"),
+            ContextMenuItem.Cmd("Ada Göre (A–Z)", () => { if (pl is not null) PlaylistService.SortTracks(pl, "title-asc"); }, disabled: pl is null),
+            ContextMenuItem.Cmd("Ada Göre (Z–A)", () => { if (pl is not null) PlaylistService.SortTracks(pl, "title-desc"); }, disabled: pl is null),
+            ContextMenuItem.Cmd("Sanatçıya Göre", () => { if (pl is not null) PlaylistService.SortTracks(pl, "artist"); }, disabled: pl is null),
+            ContextMenuItem.Cmd("Formata Göre", () => { if (pl is not null) PlaylistService.SortTracks(pl, "format"); }, disabled: pl is null),
+            ContextMenuItem.Cmd("Klasöre Göre", () => { if (pl is not null) PlaylistService.SortTracks(pl, "folder"); }, disabled: pl is null),
+            ContextMenuItem.Cmd("Kalıcı Karıştır", () => { if (pl is not null) { PlaylistService.SortTracks(pl, "shuffle"); ShowToast("Liste karıştırıldı"); } }, disabled: pl is null),
+            ContextMenuItem.Sep(),
+            ContextMenuItem.Cmd("Yinelenenleri Temizle", DeduplicateActivePlaylist, disabled: pl is null),
+            ContextMenuItem.Cmd("Eksik Parçaları Temizle", () => { if (pl is not null) { int r = PlaylistService.RemoveMissingTracks(pl); ShowToast(r > 0 ? $"{r} eksik kaldırıldı" : "Eksik parça yok"); } }, disabled: pl is null)
+        ];
+        OpenContextMenu(e, pl?.Name ?? "Parçalar", items);
+    }
+
+    void OpenTrackContextMenu(MouseEventArgs e, TrackItem track, int index)
+    {
+        List<ContextMenuItem> items =
+        [
+            ContextMenuItem.CmdAsync("Oynat", () => PlayTrackFromActivePlaylistAsync(track), "Enter"),
+            ContextMenuItem.Cmd("Hemen Sonraki Çal", () => { AudioEngine.PlayNextInQueue(track); ShowToast($"Sonraki: {track.DisplayTitle}"); }),
+            ContextMenuItem.Sep(),
+            ContextMenuItem.Section("Playliste Ekle")
+        ];
+
+        foreach (var pl in PlaylistService.Playlists)
+        {
+            var targetPl = pl;
+            string? hk = pl.HotkeySlot.HasValue ? $"[{pl.HotkeySlot.Value}]" : null;
+            items.Add(ContextMenuItem.Cmd($"+ {pl.Name}", () => AddSpecificTrackToPlaylist(track, targetPl), hk));
+        }
+
+        items.Add(ContextMenuItem.Sep());
+        if (track.IsMissing)
+            items.Add(ContextMenuItem.Cmd("GUID ile Onar...", () => PromptRepairTrack(track)));
+
+        items.Add(ContextMenuItem.Cmd("GUID Damgala & Kopyala", () =>
+        {
+            string? g = TrackIdentityService.EnsureTrackGuid(track, writeCommentTag: !string.Equals(AudioEngine.CurrentTrack?.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase));
+            if (!string.IsNullOrEmpty(g))
+            {
+                string full = TrackIdentityService.FormatDelimitedGuid(g);
+                WindowHostBridge.CopyTextToClipboard?.Invoke(full);
+                ShowToast($"GUID kopyalandı: {full}");
+            }
+        }));
+        items.Add(ContextMenuItem.Cmd("Klasörde Göster", () => WindowHostBridge.OpenInExplorer?.Invoke(track.FilePath)));
+        items.Add(ContextMenuItem.Cmd("Dosya Yolunu Kopyala", () => { WindowHostBridge.CopyTextToClipboard?.Invoke(track.FilePath); ShowToast("Yol kopyalandı"); }));
+        items.Add(ContextMenuItem.Sep());
+        items.Add(ContextMenuItem.Cmd("Listeden Kaldır", () => RemoveTrackFromActive(index), "Del", danger: true));
+
+        OpenContextMenu(e, track.DisplayTitle, items);
+    }
+
+    void OpenPlaylistContextMenu(MouseEventArgs e, PlaylistDocument pl)
+    {
+        List<ContextMenuItem> items =
+        [
+            ContextMenuItem.CmdAsync("Baştan Oynat", () => PlayPlaylistFromStartAsync(pl)),
+            ContextMenuItem.Cmd("Yeniden Adlandır...", () => StartRenamePlaylist(pl)),
+            ContextMenuItem.Cmd("Kısayol Tuşu Değiştir (1–9)", () => CycleHotkeySlot(pl), pl.HotkeySlot.HasValue ? $"[{pl.HotkeySlot}]" : "Yok"),
+            ContextMenuItem.Cmd("Kısayol Tuşunu Kaldır", () => PlaylistService.SetHotkeySlot(pl, null), disabled: !pl.HotkeySlot.HasValue),
+            ContextMenuItem.Sep(),
+            ContextMenuItem.Section("Sırala & Düzenle"),
+            ContextMenuItem.Cmd("Ada Göre Sırala (A–Z)", () => PlaylistService.SortTracks(pl, "title-asc")),
+            ContextMenuItem.Cmd("Formata Göre Sırala", () => PlaylistService.SortTracks(pl, "format")),
+            ContextMenuItem.Cmd("Listeyi Kalıcı Karıştır", () => { PlaylistService.SortTracks(pl, "shuffle"); ShowToast("Liste karıştırıldı"); }),
+            ContextMenuItem.Cmd("Yinelenenleri Temizle", () => { int n = PlaylistService.RemoveDuplicates(pl); ShowToast(n > 0 ? $"{n} yinelenen kaldırıldı" : "Yinelenen yok"); }),
+            ContextMenuItem.Cmd("Eksik Parçaları Temizle", () => { int r = PlaylistService.RemoveMissingTracks(pl); ShowToast(r > 0 ? $"{r} eksik kaldırıldı" : "Eksik yok"); }),
+            ContextMenuItem.CmdAsync("GUID ile Onar", async () => { var rep = await PlaylistService.RepairPlaylistAsync(pl, BuildRepairSearchRoots()); ShowToast(rep.RepairedCount > 0 ? $"{rep.RepairedCount} parça onarıldı" : "Eksik parça bulunamadı"); }),
+            ContextMenuItem.Sep(),
+            ContextMenuItem.CmdAsync(".mcppl Olarak Dışa Aktar", () => ExportPlaylistMcpplAsync(pl)),
+            ContextMenuItem.CmdAsync(".m3u8 Olarak Dışa Aktar", () => ExportPlaylistM3u8Async(pl)),
+            ContextMenuItem.Cmd("Dosyayı Klasörde Göster", () => WindowHostBridge.OpenInExplorer?.Invoke(pl.FilePath)),
+            ContextMenuItem.Sep(),
+            ContextMenuItem.Cmd("Playlisti Sil", () =>
+            {
+                if (PlaylistService.DeletePlaylist(pl)) ShowToast($"'{pl.Name}' silindi");
+                else ShowToast("En az bir playlist kalmalıdır");
+            }, danger: true, disabled: PlaylistService.Playlists.Count <= 1)
+        ];
+        OpenContextMenu(e, pl.Name, items);
+    }
+
+    void OpenTrackerContextMenu(MouseEventArgs e)
+    {
+        List<ContextMenuItem> items =
+        [
+            ContextMenuItem.Cmd("Gömülü Yorumu Kopyala", () =>
+            {
+                if (!string.IsNullOrWhiteSpace(LiveTracker?.EmbeddedComments))
+                {
+                    WindowHostBridge.CopyTextToClipboard?.Invoke(LiveTracker.EmbeddedComments);
+                    ShowToast("Tracker yorumu kopyalandı");
+                }
+            }, disabled: string.IsNullOrWhiteSpace(LiveTracker?.EmbeddedComments)),
+            ContextMenuItem.Cmd("Her Zaman Üstte Tut", ToggleAlwaysOnTop, isChecked: IsAlwaysOnTop),
+            ContextMenuItem.Sep(),
+            ContextMenuItem.Cmd("Pencereyi Gizle", CloseCurrentWindow)
+        ];
+        OpenContextMenu(e, "Keygen Tracker", items);
+    }
+
+    void OpenEqContextMenu(MouseEventArgs e)
+    {
+        List<ContextMenuItem> items =
+        [
+            ContextMenuItem.Cmd(AudioEngine.Equalizer.Enabled ? "EQ Devre Dışı Bırak" : "EQ Etkinleştir", () => { AudioEngine.Equalizer.Enabled = !AudioEngine.Equalizer.Enabled; }, isChecked: AudioEngine.Equalizer.Enabled),
+            ContextMenuItem.Sep(),
+            ContextMenuItem.Section("Ön Ayarlar")
+        ];
+        foreach (string preset in EqualizerDsp.Presets.Keys)
+        {
+            string p = preset;
+            items.Add(ContextMenuItem.Cmd(p, () => ApplyEqPreset(p), isChecked: AudioEngine.Equalizer.ActivePreset == p));
+        }
+        items.Add(ContextMenuItem.Sep());
+        items.Add(ContextMenuItem.Cmd("Pencereyi Gizle", CloseCurrentWindow));
+        OpenContextMenu(e, "10-Band EQ", items);
+    }
+    #endregion
+
+    #region Action Execution
+    bool IsActionActive(string actionId) => actionId switch
+    {
+        "shuffle" => AudioEngine.Shuffle,
+        "repeat" => AudioEngine.Repeat != RepeatMode.Off,
+        "ab-loop" => AudioEngine.LoopA is not null,
+        "mute" => AudioEngine.IsMuted,
+        "toggle-playlists" => IsWindowOpen(LayoutService.PanelPlaylists),
+        "toggle-tracks" => IsWindowOpen(LayoutService.PanelTracks),
+        "toggle-tracker" => IsWindowOpen(LayoutService.PanelTracker),
+        "toggle-eq" => IsWindowOpen(LayoutService.PanelEq),
+        "always-top" => IsAlwaysOnTop,
+        "settings" => IsWindowOpen(LayoutService.PanelSettings),
+        _ => false
+    };
+
+    Task ExecuteActionAsync(string actionId) => actionId switch
+    {
+        "play" => RunAction(TogglePlayPause),
+        "stop" => RunAction(StopPlayback),
+        "prev" => PreviousTrackAsync(),
+        "next" => NextTrackAsync(),
+        "shuffle" => RunAction(ToggleShuffle),
+        "repeat" => RunAction(CycleRepeat),
+        "ab-loop" => RunAction(() => AudioEngine.CycleAbLoop()),
+        "mute" => RunAction(ToggleMute),
+        "add-files" => AddAudioFilesAsync(),
+        "add-folder" => AddFolderFilesAsync(),
+        "open-playlist" => ImportExternalPlaylistAsync(),
+        "new-playlist" => RunAction(ToggleNewPlaylistBox),
+        "repair-all" => RepairAllPlaylistsAsync(),
+        "dedup" => RunAction(DeduplicateActivePlaylist),
+        "export-m3u8" => ExportPlaylistM3u8Async(ActivePlaylist),
+        "toggle-playlists" => RunAction(() => ToggleWindow(LayoutService.PanelPlaylists)),
+        "toggle-tracks" => RunAction(() => ToggleWindow(LayoutService.PanelTracks)),
+        "toggle-tracker" => RunAction(() => ToggleWindow(LayoutService.PanelTracker)),
+        "toggle-eq" => RunAction(() => ToggleWindow(LayoutService.PanelEq)),
+        "always-top" => RunAction(ToggleAlwaysOnTop),
+        "settings" => RunAction(() => ToggleWindow(LayoutService.PanelSettings)),
+        _ => Task.CompletedTask
+    };
+
+    static Task RunAction(Action action) { action(); return Task.CompletedTask; }
+    #endregion
+
+    #region EQ, Speed, Sleep Timer, Playback & Transport
+    void SetPlaybackSpeed(float rate)
+    {
+        AudioEngine.PlaybackSpeed = rate;
+        ApplicationServices.SaveSettings();
+        ShowToast($"Hız: {rate:0.##}x");
+    }
+
+    void SetSleepTimer(int? minutes)
+    {
+        AudioEngine.SetSleepTimerMinutes(minutes);
+        ShowToast(minutes is > 0 ? $"Uyku zamanlayıcısı: {minutes} dk" : "Uyku zamanlayıcısı iptal edildi");
+    }
+
+    void ApplyEqPreset(string preset)
+    {
+        AudioEngine.Equalizer.ApplyPreset(preset);
+        AudioEngine.Equalizer.Enabled = preset != "Flat";
+        StateHasChanged();
+    }
+
+    void OnEqBandInput(int band, ChangeEventArgs e)
+    {
+        if (float.TryParse(e.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out float db))
+        {
+            AudioEngine.Equalizer.Enabled = true;
+            AudioEngine.Equalizer.SetGain(band, db);
+        }
+    }
+
+    void ToggleAlwaysOnTop()
+    {
+        IsAlwaysOnTop = !IsAlwaysOnTop;
+        AppSettings.AlwaysOnTop.Value = IsAlwaysOnTop;
+        ApplicationServices.SaveSettings();
+        WindowHostBridge.SetAlwaysOnTopAll?.Invoke(IsAlwaysOnTop);
+    }
+
+    void SelectTrack(TrackItem track) => PlaylistService.SetSelectedTrack(track);
+
+    Task PlayTrackFromActivePlaylistAsync(TrackItem track)
+    {
+        PlaylistService.SetSelectedTrack(track);
+        var list = FilteredTracks.Count > 0 ? FilteredTracks : (ActivePlaylist?.Tracks ?? [track]);
+        return AudioEngine.PlayFromListAsync(list, track);
+    }
+
+    Task PlayPlaylistFromStartAsync(PlaylistDocument pl)
+    {
+        PlaylistService.SetActivePlaylist(pl);
+        if (pl.Tracks.Count == 0) return Task.CompletedTask;
+        return AudioEngine.PlayFromListAsync(pl.Tracks, pl.Tracks[0]);
+    }
+
+    void TogglePlayPause()
+    {
+        if (AudioEngine.CurrentTrack is null)
+        {
+            if (SelectedTrack is not null) { _ = PlayTrackFromActivePlaylistAsync(SelectedTrack); return; }
+            if (FilteredTracks.Count > 0) { _ = PlayTrackFromActivePlaylistAsync(FilteredTracks[0]); return; }
+        }
+        AudioEngine.TogglePlayPause();
+    }
+
+    void StopPlayback() { AudioEngine.Stop(); DisplayPosition = TimeSpan.Zero; }
+    Task PreviousTrackAsync() => AudioEngine.PreviousAsync();
+    Task NextTrackAsync() => AudioEngine.NextAsync();
+    void ToggleShuffle() => AudioEngine.ToggleShuffle();
+    void CycleRepeat() => AudioEngine.CycleRepeat();
+    void ToggleMute() => AudioEngine.ToggleMute();
+
+    void OnSeekInput(ChangeEventArgs e)
+    {
+        if (double.TryParse(e.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out double val))
+        {
+            AudioEngine.SeekNormalized(val / 1000.0);
+            DisplayPosition = AudioEngine.Position;
+        }
+    }
+
+    void OnVolumeInput(ChangeEventArgs e)
+    {
+        if (float.TryParse(e.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out float pct))
+            AudioEngine.Volume = pct / 100f;
+    }
+
+    async Task SelectVisualizerModeAsync(string modeId)
+    {
+        SelectedVisualizerMode = modeId;
+        AppSettings.VisualizerMode.Value = modeId;
+        ApplicationServices.SaveSettings();
+        if (_visualizerReady)
+            await JS.InvokeVoidAsync("mcpVisualizer.setConfig", modeId, BuildJsTheme());
+    }
+
+    void OnSensitivityInput(ChangeEventArgs e)
+    {
+        if (float.TryParse(e.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out float val))
+        {
+            VisualizerSensitivity = Math.Clamp(val, 0.5f, 3.5f);
+            AppSettings.VisualizerSensitivity.Value = VisualizerSensitivity;
+            ApplicationServices.SaveSettings();
+        }
+    }
+    #endregion
+
+    #region Playlists, Search & Files
+    void SelectPlaylist(PlaylistDocument pl) => PlaylistService.SetActivePlaylist(pl);
+    void ToggleNewPlaylistBox() { ShowNewPlaylistInput = !ShowNewPlaylistInput; NewPlaylistName = string.Empty; }
+
+    void OnNewPlaylistKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") CreateNewPlaylist();
+        else if (e.Key == "Escape") ShowNewPlaylistInput = false;
+    }
+
+    void CreateNewPlaylist()
+    {
+        if (string.IsNullOrWhiteSpace(NewPlaylistName)) return;
+        var created = PlaylistService.CreatePlaylist(NewPlaylistName);
+        PlaylistService.SetActivePlaylist(created);
+        NewPlaylistName = string.Empty;
+        ShowNewPlaylistInput = false;
+        ShowToast($"'{created.Name}' oluşturuldu");
+    }
+
+    void StartRenamePlaylist(PlaylistDocument pl) { RenamingPlaylist = pl; RenamePlaylistValue = pl.Name; }
+    void CancelRenamePlaylist() => RenamingPlaylist = null;
+
+    void OnRenameKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") ConfirmRenamePlaylist();
+        else if (e.Key == "Escape") CancelRenamePlaylist();
+    }
+
+    void ConfirmRenamePlaylist()
+    {
+        if (RenamingPlaylist is not null && !string.IsNullOrWhiteSpace(RenamePlaylistValue))
+        {
+            PlaylistService.RenamePlaylist(RenamingPlaylist, RenamePlaylistValue);
+            ShowToast("Playlist adı güncellendi");
+        }
+        RenamingPlaylist = null;
+    }
+
+    void CycleHotkeySlot(PlaylistDocument pl)
+    {
+        int next = pl.HotkeySlot.HasValue ? (pl.HotkeySlot.Value % 9) + 1 : 1;
+        if (pl.HotkeySlot == 9) PlaylistService.SetHotkeySlot(pl, null);
+        else PlaylistService.SetHotkeySlot(pl, next);
+    }
+
+    void QuickAddCurrentToPlaylist(PlaylistDocument target)
+    {
+        TrackItem? candidate = AudioEngine.CurrentTrack ?? SelectedTrack;
+        if (candidate is null) { ShowToast("Önce bir parça seç veya çal"); return; }
+        AddSpecificTrackToPlaylist(candidate, target);
+    }
+
+    void AddSpecificTrackToPlaylist(TrackItem track, PlaylistDocument target)
+    {
+        bool added = PlaylistService.AddTrack(target, track);
+        ShowToast(added ? $"'{track.DisplayTitle}' → {target.Name}" : $"Zaten '{target.Name}' içinde");
+    }
+
+    void OnSearchChanged(string value)
+    {
+        SearchQuery = value ?? string.Empty;
+        RefreshFilteredTracks();
+    }
+
+    void MoveTrackInActive(int fromIdx, int toIdx)
+    {
+        if (ActivePlaylist is null) return;
+        PlaylistService.MoveTrack(ActivePlaylist, fromIdx, toIdx);
+    }
+
+    void RemoveTrackFromActive(int index)
+    {
+        if (ActivePlaylist is null) return;
+        PlaylistService.RemoveTrackAt(ActivePlaylist, index);
+    }
+
+    void DeduplicateActivePlaylist()
+    {
+        if (ActivePlaylist is null) return;
+        int removed = PlaylistService.RemoveDuplicates(ActivePlaylist);
+        ShowToast(removed > 0 ? $"{removed} yinelenen kaldırıldı" : "Yinelenen parça yok");
+    }
+
+    async Task AddAudioFilesAsync()
+    {
+        if (WindowHostBridge.PickAudioFilesAsync is null) return;
+        string[] paths = await WindowHostBridge.PickAudioFilesAsync();
+        if (paths.Length > 0) IngestDroppedOrPickedPaths(paths);
+    }
+
+    async Task AddFolderFilesAsync()
+    {
+        if (WindowHostBridge.PickFolderAsync is null) return;
+        string? folder = await WindowHostBridge.PickFolderAsync();
+        if (!string.IsNullOrWhiteSpace(folder)) IngestDroppedOrPickedPaths([folder]);
+    }
+
+    async Task ImportExternalPlaylistAsync()
+    {
+        if (WindowHostBridge.PickPlaylistFileAsync is null) return;
+        string? file = await WindowHostBridge.PickPlaylistFileAsync();
+        if (string.IsNullOrWhiteSpace(file)) return;
+        try
+        {
+            var imported = PlaylistService.ImportExternalPlaylist(file);
+            PlaylistService.SetActivePlaylist(imported);
+            ShowToast($"'{imported.Name}' açıldı ({imported.Tracks.Count} parça)");
+        }
+        catch (Exception ex) { ShowToast($"Açılamadı: {ex.Message}"); }
+    }
+
+    async Task ExportPlaylistM3u8Async(PlaylistDocument? pl)
+    {
+        if (pl is null || WindowHostBridge.PickSaveFileAsync is null) return;
+        string? target = await WindowHostBridge.PickSaveFileAsync(pl.Name, ".m3u8");
+        if (string.IsNullOrWhiteSpace(target)) return;
+        PlaylistService.ExportM3u8(pl, target);
+        ShowToast($"Dışa aktarıldı: {Path.GetFileName(target)}");
+    }
+
+    async Task ExportPlaylistMcpplAsync(PlaylistDocument? pl)
+    {
+        if (pl is null || WindowHostBridge.PickSaveFileAsync is null) return;
+        string? target = await WindowHostBridge.PickSaveFileAsync(pl.Name, AppConstants.CustomPlaylistExtension);
+        if (string.IsNullOrWhiteSpace(target)) return;
+        PlaylistService.ExportMcppl(pl, target);
+        ShowToast($"Dışa aktarıldı: {Path.GetFileName(target)}");
+    }
+
+    void HandleNativeFilesDropped(string[] paths) =>
+        _ = InvokeAsync(() => { IngestDroppedOrPickedPaths(paths); StateHasChanged(); });
+
+    void IngestDroppedOrPickedPaths(string[] paths)
+    {
+        PlaylistDocument target = ActivePlaylist ?? PlaylistService.Playlists.FirstOrDefault() ?? PlaylistService.CreatePlaylist("Favoriler", 1);
+        int addedTracks = 0;
+        int importedLists = 0;
+        List<TrackItem> batch = [];
+
+        foreach (string p in paths)
+        {
+            if (Directory.Exists(p))
+            {
+                var opts = new EnumerationOptions { IgnoreInaccessible = true, RecurseSubdirectories = true };
+                foreach (string f in Directory.EnumerateFiles(p, "*", opts))
+                {
+                    if (FormatCatalog.IsSupportedAudioFile(f)) batch.Add(TrackItem.FromFilePath(f));
+                }
+            }
+            else if (File.Exists(p))
+            {
+                string ext = Path.GetExtension(p).ToLowerInvariant();
+                if (ext is ".mcppl" or ".dpl" or ".m3u8" or ".m3u" or ".pls")
+                {
+                    try
+                    {
+                        var pl = PlaylistService.ImportExternalPlaylist(p);
+                        PlaylistService.SetActivePlaylist(pl);
+                        importedLists++;
+                    }
+                    catch { }
+                }
+                else if (FormatCatalog.IsSupportedAudioFile(p))
+                {
+                    batch.Add(TrackItem.FromFilePath(p));
+                }
+            }
+        }
+
+        if (batch.Count > 0) addedTracks = PlaylistService.AddTracks(target, batch);
+        if (addedTracks > 0) ShowToast($"{addedTracks} parça '{target.Name}' listesine eklendi");
+        else if (importedLists > 0) ShowToast($"{importedLists} playlist açıldı");
+    }
+    #endregion
+
+    #region GUID Missing Track Repair
+    void HandleMissingTrackEncountered(TrackItem missing) =>
+        _ = InvokeAsync(() => { MissingTrackDialogItem = missing; StateHasChanged(); });
+
+    void PromptRepairTrack(TrackItem track) => MissingTrackDialogItem = track;
+    void CloseMissingModal() => MissingTrackDialogItem = null;
+
+    IEnumerable<string> BuildRepairSearchRoots()
+    {
+        HashSet<string> roots = new(StringComparer.OrdinalIgnoreCase);
+        foreach (var pl in PlaylistService.Playlists)
+        {
+            foreach (var t in pl.Tracks)
+            {
+                string? dir = Path.GetDirectoryName(t.FilePath);
+                if (!string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir))
+                {
+                    roots.Add(dir);
+                    string? parent = Path.GetDirectoryName(dir);
+                    if (!string.IsNullOrWhiteSpace(parent) && Directory.Exists(parent))
+                        roots.Add(parent);
+                }
+            }
+        }
+        if (!string.IsNullOrWhiteSpace(AppSettings.LastOpenedFolder.Value) && Directory.Exists(AppSettings.LastOpenedFolder.Value))
+            roots.Add(AppSettings.LastOpenedFolder.Value);
+        return roots;
+    }
+
+    async Task ConfirmRepairMissingTrackAsync()
+    {
+        var track = MissingTrackDialogItem;
+        MissingTrackDialogItem = null;
+        if (track is null || ActivePlaylist is null) return;
+
+        IsRepairing = true;
+        ShowToast("GUID ile parça aranıyor...");
+        try
+        {
+            string? found = await TrackIdentityService.LocateMovedTrackAsync(track.TrackGuid, track.FilePath, BuildRepairSearchRoots());
+            if (found is not null)
+            {
+                track.FilePath = found;
+                track.IsMissing = false;
+                PlaylistService.SavePlaylist(ActivePlaylist);
+                ShowToast($"Onarıldı: {Path.GetFileName(found)}");
+                await PlayTrackFromActivePlaylistAsync(track);
+            }
+            else
+            {
+                ShowToast("Parça bilinen konumlarda bulunamadı");
+            }
+        }
+        finally { IsRepairing = false; }
+    }
+
+    async Task RepairAllPlaylistsAsync()
+    {
+        if (IsRepairing) return;
+        IsRepairing = true;
+        ShowToast("Tüm playlistler GUID ile onarılıyor...");
+        try
+        {
+            var report = await PlaylistService.RepairAllPlaylistsAsync(BuildRepairSearchRoots());
+            ShowToast(report.RepairedCount > 0 ? $"{report.RepairedCount} parça onarıldı" : "Onarılacak eksik parça yok");
+        }
+        finally { IsRepairing = false; }
+    }
+    #endregion
+
+    #region Settings, Theme, Language & Global Hotkeys
+    async Task SelectTheme(string name)
+    {
+        ThemeManager.ApplyByName(name);
+        AppSettings.ThemeName.Value = ThemeManager.Current.Name;
+        ApplicationServices.SaveSettings();
+        if (_visualizerReady)
+            await JS.InvokeVoidAsync("mcpVisualizer.setConfig", SelectedVisualizerMode, BuildJsTheme());
+    }
+
+    void SelectLanguage(string lang)
+    {
+        LocManager.Apply(lang);
+        AppSettings.Language.Value = lang;
+        ApplicationServices.SaveSettings();
+    }
+
+    void HandleDebugKeyDispatched(string code, string key) => _ = HandleGlobalKey(code, key, false, false);
+
+    [JSInvokable]
+    public async Task HandleGlobalKey(string code, string key, bool ctrl, bool shift)
+    {
+        if (key is { Length: 1 } && key[0] is >= '1' and <= '9' && !ctrl)
+        {
+            int slot = key[0] - '0';
+            var pl = PlaylistService.GetByHotkeySlot(slot);
+            if (pl is not null)
+            {
+                QuickAddCurrentToPlaylist(pl);
+                await InvokeAsync(StateHasChanged);
+            }
+            return;
+        }
+
+        switch (code)
+        {
+            case "Space": TogglePlayPause(); break;
+            case "ArrowRight": AudioEngine.Seek(AudioEngine.Position + TimeSpan.FromSeconds(5)); break;
+            case "ArrowLeft": AudioEngine.Seek(AudioEngine.Position - TimeSpan.FromSeconds(5)); break;
+            case "ArrowUp": AudioEngine.Volume += 0.05f; break;
+            case "ArrowDown": AudioEngine.Volume -= 0.05f; break;
+            case "Escape": ActiveContextMenu = null; break;
+            default:
+                if (key is "m" or "M") ToggleMute();
+                else if (key is "n" or "N") await NextTrackAsync();
+                else if (key is "p" or "P") await PreviousTrackAsync();
+                break;
+        }
+        await InvokeAsync(StateHasChanged);
+    }
+    #endregion
+
+    #region Reactive Subscriptions & Filtering
+    void RefreshFilteredTracks()
+    {
+        if (ActivePlaylist is null)
+        {
+            FilteredTracks = [];
+            IndexedTracks = [];
+            return;
+        }
+
+        string q = SearchQuery.Trim();
+        List<IndexedTrack> indexed = [];
+        List<TrackItem> filtered = [];
+
+        for (int i = 0; i < ActivePlaylist.Tracks.Count; i++)
+        {
+            var t = ActivePlaylist.Tracks[i];
+            if (q.Length > 0 &&
+                !t.DisplayTitle.Contains(q, StringComparison.OrdinalIgnoreCase) &&
+                !(t.Artist?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false) &&
+                !t.FileName.Contains(q, StringComparison.OrdinalIgnoreCase) &&
+                !t.FolderName.Contains(q, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+            filtered.Add(t);
+            indexed.Add(new IndexedTrack(i, t));
+        }
+
+        FilteredTracks = filtered;
+        IndexedTracks = indexed;
+    }
+
+    void ShowToast(string message)
+    {
+        ToastMessage = message;
+        _toastCts?.Cancel();
+        var cts = new CancellationTokenSource();
+        _toastCts = cts;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(2400, cts.Token);
+                await InvokeAsync(() => { ToastMessage = null; StateHasChanged(); });
+            }
+            catch { }
+        });
+    }
+
+    void HandleAudioStateChanged() => _ = InvokeAsync(() => { DisplayPosition = AudioEngine.Position; StateHasChanged(); });
+    void HandlePlaylistsChanged() => _ = InvokeAsync(() => { RefreshFilteredTracks(); StateHasChanged(); });
+    void HandleActiveSelectionChanged() => _ = InvokeAsync(() => { RefreshFilteredTracks(); StateHasChanged(); });
+    void HandleLayoutChanged() => _ = InvokeAsync(StateHasChanged);
+    void HandleOpenWindowsChanged() => _ = InvokeAsync(StateHasChanged);
+    void HandleLanguageChanged() => _ = InvokeAsync(StateHasChanged);
+    void HandleThemeChanged(string name, object? _)
+    {
+        if (name == "OnThemeChanged")
+        {
+            _ = InvokeAsync(async () =>
+            {
+                if (_visualizerReady)
+                    await JS.InvokeVoidAsync("mcpVisualizer.setConfig", SelectedVisualizerMode, BuildJsTheme());
+                StateHasChanged();
+            });
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        AudioEngine.StateChanged -= HandleAudioStateChanged;
+        PlaylistService.PlaylistsChanged -= HandlePlaylistsChanged;
+        PlaylistService.ActiveSelectionChanged -= HandleActiveSelectionChanged;
+        LayoutService.LayoutChanged -= HandleLayoutChanged;
+        WindowHostBridge.OpenWindowsChanged -= HandleOpenWindowsChanged;
+        LocManager.LanguageChanged -= HandleLanguageChanged;
+        Events.MainEvents.OnDataChanged -= HandleThemeChanged;
+
+        if (ActivePanelId == LayoutService.PanelPlayer)
+        {
+            AudioEngine.MissingTrackEncountered -= HandleMissingTrackEncountered;
+            WindowHostBridge.NativeFilesDropped -= HandleNativeFilesDropped;
+            WindowHostBridge.DebugKeyDispatched -= HandleDebugKeyDispatched;
+        }
+
+        _loopCts?.Cancel();
+        _loopCts?.Dispose();
+        _toastCts?.Cancel();
+        _toastCts?.Dispose();
+
+        try { await JS.InvokeVoidAsync("mcpVisualizer.dispose"); } catch { }
+        try { await JS.InvokeVoidAsync("mcpDnd.dispose"); } catch { }
+        _dotNetRef?.Dispose();
+    }
+    #endregion
+}

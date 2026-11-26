@@ -1,0 +1,76 @@
+namespace MyCoolPlayer.MainProject.Localization;
+
+/// <summary>Turkish default UI strings loaded and overridden dynamically by <see cref="LocManager"/>.</summary>
+public static class Strings
+{
+    internal const bool IsLogEnabled = true;
+
+    public static string AppTitle = "MyCoolPlayer";
+    public static string BoxPlayerTitle = "OYNATICI & GÖRSELLEŞTİRİCİ";
+    public static string BoxPlaylistsTitle = "PLAYLİSTLER & HIZLI EKLE [1–9]";
+    public static string BoxTracksTitle = "PARÇALAR";
+    public static string SearchPlaceholder = "Liste içinde ara...";
+    public static string AllTracks = "Parça";
+    public static string AddFiles = "+ Dosya Ekle";
+    public static string AddFolder = "+ Klasör";
+    public static string OpenPlaylist = "Liste Aç";
+    public static string NewPlaylist = "+ Yeni";
+    public static string NewPlaylistPlaceholder = "Yeni playlist adı...";
+    public static string Create = "Oluştur";
+    public static string RepairAll = "Toplu Onar";
+    public static string RepairPlaylist = "Onar";
+    public static string RemoveDuplicates = "Yinelenenleri Temizle";
+    public static string ExportM3u8 = "M3U8 Dışa Aktar";
+    public static string TracksCount = "{0} parça";
+    public static string MissingBadge = "{0} kayıp";
+    public static string NoTrackPlaying = "Çalan parça yok";
+    public static string PickTrackPrompt = "Dosya ekle, sürükle-bırak yap veya .dpl / .m3u8 / .mcppl playlist aç";
+    public static string EmptyPlaylistHint = "Bu liste boş. Dosya ekle, Explorer'dan sürükle-bırak yap veya başka listeden parça sürükle.";
+    public static string Play = "Oynat";
+    public static string Pause = "Duraklat";
+    public static string Stop = "Durdur";
+    public static string Previous = "Önceki";
+    public static string Next = "Sonraki";
+    public static string Shuffle = "Karıştır";
+    public static string RepeatOff = "Tekrar: Kapalı";
+    public static string RepeatAll = "Tekrar: Liste";
+    public static string RepeatOne = "Tekrar: Tek Parça";
+    public static string Mute = "Sessize Al";
+    public static string Sensitivity = "Hassasiyet";
+    public static string Theme = "Tema";
+    public static string Language = "Dil";
+    public static string SettingsTitle = "Ayarlar";
+    public static string DecoderLabel = "Dekoder";
+    public static string FormatLabel = "Tür";
+    public static string CategoryAll = "Tümü";
+    public static string CategoryKeygen = "Keygen Müzikleri";
+    public static string CategoryConsole = "Kaset & Konsol";
+    public static string CategoryExotic = "Egzotik & Demoscene";
+    public static string CategoryTelecom = "Telsiz / Ultra-Düşük Bitrate";
+    public static string CategoryLossless = "Kayıpsız / Stüdyo";
+    public static string CategoryDigital = "Dijital Akış & Medya";
+    public static string CategoryMidi = "MIDI / Sentez";
+    public static string VizPrecisionBars = "Spektrum";
+    public static string VizMirrorSpectrum = "Ayna";
+    public static string VizOscilloscope = "Osiloskop";
+    public static string VizRadialPulse = "Dairesel";
+    public static string VizDualStudio = "Stüdyo";
+    public static string PlaybackError = "Parça açılamadı: {0}";
+    public static string OpenSettings = "Ayarlar";
+    public static string Close = "Kapat";
+    public static string AutoStampGuidLabel = "Çalma ve playlist eklemede otomatik GUID (⧇) damgala";
+    public static string WriteGuidToCommentLabel = "Desteklenen formatlarda Comment alanına GUID yaz";
+    public static string WriteGuidToAdsLabel = "NTFS ADS akışına GUID yaz";
+    public static string EnableLoggingLabel = "Tanılama loglarını kaydet";
+    public static string MissingTrackTitle = "Parça eski konumunda bulunamadı";
+    public static string MissingTrackPrompt = "Bu parçayı benzersiz GUID (⧇) ile arayıp playlisti otomatik düzelteyim mi?";
+    public static string FindAndRepair = "Bul ve Düzelt";
+    public static string Cancel = "Vazgeç";
+    public static string ToastAddedToPlaylist = "'{0}' → '{1}' listesine eklendi";
+    public static string ToastAlreadyInPlaylist = "Zaten '{0}' listesinde var";
+    public static string ToastRepairResult = "Onarım: {0} düzeltildi, {1} hâlâ kayıp";
+    public static string ToastDuplicatesRemoved = "{0} yinelenen parça temizlendi";
+    public static string ToastExported = "Dışa aktarıldı: {0}";
+    public static string AlwaysOnTop = "Üstte Tut";
+    public static string QuickAddHint = "1–9 tuşlarıyla anında ekle";
+}

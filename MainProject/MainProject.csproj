@@ -1,0 +1,61 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.Razor">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>MyCoolPlayer.MainProject</RootNamespace>
+    <!-- Android ve diğer mimariler daha sonra açılmak üzere yorum satırında tutuluyor -->
+    <!--<RuntimeIdentifiers>win-x64;win-x86;win-arm64;android-arm64;android-x64</RuntimeIdentifiers>-->
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+    <!-- MAUI consumer projects propagate legacy RIDs (win10-x64, android-arm, etc.).
+         Translate them to the modern RIDs that the net10.0 framework recognizes. -->
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == 'win10-x64'">win-x64</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == 'win10-x86'">win-x86</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == 'win10-arm64'">win-arm64</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == 'android-arm'">android-arm64</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == 'android-x86'">android-x64</RuntimeIdentifier>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <SupportedPlatform Include="browser" />
+    <SupportedPlatform Include="android" />
+    <SupportedPlatform Include="windows" />
+  </ItemGroup>
+
+  <!-- Exclude unused optional template scaffolds (account/Firebase) without deleting files -->
+  <ItemGroup>
+    <Compile Remove="Services\AuthService.cs" />
+    <Compile Remove="Services\UserProfileService.cs" />
+    <Compile Remove="DataModels\UserProfileData.cs" />
+    <Compile Remove="Constants\DatabaseConstants.cs" />
+    <Content Remove="PlatformResources\**" />
+    <None Remove="PlatformResources\**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Remove="Localization\lang.en.xml" />
+    <EmbeddedResource Include="Localization\lang.en.xml"
+                      LogicalName="MyCoolPlayer.MainProject.Localization.lang.en.xml"
+                      WithCulture="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="MeltySynth" Version="2.4.1" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="10.0.0" />
+    <PackageReference Include="Microsoft.CodeAnalysis.Common" Version="5.6.0" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.6.0" />
+    <PackageReference Include="Microsoft.Maui.Graphics" Version="10.0.90" />
+    <PackageReference Include="NAudio" Version="2.2.1" />
+    <PackageReference Include="NVorbis" Version="0.10.5" />
+    <PackageReference Include="Polly.Core" Version="8.7.0" />
+    <PackageReference Include="TagLibSharp" Version="2.3.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Generators\Generators.csproj"
+                      OutputItemType="Analyzer"
+                      ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>

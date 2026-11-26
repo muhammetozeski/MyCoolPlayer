@@ -1,0 +1,333 @@
+using System.Text;
+using System.Text.Json;
+
+namespace MyCoolPlayer.MainProject.Services.Layout;
+
+/// <summary>Screen position, size, and visibility of an independent frameless desktop panel window.</summary>
+public sealed class PanelBoxLayout
+{
+    public string Id { get; set; } = string.Empty;
+    public double X { get; set; }
+    public double Y { get; set; }
+    public double Width { get; set; }
+    public double Height { get; set; }
+    public bool Visible { get; set; } = true;
+}
+
+/// <summary>A single customizable button instance placed inside any toolbar zone (supports drag-move &amp; Alt+Drag clone).</summary>
+public sealed class ToolbarButtonItem
+{
+    public string InstanceId { get; set; } = Guid.NewGuid().ToString("N")[..8];
+    public string ActionId { get; set; } = string.Empty;
+}
+
+/// <summary>Catalog definition for a customizable button action.</summary>
+public sealed record ButtonActionSpec(string ActionId, string LabelTr, string LabelEn, bool IsAccent = false, bool ShowText = false);
+
+/// <summary>Persistent desktop layout &amp; toolbar configuration saved in UserData\LayoutData\LayoutConfig.json.</summary>
+public sealed class WorkspaceLayoutConfig
+{
+    public int SchemaVersion { get; set; } = 2;
+    public List<PanelBoxLayout> Panels { get; set; } = [];
+    public Dictionary<string, List<ToolbarButtonItem>> Zones { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+}
+
+/// <summary>
+/// Manages independent desktop panel window geometry and customizable drag-and-drop / clone-by-drag toolbar zones.
+/// </summary>
+public static class LayoutService
+{
+    const bool IsLogEnabled = true;
+
+    public const string PanelPlayer = "player";
+    public const string PanelPlaylists = "playlists";
+    public const string PanelTracks = "tracks";
+    public const string PanelTracker = "tracker";
+    public const string PanelEq = "eq";
+    public const string PanelSettings = "settings";
+
+    public const string ZoneTransport = "transport";
+    public const string ZonePlaylistBar = "playlist-bar";
+    public const string ZoneTracksBar = "tracks-bar";
+
+    static readonly Dictionary<string, ButtonActionSpec> ActionCatalog = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["shuffle"] = new("shuffle", "Karıştır", "Shuffle"),
+        ["prev"] = new("prev", "Önceki", "Previous"),
+        ["play"] = new("play", "Oynat / Duraklat", "Play / Pause", IsAccent: true),
+        ["stop"] = new("stop", "Durdur", "Stop"),
+        ["next"] = new("next", "Sonraki", "Next"),
+        ["repeat"] = new("repeat", "Tekrar", "Repeat"),
+        ["ab-loop"] = new("ab-loop", "A-B Döngü", "A-B Loop", ShowText: true),
+        ["mute"] = new("mute", "Sessiz", "Mute"),
+        ["add-files"] = new("add-files", "Dosya", "Files", ShowText: true),
+        ["add-folder"] = new("add-folder", "Klasör", "Folder", ShowText: true),
+        ["open-playlist"] = new("open-playlist", "Liste Aç", "Open List", ShowText: true),
+        ["new-playlist"] = new("new-playlist", "Yeni Liste", "New List", ShowText: true),
+        ["repair-all"] = new("repair-all", "Onar", "Repair", ShowText: true),
+        ["dedup"] = new("dedup", "Temizle", "Dedup"),
+        ["export-m3u8"] = new("export-m3u8", "M3U8", "M3U8", ShowText: true),
+        ["toggle-playlists"] = new("toggle-playlists", "Playlistler", "Playlists"),
+        ["toggle-tracks"] = new("toggle-tracks", "Parçalar", "Tracks"),
+        ["toggle-tracker"] = new("toggle-tracker", "Keygen Tracker", "Keygen Tracker"),
+        ["toggle-eq"] = new("toggle-eq", "10-Band EQ", "10-Band EQ"),
+        ["always-top"] = new("always-top", "Üstte Tut", "Always on Top"),
+        ["settings"] = new("settings", "Ayarlar", "Settings")
+    };
+
+    static WorkspaceLayoutConfig _config = BuildDefaultConfig(120, 80, 1600, 900);
+    static bool _loaded;
+
+    public static bool CustomizeMode { get; set; }
+    public static bool CloneDragMode { get; set; }
+    public static WorkspaceLayoutConfig Config => _config;
+    public static IReadOnlyDictionary<string, ButtonActionSpec> Actions => ActionCatalog;
+    public static event Action? LayoutChanged;
+
+    public static void Initialize()
+    {
+        if (_loaded) return;
+        _loaded = true;
+        try
+        {
+            if (File.Exists(FilePaths.LayoutConfigFile))
+            {
+                string json = File.ReadAllText(FilePaths.LayoutConfigFile, Encoding.UTF8);
+                var loaded = JsonSerializer.Deserialize<WorkspaceLayoutConfig>(json);
+                if (loaded is not null && loaded.SchemaVersion >= 2 && loaded.Panels.Count >= 3 && loaded.Zones.Count >= 3)
+                {
+                    _config = loaded;
+                    return;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Log($"Failed to load LayoutConfig: {ex.Message}", isRun: IsLogEnabled);
+        }
+
+        _config = BuildDefaultConfig(120, 80, 1600, 900);
+    }
+
+    public static bool HasSavedOsLayout() =>
+        File.Exists(FilePaths.LayoutConfigFile) && _config.SchemaVersion >= 2;
+
+    public static PanelBoxLayout GetPanel(string id)
+    {
+        var found = _config.Panels.FirstOrDefault(p => p.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+        if (found is not null) return found;
+        var created = new PanelBoxLayout { Id = id, X = 180, Y = 140, Width = 460, Height = 320, Visible = true };
+        _config.Panels.Add(created);
+        return created;
+    }
+
+    public static List<ToolbarButtonItem> GetZoneButtons(string zoneId)
+    {
+        if (!_config.Zones.TryGetValue(zoneId, out var list))
+        {
+            list = [];
+            _config.Zones[zoneId] = list;
+        }
+        return list;
+    }
+
+    public static void SetCustomizeMode(bool enabled)
+    {
+        CustomizeMode = enabled;
+        if (!enabled) CloneDragMode = false;
+        NotifyChanged();
+    }
+
+    public static void SetCloneDragMode(bool enabled)
+    {
+        CloneDragMode = enabled;
+        NotifyChanged();
+    }
+
+    public static void UpdatePanelBounds(string panelId, double x, double y, double w, double h, bool save = true)
+    {
+        var p = GetPanel(panelId);
+        p.X = Math.Round(x);
+        p.Y = Math.Round(y);
+        p.Width = Math.Round(Math.Max(260, w));
+        p.Height = Math.Round(Math.Max(160, h));
+        if (save) Save();
+    }
+
+    public static void SetPanelVisible(string panelId, bool visible)
+    {
+        var p = GetPanel(panelId);
+        if (p.Visible == visible) return;
+        p.Visible = visible;
+        Save();
+        NotifyChanged();
+    }
+
+    /// <summary>Moves or clones (when copy == true) any button between any zones — including across separate OS windows.</summary>
+    public static void MoveOrCloneButton(string sourceZone, string instanceId, string targetZone, int targetIndex, bool copy)
+    {
+        var srcList = GetZoneButtons(sourceZone);
+        int srcIdx = srcList.FindIndex(b => b.InstanceId == instanceId);
+        if (srcIdx < 0) return;
+
+        var srcItem = srcList[srcIdx];
+        var dstList = GetZoneButtons(targetZone);
+
+        if (copy)
+        {
+            var clone = new ToolbarButtonItem { ActionId = srcItem.ActionId };
+            int idx = Math.Clamp(targetIndex, 0, dstList.Count);
+            dstList.Insert(idx, clone);
+        }
+        else
+        {
+            srcList.RemoveAt(srcIdx);
+            if (string.Equals(sourceZone, targetZone, StringComparison.OrdinalIgnoreCase) && srcIdx < targetIndex)
+                targetIndex--;
+            int idx = Math.Clamp(targetIndex, 0, dstList.Count);
+            dstList.Insert(idx, srcItem);
+        }
+
+        Save();
+        NotifyChanged();
+    }
+
+    public static void AddButton(string targetZone, string actionId, int targetIndex = -1)
+    {
+        if (!ActionCatalog.ContainsKey(actionId)) return;
+        var list = GetZoneButtons(targetZone);
+        int idx = targetIndex < 0 ? list.Count : Math.Clamp(targetIndex, 0, list.Count);
+        list.Insert(idx, new ToolbarButtonItem { ActionId = actionId });
+        Save();
+        NotifyChanged();
+    }
+
+    public static void StepButton(string zoneId, string instanceId, int delta)
+    {
+        var list = GetZoneButtons(zoneId);
+        int idx = list.FindIndex(b => b.InstanceId == instanceId);
+        if (idx < 0) return;
+        int next = Math.Clamp(idx + delta, 0, list.Count - 1);
+        if (next == idx) return;
+        var item = list[idx];
+        list.RemoveAt(idx);
+        list.Insert(next, item);
+        Save();
+        NotifyChanged();
+    }
+
+    public static void RemoveButton(string zoneId, string instanceId)
+    {
+        var list = GetZoneButtons(zoneId);
+        if (list.RemoveAll(b => b.InstanceId == instanceId) > 0)
+        {
+            Save();
+            NotifyChanged();
+        }
+    }
+
+    public static void ResetZonesToDefault()
+    {
+        _config.Zones = BuildDefaultZones();
+        Save();
+        NotifyChanged();
+    }
+
+    /// <summary>Computes crisp, aligned desktop coordinates for all modular OS windows inside the monitor work area.</summary>
+    public static void ResetPanelsForWorkArea(int workX, int workY, int workW, int workH, bool resetZones = false)
+    {
+        var fresh = BuildDefaultConfig(workX, workY, workW, workH);
+        _config.SchemaVersion = 2;
+        _config.Panels = fresh.Panels;
+        if (resetZones || _config.Zones.Count < 3)
+            _config.Zones = fresh.Zones;
+        Save();
+        NotifyChanged();
+    }
+
+    public static void Save()
+    {
+        try
+        {
+            string? dir = Path.GetDirectoryName(FilePaths.LayoutConfigFile);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            string temp = FilePaths.LayoutConfigFile + ".tmp";
+            File.WriteAllText(temp, JsonSerializer.Serialize(_config, new JsonSerializerOptions { WriteIndented = true }), Encoding.UTF8);
+            File.Move(temp, FilePaths.LayoutConfigFile, overwrite: true);
+        }
+        catch (Exception ex)
+        {
+            Log($"Failed to save LayoutConfig: {ex.Message}", isRun: IsLogEnabled);
+        }
+    }
+
+    static WorkspaceLayoutConfig BuildDefaultConfig(int workX, int workY, int workW, int workH)
+    {
+        const int gap = 6;
+        int deckW = Math.Clamp((int)(workW * 0.64), 900, 1140);
+        int playerH = 266;
+        int lowerH = Math.Clamp((int)(workH * 0.50), 390, 480);
+        int totalH = playerH + gap + lowerH;
+
+        int originX = workX + Math.Max(20, (workW - deckW) / 2);
+        int originY = workY + Math.Max(20, (workH - totalH) / 2);
+
+        int plW = Math.Clamp((int)(deckW * 0.29), 286, 336);
+        int tracksW = deckW - plW - gap;
+        int lowerY = originY + playerH + gap;
+
+        int trkW = Math.Min(860, workW - 60);
+        int trkH = 400;
+        int eqW = 630;
+        int eqH = 300;
+        int setW = 500;
+        int setH = 660;
+
+        return new WorkspaceLayoutConfig
+        {
+            SchemaVersion = 2,
+            Panels =
+            [
+                new() { Id = PanelPlayer, X = originX, Y = originY, Width = deckW, Height = playerH, Visible = true },
+                new() { Id = PanelPlaylists, X = originX, Y = lowerY, Width = plW, Height = lowerH, Visible = true },
+                new() { Id = PanelTracks, X = originX + plW + gap, Y = lowerY, Width = tracksW, Height = lowerH, Visible = true },
+                new() { Id = PanelTracker, X = originX + 36, Y = lowerY + 24, Width = trkW, Height = trkH, Visible = false },
+                new() { Id = PanelEq, X = originX + deckW - eqW - 12, Y = originY + 34, Width = eqW, Height = eqH, Visible = false },
+                new() { Id = PanelSettings, X = workX + (workW - setW) / 2, Y = workY + (workH - setH) / 2, Width = setW, Height = setH, Visible = false }
+            ],
+            Zones = BuildDefaultZones()
+        };
+    }
+
+    static Dictionary<string, List<ToolbarButtonItem>> BuildDefaultZones() => new(StringComparer.OrdinalIgnoreCase)
+    {
+        [ZoneTransport] =
+        [
+            new() { ActionId = "shuffle" },
+            new() { ActionId = "prev" },
+            new() { ActionId = "play" },
+            new() { ActionId = "stop" },
+            new() { ActionId = "next" },
+            new() { ActionId = "repeat" },
+            new() { ActionId = "ab-loop" }
+        ],
+        [ZonePlaylistBar] =
+        [
+            new() { ActionId = "new-playlist" },
+            new() { ActionId = "open-playlist" },
+            new() { ActionId = "repair-all" }
+        ],
+        [ZoneTracksBar] =
+        [
+            new() { ActionId = "add-files" },
+            new() { ActionId = "add-folder" },
+            new() { ActionId = "dedup" },
+            new() { ActionId = "export-m3u8" }
+        ]
+    };
+
+    static void NotifyChanged()
+    {
+        try { LayoutChanged?.Invoke(); } catch { }
+    }
+}

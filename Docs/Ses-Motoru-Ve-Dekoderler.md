@@ -1,0 +1,29 @@
+# Ses Motoru ve Çoklu Dekoder Mimarisi
+
+`MyCoolPlayer`, `MainProject/Services/Audio` altında kalıcı tek bir 48 kHz stereo 32-bit IEEE Float çıkış hattı (`AudioEngine`) ve format başına çoklu yedekli dekoder zinciri (`AudioDecoderFactory`) çalıştırır.
+
+## Kalıcı Çıkış Hattı ve `IWaveProvider` Tasarımı
+
+- `AudioEngine.MasterMixerPipe`, doğrudan `IWaveProvider` uygular ve dekoderlere her zaman gerçek bir yönetilen `float[]` tamponu verir.
+- NAudio'nun `ISampleProvider → SampleToWaveProvider` katmanı `WaveBuffer` birleşim hilesiyle `byte[]` dizisini `float[]` gibi aktardığı için `Array.Copy` çağrılarında `ArrayTypeMismatchException` ve P/Invoke ses bozulması üretir; doğrudan `IWaveProvider` + `Buffer.BlockCopy` bunu kesin olarak önler.
+- Çıkış katmanı WASAPI paylaşım modunda (`useEventSync: false, latency: 65`) çalışır; aygıt başlatılamazsa `WaveOutEvent` yedeğine düşer.
+- Her okuma döngüsünde `NaN`/`Infinity` örnekleri sıfırlanır, 10-band biquad EQ (`EqualizerDsp`) ve FFT görselleştirici (`SpectrumAnalyzer`) ses kısma (`IsMuted`) adımından önce beslenir.
+- `PlaybackSpeed` (`0.5x–2.0x`), `1.0x` değerinde doğrudan kopyasız geçiş yapar; diğer hızlarda doğrusal örnekleme uygular.
+
+## Dekoder Zinciri ve Yerel İkililer (`AppData\Decoders`)
+
+| Format Grubu | Birincil Dekoder | Yedek (Fallback) | Not |
+| --- | --- | --- | --- |
+| `.c2` (Codec2) | `Codec2Stream` (`libcodec2.dll`) | `FfmpegPipeStream` | Yerel Codec2 kütüphanesi |
+| `.xm`, `.it`, `.s3m`, `.mod`, `.mo3`, `.mtm` vb. | `OpenMptStream` (`libopenmpt.dll` + 4 yan DLL) | `FfmpegPipeStream` | Canlı 9 satırlık pattern matrisi, kanal VU ve gömülü yorumlar |
+| `.spc`, `.nsf`, `.gbs`, `.vgm`, `.ay`, `.sap` vb. | `GmeStream` (`libgme.dll`) | `FfmpegPipeStream` | Konsol çip emülasyonu |
+| `.mid`, `.midi`, `.kar`, `.rmi` | `MidiSynthStream` (`MeltySynth` + `TimGM6mb.sf2`) | `FfmpegPipeStream` | Yedek `.sf2` dosyaları `Decoders\SoundFonts` altında |
+| `.v2m`, `.ym`, `.sc68`, `.d00`, `.rad`, `.hsc`, `.amd`, `.ahx`, `.hvl`, `.fc13`, `.fc14`, `.bp`, `.sid` | `RetroExternalStream` (`v2dump`, `RenderYm`, `RenderSc68`, `RenderAdPlug`, `hvl2wav`, `NostalgicRenderer`) | `FfmpegPipeStream` | İlk render `AppCache\RetroRenderCache` içinde WAV önbelleklenir; stdout/stderr eşzamanlı okunur |
+| `.ogg`, `.oga` | `VorbisStream` (`NVorbis`) | `FfmpegPipeStream` | Süreç başlatmadan doğrudan okuma |
+| `.wav`, `.mp3`, `.aiff`, `.m4a`, `.aac`, `.wma`, `.mp4` | `NAudioDirectStream` (`AudioFileReader` / `MediaFoundationReader`) | `FfmpegPipeStream` | Windows Media Foundation dahil |
+| `.opus`, `.flac`, `.amr`, `.awb`, `.3gp`, `.weba`, `.webm`, `.mkv`, `.flv`, `.ts`, `.avi`, `.wmv`, `.mp2` | `FfmpegPipeStream` | `NAudioDirectStream` | Ses akışı anında başlar, süre/etiket arka planda okunur |
+
+## Yerel DLL Yükleme Kuralı
+
+- `NativeLibraryLoader` modül başlangıcında `SetDllDirectoryW(AppPaths.DecodersDirectory)` ve `NativeLibrary.SetDllImportResolver` kurar; `libopenmpt.dll` gibi yan DLL bağımlılığı olan kitaplıklar `LoadLibraryExW(..., LOAD_WITH_ALTERED_SEARCH_PATH)` ile yüklenir.
+- Scoop shim'leri (`.shim`) `ResolveToolExecutable` ile doğrudan gerçek `.exe` yoluna çözümlenir.

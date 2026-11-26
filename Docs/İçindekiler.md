@@ -1,0 +1,19 @@
+# MyCoolPlayer Dokümantasyon Fihristi
+
+Bu fihrist, `MyCoolPlayer` projesinin kalıcı mimari ve teknik bilgi giriş noktasıdır. Yeni bir değişikliğe başlamadan önce ilgili konuyu buradan aç.
+
+## Temel Rehberler
+
+- [Dokümantasyon-Neden-Önemli.md](Dokümantasyon-Neden-Önemli.md): Bilginin neden kalıcı belgelere işlendiğini ve bakım ölçütlerini açıklar.
+- [Dokümantasyon-Nasıl-Yapılır.md](Dokümantasyon-Nasıl-Yapılır.md): Belge ekleme, doğrulama, konu seçimi ve fihrist güncelleme kurallarını anlatır.
+
+## Mimari ve Başlangıç
+
+- [Architecture.md](Architecture.md): MAUI Blazor Hybrid şablon mimarisi, tema merkezleri (`AppTheme`/`AppThemes`/`AppColors`), `Css.razor` düzeni ve hazır kontrol sözleşmeleri için okunur.
+- [Project-Start.md](Project-Start.md): Şablondan üretilen projede isteğe bağlı modül yönetimi ve hedef bazlı derleme kuralları için okunur.
+
+## MyCoolPlayer Çekirdek Alt Sistemleri
+
+- [Ses-Motoru-Ve-Dekoderler.md](Ses-Motoru-Ve-Dekoderler.md): Kalıcı 48 kHz IEEE Float `IWaveProvider` ses hattı, 10-band EQ, oynatma hızı, dekoder yedekleme zinciri ve yerel ikili yükleme kuralları için okunur.
+- [Playlist-Ve-Guid-Kimlik-Sistemi.md](Playlist-Ve-Guid-Kimlik-Sistemi.md): `⧇<guid>⧇` NTFS ADS + Comment damgalama politikası, eksik parça onarımı ve parse hatası almaz `.mcppl` biçimi için okunur.
+- [Cercevesiz-Pencere-Ve-Surukleme-Mimarisi.md](Cercevesiz-Pencere-Ve-Surukleme-Mimarisi.md): Sıfır çerçeveli `WS_POPUP` çoklu yüzeyler, `GWLP_HWNDPARENT`, `DeferWindowPos` grup sürükleme, pencereler arası pointer sürükleme ve Debug API için okunur.

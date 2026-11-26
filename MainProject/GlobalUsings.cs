@@ -1,0 +1,13 @@
+global using Microsoft.Maui.Graphics;
+global using MyCoolPlayer.MainProject.Constants;
+global using MyCoolPlayer.MainProject.Constants.ThemeConstants;
+global using MyCoolPlayer.MainProject.Infrastructure;
+global using MyCoolPlayer.MainProject.Localization;
+global using System;
+global using System.Collections.Generic;
+global using System.IO;
+global using System.Linq;
+global using System.Threading;
+global using System.Threading.Tasks;
+global using static MyCoolPlayer.MainProject.Constants.AppConstants;
+global using static MyCoolPlayer.MainProject.Infrastructure.ExceptionBoundary;

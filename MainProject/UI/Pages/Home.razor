@@ -1,0 +1,688 @@
+@attribute [Route("/")]
+@attribute [Route(NavigationConstants.Home.Link)]
+@attribute [Route("/panel/{SinglePanelId}")]
+@inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.PageBase
+@implements IAsyncDisposable
+@using MyCoolPlayer.MainProject.UI.Components
+@using MyCoolPlayer.MainProject.UI.Elements.Core
+@inject IJSRuntime JS
+
+<PageTitle>@Strings.AppTitle</PageTitle>
+<HomeCss />
+
+<div class="mcp-win" @onpointerdown="DismissContextMenuIfOpen" @onpointerup="EndCurrentWindowInteraction" @oncontextmenu:preventDefault="true">
+    <!-- 8-Direction Invisible Edge & Corner Resize Handles (Zero Win32 Border Insets) -->
+    <div class="mcp-edge mcp-edge-n" @onpointerdown="@(() => BeginResize(WindowHostBridge.HitTop))" @onpointerdown:stopPropagation="true"></div>
+    <div class="mcp-edge mcp-edge-s" @onpointerdown="@(() => BeginResize(WindowHostBridge.HitBottom))" @onpointerdown:stopPropagation="true"></div>
+    <div class="mcp-edge mcp-edge-w" @onpointerdown="@(() => BeginResize(WindowHostBridge.HitLeft))" @onpointerdown:stopPropagation="true"></div>
+    <div class="mcp-edge mcp-edge-e" @onpointerdown="@(() => BeginResize(WindowHostBridge.HitRight))" @onpointerdown:stopPropagation="true"></div>
+    <div class="mcp-edge mcp-edge-nw" @onpointerdown="@(() => BeginResize(WindowHostBridge.HitTopLeft))" @onpointerdown:stopPropagation="true"></div>
+    <div class="mcp-edge mcp-edge-ne" @onpointerdown="@(() => BeginResize(WindowHostBridge.HitTopRight))" @onpointerdown:stopPropagation="true"></div>
+    <div class="mcp-edge mcp-edge-sw" @onpointerdown="@(() => BeginResize(WindowHostBridge.HitBottomLeft))" @onpointerdown:stopPropagation="true"></div>
+    <div class="mcp-edge mcp-edge-se" @onpointerdown="@(() => BeginResize(WindowHostBridge.HitBottomRight))" @onpointerdown:stopPropagation="true"></div>
+
+    <!-- ==================== CLEAN 28px ZERO-CHROME HEADER ==================== -->
+    <header class="mcp-hdr"
+            @oncontextmenu:preventDefault="true"
+            @oncontextmenu:stopPropagation="true"
+            @oncontextmenu="@(e => OpenHeaderContextMenu(e))">
+        <div class="mcp-hdr-drag" @onpointerdown="BeginDragCurrentWindow">
+            <span class="mcp-hdr-ico">@GetPanelIcon(ActivePanelId)</span>
+            <span class="mcp-hdr-title">@GetPanelTitle(ActivePanelId)</span>
+            @if (ActivePanelId == LayoutService.PanelTracks && ActivePlaylist is not null)
+            {
+                <span class="mcp-hdr-sub">@ActivePlaylist.Name</span>
+                <span class="mcp-hdr-pill">@FilteredTracks.Count</span>
+            }
+            else if (ActivePanelId == LayoutService.PanelPlaylists)
+            {
+                <span class="mcp-hdr-pill">@PlaylistService.Playlists.Count</span>
+            }
+        </div>
+
+        <div class="mcp-hdr-actions">
+            @if (ActivePanelId == LayoutService.PanelPlayer)
+            {
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"mcp-ico-btn {(IsWindowOpen(LayoutService.PanelPlaylists) ? "on" : "")}")"
+                            title="Playlistler" OnClick="@(() => ToggleWindow(LayoutService.PanelPlaylists))">@AppIcons.ListMusic(13)</CoreButton>
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"mcp-ico-btn {(IsWindowOpen(LayoutService.PanelTracks) ? "on" : "")}")"
+                            title="Parçalar" OnClick="@(() => ToggleWindow(LayoutService.PanelTracks))">@AppIcons.Music(13)</CoreButton>
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"mcp-ico-btn {(IsWindowOpen(LayoutService.PanelTracker) ? "on" : "")}")"
+                            title="Keygen Tracker" OnClick="@(() => ToggleWindow(LayoutService.PanelTracker))">@AppIcons.Tracker(13)</CoreButton>
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"mcp-ico-btn {(IsWindowOpen(LayoutService.PanelEq) ? "on" : "")}")"
+                            title="10-Band EQ" OnClick="@(() => ToggleWindow(LayoutService.PanelEq))">@AppIcons.Equalizer(13)</CoreButton>
+
+                <span class="mcp-hsep"></span>
+
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"mcp-ico-btn {(LayoutService.CustomizeMode ? "accent-on" : "")}")"
+                            title="Özelleştir: Butonları sürükleyerek taşı veya Alt+Sürükle ile kopyala"
+                            OnClick="ToggleCustomizeMode">@AppIcons.Edit(13)</CoreButton>
+
+                @if (LayoutService.CustomizeMode)
+                {
+                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"mcp-text-chip {(LayoutService.CloneDragMode ? "accent-on" : "")}")"
+                                title="Sürüklenen butonu taşımak yerine kopyalar"
+                                OnClick="ToggleCloneDragMode">
+                        @AppIcons.Copy(11)
+                        <span>@(LayoutService.CloneDragMode ? "Kopyala" : "Taşı")</span>
+                    </CoreButton>
+                }
+
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"mcp-ico-btn {(IsWindowOpen(LayoutService.PanelSettings) ? "on" : "")}")"
+                            title="@Strings.SettingsTitle" OnClick="@(() => ToggleWindow(LayoutService.PanelSettings))">@AppIcons.Settings(13)</CoreButton>
+
+                <span class="mcp-hsep"></span>
+
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-ico-btn" title="Küçült" OnClick="MinimizeAllWindows">@AppIcons.Minimize(12)</CoreButton>
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-ico-btn close" title="Kapat" OnClick="CloseCurrentWindow">@AppIcons.Close(12)</CoreButton>
+            }
+            else
+            {
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-ico-btn close" title="Gizle" OnClick="CloseCurrentWindow">@AppIcons.Close(12)</CoreButton>
+            }
+        </div>
+    </header>
+
+    <!-- ==================== PANEL BODY ==================== -->
+    <div class="mcp-body">
+        @switch (ActivePanelId)
+        {
+            case LayoutService.PanelPlayer:
+                @RenderPlayerBody()
+                break;
+            case LayoutService.PanelPlaylists:
+                @RenderPlaylistsBody()
+                break;
+            case LayoutService.PanelTracks:
+                @RenderTracksBody()
+                break;
+            case LayoutService.PanelTracker:
+                @RenderTrackerBody()
+                break;
+            case LayoutService.PanelEq:
+                @RenderEqBody()
+                break;
+            case LayoutService.PanelSettings:
+                @RenderSettingsBody()
+                break;
+        }
+    </div>
+</div>
+
+<!-- ==================== NON-BLOCKING TOAST ==================== -->
+@if (!string.IsNullOrEmpty(ToastMessage))
+{
+    <div class="mcp-toast">@ToastMessage</div>
+}
+
+<!-- ==================== TEMPLATE CorePopup CONTEXT MENU ==================== -->
+<CorePopup IsVisible="@(ActiveContextMenu is not null)"
+           DismissOnOutside="true"
+           Point="@ActiveContextMenu?.AnchorPoint"
+           Id="mcp-ctx-menu"
+           Role="menu"
+           SurfaceClass="mcp-ctx-menu"
+           OnDismiss="CloseContextMenu">
+    @if (ActiveContextMenu is { } menu)
+    {
+        @if (!string.IsNullOrEmpty(menu.Header))
+        {
+            <div class="mcp-ctx-hdr">@menu.Header</div>
+        }
+        @foreach (var item in menu.Items)
+        {
+            if (item.IsSeparator)
+            {
+                <div class="mcp-ctx-sep"></div>
+            }
+            else if (item.IsSectionTitle)
+            {
+                <div class="mcp-ctx-section">@item.Label</div>
+            }
+            else
+            {
+                var captured = item;
+                <CoreButton Appearance="ControlAppearance.Bare"
+                            CustomClass="@($"mcp-ctx-item {(captured.IsDanger ? "danger" : "")} {(captured.IsChecked ? "checked" : "")}")"
+                            Disabled="@captured.IsDisabled"
+                            OnClick="@(() => InvokeContextMenuItemAsync(captured))">
+                    <span class="mcp-ctx-label">@captured.Label</span>
+                    @if (!string.IsNullOrEmpty(captured.Shortcut))
+                    {
+                        <span class="mcp-ctx-key">@captured.Shortcut</span>
+                    }
+                </CoreButton>
+            }
+        }
+    }
+</CorePopup>
+
+<!-- ==================== TEMPLATE CoreModal: MISSING TRACK GUID REPAIR ==================== -->
+<CoreModal IsVisible="@(MissingTrackDialogItem is not null)"
+           Appearance="ControlAppearance.Compact"
+           ContentClass="mcp-dialog"
+           OnBackdropClick="CloseMissingModal">
+    @if (MissingTrackDialogItem is { } missingItem)
+    {
+        <h3>@Strings.MissingTrackTitle</h3>
+        <div class="mcp-dialog-sub">@missingItem.DisplayTitle</div>
+        <code class="mcp-path-code">@missingItem.FilePath</code>
+        <p>@Strings.MissingTrackPrompt</p>
+        <div class="mcp-dialog-acts">
+            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="CloseMissingModal">@Strings.Cancel</CoreButton>
+            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="ConfirmRepairMissingTrackAsync">@Strings.FindAndRepair</CoreButton>
+        </div>
+    }
+</CoreModal>
+
+<!-- ==================== TEMPLATE CoreModal: RENAME PLAYLIST ==================== -->
+<CoreModal IsVisible="@(RenamingPlaylist is not null)"
+           Appearance="ControlAppearance.Compact"
+           ContentClass="mcp-dialog"
+           OnBackdropClick="CancelRenamePlaylist">
+    <h3>Playlisti Yeniden Adlandır</h3>
+    <CoreInput IsGrouped="false"
+               Value="@RenamePlaylistValue"
+               ValueChanged="@(v => RenamePlaylistValue = v)"
+               CustomClass="mcp-raw-input"
+               @onkeydown="OnRenameKeyDown" />
+    <div class="mcp-dialog-acts">
+        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="CancelRenamePlaylist">@Strings.Cancel</CoreButton>
+        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="ConfirmRenamePlaylist">Kaydet</CoreButton>
+    </div>
+</CoreModal>
+
+@code {
+    RenderFragment RenderButtonZone(string zoneId, bool isTransport = false) => __builder =>
+    {
+        var buttons = LayoutService.GetZoneButtons(zoneId);
+        <div class="mcp-zone @(isTransport ? "transport" : "") @(LayoutService.CustomizeMode ? "customizing" : "")"
+             data-zone-id="@zoneId"
+             @oncontextmenu:preventDefault="true"
+             @oncontextmenu:stopPropagation="true"
+             @oncontextmenu="@(e => OpenZoneContextMenu(e, zoneId))">
+            @for (int i = 0; i < buttons.Count; i++)
+            {
+                int idx = i;
+                var item = buttons[idx];
+                if (!LayoutService.Actions.TryGetValue(item.ActionId, out var spec)) continue;
+                bool activeState = IsActionActive(item.ActionId);
+                string label = LocManager.Current == "tr" ? spec.LabelTr : spec.LabelEn;
+                bool showText = spec.ShowText && !isTransport;
+                string tip = label + " · Sürükle: Taşı · Alt+Sürükle: Kopyala · Sağ Tık: Menü";
+                string btnClass = $"mcp-btn {(isTransport ? "tr-btn" : "tb-btn")} {(spec.IsAccent ? "primary" : "")} {(activeState ? "active" : "")} {(LayoutService.CustomizeMode ? "editing" : "")}";
+
+                <span class="mcp-btn-host"
+                      @oncontextmenu:preventDefault="true"
+                      @oncontextmenu:stopPropagation="true"
+                      @oncontextmenu="@(e => OpenButtonContextMenu(e, zoneId, item, spec))">
+                    <CoreButton Appearance="ControlAppearance.Bare"
+                                CustomClass="@btnClass"
+                                data-dnd-kind="btn"
+                                data-dnd-zone="@zoneId"
+                                data-dnd-instance="@item.InstanceId"
+                                data-dnd-action="@item.ActionId"
+                                data-dnd-index="@idx"
+                                data-dnd-label="@label"
+                                title="@tip"
+                                OnClick="@(() => ExecuteActionAsync(item.ActionId))">
+                        @if (item.ActionId == "ab-loop")
+                        {
+                            <span class="mcp-ab-txt">A-B</span>
+                        }
+                        else
+                        {
+                            @AppIcons.ForAction(item.ActionId, AudioEngine.IsPlaying, AudioEngine.IsMuted, AudioEngine.Volume, (int)AudioEngine.Repeat)
+                            @if (showText)
+                            {
+                                <span>@label</span>
+                            }
+                        }
+                    </CoreButton>
+                </span>
+            }
+        </div>
+    };
+
+    RenderFragment RenderPlayerBody() => __builder =>
+    {
+        <div class="mcp-player">
+            <!-- Track Info + Visualizer Mode Switcher -->
+            <div class="mcp-now-row">
+                <div class="mcp-now-info">
+                    @if (AudioEngine.CurrentTrack is { } cur)
+                    {
+                        var desc = FormatCatalog.Describe(cur.Extension);
+                        <span class="mcp-fmt-tag cat-@((int)cur.Category)">@cur.FormatBadge</span>
+                        <span class="mcp-now-title" title="@cur.FilePath">@cur.DisplayTitle</span>
+                        @if (!string.IsNullOrWhiteSpace(cur.Artist))
+                        {
+                            <span class="mcp-now-artist">@cur.Artist</span>
+                        }
+                        <span class="mcp-now-meta" title="@(LocManager.Current == "tr" ? desc.CultureNoteTr : desc.CultureNoteEn)">
+                            @FormatCatalog.GetCategoryDisplayName(cur.Category) · @AudioEngine.ActiveDecoderName
+                            @if (AudioEngine.LastLoadElapsedMs > 0)
+                            {
+                                <text> · @($"{AudioEngine.LastLoadElapsedMs:F0}ms")</text>
+                            }
+                        </span>
+                    }
+                    else
+                    {
+                        <span class="mcp-now-title muted">@Strings.NoTrackPlaying</span>
+                    }
+                </div>
+
+                <div class="mcp-vmodes">
+                    @foreach (var vm in VisualizerModes)
+                    {
+                        string id = vm.Id;
+                        <CoreButton Appearance="ControlAppearance.Bare"
+                                    CustomClass="@($"mcp-vmode {(SelectedVisualizerMode == id ? "on" : "")}")"
+                                    OnClick="@(() => SelectVisualizerModeAsync(id))">@vm.Label()</CoreButton>
+                    }
+                </div>
+            </div>
+
+            <!-- 60 FPS Precision Visualizer Canvas -->
+            <div class="mcp-viz-wrap"
+                 @oncontextmenu:preventDefault="true"
+                 @oncontextmenu:stopPropagation="true"
+                 @oncontextmenu="OpenVisualizerContextMenu">
+                <canvas id="mcp-visualizer" class="mcp-viz-canvas"></canvas>
+                @if (!string.IsNullOrEmpty(AudioEngine.LastError))
+                {
+                    <div class="mcp-err-bar">@AudioEngine.LastError</div>
+                }
+            </div>
+
+            <!-- Precision Studio Seek Bar -->
+            <div class="mcp-seek-row">
+                <span class="mcp-time">@TrackItem.FormatTime(DisplayPosition)</span>
+                <input type="range" min="0" max="1000" step="1"
+                       value="@SeekSliderValue"
+                       @oninput="OnSeekInput"
+                       disabled="@(!AudioEngine.CanSeek || AudioEngine.Duration <= TimeSpan.Zero)"
+                       class="mcp-slider mcp-seek-slider" />
+                <span class="mcp-time">@TrackItem.FormatTime(AudioEngine.Duration)</span>
+                @if (AudioEngine.LoopA is { } la)
+                {
+                    <span class="mcp-ab-chip">A @TrackItem.FormatTime(la)@(AudioEngine.LoopB is { } lb ? $" → B {TrackItem.FormatTime(lb)}" : " …")</span>
+                }
+            </div>
+
+            <!-- Balanced 3-Column Transport Row -->
+            <div class="mcp-transport-row">
+                <div class="mcp-tr-left">
+                    @if (LayoutService.CustomizeMode)
+                    {
+                        <span class="mcp-edit-hint">Sürükle: Taşı · Alt+Sürükle: Kopyala</span>
+                    }
+                    else
+                    {
+                        @if (AudioEngine.CurrentTrack is { TrackGuid: { Length: > 0 } g })
+                        {
+                            <span class="mcp-guid-chip" title="Taşınmaya dayanıklı kimlik: ⧇@g⧇">⧇@g[..6]</span>
+                        }
+                        @if (MathF.Abs(AudioEngine.PlaybackSpeed - 1.0f) > 0.01f)
+                        {
+                            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-status-pill" title="1.0x hıza sıfırla"
+                                        OnClick="@(() => SetPlaybackSpeed(1.0f))">@($"{AudioEngine.PlaybackSpeed:0.##}x")</CoreButton>
+                        }
+                        @if (AudioEngine.SleepTimerRemaining is { } rem)
+                        {
+                            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-status-pill warn" title="Uyku zamanlayıcısını iptal et"
+                                        OnClick="@(() => SetSleepTimer(null))">@($"{(int)rem.TotalMinutes:D2}:{rem.Seconds:D2}")</CoreButton>
+                        }
+                        else if (AudioEngine.StopAfterCurrentTrack)
+                        {
+                            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-status-pill warn" title="Parça sonu durdurmayı iptal et"
+                                        OnClick="@(() => { AudioEngine.StopAfterCurrentTrack = false; })">Son</CoreButton>
+                        }
+                    }
+                </div>
+
+                @RenderButtonZone(LayoutService.ZoneTransport, isTransport: true)
+
+                <div class="mcp-tr-right">
+                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-ico-btn" OnClick="ToggleMute" title="@Strings.Mute">
+                        @AppIcons.ForAction("mute", false, AudioEngine.IsMuted, AudioEngine.Volume)
+                    </CoreButton>
+                    <input type="range" min="0" max="150" step="1"
+                           value="@((int)Math.Round(AudioEngine.Volume * 100))"
+                           @oninput="OnVolumeInput"
+                           class="mcp-slider mcp-vol-slider" />
+                    <span class="mcp-vol-pct">@($"{(int)Math.Round(AudioEngine.Volume * 100)}%")</span>
+                </div>
+            </div>
+        </div>
+    };
+
+    RenderFragment RenderPlaylistsBody() => __builder =>
+    {
+        <div class="mcp-col">
+            <div class="mcp-toolbar">
+                @RenderButtonZone(LayoutService.ZonePlaylistBar)
+            </div>
+
+            @if (ShowNewPlaylistInput)
+            {
+                <div class="mcp-inline-bar">
+                    <CoreInput IsGrouped="false"
+                               Placeholder="@Strings.NewPlaylistPlaceholder"
+                               Value="@NewPlaylistName"
+                               ValueChanged="@(v => NewPlaylistName = v)"
+                               CustomClass="mcp-raw-input"
+                               @onkeydown="OnNewPlaylistKeyDown" />
+                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="CreateNewPlaylist">@Strings.Create</CoreButton>
+                </div>
+            }
+
+            <div class="mcp-scroll"
+                 @oncontextmenu:preventDefault="true"
+                 @oncontextmenu="@(e => OpenZoneContextMenu(e, LayoutService.ZonePlaylistBar))">
+                @for (int i = 0; i < PlaylistService.Playlists.Count; i++)
+                {
+                    int plIdx = i;
+                    var pl = PlaylistService.Playlists[plIdx];
+                    bool active = ActivePlaylist == pl;
+                    <div class="mcp-pl-row @(active ? "active" : "")"
+                         data-dnd-kind="playlist"
+                         data-dnd-id="@pl.Id"
+                         data-dnd-index="@plIdx"
+                         data-dnd-label="@pl.Name"
+                         @onclick="@(() => SelectPlaylist(pl))"
+                         @ondblclick="@(() => PlayPlaylistFromStartAsync(pl))"
+                         @oncontextmenu:preventDefault="true"
+                         @oncontextmenu:stopPropagation="true"
+                         @oncontextmenu="@(e => OpenPlaylistContextMenu(e, pl))">
+                        <button type="button"
+                                class="mcp-slot @(pl.HotkeySlot.HasValue ? "set" : "")"
+                                title="Kısayol 1–9"
+                                @onclick:stopPropagation="true"
+                                @onclick="@(() => CycleHotkeySlot(pl))">
+                            @(pl.HotkeySlot.HasValue ? pl.HotkeySlot.Value.ToString() : "·")
+                        </button>
+
+                        <span class="mcp-pl-name">@pl.Name</span>
+
+                        <span class="mcp-pl-cnt">
+                            @pl.Tracks.Count
+                            @if (pl.MissingCount > 0)
+                            {
+                                <span class="mcp-miss-badge">!@pl.MissingCount</span>
+                            }
+                        </span>
+
+                        <button type="button"
+                                class="mcp-pl-add"
+                                title="Çalan veya seçili parçayı bu playliste ekle"
+                                @onclick:stopPropagation="true"
+                                @onclick="@(() => QuickAddCurrentToPlaylist(pl))">@AppIcons.Plus(12)</button>
+                    </div>
+                }
+            </div>
+        </div>
+    };
+
+    RenderFragment RenderTracksBody() => __builder =>
+    {
+        <div class="mcp-col">
+            <div class="mcp-toolbar tracks-tb">
+                <div class="mcp-search-box">
+                    <span class="mcp-search-ico">@AppIcons.Search(12)</span>
+                    <CoreInput IsGrouped="false"
+                               Placeholder="@Strings.SearchPlaceholder"
+                               Value="@SearchQuery"
+                               ValueChanged="OnSearchChanged"
+                               CustomClass="mcp-search-input" />
+                </div>
+                @RenderButtonZone(LayoutService.ZoneTracksBar)
+            </div>
+
+            <div class="mcp-scroll"
+                 @oncontextmenu:preventDefault="true"
+                 @oncontextmenu="@(e => OpenTracksEmptyContextMenu(e))">
+                @if (ActivePlaylist is null || IndexedTracks.Count == 0)
+                {
+                    <div class="mcp-empty">
+                        <div class="mcp-empty-ico">@AppIcons.Music(24)</div>
+                        <div>@Strings.EmptyPlaylistHint</div>
+                        <div class="mcp-empty-acts">
+                            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="AddAudioFilesAsync">@AppIcons.FilePlus(13)<span>@Strings.AddFiles</span></CoreButton>
+                            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="ImportExternalPlaylistAsync">@AppIcons.FolderOpen(13)<span>@Strings.OpenPlaylist</span></CoreButton>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <Virtualize Items="@IndexedTracks" Context="row" ItemSize="30" OverscanCount="12">
+                        @{
+                            var track = row.Track;
+                            bool isCurrent = AudioEngine.CurrentTrack is not null &&
+                                string.Equals(AudioEngine.CurrentTrack.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase);
+                            bool isSelected = SelectedTrack == track;
+                        }
+                        <div class="mcp-trow @(isCurrent ? "playing" : "") @(isSelected ? "selected" : "") @(track.IsMissing ? "missing" : "")"
+                             data-dnd-kind="track"
+                             data-dnd-id="@(ActivePlaylist?.Id ?? "")"
+                             data-dnd-index="@row.Index"
+                             data-dnd-path="@track.FilePath"
+                             data-dnd-label="@track.DisplayTitle"
+                             @onclick="@(() => SelectTrack(track))"
+                             @ondblclick="@(() => PlayTrackFromActivePlaylistAsync(track))"
+                             @oncontextmenu:preventDefault="true"
+                             @oncontextmenu:stopPropagation="true"
+                             @oncontextmenu="@(e => OpenTrackContextMenu(e, track, row.Index))">
+                            <button type="button" class="mcp-tplay"
+                                    @onclick:stopPropagation="true"
+                                    @onclick="@(() => PlayTrackFromActivePlaylistAsync(track))">
+                                @(isCurrent && AudioEngine.IsPlaying ? AppIcons.Pause(11) : AppIcons.Play(11))
+                            </button>
+
+                            <div class="mcp-tname" title="@track.FilePath">
+                                @if (track.IsMissing)
+                                {
+                                    <span class="mcp-miss-badge">!</span>
+                                }
+                                <span>@track.DisplayTitle</span>
+                                @if (!string.IsNullOrWhiteSpace(track.Artist))
+                                {
+                                    <span class="mcp-tartist"> · @track.Artist</span>
+                                }
+                            </div>
+
+                            <span class="mcp-tfolder" title="@track.FolderName">@track.FolderName</span>
+                            <span class="mcp-fmt-tag cat-@((int)track.Category)">@track.FormatBadge</span>
+
+                            <div class="mcp-tacts" @onclick:stopPropagation="true">
+                                @if (track.IsMissing)
+                                {
+                                    <button type="button" class="mcp-tiny warn" title="@Strings.FindAndRepair" @onclick="@(() => PromptRepairTrack(track))">@AppIcons.Wrench(11)</button>
+                                }
+                                <button type="button" class="mcp-tiny" title="Yukarı" @onclick="@(() => MoveTrackInActive(row.Index, row.Index - 1))">@AppIcons.ArrowUp(11)</button>
+                                <button type="button" class="mcp-tiny" title="Aşağı" @onclick="@(() => MoveTrackInActive(row.Index, row.Index + 1))">@AppIcons.ArrowDown(11)</button>
+                                <button type="button" class="mcp-tiny danger" title="Kaldır" @onclick="@(() => RemoveTrackFromActive(row.Index))">@AppIcons.Close(11)</button>
+                            </div>
+                        </div>
+                    </Virtualize>
+                }
+            </div>
+        </div>
+    };
+
+    RenderFragment RenderTrackerBody() => __builder =>
+    {
+        <div class="mcp-tracker"
+             @oncontextmenu:preventDefault="true"
+             @oncontextmenu:stopPropagation="true"
+             @oncontextmenu="OpenTrackerContextMenu">
+            @if (LiveTracker is { } trk)
+            {
+                <div class="mcp-trk-top">
+                    <span class="mcp-trk-type">@trk.TrackerType</span>
+                    <span>ORD @trk.CurrentOrder.ToString("D2")/@trk.TotalOrders.ToString("D2")</span>
+                    <span>PAT @trk.CurrentPattern.ToString("D2")</span>
+                    <span>ROW @trk.CurrentRow.ToString("D2")/@trk.PatternRows</span>
+                    <span>@($"{trk.Bpm:F0}") BPM</span>
+                    <span>SPD @trk.Speed</span>
+                    <span>@trk.ChannelCount CH</span>
+                </div>
+
+                <div class="mcp-trk-vus">
+                    @for (int ch = 0; ch < trk.ChannelLevels.Length; ch++)
+                    {
+                        int pct = (int)Math.Clamp(trk.ChannelLevels[ch] * 100f, 0f, 100f);
+                        <div class="mcp-ch-vu">
+                            <span class="mcp-ch-lbl">C@(ch + 1)</span>
+                            <div class="mcp-ch-bar"><div class="mcp-ch-fill" style="width:@(pct)%;"></div></div>
+                        </div>
+                    }
+                </div>
+
+                <div class="mcp-trk-matrix">
+                    @foreach (var r in (trk.VisibleRows ?? []))
+                    {
+                        <div class="mcp-trk-row @(r.IsCurrent ? "cur" : "")">
+                            <span class="mcp-rnum">@r.RowNumber.ToString("X2")</span>
+                            @foreach (string cell in r.Cells)
+                            {
+                                <span class="mcp-rcell">@cell</span>
+                            }
+                        </div>
+                    }
+                </div>
+
+                @if (!string.IsNullOrWhiteSpace(trk.EmbeddedComments))
+                {
+                    <pre class="mcp-trk-notes">@trk.EmbeddedComments</pre>
+                }
+            }
+            else
+            {
+                <div class="mcp-empty">
+                    <div class="mcp-empty-ico">@AppIcons.Tracker(22)</div>
+                    <div>Keygen / Tracker dosyası (.xm, .it, .s3m, .mod, .mo3, .mtm) çalarken canlı kanal notaları, VU metreleri ve gömülü yorumlar burada akar.</div>
+                </div>
+            }
+        </div>
+    };
+
+    RenderFragment RenderEqBody() => __builder =>
+    {
+        <div class="mcp-eq"
+             @oncontextmenu:preventDefault="true"
+             @oncontextmenu:stopPropagation="true"
+             @oncontextmenu="OpenEqContextMenu">
+            <div class="mcp-eq-top">
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"mcp-btn {(AudioEngine.Equalizer.Enabled ? "primary" : "")}")"
+                            OnClick="@(() => { AudioEngine.Equalizer.Enabled = !AudioEngine.Equalizer.Enabled; })">
+                    @(AudioEngine.Equalizer.Enabled ? "EQ: AÇIK" : "EQ: KAPALI")
+                </CoreButton>
+                @foreach (string preset in EqualizerDsp.Presets.Keys)
+                {
+                    string pr = preset;
+                    bool active = AudioEngine.Equalizer.ActivePreset == pr;
+                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"mcp-vmode {(active ? "on" : "")}")"
+                                OnClick="@(() => ApplyEqPreset(pr))">@pr</CoreButton>
+                }
+            </div>
+
+            <div class="mcp-eq-bands">
+                @for (int b = 0; b < 10; b++)
+                {
+                    int bandIdx = b;
+                    float gain = AudioEngine.Equalizer.GetGain(bandIdx);
+                    <div class="mcp-eq-col">
+                        <span class="mcp-eq-db">@($"{gain:+0.#;-0.#;0}")</span>
+                        <input type="range" min="-12" max="12" step="0.5"
+                               value="@gain.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                               @oninput="@(e => OnEqBandInput(bandIdx, e))"
+                               class="mcp-eq-slider" />
+                        <span class="mcp-eq-hz">@EqualizerDsp.BandLabels[bandIdx]</span>
+                    </div>
+                }
+            </div>
+        </div>
+    };
+
+    RenderFragment RenderSettingsBody() => __builder =>
+    {
+        <div class="mcp-settings mcp-scroll">
+            <div class="mcp-set-sec">
+                <div class="mcp-set-title">@Strings.Theme</div>
+                <div class="mcp-theme-grid">
+                    @foreach (var th in AppThemes.All)
+                    {
+                        string themeName = th.Name;
+                        bool active = ThemeManager.Current.Name == themeName;
+                        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"mcp-theme-card {(active ? "active" : "")}")" OnClick="@(() => SelectTheme(themeName))">
+                            <span class="mcp-swatch" style="background:@th.Primary.ToRgbaHex(true);"></span>
+                            <span>@themeName</span>
+                        </CoreButton>
+                    }
+                </div>
+            </div>
+
+            <div class="mcp-set-sec">
+                <div class="mcp-set-title">@Strings.Language</div>
+                <div class="mcp-set-row">
+                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"mcp-btn {(LocManager.Current == "tr" ? "primary" : "")}")" OnClick="@(() => SelectLanguage("tr"))">Türkçe</CoreButton>
+                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"mcp-btn {(LocManager.Current == "en" ? "primary" : "")}")" OnClick="@(() => SelectLanguage("en"))">English</CoreButton>
+                </div>
+            </div>
+
+            <div class="mcp-set-sec">
+                <div class="mcp-set-title">Oynatma Hızı (@($"{AudioEngine.PlaybackSpeed:0.##}x")) &amp; @Strings.Sensitivity (@($"{VisualizerSensitivity:F2}x"))</div>
+                <div class="mcp-set-row">
+                    @foreach (float sp in new[] { 0.75f, 1.0f, 1.25f, 1.5f, 2.0f })
+                    {
+                        float rate = sp;
+                        <CoreButton Appearance="ControlAppearance.Bare"
+                                    CustomClass="@($"mcp-vmode {(MathF.Abs(AudioEngine.PlaybackSpeed - rate) < 0.02f ? "on" : "")}")"
+                                    OnClick="@(() => SetPlaybackSpeed(rate))">@($"{rate:0.##}x")</CoreButton>
+                    }
+                </div>
+                <div class="mcp-set-row">
+                    <span class="mcp-set-lbl">@Strings.Sensitivity</span>
+                    <input type="range" min="0.5" max="3.5" step="0.05"
+                           value="@VisualizerSensitivity.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                           @oninput="OnSensitivityInput"
+                           class="mcp-slider mcp-seek-slider" />
+                </div>
+            </div>
+
+            <div class="mcp-set-sec">
+                <div class="mcp-set-title">GUID &amp; Kimlik</div>
+                <label class="mcp-chk">
+                    <input type="checkbox" checked="@AppSettings.AutoStampGuid.Value" @onchange="@(e => { AppSettings.AutoStampGuid.Value = (bool)(e.Value ?? true); ApplicationServices.SaveSettings(); })" />
+                    <span>@Strings.AutoStampGuidLabel</span>
+                </label>
+                <label class="mcp-chk">
+                    <input type="checkbox" checked="@AppSettings.WriteGuidToComment.Value" @onchange="@(e => { AppSettings.WriteGuidToComment.Value = (bool)(e.Value ?? true); ApplicationServices.SaveSettings(); })" />
+                    <span>@Strings.WriteGuidToCommentLabel</span>
+                </label>
+                <label class="mcp-chk">
+                    <input type="checkbox" checked="@AppSettings.WriteGuidToNtfsAds.Value" @onchange="@(e => { AppSettings.WriteGuidToNtfsAds.Value = (bool)(e.Value ?? true); ApplicationServices.SaveSettings(); })" />
+                    <span>@Strings.WriteGuidToAdsLabel</span>
+                </label>
+                <label class="mcp-chk">
+                    <input type="checkbox" checked="@AppSettings.EnableLogging.Value" @onchange="@(e => { AppSettings.EnableLogging.Value = (bool)(e.Value ?? true); ApplicationServices.SaveSettings(); })" />
+                    <span>@Strings.EnableLoggingLabel</span>
+                </label>
+            </div>
+
+            <div class="mcp-set-sec">
+                <div class="mcp-set-title">Pencereler &amp; Özelleştirme</div>
+                <label class="mcp-chk">
+                    <input type="checkbox" checked="@IsAlwaysOnTop" @onchange="@(_ => ToggleAlwaysOnTop())" />
+                    <span>Tüm pencereleri her zaman üstte tut</span>
+                </label>
+                <div class="mcp-set-row">
+                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="ArrangeWindows">@AppIcons.Grid(13)<span>Pencereleri Hizala</span></CoreButton>
+                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="ResetToolbarZones">Butonları Sıfırla</CoreButton>
+                </div>
+            </div>
+        </div>
+    };
+}

@@ -1,0 +1,638 @@
+using System.Diagnostics;
+using MyCoolPlayer.MainProject.DataModels;
+using MyCoolPlayer.MainProject.Services.Audio.Decoders;
+using MyCoolPlayer.MainProject.Services.Identity;
+using NAudio.CoreAudioApi;
+using NAudio.Wave;
+
+namespace MyCoolPlayer.MainProject.Services.Audio;
+
+/// <summary>Repeat modes for queue playback.</summary>
+public enum RepeatMode
+{
+    Off = 0,
+    All = 1,
+    One = 2
+}
+
+/// <summary>
+/// Persistent low-latency master audio engine.
+/// Keeps one continuous WASAPI (or WaveOut fallback) device alive so switching tracks is instantaneous.
+/// Guarantees at most one end-of-stream notification per active stream so skip storms cannot occur.
+/// </summary>
+public static class AudioEngine
+{
+    const bool IsLogEnabled = true;
+
+    static readonly object DeviceLock = new();
+    static readonly MasterMixerPipe MasterPipe = new();
+    static IWavePlayer? _outputDevice;
+    static IAudioTrackStream? _activeStream;
+    static CancellationTokenSource? _loadCts;
+    static long _loadGeneration;
+
+    static List<TrackItem> _queue = [];
+    static int _queueIndex = -1;
+    static readonly List<TrackItem> _history = [];
+    static readonly Random Rng = new();
+    static DateTimeOffset? _sleepDeadlineUtc;
+    static bool _stopAfterCurrentTrack;
+
+    public static SpectrumAnalyzer Spectrum { get; } = new();
+    public static EqualizerDsp Equalizer { get; } = new();
+    public static TimeSpan? LoopA { get; private set; }
+    public static TimeSpan? LoopB { get; private set; }
+    public static IReadOnlyList<TrackItem> History => _history;
+    public static bool StopAfterCurrentTrack
+    {
+        get => _stopAfterCurrentTrack;
+        set { _stopAfterCurrentTrack = value; NotifyStateChanged(); }
+    }
+    public static TimeSpan? SleepTimerRemaining =>
+        _sleepDeadlineUtc is { } d ? (d > DateTimeOffset.UtcNow ? d - DateTimeOffset.UtcNow : TimeSpan.Zero) : null;
+    public static float PlaybackSpeed
+    {
+        get => MasterPipe.PlaybackSpeed;
+        set
+        {
+            float clamped = Math.Clamp(value, 0.5f, 2.0f);
+            MasterPipe.PlaybackSpeed = clamped;
+            Settings.PlaybackSpeed.Value = clamped;
+            NotifyStateChanged();
+        }
+    }
+    public static TrackItem? CurrentTrack { get; private set; }
+    public static bool IsPlaying { get; private set; }
+    public static bool IsLoading { get; private set; }
+    public static string ActiveDecoderName { get; private set; } = string.Empty;
+    public static string? ActiveComment { get; private set; }
+    public static string? LastError { get; private set; }
+    public static double LastLoadElapsedMs { get; private set; }
+    public static float LastPcmRms => MasterPipe.LastRms;
+    public static float LastPcmPeak => MasterPipe.LastPeak;
+    public static long BadSampleCount => MasterPipe.BadSampleCount;
+
+    public static float Volume
+    {
+        get => MasterPipe.Volume;
+        set
+        {
+            float clamped = Math.Clamp(value, 0f, 1.5f);
+            MasterPipe.Volume = clamped;
+            Settings.Volume.Value = clamped;
+            NotifyStateChanged();
+        }
+    }
+
+    public static bool IsMuted
+    {
+        get => MasterPipe.IsMuted;
+        set
+        {
+            MasterPipe.IsMuted = value;
+            Settings.IsMuted.Value = value;
+            NotifyStateChanged();
+        }
+    }
+
+    public static bool Shuffle
+    {
+        get => Settings.Shuffle.Value;
+        set
+        {
+            Settings.Shuffle.Value = value;
+            NotifyStateChanged();
+        }
+    }
+
+    public static RepeatMode Repeat
+    {
+        get => (RepeatMode)Math.Clamp(Settings.RepeatMode.Value, 0, 2);
+        set
+        {
+            Settings.RepeatMode.Value = (int)value;
+            NotifyStateChanged();
+        }
+    }
+
+    public static TimeSpan Duration => _activeStream?.Duration ?? TimeSpan.Zero;
+    public static TimeSpan Position => _activeStream?.Position ?? TimeSpan.Zero;
+    public static bool CanSeek => _activeStream?.CanSeek ?? false;
+    public static TrackerSnapshot? GetTrackerSnapshot() => _activeStream?.GetTrackerSnapshot();
+
+    public static event Action? StateChanged;
+    public static event Action<TrackItem>? TrackStarted;
+    public static event Action<TrackItem>? MissingTrackEncountered;
+
+    public static void Initialize()
+    {
+        MasterPipe.Volume = Math.Clamp(Settings.Volume.Value, 0f, 1.5f);
+        MasterPipe.IsMuted = Settings.IsMuted.Value;
+        MasterPipe.PlaybackSpeed = Math.Clamp(Settings.PlaybackSpeed.Value, 0.5f, 2.0f);
+        MasterPipe.StreamEnded += OnActiveStreamEnded;
+        MasterPipe.StreamFaulted += OnActiveStreamFaulted;
+    }
+
+    static void EnsureOutputDeviceRunning()
+    {
+        lock (DeviceLock)
+        {
+            if (_outputDevice is not null)
+            {
+                if (_outputDevice.PlaybackState != PlaybackState.Playing)
+                    _outputDevice.Play();
+                return;
+            }
+
+            try
+            {
+                var wasapi = new WasapiOut(AudioClientShareMode.Shared, useEventSync: false, latency: 65);
+                wasapi.Init(MasterPipe);
+                wasapi.Play();
+                _outputDevice = wasapi;
+                Log($"Initialized WASAPI shared output: pipe={MasterPipe.WaveFormat}, device={wasapi.OutputWaveFormat}", isRun: IsLogEnabled);
+            }
+            catch (Exception ex)
+            {
+                Log($"WASAPI init failed ({ex.Message}); falling back to WaveOutEvent.", isRun: IsLogEnabled);
+                var waveOut = new WaveOutEvent { DesiredLatency = 70, NumberOfBuffers = 3 };
+                waveOut.Init(MasterPipe);
+                waveOut.Play();
+                _outputDevice = waveOut;
+            }
+        }
+    }
+
+    /// <summary>Sets the active playback queue and starts playing the selected track immediately.</summary>
+    public static Task PlayFromListAsync(IReadOnlyList<TrackItem> list, TrackItem track)
+    {
+        _queue = [.. list];
+        _queueIndex = _queue.FindIndex(t => string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase));
+        if (_queueIndex < 0)
+        {
+            _queue.Insert(0, track);
+            _queueIndex = 0;
+        }
+        return PlayTrackAsync(track);
+    }
+
+    /// <summary>Opens and begins streaming a track without blocking the UI thread.</summary>
+    public static async Task PlayTrackAsync(TrackItem track)
+    {
+        if (!File.Exists(track.FilePath))
+        {
+            track.IsMissing = true;
+            CurrentTrack = track;
+            IsPlaying = false;
+            IsLoading = false;
+            LastError = $"Dosya bulunamadı: {track.FilePath}";
+            MasterPipe.SetPlaying(false);
+            Spectrum.Clear();
+            NotifyStateChanged();
+            MissingTrackEncountered?.Invoke(track);
+            return;
+        }
+
+        track.IsMissing = false;
+        long gen = Interlocked.Increment(ref _loadGeneration);
+        _loadCts?.Cancel();
+        var cts = new CancellationTokenSource();
+        _loadCts = cts;
+
+        TrackItem? previousTrack = CurrentTrack;
+        // Immediately detach old stream so it can NEVER fire a late StreamEnded event during load
+        IAudioTrackStream? detached = MasterPipe.SwapStream(null, playing: false);
+        _activeStream = null;
+        if (detached is not null)
+        {
+            _ = Task.Run(() =>
+            {
+                try { detached.Dispose(); } catch { }
+                // Now that the previous file handle is closed, safely stamp its Comment tag if still needed
+                if (previousTrack is not null && Settings.AutoStampGuid.Value)
+                    TrackIdentityService.EnsureTrackGuid(previousTrack, writeCommentTag: true);
+            });
+        }
+
+        CurrentTrack = track;
+        IsLoading = true;
+        IsPlaying = false;
+        LastError = null;
+        NotifyStateChanged();
+
+        var sw = Stopwatch.StartNew();
+
+        var result = await RunSafelyAsync(async ct =>
+        {
+            EnsureOutputDeviceRunning();
+            var newStream = await Task.Run(() => AudioDecoderFactory.Open(track.FilePath), ct).ConfigureAwait(false);
+
+            if (ct.IsCancellationRequested || gen != Interlocked.Read(ref _loadGeneration))
+            {
+                newStream.Dispose();
+                return false;
+            }
+
+            IAudioTrackStream? previous = MasterPipe.SwapStream(newStream, playing: true);
+            _activeStream = newStream;
+            previous?.Dispose();
+
+            if (newStream.Duration > TimeSpan.Zero)
+                track.DurationSeconds = newStream.Duration.TotalSeconds;
+
+            ActiveDecoderName = newStream.DecoderName;
+            ActiveComment = newStream.EmbeddedComment;
+            LoopA = null;
+            LoopB = null;
+            IsPlaying = true;
+            IsLoading = false;
+            sw.Stop();
+            LastLoadElapsedMs = sw.Elapsed.TotalMilliseconds;
+
+            Log($"Playback started in {LastLoadElapsedMs:F1}ms: '{track.FileName}' via {ActiveDecoderName}", isRun: IsLogEnabled);
+            RecordHistory(track);
+            TrackStarted?.Invoke(track);
+            NotifyStateChanged();
+
+            // Background NTFS ADS + index GUID stamping on play (never locks open file handle; Comment tag stamps safely on release/playlist-add)
+            if (Settings.AutoStampGuid.Value)
+                _ = Task.Run(() => TrackIdentityService.EnsureTrackGuidAsync(track, writeCommentTag: false));
+
+            return true;
+        }, cts.Token);
+
+        if (!result.Succeeded && gen == Interlocked.Read(ref _loadGeneration))
+        {
+            IsLoading = false;
+            IsPlaying = false;
+            LastError = result.Error?.GetBaseException().Message ?? "Unknown error";
+            NotifyStateChanged();
+        }
+    }
+
+    public static void TogglePlayPause()
+    {
+        if (_activeStream is null)
+        {
+            if (CurrentTrack is not null)
+                _ = PlayTrackAsync(CurrentTrack);
+            return;
+        }
+
+        EnsureOutputDeviceRunning();
+        IsPlaying = !IsPlaying;
+        MasterPipe.SetPlaying(IsPlaying);
+        if (!IsPlaying) Spectrum.Clear();
+        NotifyStateChanged();
+    }
+
+    public static void Stop()
+    {
+        IsPlaying = false;
+        MasterPipe.SetPlaying(false);
+        _activeStream?.Seek(TimeSpan.Zero);
+        Spectrum.Clear();
+        NotifyStateChanged();
+    }
+
+    public static void Seek(TimeSpan position)
+    {
+        if (_activeStream is null || !_activeStream.CanSeek) return;
+        _activeStream.Seek(position);
+        NotifyStateChanged();
+    }
+
+    public static void SeekNormalized(double ratio)
+    {
+        if (Duration <= TimeSpan.Zero) return;
+        Seek(TimeSpan.FromSeconds(Math.Clamp(ratio, 0, 1) * Duration.TotalSeconds));
+    }
+
+    public static Task NextAsync()
+    {
+        if (_queue.Count == 0) return Task.CompletedTask;
+        if (Repeat == RepeatMode.One && CurrentTrack is not null)
+        {
+            Seek(TimeSpan.Zero);
+            IsPlaying = true;
+            MasterPipe.SetPlaying(true);
+            NotifyStateChanged();
+            return Task.CompletedTask;
+        }
+
+        int nextIdx;
+        if (Shuffle && _queue.Count > 1)
+        {
+            nextIdx = Rng.Next(_queue.Count);
+            if (nextIdx == _queueIndex) nextIdx = (nextIdx + 1) % _queue.Count;
+        }
+        else
+        {
+            nextIdx = _queueIndex + 1;
+            if (nextIdx >= _queue.Count)
+            {
+                if (Repeat == RepeatMode.All) nextIdx = 0;
+                else
+                {
+                    Stop();
+                    return Task.CompletedTask;
+                }
+            }
+        }
+
+        _queueIndex = nextIdx;
+        return PlayTrackAsync(_queue[_queueIndex]);
+    }
+
+    public static Task PreviousAsync()
+    {
+        if (_queue.Count == 0) return Task.CompletedTask;
+        if (Position.TotalSeconds > 3.5)
+        {
+            Seek(TimeSpan.Zero);
+            return Task.CompletedTask;
+        }
+
+        _queueIndex = _queueIndex <= 0 ? _queue.Count - 1 : _queueIndex - 1;
+        return PlayTrackAsync(_queue[_queueIndex]);
+    }
+
+    public static void CycleRepeat() => Repeat = (RepeatMode)(((int)Repeat + 1) % 3);
+    public static void ToggleShuffle() => Shuffle = !Shuffle;
+    public static void ToggleMute() => IsMuted = !IsMuted;
+
+    /// <summary>Inserts a track right after the currently playing track in the active queue.</summary>
+    public static void PlayNextInQueue(TrackItem track)
+    {
+        if (_queue.Count == 0)
+        {
+            _queue.Add(track);
+            _queueIndex = -1;
+            return;
+        }
+        int insertAt = Math.Clamp(_queueIndex + 1, 0, _queue.Count);
+        _queue.Insert(insertAt, track);
+    }
+
+    /// <summary>3-step A-B Loop toggle: Set A -> Set B (loops A..B) -> Clear.</summary>
+    public static void CycleAbLoop()
+    {
+        if (!CanSeek || Duration <= TimeSpan.Zero) return;
+        if (LoopA is null)
+            LoopA = Position;
+        else if (LoopB is null)
+        {
+            TimeSpan pos = Position;
+            if (pos > LoopA.Value + TimeSpan.FromMilliseconds(250))
+                LoopB = pos;
+            else
+                LoopA = null;
+        }
+        else
+        {
+            LoopA = null;
+            LoopB = null;
+        }
+        NotifyStateChanged();
+    }
+
+    public static void SetSleepTimerMinutes(int? minutes)
+    {
+        _sleepDeadlineUtc = minutes is > 0 ? DateTimeOffset.UtcNow.AddMinutes(minutes.Value) : null;
+        NotifyStateChanged();
+    }
+
+    static void RecordHistory(TrackItem track)
+    {
+        _history.RemoveAll(t => string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase));
+        _history.Insert(0, track);
+        if (_history.Count > 15) _history.RemoveRange(15, _history.Count - 15);
+    }
+
+    public static void CheckAbLoopTick()
+    {
+        if (IsPlaying && LoopA is { } a && LoopB is { } b && Position >= b)
+            Seek(a);
+
+        if (_sleepDeadlineUtc is { } deadline && DateTimeOffset.UtcNow >= deadline)
+        {
+            _sleepDeadlineUtc = null;
+            Stop();
+        }
+    }
+
+    static void OnActiveStreamEnded(IAudioTrackStream endedStream)
+    {
+        if (!ReferenceEquals(endedStream, _activeStream)) return;
+        if (_stopAfterCurrentTrack)
+        {
+            _stopAfterCurrentTrack = false;
+            Stop();
+            return;
+        }
+        _ = NextAsync();
+    }
+
+    static void OnActiveStreamFaulted(IAudioTrackStream faultedStream, Exception ex)
+    {
+        if (!ReferenceEquals(faultedStream, _activeStream)) return;
+        IsPlaying = false;
+        LastError = ex.Message;
+        Spectrum.Clear();
+        Log($"Active stream faulted and paused cleanly: {ex}", isRun: IsLogEnabled);
+        NotifyStateChanged();
+    }
+
+    static void NotifyStateChanged()
+    {
+        try { StateChanged?.Invoke(); } catch { }
+    }
+
+    /// <summary>
+    /// Clean IWaveProvider master mixer that always passes a REAL managed float[] buffer to decoders
+    /// (avoiding NAudio WaveBuffer byte[]-as-float[] union casting that causes ArrayTypeMismatchException and P/Invoke corruption).
+    /// </summary>
+    sealed class MasterMixerPipe : IWaveProvider
+    {
+        readonly object _streamLock = new();
+        IAudioTrackStream? _current;
+        float[] _mixBuf = new float[8192];
+        float[] _speedSrcBuf = new float[16384];
+        volatile bool _playing;
+        bool _endNotified;
+
+        public float Volume { get; set; } = 0.85f;
+        public bool IsMuted { get; set; }
+        public float PlaybackSpeed { get; set; } = 1.0f;
+        public float LastRms { get; private set; }
+        public float LastPeak { get; private set; }
+        public long BadSampleCount { get; private set; }
+        public event Action<IAudioTrackStream>? StreamEnded;
+        public event Action<IAudioTrackStream, Exception>? StreamFaulted;
+
+        public WaveFormat WaveFormat { get; } = WaveFormat.CreateIeeeFloatWaveFormat(AppConstants.MasterSampleRate, AppConstants.MasterChannels);
+
+        public IAudioTrackStream? SwapStream(IAudioTrackStream? next, bool playing)
+        {
+            lock (_streamLock)
+            {
+                IAudioTrackStream? previous = _current;
+                _current = next;
+                _playing = playing;
+                _endNotified = false;
+                LastRms = 0f;
+                LastPeak = 0f;
+                return previous;
+            }
+        }
+
+        public void SetPlaying(bool playing)
+        {
+            lock (_streamLock)
+            {
+                _playing = playing;
+                if (playing) _endNotified = false;
+                else { LastRms = 0f; LastPeak = 0f; }
+            }
+        }
+
+        public int Read(byte[] buffer, int offset, int count)
+        {
+            int floatCount = count / sizeof(float);
+            int byteCount = floatCount * sizeof(float);
+
+            if (!_playing || floatCount <= 0)
+            {
+                Array.Clear(buffer, offset, count);
+                return count;
+            }
+
+            if (_mixBuf.Length < floatCount)
+                _mixBuf = new float[floatCount];
+
+            int read = 0;
+            IAudioTrackStream? endedStream = null;
+            IAudioTrackStream? faultedStream = null;
+            Exception? faultEx = null;
+
+            lock (_streamLock)
+            {
+                if (_current is not null && !_endNotified)
+                {
+                    try
+                    {
+                        float spd = PlaybackSpeed;
+                        if (MathF.Abs(spd - 1.0f) < 0.005f)
+                        {
+                            read = _current.Read(_mixBuf, 0, floatCount);
+                        }
+                        else
+                        {
+                            int outFrames = floatCount / 2;
+                            int srcFramesNeeded = Math.Max(2, (int)MathF.Ceiling(outFrames * spd) + 1);
+                            int srcFloatsNeeded = srcFramesNeeded * 2;
+                            if (_speedSrcBuf.Length < srcFloatsNeeded) _speedSrcBuf = new float[srcFloatsNeeded];
+                            int srcReadFloats = _current.Read(_speedSrcBuf, 0, srcFloatsNeeded);
+                            int srcFramesRead = srcReadFloats / 2;
+                            if (srcFramesRead <= 1)
+                            {
+                                read = 0;
+                            }
+                            else
+                            {
+                                int producedFrames = 0;
+                                for (int f = 0; f < outFrames; f++)
+                                {
+                                    float pos = f * spd;
+                                    int i0 = (int)pos;
+                                    if (i0 >= srcFramesRead - 1) break;
+                                    float frac = pos - i0;
+                                    int idx0 = i0 * 2;
+                                    int idx1 = idx0 + 2;
+                                    _mixBuf[f * 2] = _speedSrcBuf[idx0] + (_speedSrcBuf[idx1] - _speedSrcBuf[idx0]) * frac;
+                                    _mixBuf[f * 2 + 1] = _speedSrcBuf[idx0 + 1] + (_speedSrcBuf[idx1 + 1] - _speedSrcBuf[idx0 + 1]) * frac;
+                                    producedFrames++;
+                                }
+                                read = producedFrames * 2;
+                            }
+                        }
+
+                        if (read == 0 && _current.IsEnded)
+                        {
+                            _endNotified = true;
+                            _playing = false;
+                            endedStream = _current;
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        read = 0;
+                        _endNotified = true;
+                        _playing = false;
+                        faultedStream = _current;
+                        faultEx = ex;
+                    }
+                }
+            }
+
+            if (read < floatCount)
+                Array.Clear(_mixBuf, read, floatCount - read);
+
+            if (read > 0)
+            {
+                // Sanitize any NaN/Infinity samples from exotic decoders before DSP/output
+                double sumSq = 0;
+                float peak = 0f;
+                for (int i = 0; i < read; i++)
+                {
+                    float s = _mixBuf[i];
+                    if (!float.IsFinite(s))
+                    {
+                        s = 0f;
+                        _mixBuf[i] = 0f;
+                        BadSampleCount++;
+                    }
+                    float abs = MathF.Abs(s);
+                    if (abs > peak) peak = abs;
+                    sumSq += s * s;
+                }
+                LastRms = (float)Math.Sqrt(sumSq / read);
+                LastPeak = peak;
+
+                Equalizer.ProcessInterleaved(_mixBuf, 0, read);
+                Spectrum.PushInterleavedStereo(_mixBuf, 0, read);
+            }
+
+            float gain = IsMuted ? 0f : Volume;
+            if (gain == 0f)
+            {
+                Array.Clear(_mixBuf, 0, floatCount);
+            }
+            else if (MathF.Abs(gain - 1f) > 0.0001f)
+            {
+                for (int i = 0; i < read; i++)
+                    _mixBuf[i] = Math.Clamp(_mixBuf[i] * gain, -1f, 1f);
+            }
+            else
+            {
+                for (int i = 0; i < read; i++)
+                {
+                    float s = _mixBuf[i];
+                    if (s > 1f) _mixBuf[i] = 1f;
+                    else if (s < -1f) _mixBuf[i] = -1f;
+                }
+            }
+
+            Buffer.BlockCopy(_mixBuf, 0, buffer, offset, byteCount);
+            if (byteCount < count)
+                Array.Clear(buffer, offset + byteCount, count - byteCount);
+
+            if (faultedStream is not null && faultEx is not null)
+                Task.Run(() => StreamFaulted?.Invoke(faultedStream, faultEx));
+            else if (endedStream is not null)
+                Task.Run(() => StreamEnded?.Invoke(endedStream));
+
+            return count;
+        }
+    }
+}

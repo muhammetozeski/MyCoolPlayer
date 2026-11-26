@@ -1,0 +1,275 @@
+{
+  "runtimeTarget": {
+    "name": ".NETCoreApp,Version=v10.0",
+    "signature": ""
+  },
+  "compilationOptions": {},
+  "targets": {
+    ".NETCoreApp,Version=v10.0": {
+      "NostalgicRenderer/1.0.0": {
+        "dependencies": {
+          "FutureComposer": "3.0.2",
+          "HivelyTracker": "3.0.1",
+          "ModuleConverter": "3.0.3",
+          "NostalgicPlayer.Library": "3.5.0",
+          "SidPlay": "3.2.1",
+          "SoundMon": "3.0.2"
+        },
+        "runtime": {
+          "NostalgicRenderer.dll": {}
+        }
+      },
+      "Microsoft.Win32.SystemEvents/10.0.13": {
+        "runtime": {
+          "lib/net10.0/Microsoft.Win32.SystemEvents.dll": {
+            "assemblyVersion": "10.0.0.0",
+            "fileVersion": "10.0.1326.50504"
+          }
+        },
+        "runtimeTargets": {
+          "runtimes/win/lib/net10.0/Microsoft.Win32.SystemEvents.dll": {
+            "rid": "win",
+            "assetType": "runtime",
+            "assemblyVersion": "10.0.0.0",
+            "fileVersion": "10.0.1326.50504"
+          }
+        }
+      },
+      "SimpleInjector/5.6.0": {
+        "runtime": {
+          "lib/netstandard2.1/SimpleInjector.dll": {
+            "assemblyVersion": "5.0.0.0",
+            "fileVersion": "5.0.0.0"
+          }
+        }
+      },
+      "System.Drawing.Common/10.0.13": {
+        "dependencies": {
+          "Microsoft.Win32.SystemEvents": "10.0.13"
+        },
+        "runtime": {
+          "lib/net10.0/System.Drawing.Common.dll": {
+            "assemblyVersion": "10.0.0.0",
+            "fileVersion": "10.0.1326.50504"
+          },
+          "lib/net10.0/System.Private.Windows.Core.dll": {
+            "assemblyVersion": "10.0.0.0",
+            "fileVersion": "10.0.1326.50504"
+          },
+          "lib/net10.0/System.Private.Windows.GdiPlus.dll": {
+            "assemblyVersion": "10.0.0.0",
+            "fileVersion": "10.0.1326.50504"
+          }
+        }
+      },
+      "FutureComposer/3.0.2": {
+        "dependencies": {
+          "NostalgicPlayer.Kit": "3.5.0"
+        },
+        "runtime": {
+          "FutureComposer.dll": {
+            "assemblyVersion": "3.0.2.0",
+            "fileVersion": "3.0.2.0"
+          }
+        }
+      },
+      "HivelyTracker/3.0.1": {
+        "dependencies": {
+          "NostalgicPlayer.Kit": "3.5.0"
+        },
+        "runtime": {
+          "HivelyTracker.dll": {
+            "assemblyVersion": "3.0.1.0",
+            "fileVersion": "3.0.1.0"
+          }
+        }
+      },
+      "LibReSidFp/1.2.3": {
+        "dependencies": {
+          "NostalgicPlayer.Kit": "3.5.0",
+          "NostalgicPlayer.Kit.C": "3.5.0"
+        },
+        "runtime": {
+          "LibReSidFp.dll": {
+            "assemblyVersion": "1.2.3.0",
+            "fileVersion": "1.2.3.0"
+          }
+        }
+      },
+      "LibSidPlayFp/3.1.1": {
+        "dependencies": {
+          "LibReSidFp": "1.2.3",
+          "NostalgicPlayer.Kit": "3.5.0"
+        },
+        "runtime": {
+          "LibSidPlayFp.dll": {
+            "assemblyVersion": "3.1.1.0",
+            "fileVersion": "3.1.1.0"
+          }
+        }
+      },
+      "ModuleConverter/3.0.3": {
+        "dependencies": {
+          "NostalgicPlayer.Kit": "3.5.0"
+        },
+        "runtime": {
+          "ModuleConverter.dll": {
+            "assemblyVersion": "3.0.3.0",
+            "fileVersion": "3.0.3.0"
+          }
+        }
+      },
+      "NostalgicPlayer.Kit/3.5.0": {
+        "dependencies": {
+          "NostalgicPlayer.Kit.Utility": "3.5.0",
+          "System.Drawing.Common": "10.0.13"
+        },
+        "runtime": {
+          "NostalgicPlayer.Kit.dll": {
+            "assemblyVersion": "3.5.0.0",
+            "fileVersion": "3.5.0.0"
+          }
+        }
+      },
+      "NostalgicPlayer.Kit.C/3.5.0": {
+        "dependencies": {
+          "NostalgicPlayer.Kit.Utility": "3.5.0"
+        },
+        "runtime": {
+          "NostalgicPlayer.Kit.C.dll": {
+            "assemblyVersion": "3.5.0.0",
+            "fileVersion": "3.5.0.0"
+          }
+        }
+      },
+      "NostalgicPlayer.Kit.Utility/3.5.0": {
+        "dependencies": {
+          "SimpleInjector": "5.6.0"
+        },
+        "runtime": {
+          "NostalgicPlayer.Kit.Utility.dll": {
+            "assemblyVersion": "3.5.0.0",
+            "fileVersion": "3.5.0.0"
+          }
+        }
+      },
+      "NostalgicPlayer.Library/3.5.0": {
+        "dependencies": {
+          "NostalgicPlayer.Kit": "3.5.0"
+        },
+        "runtime": {
+          "NostalgicPlayer.Library.dll": {
+            "assemblyVersion": "3.5.0.0",
+            "fileVersion": "3.5.0.0"
+          }
+        }
+      },
+      "SidPlay/3.2.1": {
+        "dependencies": {
+          "LibSidPlayFp": "3.1.1",
+          "NostalgicPlayer.Kit": "3.5.0"
+        },
+        "runtime": {
+          "SidPlay.dll": {
+            "assemblyVersion": "3.2.1.0",
+            "fileVersion": "3.2.1.0"
+          }
+        }
+      },
+      "SoundMon/3.0.2": {
+        "dependencies": {
+          "NostalgicPlayer.Kit": "3.5.0"
+        },
+        "runtime": {
+          "SoundMon.dll": {
+            "assemblyVersion": "3.0.2.0",
+            "fileVersion": "3.0.2.0"
+          }
+        }
+      }
+    }
+  },
+  "libraries": {
+    "NostalgicRenderer/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "Microsoft.Win32.SystemEvents/10.0.13": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-rtd1rRf5uiusn/r+hNsODiCjvA+nErw+1EQb2uCv0EedLi2GEYWgLK0V31SXzcZ2b0D7VeoOrHJ0WCQqfbO67Q==",
+      "path": "microsoft.win32.systemevents/10.0.13",
+      "hashPath": "microsoft.win32.systemevents.10.0.13.nupkg.sha512"
+    },
+    "SimpleInjector/5.6.0": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-6LAI0eDUtm57Ruvnoqf9FpZ7YXEHtUnsupIyYsPyeVKEDwGEsXWbNk/8z1HhI3YCiLvyPxcov4eqcs7Fb5bD1A==",
+      "path": "simpleinjector/5.6.0",
+      "hashPath": "simpleinjector.5.6.0.nupkg.sha512"
+    },
+    "System.Drawing.Common/10.0.13": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-s8JRuC+ec1djwT471SbZRXWCBFXCKkNNGILWD/OCmIcdL0KP0w4arMjyEZzNUuKxolperKtlxHhS+34rA4N3XA==",
+      "path": "system.drawing.common/10.0.13",
+      "hashPath": "system.drawing.common.10.0.13.nupkg.sha512"
+    },
+    "FutureComposer/3.0.2": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "HivelyTracker/3.0.1": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "LibReSidFp/1.2.3": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "LibSidPlayFp/3.1.1": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "ModuleConverter/3.0.3": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "NostalgicPlayer.Kit/3.5.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "NostalgicPlayer.Kit.C/3.5.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "NostalgicPlayer.Kit.Utility/3.5.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "NostalgicPlayer.Library/3.5.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "SidPlay/3.2.1": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "SoundMon/3.0.2": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    }
+  }
+}

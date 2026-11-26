@@ -1,0 +1,26 @@
+# Playlist ve Taşınmaya Dayanıklı GUID Kimlik Sistemi
+
+`MyCoolPlayer`, sabit bir müzik klasörüne bağlı kalmadan farklı klasörlerden seçilen veya sürüklenen parçalarla playlist oluşturma ve taşınan dosyaları otomatik onarma üzerine kuruludur.
+
+## GUID Kimlik Sözleşmesi (`TrackIdentityService`)
+
+- Her parça için 32 karakterlik küçük harfli hex GUID üretilir ve tek karakterli BMP Unicode ayırıcısı **`⧇` (`U+29C7`)** ile sarılır: `⧇<32-hex-guid>⧇`.
+- Öncesinde veya sonrasında başka yorum metinleri bulunsa bile düzenli ifade yalnız iki `⧇` arasındaki GUID'i ayıklar.
+- Varsayılan olarak her parça çalındığında veya playliste eklendiğinde damgalanır (Ayarlar penceresinden kapatılabilir):
+  - **NTFS ADS (`:MyCoolPlayerGuid`):** Açık dosya koluyla çakışmadan ~0.2 ms içinde yazılır.
+  - **Comment Etiketi (`TagLibSharp`):** `.mp3`, `.ogg`, `.opus`, `.flac`, `.m4a`, `.mp4`, `.wma`, `.wav`, `.aiff`, `.mkv` gibi desteklenen formatlarda yalnızca dosya ses akışı tarafından kilitli değilken (playlist eklemede veya parça değişiminde akış kapatıldıktan sonra) yazılır; böylece `0x80070020` paylaşım hatası oluşmaz.
+  - Dosya değiştirilme tarihini geri yazmak için ekstra G/Ç maliyeti yapılmaz.
+- Tüm GUID kayıtları kalıcı olarak `UserData\IdentityData\TrackIdentityIndex.json` içinde saklanır ve taramalarda silinmez.
+
+## Eksik Parça Onarımı
+
+- Konumda olmayan bir parça oynatıldığında kullanıcıya `CoreModal` ile onarım sorulur; onaylandığında önce `TrackIdentityIndex.json`, ardından bilinen klasörlerde NTFS ADS ve Comment GUID taraması (son çare dosya adı eşleşmesi) yapılır.
+- Tek playlist veya tüm playlistler topluca onarılabilir (`PlaylistService.RepairPlaylistAsync` / `RepairAllPlaylistsAsync`).
+
+## Parse Hatası Almaz `.mcppl` Biçimi
+
+- Özel playlist dosyaları `UserData\Playlists\*.mcppl` altında UTF-8 JSONL biçiminde saklanır:
+  - İlk satır: `#MCPPL/1 {"id":"...","name":"...","hotkey":1}`
+  - Sonraki her satır: tek başına geçerli bir JSON nesnesi (`TrackGuid`, `Path`, `RelativePath`, `Title`, `Artist`, `DurationSeconds`).
+- Her satır bağımsız JSON nesnesi olduğu için satıra istenen kadar yeni alan eklense veya parça adında özel karakterler bulunsa bile ayrıştırıcı bozulmaz; bozuk tek bir satır varsa yalnız o satır atlanır.
+- Dışa/içe aktarım: `.mcppl`, `.dpl`, `.m3u8`, `.m3u` ve `.pls` açılabilir; `.mcppl` ve `.m3u8` olarak dışa aktarılabilir.

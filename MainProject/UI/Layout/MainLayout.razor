@@ -1,0 +1,71 @@
+@inherits LayoutComponentBase
+@inject NavigationManager NavManager
+@implements IDisposable
+<CascadingValue Value="ThemeManager.Current">
+<CascadingValue Value="PopupContext" IsFixed="true">
+<PopupViewport />
+<MainLayoutCss />
+<MyCoolPlayer.MainProject.UI.Layout.Architecture.PageBaseCss />
+
+<div class="app-page @(_showBottomNav ? "has-bottom-nav" : "")" @onpointerdown="PointerDown" @onkeydown="Keyboard" @onscroll="PopupContext.DismissTooltip">
+    <main>
+        <article class="content">
+            @Body
+        </article>
+    </main>
+
+    @if (_showBottomNav)
+    {
+        <AppBottomNav />
+    }
+</div>
+
+</CascadingValue>
+</CascadingValue>
+
+@code {
+    readonly PopupScope PopupContext = new();
+    void PointerDown() { PopupContext.KeyboardNavigation = false; PopupContext.DismissTooltip(); }
+    void Keyboard(KeyboardEventArgs args) { PopupContext.KeyboardNavigation = args.Key == "Tab"; PopupContext.DismissTooltip(); }
+
+    private bool _showBottomNav = false;
+
+    protected override void OnInitialized()
+    {
+        NavManager.LocationChanged += HandleLocationChanged;
+        Events.MainEvents.OnDataChanged += HandleDataChanged;
+        LocManager.LanguageChanged += HandleLanguageChanged;
+        EvaluateBottomNavVisibility(NavManager.Uri);
+    }
+
+    private void HandleLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        EvaluateBottomNavVisibility(e.Location);
+        StateHasChanged();
+    }
+
+    private void HandleDataChanged(string eventName, object? data)
+    {
+        if (eventName == "OnThemeChanged")
+        {
+            InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private void HandleLanguageChanged()
+    {
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void EvaluateBottomNavVisibility(string uri)
+    {
+        _showBottomNav = UiConstants.Navigation.ShowBottomNavigation;
+    }
+
+    public void Dispose()
+    {
+        NavManager.LocationChanged -= HandleLocationChanged;
+        Events.MainEvents.OnDataChanged -= HandleDataChanged;
+        LocManager.LanguageChanged -= HandleLanguageChanged;
+    }
+}
