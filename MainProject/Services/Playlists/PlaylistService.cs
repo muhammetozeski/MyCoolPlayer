@@ -728,6 +728,54 @@ public static class PlaylistService
         return CreatePlaylistFromTracks($"Olası Kopyalar ({source.Name})", groups);
     }
 
+    /// <summary>Finds tracks appearing in 2 or more playlists (by path or GUID) and gathers them into a non-destructive review list.</summary>
+    public static PlaylistDocument? CreateCrossPlaylistDuplicatesPlaylist()
+    {
+        Dictionary<string, (TrackItem Sample, HashSet<string> PlaylistIds)> map = new(StringComparer.OrdinalIgnoreCase);
+        foreach (var pl in _playlists)
+        {
+            foreach (var t in pl.Tracks)
+            {
+                string key = !string.IsNullOrWhiteSpace(t.TrackGuid) ? $"guid:{t.TrackGuid}" : $"path:{t.FilePath}";
+                if (!map.TryGetValue(key, out var entry))
+                {
+                    entry = (t, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+                    map[key] = entry;
+                }
+                entry.PlaylistIds.Add(pl.Id);
+            }
+        }
+
+        var shared = map.Values
+            .Where(v => v.PlaylistIds.Count >= 2)
+            .OrderByDescending(v => v.PlaylistIds.Count)
+            .Select(v => v.Sample)
+            .ToList();
+
+        if (shared.Count == 0) return null;
+        return CreatePlaylistFromTracks("Çoklu Listedeki Parçalar", shared);
+    }
+
+    /// <summary>Removes a track (matching by path or GUID) from every playlist it belongs to, recording Undo snapshots.</summary>
+    public static int RemoveTrackFromAllPlaylists(TrackItem track)
+    {
+        int affectedLists = 0;
+        foreach (var pl in _playlists)
+        {
+            var matches = pl.Tracks.Where(t =>
+                string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase) ||
+                (!string.IsNullOrWhiteSpace(track.TrackGuid) && string.Equals(t.TrackGuid, track.TrackGuid, StringComparison.OrdinalIgnoreCase))).ToList();
+            if (matches.Count == 0) continue;
+
+            PushUndo(pl, $"Tüm listelerden kaldır: {track.DisplayTitle}");
+            foreach (var m in matches) pl.Tracks.Remove(m);
+            SavePlaylist(pl);
+            affectedLists++;
+        }
+        if (affectedLists > 0) NotifyChanged();
+        return affectedLists;
+    }
+
     /// <summary>Computes aggregate listening &amp; collection metrics across all saved playlists.</summary>
     public static LibraryOverviewStats GetLibraryOverviewStats()
     {

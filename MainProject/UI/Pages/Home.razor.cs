@@ -630,7 +630,17 @@ public partial class Home
             }
         }));
         items.Add(ContextMenuItem.Cmd("Aynı Klasördeki Tüm Müzikleri Ekle", () => AddSiblingTracksFromFolder(track)));
+        items.Add(ContextMenuItem.CmdAsync("Dosyayı Klasöre Kopyala...", () => CopyTrackFileToFolderAsync(track), disabled: !File.Exists(track.FilePath)));
         items.Add(ContextMenuItem.CmdAsync("Parçayı .wav Olarak Dönüştür...", () => ExportTrackToWavAsync(track, null, null)));
+        var memberLists = PlaylistService.GetPlaylistsContaining(track);
+        if (memberLists.Count >= 2)
+        {
+            items.Add(ContextMenuItem.Cmd($"Tüm Playlistlerden Kaldır ({memberLists.Count} liste)", () =>
+            {
+                int n = PlaylistService.RemoveTrackFromAllPlaylists(track);
+                ShowToast(n > 0 ? $"'{track.DisplayTitle}' {n} playlistten kaldırıldı (Ctrl+Z)" : "Kaldırılacak liste yok");
+            }, danger: true));
+        }
         items.Add(ContextMenuItem.Cmd("Klasörde Göster", () => WindowHostBridge.OpenInExplorer?.Invoke(track.FilePath)));
         items.Add(ContextMenuItem.Cmd("Dosya Yolunu Kopyala", () => { WindowHostBridge.CopyTextToClipboard?.Invoke(track.FilePath); ShowToast("Yol kopyalandı"); }));
         items.Add(ContextMenuItem.Sep());
@@ -709,6 +719,7 @@ public partial class Home
         items.Add(ContextMenuItem.Cmd("★4+ Favori Seçkim", () => CreateSmartPlaylistFromMenu("top-rated")));
         items.Add(ContextMenuItem.Cmd("Keygen Koleksiyonu", () => CreateSmartPlaylistFromMenu("keygen")));
         items.Add(ContextMenuItem.Cmd("En Çok Dinlenenler (Top 50)", () => CreateSmartPlaylistFromMenu("most-played")));
+        items.Add(ContextMenuItem.Cmd("Çoklu Listedeki Ortak Parçalar", CreateCrossPlaylistDuplicatesFromMenu));
         items.Add(ContextMenuItem.CmdAsync(Strings.FindUncategorizedLabel, FindUncategorizedInFolderAsync));
         items.Add(ContextMenuItem.CmdAsync(Strings.BatchStampGuidLabel, BatchStampAllPlaylistsAsync));
         items.Add(ContextMenuItem.Cmd(Strings.BackupWorkspaceLabel, CreateWorkspaceBackupZip));
@@ -887,6 +898,7 @@ public partial class Home
             new("KOMUT", "Rastgele Keşif Çal (R)", "Koleksiyondan rastgele bir parçaya zıpla", PlayRandomDiscoveryAsync),
             new("KOMUT", "Parça Sonu Sessizliği Atla", AppSettings.SkipSilenceEnabled.Value ? "Açık (kapatmak için seç)" : "Kapalı (açmak için seç)", () => { ToggleSkipSilence(); return Task.CompletedTask; }),
             new("KOMUT", Strings.FindUncategorizedLabel, "Hiçbir playlistte olmayan parçaları topla", FindUncategorizedInFolderAsync),
+            new("KOMUT", "Çoklu Listedeki Ortak Parçalar", "2+ playlistte birden bulunan parçaları inceleme listesinde topla", () => { CreateCrossPlaylistDuplicatesFromMenu(); return Task.CompletedTask; }),
             new("KOMUT", Strings.BatchStampGuidLabel, "Tüm playlistlerde ⧇ ADS + Comment damgala", BatchStampAllPlaylistsAsync),
             new("KOMUT", "Aktif Playlist Süre & Sanatçı Tara", "Eksik süre ve sanatçı etiketlerini doldur", EnrichActivePlaylistMetadataAsync),
             new("KOMUT", Strings.BackupWorkspaceLabel, "Playlist + GUID + Düzen .zip yedeği", () => { CreateWorkspaceBackupZip(); return Task.CompletedTask; }),
@@ -1930,6 +1942,38 @@ public partial class Home
         if (created is null) { ShowToast("Bu ölçüte uyan parça bulunamadı"); return; }
         PlaylistService.SetActivePlaylist(created);
         ShowToast($"'{created.Name}' ({created.Tracks.Count} parça) oluşturuldu");
+    }
+
+    void CreateCrossPlaylistDuplicatesFromMenu()
+    {
+        var created = PlaylistService.CreateCrossPlaylistDuplicatesPlaylist();
+        if (created is null) { ShowToast("Birden fazla playlistte tekrarlayan parça yok"); return; }
+        PlaylistService.SetActivePlaylist(created);
+        ShowToast($"'{created.Name}' ({created.Tracks.Count} ortak parça) oluşturuldu");
+    }
+
+    async Task CopyTrackFileToFolderAsync(TrackItem track)
+    {
+        if (!File.Exists(track.FilePath) || WindowHostBridge.PickFolderAsync is null) return;
+        string? folder = await WindowHostBridge.PickFolderAsync();
+        if (string.IsNullOrWhiteSpace(folder)) return;
+        try
+        {
+            string fileName = Path.GetFileName(track.FilePath);
+            string dst = Path.Combine(folder, fileName);
+            int n = 2;
+            while (File.Exists(dst))
+            {
+                dst = Path.Combine(folder, $"{Path.GetFileNameWithoutExtension(fileName)} ({n++}){Path.GetExtension(fileName)}");
+            }
+            File.Copy(track.FilePath, dst, overwrite: false);
+            ShowToast($"Kopyalandı: {Path.GetFileName(dst)}");
+            WindowHostBridge.OpenInExplorer?.Invoke(dst);
+        }
+        catch (Exception ex)
+        {
+            ShowToast($"Kopyalama hatası: {ex.Message}");
+        }
     }
 
     async Task FindUncategorizedInFolderAsync()
