@@ -90,7 +90,9 @@ public static class LayoutService
         ["track-inspector"] = new("track-inspector", "Parça Bilgisi", "Track Inspector"),
         ["subsong-prev"] = new("subsong-prev", "Önceki Alt-Parça", "Prev Subsong"),
         ["subsong-next"] = new("subsong-next", "Sonraki Alt-Parça", "Next Subsong"),
-        ["arrange-windows"] = new("arrange-windows", "Hizala", "Arrange Windows")
+        ["arrange-windows"] = new("arrange-windows", "Hizala", "Arrange Windows"),
+        ["random-jump"] = new("random-jump", "Rastgele Keşif", "Random Discovery"),
+        ["history"] = new("history", "Geçmiş", "History")
     };
 
     static WorkspaceLayoutConfig _config = BuildDefaultConfig(120, 80, 1600, 900);

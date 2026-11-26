@@ -683,6 +683,8 @@ public partial class Home
         items.Add(ContextMenuItem.Sep());
         items.Add(ContextMenuItem.CmdAsync(".mcppl Olarak Dışa Aktar", () => ExportPlaylistMcpplAsync(pl)));
         items.Add(ContextMenuItem.CmdAsync(".m3u8 Olarak Dışa Aktar", () => ExportPlaylistM3u8Async(pl)));
+        items.Add(ContextMenuItem.CmdAsync(".pls Olarak Dışa Aktar", () => ExportPlaylistPlsAsync(pl)));
+        items.Add(ContextMenuItem.Cmd("Metin Listesi Olarak Kopyala", () => { WindowHostBridge.CopyTextToClipboard?.Invoke(PlaylistService.FormatPlaylistAsText(pl)); ShowToast($"'{pl.Name}' panoya kopyalandı"); }));
         items.Add(ContextMenuItem.CmdAsync("Dosyalarla Klasöre Paketle (USB)...", () => ExportPlaylistBundleAsync(pl)));
         items.Add(ContextMenuItem.Cmd("Dosyayı Klasörde Göster", () => WindowHostBridge.OpenInExplorer?.Invoke(pl.FilePath)));
         items.Add(ContextMenuItem.Sep());
@@ -848,6 +850,7 @@ public partial class Home
             new("KOMUT", "Tüm Playlistleri GUID ile Onar", "Taşınan dosyaları ⧇ kimliğiyle bul", RepairAllPlaylistsAsync),
             new("KOMUT", "Kütüphane & Dinleme Özeti", "Toplam parça, GUID kapsamı ve en çok dinlenenler", () => { OpenLibraryOverviewModal(); return Task.CompletedTask; }),
             new("KOMUT", "Son Çalınanlar Geçmişi (Ctrl+H)", "Oturumda dinlenen son 60 parça", () => { HistoryModalOpen = true; return Task.CompletedTask; }),
+            new("KOMUT", "Rastgele Keşif Çal (R)", "Koleksiyondan rastgele bir parçaya zıpla", PlayRandomDiscoveryAsync),
             new("KOMUT", Strings.FindUncategorizedLabel, "Hiçbir playlistte olmayan parçaları topla", FindUncategorizedInFolderAsync),
             new("KOMUT", Strings.BatchStampGuidLabel, "Tüm playlistlerde ⧇ ADS + Comment damgala", BatchStampAllPlaylistsAsync),
             new("KOMUT", Strings.BackupWorkspaceLabel, "Playlist + GUID + Düzen .zip yedeği", () => { CreateWorkspaceBackupZip(); return Task.CompletedTask; }),
@@ -1066,6 +1069,8 @@ public partial class Home
         "subsong-prev" => RunAction(() => AudioEngine.StepSubsong(-1)),
         "subsong-next" => RunAction(() => AudioEngine.StepSubsong(+1)),
         "arrange-windows" => RunAction(ArrangeWindows),
+        "random-jump" => PlayRandomDiscoveryAsync(),
+        "history" => RunAction(() => HistoryModalOpen = !HistoryModalOpen),
         _ => Task.CompletedTask
     };
 
@@ -1693,6 +1698,30 @@ public partial class Home
         ShowToast($"Dışa aktarıldı: {Path.GetFileName(target)}");
     }
 
+    async Task ExportPlaylistPlsAsync(PlaylistDocument? pl)
+    {
+        if (pl is null || WindowHostBridge.PickSaveFileAsync is null) return;
+        string? target = await WindowHostBridge.PickSaveFileAsync(pl.Name, ".pls");
+        if (string.IsNullOrWhiteSpace(target)) return;
+        PlaylistService.ExportPls(pl, target);
+        ShowToast($"Dışa aktarıldı: {Path.GetFileName(target)}");
+    }
+
+    async Task PlayRandomDiscoveryAsync()
+    {
+        var pool = FilteredTracks.Where(t => !t.IsMissing).ToList();
+        if (pool.Count == 0)
+            pool = PlaylistService.Playlists.SelectMany(p => p.Tracks).Where(t => !t.IsMissing).DistinctBy(t => t.FilePath, StringComparer.OrdinalIgnoreCase).ToList();
+        if (pool.Count == 0) { ShowToast("Keşfedilecek parça yok"); return; }
+
+        var recent = AudioEngine.History.Take(5).Select(t => t.FilePath).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var fresh = pool.Where(t => !recent.Contains(t.FilePath)).ToList();
+        var pickFrom = fresh.Count > 0 ? fresh : pool;
+        var chosen = pickFrom[Random.Shared.Next(pickFrom.Count)];
+        await AudioEngine.PlayFromListAsync(pool, chosen);
+        ShowToast($"Keşif: {chosen.DisplayTitle}");
+    }
+
     void HandleNativeFilesDropped(string[] paths) =>
         _ = InvokeAsync(() => { IngestDroppedOrPickedPaths(paths); StateHasChanged(); });
 
@@ -2006,6 +2035,7 @@ public partial class Home
                 else if (key is "p" or "P") await PreviousTrackAsync();
                 else if (key is "b" or "B") AddCurrentTrackBookmark();
                 else if (key is "g" or "G") await ScrollToPlayingTrackAsync();
+                else if (key is "r" or "R") await PlayRandomDiscoveryAsync();
                 else if (key == "[") { AudioEngine.SetLoopAHere(); ShowToast($"Döngü A: {TrackItem.FormatTime(AudioEngine.Position)}"); }
                 else if (key == "]") { AudioEngine.SetLoopBHere(); ShowToast($"Döngü B: {TrackItem.FormatTime(AudioEngine.Position)}"); }
                 else if (key == "\\") { AudioEngine.ClearAbLoop(); ShowToast("A-B döngüsü temizlendi"); }

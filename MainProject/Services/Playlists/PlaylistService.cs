@@ -1005,6 +1005,39 @@ public static class PlaylistService
         SavePlaylist(clone);
     }
 
+    /// <summary>Exports a playlist in standard Winamp/Foobar2000 .pls format.</summary>
+    public static void ExportPls(PlaylistDocument playlist, string targetPath)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("[playlist]");
+        for (int i = 0; i < playlist.Tracks.Count; i++)
+        {
+            var t = playlist.Tracks[i];
+            int n = i + 1;
+            sb.AppendLine($"File{n}={t.FilePath}");
+            sb.AppendLine($"Title{n}={t.DisplayTitle}");
+            sb.AppendLine($"Length{n}={(t.DurationSeconds > 0 ? (int)Math.Round(t.DurationSeconds) : -1)}");
+        }
+        sb.AppendLine($"NumberOfEntries={playlist.Tracks.Count}");
+        sb.AppendLine("Version=2");
+        File.WriteAllText(targetPath, sb.ToString(), new UTF8Encoding(false));
+        Log($"Exported PLS '{targetPath}' ({playlist.Tracks.Count} tracks)", isRun: IsLogEnabled);
+    }
+
+    public static string FormatPlaylistAsText(PlaylistDocument playlist)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine($"{playlist.Name} ({playlist.Tracks.Count})");
+        for (int i = 0; i < playlist.Tracks.Count; i++)
+        {
+            var t = playlist.Tracks[i];
+            string artist = string.IsNullOrWhiteSpace(t.Artist) ? string.Empty : $"{t.Artist} - ";
+            string dur = t.DurationSeconds > 0 ? $" [{t.FormattedDuration}]" : string.Empty;
+            sb.AppendLine($"{i + 1:D2}. {artist}{t.DisplayTitle}{dur}");
+        }
+        return sb.ToString().TrimEnd();
+    }
+
     static string EnsureUniquePlaylistName(string baseName)
     {
         string clean = string.IsNullOrWhiteSpace(baseName) ? "Playlist" : baseName.Trim();

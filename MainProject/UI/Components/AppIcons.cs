@@ -91,6 +91,8 @@ public static class AppIcons
         "subsong-prev" => ChevronLeft(13),
         "subsong-next" => ChevronRight(13),
         "arrange-windows" => Grid(13),
+        "random-jump" => Shuffle(13),
+        "history" => Undo(13),
         _ => Bolt(13)
     };
 }

@@ -360,13 +360,22 @@ window.mcpVisualizer = (() => {
     function bindKeys(dotNetRef) {
         unbindKeys();
         keyHandler = (e) => {
+            if (e.ctrlKey && !e.altKey && (e.key === "f" || e.key === "F")) {
+                const search = document.querySelector(".mcp-search-input");
+                if (search) {
+                    e.preventDefault();
+                    search.focus();
+                    search.select();
+                    return;
+                }
+            }
             const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : "";
             if (tag === "input" || tag === "textarea" || tag === "select") return;
             const isDigit = e.key >= "1" && e.key <= "9" && !e.ctrlKey && !e.altKey;
             const isRatingKey = e.ctrlKey && !e.altKey && e.key >= "0" && e.key <= "5";
             const isCtrlShortcut = e.ctrlKey && !e.altKey && (e.key === "a" || e.key === "A" || e.key === "z" || e.key === "Z" || e.key === "k" || e.key === "K" || e.key === "h" || e.key === "H");
             const isAbKey = !e.ctrlKey && !e.altKey && (e.key === "[" || e.key === "]" || e.key === "\\");
-            if (isDigit || isRatingKey || isCtrlShortcut || isAbKey || e.code === "F1" || e.code === "Space" || e.code === "Delete" || e.code === "Escape" || e.code === "ArrowRight" || e.code === "ArrowLeft" || e.code === "ArrowUp" || e.code === "ArrowDown" || (!e.ctrlKey && !e.altKey && (e.key === "m" || e.key === "M" || e.key === "n" || e.key === "N" || e.key === "p" || e.key === "P" || e.key === "b" || e.key === "B" || e.key === "g" || e.key === "G"))) {
+            if (isDigit || isRatingKey || isCtrlShortcut || isAbKey || e.code === "F1" || e.code === "Space" || e.code === "Delete" || e.code === "Escape" || e.code === "ArrowRight" || e.code === "ArrowLeft" || e.code === "ArrowUp" || e.code === "ArrowDown" || (!e.ctrlKey && !e.altKey && (e.key === "m" || e.key === "M" || e.key === "n" || e.key === "N" || e.key === "p" || e.key === "P" || e.key === "b" || e.key === "B" || e.key === "g" || e.key === "G" || e.key === "r" || e.key === "R"))) {
                 e.preventDefault();
                 dotNetRef.invokeMethodAsync("HandleGlobalKey", e.code, e.key, e.ctrlKey, e.shiftKey);
             }
