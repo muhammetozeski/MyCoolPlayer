@@ -83,6 +83,9 @@ public partial class Home
     string CommandPaletteQuery { get; set; } = string.Empty;
     string NewPresetName { get; set; } = string.Empty;
     int ActiveSettingsTab { get; set; }
+    TrackItem? NoteEditingTrack { get; set; }
+    string NoteEditValue { get; set; } = string.Empty;
+    bool ShortcutsModalOpen { get; set; }
     string[] AvailableSoundFonts => Services.Audio.Decoders.MidiSynthStream.GetAvailableSoundFonts();
 
     sealed record PaletteEntry(string Kind, string Title, string Subtitle, Func<Task> Run);
@@ -385,6 +388,7 @@ public partial class Home
             ContextMenuItem.Sep(),
             ContextMenuItem.Cmd("Her Zaman Üstte Tut", ToggleAlwaysOnTop, isChecked: IsAlwaysOnTop),
             ContextMenuItem.Cmd("Komut & Parça Paleti", OpenCommandPalette, "Ctrl+K"),
+            ContextMenuItem.Cmd("Klavye Kısayolları", () => ShortcutsModalOpen = true, "F1"),
             ContextMenuItem.Cmd("Kompakt Şerit Modu (Shade)", TogglePlayerShadeMode, "Çift Tık", isChecked: WindowHostBridge.IsPlayerShadeMode),
             ContextMenuItem.Cmd("Pencereleri Hizala", ArrangeWindows),
             ContextMenuItem.Cmd("Özelleştirme Modu", ToggleCustomizeMode, isChecked: LayoutService.CustomizeMode),
@@ -518,6 +522,7 @@ public partial class Home
                 ? ContextMenuItem.Cmd($"Seçili {selected.Count} Parçayı Kuyruğa Ekle", () => { AudioEngine.EnqueueUpNextRange(selected); ShowToast($"{selected.Count} parça kuyruğa eklendi"); })
                 : ContextMenuItem.Cmd("Kuyruğa Ekle (Sıranın Sonuna)", () => { AudioEngine.EnqueueUpNext(track); ShowToast($"Kuyruğa eklendi: {track.DisplayTitle}"); }),
             ContextMenuItem.Cmd("Parça Bilgisi & GUID...", () => OpenTrackInspector(track)),
+            ContextMenuItem.Cmd("Not / Etiket Düzenle...", () => StartEditTrackNote(track)),
             ContextMenuItem.Sep(),
             ContextMenuItem.Section(selected is not null ? $"{selected.Count} Parçayı Playliste Ekle" : "Playliste Ekle")
         ];
@@ -633,6 +638,7 @@ public partial class Home
         items.Add(ContextMenuItem.Sep());
         items.Add(ContextMenuItem.CmdAsync(".mcppl Olarak Dışa Aktar", () => ExportPlaylistMcpplAsync(pl)));
         items.Add(ContextMenuItem.CmdAsync(".m3u8 Olarak Dışa Aktar", () => ExportPlaylistM3u8Async(pl)));
+        items.Add(ContextMenuItem.CmdAsync("Dosyalarla Klasöre Paketle (USB)...", () => ExportPlaylistBundleAsync(pl)));
         items.Add(ContextMenuItem.Cmd("Dosyayı Klasörde Göster", () => WindowHostBridge.OpenInExplorer?.Invoke(pl.FilePath)));
         items.Add(ContextMenuItem.Sep());
         items.Add(ContextMenuItem.Cmd("Playlisti Sil", () =>
@@ -1004,6 +1010,7 @@ public partial class Home
     {
         AudioEngine.Equalizer.ApplyPreset(preset);
         AudioEngine.Equalizer.Enabled = preset != "Flat";
+        AudioEngine.Equalizer.SaveToSettings();
         StateHasChanged();
     }
 
@@ -1013,7 +1020,52 @@ public partial class Home
         {
             AudioEngine.Equalizer.Enabled = true;
             AudioEngine.Equalizer.SetGain(band, db);
+            AudioEngine.Equalizer.SaveToSettings();
         }
+    }
+
+    void OnVolumeWheel(WheelEventArgs e)
+    {
+        float delta = e.DeltaY < 0 ? 0.05f : -0.05f;
+        AudioEngine.Volume = Math.Clamp(AudioEngine.Volume + delta, 0f, 1.5f);
+        ApplicationServices.SaveSettings();
+    }
+
+    void OnSeekWheel(WheelEventArgs e)
+    {
+        if (!AudioEngine.CanSeek || AudioEngine.Duration <= TimeSpan.Zero) return;
+        double deltaSec = e.DeltaY < 0 ? 5.0 : -5.0;
+        AudioEngine.Seek(AudioEngine.Position + TimeSpan.FromSeconds(deltaSec));
+    }
+
+    void StartEditTrackNote(TrackItem track) { NoteEditingTrack = track; NoteEditValue = track.Note ?? string.Empty; }
+    void CancelEditTrackNote() => NoteEditingTrack = null;
+
+    void OnNoteKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") ConfirmEditTrackNote();
+        else if (e.Key == "Escape") CancelEditTrackNote();
+    }
+
+    void ConfirmEditTrackNote()
+    {
+        if (NoteEditingTrack is not null)
+        {
+            PlaylistService.SetTrackNote(NoteEditingTrack, NoteEditValue);
+            ShowToast(string.IsNullOrWhiteSpace(NoteEditValue) ? "Not temizlendi" : "Not kaydedildi");
+        }
+        NoteEditingTrack = null;
+    }
+
+    async Task ExportPlaylistBundleAsync(PlaylistDocument pl)
+    {
+        if (WindowHostBridge.PickFolderAsync is null) return;
+        string? folder = await WindowHostBridge.PickFolderAsync();
+        if (string.IsNullOrWhiteSpace(folder)) return;
+        ShowToast($"'{pl.Name}' paketleniyor...");
+        var (copied, bundleDir) = await PlaylistService.ExportPortableBundleAsync(pl, folder);
+        ShowToast($"{copied} dosya paketlendi → {Path.GetFileName(bundleDir)}");
+        WindowHostBridge.OpenInExplorer?.Invoke(bundleDir);
     }
 
     void ToggleAlwaysOnTop()
@@ -1567,6 +1619,7 @@ public partial class Home
 
         switch (code)
         {
+            case "F1": ShortcutsModalOpen = !ShortcutsModalOpen; break;
             case "Space": TogglePlayPause(); break;
             case "Delete":
                 if (ActivePlaylist is not null && PlaylistService.SelectedTracks.Count > 0)
@@ -1617,6 +1670,7 @@ public partial class Home
             if (q.Length > 0 &&
                 !t.DisplayTitle.Contains(q, StringComparison.OrdinalIgnoreCase) &&
                 !(t.Artist?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false) &&
+                !(t.Note?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false) &&
                 !t.FileName.Contains(q, StringComparison.OrdinalIgnoreCase) &&
                 !t.FolderName.Contains(q, StringComparison.OrdinalIgnoreCase))
             {

@@ -156,6 +156,7 @@ public static class AudioEngine
         MasterPipe.Volume = Math.Clamp(Settings.Volume.Value, 0f, 1.5f);
         MasterPipe.IsMuted = Settings.IsMuted.Value;
         MasterPipe.PlaybackSpeed = Math.Clamp(Settings.PlaybackSpeed.Value, 0.5f, 2.0f);
+        Equalizer.LoadFromSettings(Settings.EqEnabled.Value, Settings.EqPresetName.Value, Settings.EqBandGains.Value);
         MasterPipe.StreamEnded += OnActiveStreamEnded;
         MasterPipe.StreamFaulted += OnActiveStreamFaulted;
     }

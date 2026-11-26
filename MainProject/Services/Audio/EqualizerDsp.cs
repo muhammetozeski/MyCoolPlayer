@@ -57,6 +57,44 @@ public sealed class EqualizerDsp
         }
     }
 
+    public string SerializeGains() =>
+        string.Join(',', _gainsDb.Select(g => g.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)));
+
+    public void SaveToSettings()
+    {
+        Settings.EqEnabled.Value = Enabled;
+        Settings.EqPresetName.Value = ActivePreset;
+        Settings.EqBandGains.Value = SerializeGains();
+        ApplicationServices.SaveSettings();
+    }
+
+    public void LoadFromSettings(bool enabled, string presetName, string csvGains)
+    {
+        Enabled = enabled;
+        if (!string.IsNullOrWhiteSpace(presetName) && Presets.ContainsKey(presetName))
+            ApplyPreset(presetName);
+
+        if (!string.IsNullOrWhiteSpace(csvGains))
+        {
+            string[] parts = csvGains.Split(',', StringSplitOptions.TrimEntries);
+            if (parts.Length == 10)
+            {
+                bool parsedAny = false;
+                for (int i = 0; i < 10; i++)
+                {
+                    if (float.TryParse(parts[i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float db))
+                    {
+                        _gainsDb[i] = Math.Clamp(db, -12f, 12f);
+                        UpdateBand(i, _gainsDb[i]);
+                        parsedAny = true;
+                    }
+                }
+                if (parsedAny && !string.IsNullOrWhiteSpace(presetName))
+                    ActivePreset = presetName;
+            }
+        }
+    }
+
     /// <summary>Processes interleaved stereo float samples in place with zero allocations.</summary>
     public void ProcessInterleaved(float[] buffer, int offset, int count)
     {

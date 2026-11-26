@@ -386,6 +386,30 @@
         margin-left: 5px; font-size: 10px; font-weight: 800; color: @accent;
         letter-spacing: 0.2px;
     }
+    .mcp-note-tag {
+        margin-left: 6px; font-size: 10px; color: @primaryLight;
+        background: @surfDark; border: 1px solid @borderDef; border-radius: 3px;
+        padding: 0 5px;
+    }
+    .mcp-stat-pill.jump {
+        border: 1px solid @primary; background: @surfTint; color: @primaryLight;
+        cursor: pointer; font-family: inherit;
+    }
+    .mcp-stat-pill.jump:hover { background: @primary; color: #FFFFFF; }
+    .mcp-sc-grid {
+        display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 5px 12px; margin: 8px 0 10px; font-size: 11px;
+    }
+    .mcp-sc-item {
+        display: flex; align-items: center; gap: 8px;
+        background: @surfDark; border: 1px solid @borderDef; border-radius: 4px; padding: 4px 7px;
+    }
+    .mcp-sc-item kbd {
+        font-family: Consolas, monospace; font-size: 10px; font-weight: 700;
+        color: @accent; background: @surfStrong; border: 1px solid @borderDef;
+        border-radius: 3px; padding: 1px 5px; white-space: nowrap; flex-shrink: 0;
+    }
+    .mcp-sc-item span { color: @textSecondary; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .mcp-trk-unmute {
         margin-left: auto; height: 18px; padding: 0 7px; border-radius: 3px;
         border: 1px solid @accent; background: @surfDark; color: @accent;

@@ -603,6 +603,87 @@ public static class PlaylistService
         NotifyChanged();
     }
 
+    public static List<PlaylistDocument> GetPlaylistsContaining(TrackItem track) =>
+        _playlists.Where(p => ContainsTrack(p, track)).ToList();
+
+    public static void SetTrackNote(TrackItem track, string? note)
+    {
+        string? clean = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+        track.Note = clean;
+        foreach (var pl in _playlists)
+        {
+            bool dirty = false;
+            foreach (var t in pl.Tracks)
+            {
+                bool same = string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase) ||
+                    (!string.IsNullOrWhiteSpace(track.TrackGuid) && string.Equals(t.TrackGuid, track.TrackGuid, StringComparison.OrdinalIgnoreCase));
+                if (same) { t.Note = clean; dirty = true; }
+            }
+            if (dirty) SavePlaylist(pl);
+        }
+        NotifyChanged();
+    }
+
+    /// <summary>Exports a portable folder bundle containing copies of all existing tracks + relative .mcppl and .m3u8 files.</summary>
+    public static Task<(int Copied, string BundleFolder)> ExportPortableBundleAsync(PlaylistDocument playlist, string parentFolder) =>
+        Task.Run(() =>
+        {
+            string safeName = SanitizeFileName(playlist.Name);
+            string bundleDir = Path.Combine(parentFolder, safeName);
+            string tracksDir = Path.Combine(bundleDir, "Tracks");
+            Directory.CreateDirectory(tracksDir);
+
+            List<TrackItem> bundledTracks = [];
+            HashSet<string> usedNames = new(StringComparer.OrdinalIgnoreCase);
+            int copied = 0;
+
+            foreach (var t in playlist.Tracks)
+            {
+                if (!File.Exists(t.FilePath)) continue;
+                string fileName = Path.GetFileName(t.FilePath);
+                string baseName = Path.GetFileNameWithoutExtension(fileName);
+                string ext = Path.GetExtension(fileName);
+                string candidate = fileName;
+                int n = 2;
+                while (!usedNames.Add(candidate))
+                    candidate = $"{baseName}_{n++}{ext}";
+
+                string dstPath = Path.Combine(tracksDir, candidate);
+                File.Copy(t.FilePath, dstPath, overwrite: true);
+                copied++;
+
+                var copy = TrackItem.FromFilePath(dstPath);
+                copy.Title = t.Title;
+                copy.Artist = t.Artist;
+                copy.DurationSeconds = t.DurationSeconds;
+                copy.TrackGuid = t.TrackGuid;
+                copy.Rating = t.Rating;
+                copy.Note = t.Note;
+                copy.Bookmarks = [.. t.Bookmarks];
+                bundledTracks.Add(copy);
+            }
+
+            var bundleDoc = new PlaylistDocument
+            {
+                Id = playlist.Id,
+                Name = playlist.Name,
+                FilePath = Path.Combine(bundleDir, safeName + AppConstants.CustomPlaylistExtension),
+                Tracks = bundledTracks
+            };
+            SavePlaylist(bundleDoc);
+
+            // Also write portable relative M3U8
+            var sb = new StringBuilder();
+            sb.AppendLine("#EXTM3U");
+            foreach (var bt in bundledTracks)
+            {
+                sb.AppendLine($"#EXTINF:{(int)Math.Round(bt.DurationSeconds)},{bt.DisplayTitle}");
+                sb.AppendLine($"Tracks/{Path.GetFileName(bt.FilePath)}");
+            }
+            File.WriteAllText(Path.Combine(bundleDir, safeName + ".m3u8"), sb.ToString(), new UTF8Encoding(false));
+            return (copied, bundleDir);
+        });
+
     public static void RecordTrackPlayed(TrackItem track)
     {
         track.PlayCount++;
@@ -764,6 +845,7 @@ public static class PlaylistService
                 DurationSeconds = t.DurationSeconds,
                 PlayCount = t.PlayCount,
                 Rating = t.Rating,
+                Note = string.IsNullOrWhiteSpace(t.Note) ? null : t.Note.Trim(),
                 Bookmarks = t.Bookmarks.Count > 0 ? t.Bookmarks : null
             };
             sb.AppendLine(JsonSerializer.Serialize(entry, CompactJson));
@@ -892,6 +974,7 @@ public static class PlaylistService
                 if (entry.DurationSeconds > 0) item.DurationSeconds = entry.DurationSeconds;
                 if (entry.PlayCount > 0) item.PlayCount = entry.PlayCount;
                 if (entry.Rating is >= 1 and <= 5) item.Rating = entry.Rating;
+                if (!string.IsNullOrWhiteSpace(entry.Note)) item.Note = entry.Note.Trim();
                 if (entry.Bookmarks is { Count: > 0 })
                     item.Bookmarks = [.. entry.Bookmarks.OrderBy(b => b.Seconds)];
                 item.TrackGuid = entry.TrackGuid;
