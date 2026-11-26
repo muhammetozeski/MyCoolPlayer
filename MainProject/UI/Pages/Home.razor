@@ -63,6 +63,10 @@
             {
                 <span class="mcp-hdr-sub">@ActivePlaylist.Name</span>
                 <span class="mcp-hdr-pill">@FilteredTracks.Count</span>
+                @if (FormatFilteredTotalDuration() is { Length: > 0 } totDur)
+                {
+                    <span class="mcp-hdr-pill" title="Bilinen parçaların toplam süresi">@totDur</span>
+                }
                 @if (ActivePlaylist.MissingCount > 0 && !OnlyMissingFilter)
                 {
                     <button type="button" class="mcp-filter-chip" title="Yalnızca eksik parçaları göster"

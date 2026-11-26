@@ -486,7 +486,10 @@ public static class PlaylistService
         {
             "top-rated" => ("★4+ Seçkim", allUnique.Where(t => t.Rating >= 4).OrderByDescending(t => t.Rating).ThenBy(t => t.DisplayTitle).ToList()),
             "keygen" => ("Keygen Koleksiyonu", allUnique.Where(t => t.Category == AudioFormatCategory.Keygen).OrderBy(t => t.DisplayTitle).ToList()),
+            "retro" => ("Retro & Demoscene", allUnique.Where(t => t.Category is AudioFormatCategory.Keygen or AudioFormatCategory.Console or AudioFormatCategory.Exotic or AudioFormatCategory.Telecom).OrderBy(t => t.Category).ThenBy(t => t.DisplayTitle).ToList()),
             "most-played" => ("En Çok Dinlenenler", allUnique.Where(t => t.PlayCount > 0).OrderByDescending(t => t.PlayCount).Take(50).ToList()),
+            "unplayed" => ("Hiç Dinlenmemişler", allUnique.Where(t => t.PlayCount == 0 && !t.IsMissing).OrderBy(t => t.DisplayTitle).ToList()),
+            "unrated" => ("Puanlanmamışlar", allUnique.Where(t => t.Rating == 0 && !t.IsMissing).OrderBy(t => t.DisplayTitle).ToList()),
             _ => ("Akıllı Seçki", [])
         };
 
@@ -628,6 +631,12 @@ public static class PlaylistService
             if (File.Exists(cfgFile))
             {
                 archive.CreateEntryFromFile(cfgFile, "config.txt", CompressionLevel.Optimal);
+                count++;
+            }
+            string eqFile = Path.Combine(AppPaths.UserData, "EqPresets.json");
+            if (File.Exists(eqFile))
+            {
+                archive.CreateEntryFromFile(eqFile, "EqPresets.json", CompressionLevel.Optimal);
                 count++;
             }
         }

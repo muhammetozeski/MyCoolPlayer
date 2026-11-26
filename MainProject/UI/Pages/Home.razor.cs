@@ -718,7 +718,10 @@ public partial class Home
         items.Add(ContextMenuItem.Section("Akıllı Liste & Arşiv"));
         items.Add(ContextMenuItem.Cmd("★4+ Favori Seçkim", () => CreateSmartPlaylistFromMenu("top-rated")));
         items.Add(ContextMenuItem.Cmd("Keygen Koleksiyonu", () => CreateSmartPlaylistFromMenu("keygen")));
+        items.Add(ContextMenuItem.Cmd("Retro & Demoscene Seçkisi", () => CreateSmartPlaylistFromMenu("retro")));
         items.Add(ContextMenuItem.Cmd("En Çok Dinlenenler (Top 50)", () => CreateSmartPlaylistFromMenu("most-played")));
+        items.Add(ContextMenuItem.Cmd("Hiç Dinlenmemişler", () => CreateSmartPlaylistFromMenu("unplayed")));
+        items.Add(ContextMenuItem.Cmd("Puanlanmamışlar", () => CreateSmartPlaylistFromMenu("unrated")));
         items.Add(ContextMenuItem.Cmd("Çoklu Listedeki Ortak Parçalar", CreateCrossPlaylistDuplicatesFromMenu));
         items.Add(ContextMenuItem.CmdAsync(Strings.FindUncategorizedLabel, FindUncategorizedInFolderAsync));
         items.Add(ContextMenuItem.CmdAsync(Strings.BatchStampGuidLabel, BatchStampAllPlaylistsAsync));
@@ -2362,6 +2365,16 @@ public partial class Home
     #endregion
 
     #region Reactive Subscriptions & Filtering
+    string FormatFilteredTotalDuration()
+    {
+        double totalSec = 0;
+        foreach (var t in FilteredTracks)
+        {
+            if (t.DurationSeconds > 0) totalSec += t.DurationSeconds;
+        }
+        return totalSec >= 1.0 ? TrackItem.FormatTime(TimeSpan.FromSeconds(totalSec)) : string.Empty;
+    }
+
     void RefreshFilteredTracks()
     {
         if (ActivePlaylist is null)
