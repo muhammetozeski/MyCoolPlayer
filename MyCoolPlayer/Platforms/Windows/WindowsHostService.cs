@@ -127,6 +127,40 @@ internal static class WindowsHostService
     [DllImport("user32.dll")]
     static extern bool EndDeferWindowPos(IntPtr hWinPosInfo);
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern bool SetWindowTextW(IntPtr hWnd, string lpString);
+
+    [ComImport, Guid("EA1AFB91-9E28-4B86-90E9-9E9F8A5EEFAF"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface ITaskbarList3
+    {
+        void HrInit();
+        void AddTab(IntPtr hwnd);
+        void DeleteTab(IntPtr hwnd);
+        void ActivateTab(IntPtr hwnd);
+        void SetActiveAlt(IntPtr hwnd);
+        void MarkFullscreenWindow(IntPtr hwnd, [MarshalAs(UnmanagedType.Bool)] bool fFullscreen);
+        void SetProgressValue(IntPtr hwnd, ulong ullCompleted, ulong ullTotal);
+        void SetProgressState(IntPtr hwnd, int tbpFlags);
+    }
+
+    static ITaskbarList3? _taskbarList;
+    static string _lastTaskbarTitle = string.Empty;
+
+    static void EnsureTaskbarList()
+    {
+        if (_taskbarList is not null) return;
+        try
+        {
+            var type = Type.GetTypeFromCLSID(new Guid("56FDF344-FD6D-11d0-958A-006097C9A090"));
+            if (type is not null && Activator.CreateInstance(type) is ITaskbarList3 tbl)
+            {
+                tbl.HrInit();
+                _taskbarList = tbl;
+            }
+        }
+        catch { }
+    }
+
     [DllImport("dwmapi.dll")]
     static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
@@ -923,6 +957,28 @@ internal static class WindowsHostService
                         hw.Presenter.Restore();
                 }
                 _mainWindow?.NativeWindow.Activate();
+            });
+
+        WindowHostBridge.UpdateTaskbarStatus = (title, ratio, state) =>
+            mainNative.DispatcherQueue.TryEnqueue(() =>
+            {
+                if (_mainWindow is null || _mainWindow.Hwnd == IntPtr.Zero) return;
+                if (!string.Equals(_lastTaskbarTitle, title, StringComparison.Ordinal))
+                {
+                    _lastTaskbarTitle = title;
+                    try { SetWindowTextW(_mainWindow.Hwnd, title); } catch { }
+                }
+                EnsureTaskbarList();
+                if (_taskbarList is null) return;
+                try
+                {
+                    // TBPF_NOPROGRESS = 0x0, TBPF_NORMAL = 0x2, TBPF_PAUSED = 0x8
+                    int tbp = state == 1 ? 0x2 : (state == 2 ? 0x8 : 0x0);
+                    _taskbarList.SetProgressState(_mainWindow.Hwnd, tbp);
+                    if (state is 1 or 2)
+                        _taskbarList.SetProgressValue(_mainWindow.Hwnd, (ulong)Math.Clamp(ratio * 1000.0, 0, 1000), 1000);
+                }
+                catch { }
             });
 
         WindowHostBridge.OpenInExplorer = path =>

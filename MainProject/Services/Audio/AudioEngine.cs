@@ -663,10 +663,38 @@ public static class AudioEngine
         if (_historyEntries.Count > 60) _historyEntries.RemoveRange(60, _historyEntries.Count - 60);
     }
 
+    static int _consecutiveSilentTicks;
+    public static int SilenceSkipsPerformed { get; private set; }
+
     public static void CheckAbLoopTick()
     {
         if (IsPlaying && LoopA is { } a && LoopB is { } b && Position >= b)
             Seek(a);
+
+        // Optional smart dead-silence skipper (trailing dead air near track end)
+        if (Settings.SkipSilenceEnabled.Value && IsPlaying && !IsLoading && Duration.TotalSeconds > 12.0 && LoopA is null)
+        {
+            if (LastPcmRms < 0.002f)
+            {
+                _consecutiveSilentTicks++;
+                double remaining = (Duration - Position).TotalSeconds;
+                // ~22ms per UI tick -> 55 ticks ≈ 1.2s of dead silence near end (< 18s remaining)
+                if (_consecutiveSilentTicks >= 55 && remaining is > 0.4 and < 18.0)
+                {
+                    _consecutiveSilentTicks = 0;
+                    SilenceSkipsPerformed++;
+                    _ = NextAsync();
+                }
+            }
+            else
+            {
+                _consecutiveSilentTicks = 0;
+            }
+        }
+        else
+        {
+            _consecutiveSilentTicks = 0;
+        }
 
         if (_sleepDeadlineUtc is { } deadline && DateTimeOffset.UtcNow >= deadline)
         {

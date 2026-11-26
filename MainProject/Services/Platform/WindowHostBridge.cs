@@ -69,6 +69,8 @@ public static class WindowHostBridge
     public static Action? ApplySavedLayoutToWindows { get; set; }
     public static Action<bool>? SetGlobalMediaKeysEnabled { get; set; }
     public static Action? BringAllToFront { get; set; }
+    /// <summary>Updates Windows taskbar title and ITaskbarList3 progress indicator (state: 0=None, 1=Normal, 2=Paused).</summary>
+    public static Action<string, double, int>? UpdateTaskbarStatus { get; set; }
 
     public static Action<string>? OpenInExplorer { get; set; }
     public static Action<string>? CopyTextToClipboard { get; set; }

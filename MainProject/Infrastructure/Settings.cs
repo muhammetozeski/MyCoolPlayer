@@ -52,6 +52,7 @@ public static class Settings
     public static readonly Setting<bool> EnableGlobalMediaKeys = new(true);
     public static readonly Setting<bool> SoftLimiterEnabled = new(true);
     public static readonly Setting<bool> AutoNormalizeLoudness = new(false);
+    public static readonly Setting<bool> SkipSilenceEnabled = new(false);
     public static readonly Setting<bool> ResumeLastSession = new(true);
     public static readonly Setting<string> LastTrackPath = new("");
     public static readonly Setting<double> LastTrackPositionSec = new(0.0);

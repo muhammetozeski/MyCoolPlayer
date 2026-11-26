@@ -259,6 +259,7 @@ public partial class Home
                     if (tick % 8 == 0 && (AudioEngine.IsPlaying || AudioEngine.SleepTimerRemaining is not null))
                     {
                         DisplayPosition = AudioEngine.Position;
+                        SyncTaskbarIndicator();
                         await InvokeAsync(StateHasChanged);
                     }
                 }
@@ -446,10 +447,11 @@ public partial class Home
         }
 
         items.Add(ContextMenuItem.Sep());
-        items.Add(ContextMenuItem.Section("Görselleştirici Ayarları"));
+        items.Add(ContextMenuItem.Section("Görselleştirici & Ses"));
         items.Add(ContextMenuItem.CmdAsync("Tepe Tutma (Peak-Hold)", ToggleVisualizerPeakHoldAsync, isChecked: AppSettings.VisualizerPeakHold.Value));
         items.Add(ContextMenuItem.Cmd("60 FPS (Akıcı)", () => SetVisualizerFps(60), isChecked: AppSettings.VisualizerFps.Value > 30));
         items.Add(ContextMenuItem.Cmd("30 FPS (Düşük CPU)", () => SetVisualizerFps(30), isChecked: AppSettings.VisualizerFps.Value <= 30));
+        items.Add(ContextMenuItem.Cmd("Parça Sonu Sessizliği Atla", ToggleSkipSilence, isChecked: AppSettings.SkipSilenceEnabled.Value));
 
         items.Add(ContextMenuItem.Sep());
         items.Add(ContextMenuItem.Cmd("Keygen Tracker Penceresi", () => ToggleWindow(LayoutService.PanelTracker), isChecked: IsWindowOpen(LayoutService.PanelTracker)));
@@ -851,6 +853,7 @@ public partial class Home
             new("KOMUT", "Kütüphane & Dinleme Özeti", "Toplam parça, GUID kapsamı ve en çok dinlenenler", () => { OpenLibraryOverviewModal(); return Task.CompletedTask; }),
             new("KOMUT", "Son Çalınanlar Geçmişi (Ctrl+H)", "Oturumda dinlenen son 60 parça", () => { HistoryModalOpen = true; return Task.CompletedTask; }),
             new("KOMUT", "Rastgele Keşif Çal (R)", "Koleksiyondan rastgele bir parçaya zıpla", PlayRandomDiscoveryAsync),
+            new("KOMUT", "Parça Sonu Sessizliği Atla", AppSettings.SkipSilenceEnabled.Value ? "Açık (kapatmak için seç)" : "Kapalı (açmak için seç)", () => { ToggleSkipSilence(); return Task.CompletedTask; }),
             new("KOMUT", Strings.FindUncategorizedLabel, "Hiçbir playlistte olmayan parçaları topla", FindUncategorizedInFolderAsync),
             new("KOMUT", Strings.BatchStampGuidLabel, "Tüm playlistlerde ⧇ ADS + Comment damgala", BatchStampAllPlaylistsAsync),
             new("KOMUT", Strings.BackupWorkspaceLabel, "Playlist + GUID + Düzen .zip yedeği", () => { CreateWorkspaceBackupZip(); return Task.CompletedTask; }),
@@ -1472,6 +1475,25 @@ public partial class Home
         AppSettings.VisualizerFps.Value = fps <= 30 ? 30 : 60;
         ApplicationServices.SaveSettings();
         ShowToast($"Görselleştirici: {AppSettings.VisualizerFps.Value} FPS");
+    }
+
+    void ToggleSkipSilence()
+    {
+        AppSettings.SkipSilenceEnabled.Value = !AppSettings.SkipSilenceEnabled.Value;
+        ApplicationServices.SaveSettings();
+        ShowToast(AppSettings.SkipSilenceEnabled.Value ? "Sessizlik atlama: Açık" : "Sessizlik atlama: Kapalı");
+    }
+
+    void SyncTaskbarIndicator()
+    {
+        if (ActivePanelId != LayoutService.PanelPlayer) return;
+        var cur = AudioEngine.CurrentTrack;
+        string title = cur is not null ? $"MyCoolPlayer — {cur.DisplayTitle}" : "MyCoolPlayer";
+        double ratio = AudioEngine.Duration.TotalSeconds > 0.1
+            ? Math.Clamp(AudioEngine.Position.TotalSeconds / AudioEngine.Duration.TotalSeconds, 0.0, 1.0)
+            : 0.0;
+        int state = cur is null ? 0 : (AudioEngine.IsPlaying ? 1 : 2);
+        WindowHostBridge.UpdateTaskbarStatus?.Invoke(title, ratio, state);
     }
 
     void QuickAddCurrentToPlaylist(PlaylistDocument target)
@@ -2099,7 +2121,7 @@ public partial class Home
         });
     }
 
-    void HandleAudioStateChanged() => _ = InvokeAsync(() => { DisplayPosition = AudioEngine.Position; StateHasChanged(); });
+    void HandleAudioStateChanged() => _ = InvokeAsync(() => { DisplayPosition = AudioEngine.Position; SyncTaskbarIndicator(); StateHasChanged(); });
     void HandlePlaylistsChanged() => _ = InvokeAsync(() => { RefreshFilteredTracks(); StateHasChanged(); });
     void HandleActiveSelectionChanged() => _ = InvokeAsync(() => { RefreshFilteredTracks(); StateHasChanged(); });
     void HandleLayoutChanged() => _ = InvokeAsync(StateHasChanged);
