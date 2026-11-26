@@ -51,6 +51,7 @@
   <s name="VizOscilloscope">Scope</s>
   <s name="VizRadialPulse">Radial</s>
   <s name="VizDualStudio">Studio</s>
+  <s name="VizSpectrogram">Spectrogram</s>
   <s name="PlaybackError">Could not open track: {0}</s>
   <s name="OpenSettings">Settings</s>
   <s name="Close">Close</s>

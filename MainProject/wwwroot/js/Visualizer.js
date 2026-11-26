@@ -18,6 +18,8 @@ window.mcpVisualizer = (() => {
     let lastFrame = null;
     let resizeObserver = null;
     let keyHandler = null;
+    let specCanvas = null;
+    let specCtx = null;
 
     function syncSize() {
         if (!canvas) return;
@@ -115,12 +117,60 @@ window.mcpVisualizer = (() => {
                 drawPrecisionBars(bands, peaks, height * 0.42, height * 0.54);
                 drawStereoVu(leftRms, rightRms);
                 break;
+            case "Spectrogram":
+                drawSpectrogram(bands);
+                drawStereoVu(leftRms, rightRms);
+                break;
             default:
                 drawPrecisionBars(bands, peaks, 8, height - 14);
                 drawStereoVu(leftRms, rightRms);
                 break;
         }
         ctx.restore();
+    }
+
+    function specHeatColor(v) {
+        const x = Math.max(0, Math.min(1, v));
+        if (x < 0.04) return "#07090E";
+        if (x < 0.28) {
+            const t = (x - 0.04) / 0.24;
+            return `rgb(${Math.round(8 + t * 24)},${Math.round(16 + t * 72)},${Math.round(42 + t * 138)})`;
+        }
+        if (x < 0.56) {
+            const t = (x - 0.28) / 0.28;
+            return `rgb(${Math.round(32 + t * 135)},${Math.round(88 + t * 51)},${Math.round(180 + t * 68)})`;
+        }
+        if (x < 0.82) {
+            const t = (x - 0.56) / 0.26;
+            return `rgb(${Math.round(167 + t * 78)},${Math.round(139 + t * 19)},${Math.round(248 - t * 237)})`;
+        }
+        const t = (x - 0.82) / 0.18;
+        return `rgb(${Math.round(245 + t * 10)},${Math.round(158 + t * 92)},${Math.round(11 + t * 224)})`;
+    }
+
+    function drawSpectrogram(bands) {
+        const w = Math.max(20, Math.floor(width));
+        const h = Math.max(20, Math.floor(height - 12));
+        if (!specCanvas || specCanvas.width !== w || specCanvas.height !== h) {
+            specCanvas = document.createElement("canvas");
+            specCanvas.width = w;
+            specCanvas.height = h;
+            specCtx = specCanvas.getContext("2d", { alpha: false });
+            specCtx.fillStyle = "#07090E";
+            specCtx.fillRect(0, 0, w, h);
+        }
+        const shift = 2;
+        specCtx.drawImage(specCanvas, -shift, 0);
+        const count = bands ? bands.length : 0;
+        if (count > 0) {
+            const cellH = h / count;
+            for (let i = 0; i < count; i++) {
+                specCtx.fillStyle = specHeatColor(bands[i]);
+                const y = h - (i + 1) * cellH;
+                specCtx.fillRect(w - shift, y, shift, Math.ceil(cellH) + 0.5);
+            }
+        }
+        ctx.drawImage(specCanvas, 0, 0, width, h);
     }
 
     function drawPrecisionBars(bands, peaks, topY, drawH) {
@@ -432,6 +482,8 @@ window.mcpVisualizer = (() => {
         }
         canvas = null;
         ctx = null;
+        specCanvas = null;
+        specCtx = null;
     }
 
     return { init, setConfig, renderFrame, bindKeys, unbindKeys, bindSeekHover, scrollTracksToIndex, dispose };

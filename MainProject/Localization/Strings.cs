@@ -55,6 +55,7 @@ public static class Strings
     public static string VizOscilloscope = "Osiloskop";
     public static string VizRadialPulse = "Dairesel";
     public static string VizDualStudio = "Stüdyo";
+    public static string VizSpectrogram = "Spektrogram";
     public static string PlaybackError = "Parça açılamadı: {0}";
     public static string OpenSettings = "Ayarlar";
     public static string Close = "Kapat";

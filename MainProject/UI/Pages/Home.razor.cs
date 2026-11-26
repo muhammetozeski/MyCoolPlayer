@@ -60,7 +60,8 @@ public partial class Home
         ("RadialPulse", () => Strings.VizRadialPulse),
         ("KeygenPixels", () => "Keygen"),
         ("StereoMeters", () => "VU"),
-        ("DualStudio", () => Strings.VizDualStudio)
+        ("DualStudio", () => Strings.VizDualStudio),
+        ("Spectrogram", () => Strings.VizSpectrogram)
     ];
 
     PlaylistDocument? ActivePlaylist => PlaylistService.ActivePlaylist ?? PlaylistService.Playlists.FirstOrDefault();
@@ -452,6 +453,7 @@ public partial class Home
         items.Add(ContextMenuItem.Sep());
         items.Add(ContextMenuItem.Section("Görselleştirici & Ses"));
         items.Add(ContextMenuItem.CmdAsync("Tepe Tutma (Peak-Hold)", ToggleVisualizerPeakHoldAsync, isChecked: AppSettings.VisualizerPeakHold.Value));
+        items.Add(ContextMenuItem.Cmd("Dalga Formu Seek Bar", ToggleSeekWaveform, isChecked: AppSettings.ShowSeekWaveform.Value));
         items.Add(ContextMenuItem.Cmd("60 FPS (Akıcı)", () => SetVisualizerFps(60), isChecked: AppSettings.VisualizerFps.Value > 30));
         items.Add(ContextMenuItem.Cmd("30 FPS (Düşük CPU)", () => SetVisualizerFps(30), isChecked: AppSettings.VisualizerFps.Value <= 30));
         items.Add(ContextMenuItem.Cmd("Parça Sonu Sessizliği Atla", ToggleSkipSilence, isChecked: AppSettings.SkipSilenceEnabled.Value));
@@ -1575,6 +1577,13 @@ public partial class Home
         AppSettings.SkipSilenceEnabled.Value = !AppSettings.SkipSilenceEnabled.Value;
         ApplicationServices.SaveSettings();
         ShowToast(AppSettings.SkipSilenceEnabled.Value ? "Sessizlik atlama: Açık" : "Sessizlik atlama: Kapalı");
+    }
+
+    void ToggleSeekWaveform()
+    {
+        AppSettings.ShowSeekWaveform.Value = !AppSettings.ShowSeekWaveform.Value;
+        ApplicationServices.SaveSettings();
+        ShowToast(AppSettings.ShowSeekWaveform.Value ? "Dalga formu seek bar: Açık" : "Dalga formu seek bar: Kapalı");
     }
 
     void SyncTaskbarIndicator()

@@ -41,6 +41,7 @@ public static class Settings
     public static readonly Setting<string> VisualizerMode = new("PrecisionBars");
     public static readonly Setting<float> VisualizerSensitivity = new(1.65f);
     public static readonly Setting<bool> VisualizerPeakHold = new(true);
+    public static readonly Setting<bool> ShowSeekWaveform = new(true);
     public static readonly Setting<int> VisualizerFps = new(60);
     public static readonly Setting<bool> AutoStampGuid = new(true);
     public static readonly Setting<bool> WriteGuidToComment = new(true);

@@ -646,7 +646,7 @@
                 <span class="mcp-time">@TrackItem.FormatTime(DisplayPosition)</span>
                 <div class="mcp-seek-track-wrap" data-duration-sec="@AudioEngine.Duration.TotalSeconds.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)">
                     <div id="mcp-seek-tip" class="mcp-seek-tip">00:00</div>
-                    @if (AudioEngine.ActiveWaveformBins is { Length: > 0 } wfBins)
+                    @if (AppSettings.ShowSeekWaveform.Value && AudioEngine.ActiveWaveformBins is { Length: > 0 } wfBins)
                     {
                         double progRatio = AudioEngine.Duration.TotalSeconds > 0.1
                             ? Math.Clamp(DisplayPosition.TotalSeconds / AudioEngine.Duration.TotalSeconds, 0, 1)
