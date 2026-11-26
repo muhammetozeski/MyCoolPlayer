@@ -49,6 +49,7 @@ public static class Settings
     public static readonly Setting<string> MusicFolders = new("");
     public static readonly Setting<string> LastOpenedFolder = new("");
     public static readonly Setting<bool> AlwaysOnTop = new(false);
+    public static readonly Setting<int> WindowOpacity = new(100);
     public static readonly Setting<bool> EnableGlobalMediaKeys = new(true);
     public static readonly Setting<bool> SoftLimiterEnabled = new(true);
     public static readonly Setting<bool> AutoNormalizeLoudness = new(false);

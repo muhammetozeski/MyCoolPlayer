@@ -632,6 +632,7 @@ public partial class Home
             ContextMenuItem.Cmd("Formata Göre Sırala", () => PlaylistService.SortTracks(pl, "format")),
             ContextMenuItem.Cmd("Listeyi Kalıcı Karıştır", () => { PlaylistService.SortTracks(pl, "shuffle"); ShowToast("Liste karıştırıldı"); }),
             ContextMenuItem.Cmd("Yinelenenleri Temizle", () => { int n = PlaylistService.RemoveDuplicates(pl); ShowToast(n > 0 ? $"{n} yinelenen kaldırıldı" : "Yinelenen yok"); }),
+            ContextMenuItem.Cmd("Olası Kopyaları Bul (Benzer Ad)", () => { var d = PlaylistService.CreateProbableDuplicatesPlaylist(pl); if (d is not null) { PlaylistService.SetActivePlaylist(d); ShowToast($"{d.Tracks.Count} olası kopya listelendi"); } else ShowToast("Olası benzer kopya bulunamadı"); }),
             ContextMenuItem.Cmd("Eksik Parçaları Temizle", () => { int r = PlaylistService.RemoveMissingTracks(pl); ShowToast(r > 0 ? $"{r} eksik kaldırıldı" : "Eksik yok"); }),
             ContextMenuItem.CmdAsync("GUID ile Onar", async () => { var rep = await PlaylistService.RepairPlaylistAsync(pl, BuildRepairSearchRoots()); ShowToast(rep.RepairedCount > 0 ? $"{rep.RepairedCount} parça onarıldı" : "Eksik parça bulunamadı"); }),
             ContextMenuItem.Cmd(PlaylistService.CanUndo ? $"Geri Al ({PlaylistService.LastUndoLabel})" : "Geri Al", UndoLastPlaylistAction, "Ctrl+Z", disabled: !PlaylistService.CanUndo)
@@ -1475,6 +1476,15 @@ public partial class Home
         AppSettings.VisualizerFps.Value = fps <= 30 ? 30 : 60;
         ApplicationServices.SaveSettings();
         ShowToast($"Görselleştirici: {AppSettings.VisualizerFps.Value} FPS");
+    }
+
+    void SetWindowOpacity(int percent)
+    {
+        int clamped = Math.Clamp(percent, 60, 100);
+        AppSettings.WindowOpacity.Value = clamped;
+        ApplicationServices.SaveSettings();
+        WindowHostBridge.SetWindowOpacityAll?.Invoke(clamped);
+        ShowToast($"Opaklık: {clamped}%");
     }
 
     void ToggleSkipSilence()

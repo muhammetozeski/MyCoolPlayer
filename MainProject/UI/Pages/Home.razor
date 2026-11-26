@@ -63,6 +63,13 @@
             {
                 <span class="mcp-hdr-sub">@ActivePlaylist.Name</span>
                 <span class="mcp-hdr-pill">@FilteredTracks.Count</span>
+                @if (ActivePlaylist.MissingCount > 0 && !OnlyMissingFilter)
+                {
+                    <button type="button" class="mcp-filter-chip" title="Yalnızca eksik parçaları göster"
+                            @onpointerdown:stopPropagation="true"
+                            @onclick:stopPropagation="true"
+                            @onclick="@(() => SetMissingOnlyFilter(true))">!@ActivePlaylist.MissingCount</button>
+                }
                 @if (PlaylistService.SelectedTracks.Count > 1)
                 {
                     <span class="mcp-hdr-pill sel">@PlaylistService.SelectedTracks.Count seçili</span>
@@ -1135,6 +1142,19 @@
                                    value="@VisualizerSensitivity.ToString(System.Globalization.CultureInfo.InvariantCulture)"
                                    @oninput="OnSensitivityInput"
                                    class="mcp-slider mcp-seek-slider" />
+                        </div>
+                    </div>
+
+                    <div class="mcp-set-sec">
+                        <div class="mcp-set-title">@Strings.WindowOpacityLabel (@($"{AppSettings.WindowOpacity.Value}%"))</div>
+                        <div class="mcp-set-row">
+                            @foreach (int op in new[] { 70, 85, 95, 100 })
+                            {
+                                int pct = op;
+                                <CoreButton Appearance="ControlAppearance.Bare"
+                                            CustomClass="@($"mcp-vmode {(AppSettings.WindowOpacity.Value == pct ? "on" : "")}")"
+                                            OnClick="@(() => SetWindowOpacity(pct))">@($"{pct}%")</CoreButton>
+                            }
                         </div>
                     </div>
                 }

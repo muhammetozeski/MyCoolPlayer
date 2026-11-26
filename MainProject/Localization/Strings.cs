@@ -117,4 +117,5 @@ public static class Strings
     public static string BackupWorkspaceLabel = "Yedek Al (.zip)";
     public static string ShellIntegrateOn = "Explorer Sağ-Tık & .mcppl Kaydet";
     public static string ShellIntegrateOff = "Explorer Entegrasyonunu Kaldır";
+    public static string WindowOpacityLabel = "Pencere Opaklığı";
 }

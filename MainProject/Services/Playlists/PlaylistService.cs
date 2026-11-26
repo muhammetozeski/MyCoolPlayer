@@ -703,6 +703,31 @@ public static class PlaylistService
         return CreatePlaylistFromTracks($"Ortak ({first.Name} ∩ {second.Name})", common);
     }
 
+    /// <summary>
+    /// Finds tracks inside a playlist that likely represent the same song across different folders or formats
+    /// (normalized title match) and groups them into a non-destructive review playlist.
+    /// </summary>
+    public static PlaylistDocument? CreateProbableDuplicatesPlaylist(PlaylistDocument source)
+    {
+        static string NormalizeKey(TrackItem t)
+        {
+            string raw = t.DisplayTitle.ToLowerInvariant();
+            var sb = new StringBuilder(raw.Length);
+            foreach (char c in raw)
+                if (char.IsLetterOrDigit(c)) sb.Append(c);
+            return sb.ToString();
+        }
+
+        var groups = source.Tracks
+            .GroupBy(NormalizeKey, StringComparer.Ordinal)
+            .Where(g => g.Key.Length >= 3 && g.Count() > 1)
+            .SelectMany(g => g)
+            .ToList();
+
+        if (groups.Count == 0) return null;
+        return CreatePlaylistFromTracks($"Olası Kopyalar ({source.Name})", groups);
+    }
+
     /// <summary>Computes aggregate listening &amp; collection metrics across all saved playlists.</summary>
     public static LibraryOverviewStats GetLibraryOverviewStats()
     {

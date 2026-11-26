@@ -52,6 +52,8 @@ internal static class WindowsHostService
     const uint WS_EX_WINDOWEDGE = 0x00000100;
     const uint WS_EX_CLIENTEDGE = 0x00000200;
     const uint WS_EX_STATICEDGE = 0x00020000;
+    const uint WS_EX_LAYERED = 0x00080000;
+    const uint LWA_ALPHA = 0x00000002;
     const uint EdgeStyles = WS_EX_WINDOWEDGE | WS_EX_CLIENTEDGE | WS_EX_STATICEDGE | WS_EX_DLGMODALFRAME;
 
     const uint WM_STYLECHANGING = 0x007C;
@@ -129,6 +131,28 @@ internal static class WindowsHostService
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     static extern bool SetWindowTextW(IntPtr hWnd, string lpString);
+
+    [DllImport("user32.dll")]
+    static extern bool SetLayeredWindowAttributes(IntPtr hwnd, uint crKey, byte bAlpha, uint dwFlags);
+
+    static void ApplyWindowOpacity(IntPtr hwnd, int percent)
+    {
+        if (hwnd == IntPtr.Zero) return;
+        int clamped = Math.Clamp(percent, 60, 100);
+        uint ex = (uint)GetWindowLongPtr(hwnd, GWL_EXSTYLE).ToInt64();
+        if (clamped >= 100)
+        {
+            if ((ex & WS_EX_LAYERED) != 0)
+                SetWindowLongPtr(hwnd, GWL_EXSTYLE, (IntPtr)(ex & ~WS_EX_LAYERED));
+        }
+        else
+        {
+            if ((ex & WS_EX_LAYERED) == 0)
+                SetWindowLongPtr(hwnd, GWL_EXSTYLE, (IntPtr)(ex | WS_EX_LAYERED));
+            byte alpha = (byte)Math.Clamp((int)Math.Round(clamped * 2.55), 140, 255);
+            SetLayeredWindowAttributes(hwnd, 0, alpha, LWA_ALPHA);
+        }
+    }
 
     [ComImport, Guid("EA1AFB91-9E28-4B86-90E9-9E9F8A5EEFAF"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface ITaskbarList3
@@ -275,6 +299,7 @@ internal static class WindowsHostService
         WireBridge(nativeWindow);
         InitInteractionTimer(nativeWindow.DispatcherQueue);
         ApplyGlobalMediaKeys(hwnd, Settings.EnableGlobalMediaKeys.Value);
+        ApplyWindowOpacity(hwnd, Settings.WindowOpacity.Value);
 
         nativeWindow.Closed += (_, _) =>
         {
@@ -948,6 +973,13 @@ internal static class WindowsHostService
                 if (_mainWindow is not null) ApplyGlobalMediaKeys(_mainWindow.Hwnd, enabled);
             });
 
+        WindowHostBridge.SetWindowOpacityAll = pct =>
+            mainNative.DispatcherQueue.TryEnqueue(() =>
+            {
+                foreach (var hw in OpenWindows.Values)
+                    ApplyWindowOpacity(hw.Hwnd, pct);
+            });
+
         WindowHostBridge.BringAllToFront = () =>
             mainNative.DispatcherQueue.TryEnqueue(() =>
             {
@@ -1151,6 +1183,7 @@ internal static class WindowsHostService
                 ApplyBounds(appWin, layout, workArea);
                 if (_mainWindow?.Presenter is { IsAlwaysOnTop: true } && presenter is not null)
                     presenter.IsAlwaysOnTop = true;
+                ApplyWindowOpacity(hwnd, Settings.WindowOpacity.Value);
 
                 var hw = new HostedWindow
                 {
