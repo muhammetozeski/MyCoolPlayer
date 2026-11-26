@@ -4,6 +4,7 @@ using MyCoolPlayer.MainProject.Infrastructure;
 using MyCoolPlayer.MainProject.Services.Audio;
 using MyCoolPlayer.MainProject.Services.Debug;
 using MyCoolPlayer.MainProject.Services.Layout;
+using MyCoolPlayer.MainProject.Services.Platform;
 using MyCoolPlayer.MainProject.Services.Playlists;
 #if WINDOWS
 using MyCoolPlayer.Platforms.Windows;
@@ -16,6 +17,10 @@ namespace MyCoolPlayer
         public static MauiApp CreateMauiApp()
         {
             ApplicationServices.Initialize();
+            if (!SingleInstanceService.TryAcquireOrForward())
+            {
+                Environment.Exit(0);
+            }
             string wvCache = Path.Combine(AppPaths.AppCache, "WebView2");
             Directory.CreateDirectory(wvCache);
             Environment.SetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER", wvCache, EnvironmentVariableTarget.Process);

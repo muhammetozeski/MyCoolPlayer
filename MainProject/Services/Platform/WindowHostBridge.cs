@@ -68,6 +68,7 @@ public static class WindowHostBridge
     public static bool IsPlayerShadeMode { get; set; }
     public static Action? ApplySavedLayoutToWindows { get; set; }
     public static Action<bool>? SetGlobalMediaKeysEnabled { get; set; }
+    public static Action? BringAllToFront { get; set; }
 
     public static Action<string>? OpenInExplorer { get; set; }
     public static Action<string>? CopyTextToClipboard { get; set; }
@@ -87,6 +88,7 @@ public static class WindowHostBridge
     public static Func<OpenPanelWindowInfo[]>? GetOpenWindowsInfo { get; set; }
 
     public static event Action<string[]>? NativeFilesDropped;
+    public static event Action<string[]>? ExternalOpenPathsReceived;
     public static event Action<string, string>? DebugKeyDispatched;
     public static event Action? OpenWindowsChanged;
 
@@ -94,6 +96,11 @@ public static class WindowHostBridge
     {
         if (paths.Length == 0) return;
         try { NativeFilesDropped?.Invoke(paths); } catch { }
+    }
+
+    public static void RaiseExternalOpenPaths(string[] paths)
+    {
+        try { ExternalOpenPathsReceived?.Invoke(paths); } catch { }
     }
 
     public static void RaiseDebugKey(string code, string key)

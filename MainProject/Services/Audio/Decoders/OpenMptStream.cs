@@ -79,6 +79,18 @@ internal static class OpenMptNative
     public static extern int openmpt_module_select_subsong(IntPtr mod, int subsong);
 
     [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int openmpt_module_get_num_instruments(IntPtr mod);
+
+    [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+    public static extern IntPtr openmpt_module_get_instrument_name(IntPtr mod, int index);
+
+    [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int openmpt_module_get_num_samples(IntPtr mod);
+
+    [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+    public static extern IntPtr openmpt_module_get_sample_name(IntPtr mod, int index);
+
+    [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
     public static extern IntPtr openmpt_module_ext_create_from_memory(
         byte[] filedata, UIntPtr filesize,
         IntPtr logfunc, IntPtr loguser,
@@ -157,6 +169,7 @@ public sealed class OpenMptStream : IAudioTrackStream
     readonly string _trackerType;
     readonly string _songTitle;
     readonly string _comments;
+    readonly string[] _sampleNames;
     readonly int _channelCount;
     readonly int _totalOrders;
     readonly int _subsongCount;
@@ -242,10 +255,44 @@ public sealed class OpenMptStream : IAudioTrackStream
         _comments = OpenMptNative.GetMetadataString(_module, "message_raw");
         if (string.IsNullOrWhiteSpace(_comments))
             _comments = OpenMptNative.GetMetadataString(_module, "message");
+        _sampleNames = ReadModuleSampleOrInstrumentNames(_module);
         _channelCount = Math.Max(1, OpenMptNative.openmpt_module_get_num_channels(_module));
         _totalOrders = Math.Max(1, OpenMptNative.openmpt_module_get_num_orders(_module));
         _subsongCount = Math.Max(1, OpenMptNative.openmpt_module_get_num_subsongs(_module));
         _currentSubsong = 0;
+    }
+
+    static string[] ReadModuleSampleOrInstrumentNames(IntPtr mod)
+    {
+        List<string> list = [];
+        int insCount = Math.Min(64, Math.Max(0, OpenMptNative.openmpt_module_get_num_instruments(mod)));
+        for (int i = 0; i < insCount; i++)
+        {
+            IntPtr p = OpenMptNative.openmpt_module_get_instrument_name(mod, i);
+            if (p == IntPtr.Zero) continue;
+            try
+            {
+                string s = (Marshal.PtrToStringUTF8(p) ?? string.Empty).TrimEnd();
+                if (!string.IsNullOrWhiteSpace(s)) list.Add($"{i + 1:D2}  {s}");
+            }
+            finally { OpenMptNative.openmpt_free_string(p); }
+        }
+        if (list.Count == 0)
+        {
+            int smpCount = Math.Min(64, Math.Max(0, OpenMptNative.openmpt_module_get_num_samples(mod)));
+            for (int i = 0; i < smpCount; i++)
+            {
+                IntPtr p = OpenMptNative.openmpt_module_get_sample_name(mod, i);
+                if (p == IntPtr.Zero) continue;
+                try
+                {
+                    string s = (Marshal.PtrToStringUTF8(p) ?? string.Empty).TrimEnd();
+                    if (!string.IsNullOrWhiteSpace(s)) list.Add($"{i + 1:D2}  {s}");
+                }
+                finally { OpenMptNative.openmpt_free_string(p); }
+            }
+        }
+        return [.. list];
     }
 
     public bool SelectSubsong(int index)
@@ -378,7 +425,7 @@ public sealed class OpenMptStream : IAudioTrackStream
             return new TrackerSnapshot(
                 _trackerType, _songTitle, _comments,
                 order, _totalOrders, pattern, row, rows,
-                _channelCount, bpm, speed, cells, levels, [.. rowViews], muted);
+                _channelCount, bpm, speed, cells, levels, [.. rowViews], muted, _sampleNames);
         }
     }
 

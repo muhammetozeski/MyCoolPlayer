@@ -511,6 +511,14 @@
                  @oncontextmenu="OpenSeekContextMenu">
                 <span class="mcp-time">@TrackItem.FormatTime(DisplayPosition)</span>
                 <div class="mcp-seek-track-wrap">
+                    @if (AudioEngine.LoopA is { } loopA && AudioEngine.Duration.TotalSeconds > 0.5)
+                    {
+                        double aPct = Math.Clamp(loopA.TotalSeconds / AudioEngine.Duration.TotalSeconds * 100.0, 0, 100);
+                        double bPct = AudioEngine.LoopB is { } loopB
+                            ? Math.Clamp(loopB.TotalSeconds / AudioEngine.Duration.TotalSeconds * 100.0, aPct, 100)
+                            : Math.Min(100, aPct + 1.2);
+                        <div class="mcp-ab-band" style="left:@(aPct.ToString("F2", System.Globalization.CultureInfo.InvariantCulture))%;width:@(Math.Max(0.8, bPct - aPct).ToString("F2", System.Globalization.CultureInfo.InvariantCulture))%;"></div>
+                    }
                     <input type="range" min="0" max="1000" step="1"
                            value="@SeekSliderValue"
                            @oninput="OnSeekInput"
@@ -823,6 +831,10 @@
                 @if (!string.IsNullOrWhiteSpace(trk.EmbeddedComments))
                 {
                     <pre class="mcp-trk-notes">@trk.EmbeddedComments</pre>
+                }
+                else if (trk.SampleNames is { Length: > 0 })
+                {
+                    <pre class="mcp-trk-notes">@string.Join("\n", trk.SampleNames)</pre>
                 }
             }
             else

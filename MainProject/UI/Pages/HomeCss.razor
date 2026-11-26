@@ -472,6 +472,13 @@
     .mcp-seek-track-wrap {
         position: relative; flex: 1; display: flex; align-items: center;
     }
+    .mcp-ab-band {
+        position: absolute; top: 50%; transform: translateY(-50%);
+        height: 8px; border-radius: 3px;
+        background: rgba(245, 158, 11, 0.36);
+        border: 1px solid @accent;
+        pointer-events: none; z-index: 2;
+    }
     .mcp-cue-mark {
         position: absolute; top: 50%; transform: translate(-50%, -50%);
         width: 5px; height: 12px; padding: 0;

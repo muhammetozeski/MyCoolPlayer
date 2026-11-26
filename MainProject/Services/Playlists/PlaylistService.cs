@@ -456,6 +456,31 @@ public static class PlaylistService
         return AddTracks(target, source.Tracks, preventDuplicates: true);
     }
 
+    public static PlaylistDocument? CreateSmartPlaylist(string kind)
+    {
+        HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+        List<TrackItem> allUnique = [];
+        foreach (var pl in _playlists)
+        {
+            foreach (var t in pl.Tracks)
+            {
+                string key = !string.IsNullOrWhiteSpace(t.TrackGuid) ? t.TrackGuid : t.FilePath;
+                if (seen.Add(key)) allUnique.Add(t);
+            }
+        }
+
+        (string Name, List<TrackItem> Tracks) picked = kind switch
+        {
+            "top-rated" => ("★4+ Seçkim", allUnique.Where(t => t.Rating >= 4).OrderByDescending(t => t.Rating).ThenBy(t => t.DisplayTitle).ToList()),
+            "keygen" => ("Keygen Koleksiyonu", allUnique.Where(t => t.Category == AudioFormatCategory.Keygen).OrderBy(t => t.DisplayTitle).ToList()),
+            "most-played" => ("En Çok Dinlenenler", allUnique.Where(t => t.PlayCount > 0).OrderByDescending(t => t.PlayCount).Take(50).ToList()),
+            _ => ("Akıllı Seçki", [])
+        };
+
+        if (picked.Tracks.Count == 0) return null;
+        return CreatePlaylistFromTracks(picked.Name, picked.Tracks);
+    }
+
     public static PlaylistDocument DuplicatePlaylist(PlaylistDocument source)
     {
         var copy = CreatePlaylist(EnsureUniquePlaylistName($"{source.Name} (Kopya)"));

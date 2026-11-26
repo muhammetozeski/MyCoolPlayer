@@ -142,6 +142,7 @@ public partial class Home
             AudioEngine.MissingTrackEncountered += HandleMissingTrackEncountered;
             AudioEngine.TrackStarted += HandleTrackStartedRecord;
             WindowHostBridge.NativeFilesDropped += HandleNativeFilesDropped;
+            WindowHostBridge.ExternalOpenPathsReceived += HandleExternalOpenPaths;
             WindowHostBridge.DebugKeyDispatched += HandleDebugKeyDispatched;
             ProcessStartupCommandLineArgs();
         }
@@ -634,6 +635,12 @@ public partial class Home
                 }));
             }
         }
+
+        items.Add(ContextMenuItem.Sep());
+        items.Add(ContextMenuItem.Section("Akıllı Liste Oluştur"));
+        items.Add(ContextMenuItem.Cmd("★4+ Favori Seçkim", () => CreateSmartPlaylistFromMenu("top-rated")));
+        items.Add(ContextMenuItem.Cmd("Keygen Koleksiyonu", () => CreateSmartPlaylistFromMenu("keygen")));
+        items.Add(ContextMenuItem.Cmd("En Çok Dinlenenler (Top 50)", () => CreateSmartPlaylistFromMenu("most-played")));
 
         items.Add(ContextMenuItem.Sep());
         items.Add(ContextMenuItem.CmdAsync(".mcppl Olarak Dışa Aktar", () => ExportPlaylistMcpplAsync(pl)));
@@ -1420,6 +1427,29 @@ public partial class Home
     void HandleNativeFilesDropped(string[] paths) =>
         _ = InvokeAsync(() => { IngestDroppedOrPickedPaths(paths); StateHasChanged(); });
 
+    void HandleExternalOpenPaths(string[] paths) =>
+        _ = InvokeAsync(() =>
+        {
+            if (paths.Length == 0) return;
+            IngestDroppedOrPickedPaths(paths);
+            string? firstAudio = paths.FirstOrDefault(p => File.Exists(p) && FormatCatalog.IsSupportedAudioFile(p));
+            if (firstAudio is not null)
+            {
+                var item = ActivePlaylist?.Tracks.FirstOrDefault(t => string.Equals(t.FilePath, firstAudio, StringComparison.OrdinalIgnoreCase))
+                    ?? TrackItem.FromFilePath(firstAudio);
+                _ = AudioEngine.PlayTrackAsync(item);
+            }
+            StateHasChanged();
+        });
+
+    void CreateSmartPlaylistFromMenu(string kind)
+    {
+        var created = PlaylistService.CreateSmartPlaylist(kind);
+        if (created is null) { ShowToast("Bu ölçüte uyan parça bulunamadı"); return; }
+        PlaylistService.SetActivePlaylist(created);
+        ShowToast($"'{created.Name}' ({created.Tracks.Count} parça) oluşturuldu");
+    }
+
     void IngestDroppedOrPickedPaths(string[] paths)
     {
         PlaylistDocument target = ActivePlaylist ?? PlaylistService.Playlists.FirstOrDefault() ?? PlaylistService.CreatePlaylist("Favoriler", 1);
@@ -1735,6 +1765,7 @@ public partial class Home
             AudioEngine.MissingTrackEncountered -= HandleMissingTrackEncountered;
             AudioEngine.TrackStarted -= HandleTrackStartedRecord;
             WindowHostBridge.NativeFilesDropped -= HandleNativeFilesDropped;
+            WindowHostBridge.ExternalOpenPathsReceived -= HandleExternalOpenPaths;
             WindowHostBridge.DebugKeyDispatched -= HandleDebugKeyDispatched;
         }
 

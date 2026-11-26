@@ -18,7 +18,8 @@ public sealed record TrackerSnapshot(
     string[] ChannelCells,
     float[] ChannelLevels,
     TrackerRowView[]? VisibleRows = null,
-    bool[]? ChannelMuted = null);
+    bool[]? ChannelMuted = null,
+    string[]? SampleNames = null);
 
 /// <summary>One formatted row in the live scrolling tracker matrix.</summary>
 public sealed record TrackerRowView(int RowNumber, bool IsCurrent, string[] Cells);

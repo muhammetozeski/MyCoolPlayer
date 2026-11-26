@@ -246,6 +246,7 @@ internal static class WindowsHostService
         {
             if (_closingAll) return;
             _closingAll = true;
+            SingleInstanceService.Shutdown();
             ApplyGlobalMediaKeys(hwnd, false);
             AudioEngine.PersistLastTrack();
             _interaction = null;
@@ -911,6 +912,17 @@ internal static class WindowsHostService
             mainNative.DispatcherQueue.TryEnqueue(() =>
             {
                 if (_mainWindow is not null) ApplyGlobalMediaKeys(_mainWindow.Hwnd, enabled);
+            });
+
+        WindowHostBridge.BringAllToFront = () =>
+            mainNative.DispatcherQueue.TryEnqueue(() =>
+            {
+                foreach (var hw in OpenWindows.Values)
+                {
+                    if (hw.Presenter?.State == OverlappedPresenterState.Minimized)
+                        hw.Presenter.Restore();
+                }
+                _mainWindow?.NativeWindow.Activate();
             });
 
         WindowHostBridge.OpenInExplorer = path =>
