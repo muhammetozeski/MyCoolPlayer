@@ -219,6 +219,7 @@
         <p>@Strings.MissingTrackPrompt</p>
         <div class="mcp-dialog-acts">
             <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="CloseMissingModal">@Strings.Cancel</CoreButton>
+            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="BrowseAndRepairMissingTrackAsync">Klasör Seç &amp; Ara...</CoreButton>
             <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="ConfirmRepairMissingTrackAsync">@Strings.FindAndRepair</CoreButton>
         </div>
     }
@@ -686,7 +687,9 @@
                         }
                     }
                 </div>
-                <span class="mcp-time">@TrackItem.FormatTime(AudioEngine.Duration)</span>
+                <button type="button" class="mcp-time mcp-time-btn"
+                        title="Tıkla: Toplam / Kalan süre"
+                        @onclick="ToggleRemainingTimeDisplay">@FormatRightDurationText()</button>
                 @if (AudioEngine.LoopA is { } la)
                 {
                     <span class="mcp-ab-chip">A @TrackItem.FormatTime(la)@(AudioEngine.LoopB is { } lb ? $" → B {TrackItem.FormatTime(lb)}" : " …")</span>
@@ -1293,6 +1296,7 @@
                             <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"mcp-btn {(IsShellIntegrated ? "primary" : "")}")" OnClick="ToggleWindowsShellIntegration">
                                 @AppIcons.FolderOpen(13)<span>@(IsShellIntegrated ? Strings.ShellIntegrateOff : Strings.ShellIntegrateOn)</span>
                             </CoreButton>
+                            <span class="mcp-set-lbl" title="RetroRenderCache + Waveforms önbellek boyutu">Önbellek: @CacheSizeLabel</span>
                         </div>
                     </div>
                 }

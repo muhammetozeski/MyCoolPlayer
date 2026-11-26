@@ -91,6 +91,7 @@ public partial class Home
     bool SidecarModalOpen { get; set; }
     bool HistoryModalOpen { get; set; }
     bool IsShellIntegrated { get; set; }
+    string CacheSizeLabel { get; set; } = "0 KB";
     string[] AvailableSoundFonts => Services.Audio.Decoders.MidiSynthStream.GetAvailableSoundFonts();
     List<AudioEngine.AudioDeviceOption> AvailableOutputDevices { get; set; } = [];
 
@@ -157,6 +158,7 @@ public partial class Home
         {
             AvailableOutputDevices = AudioEngine.GetOutputDevices();
             IsShellIntegrated = WindowsShellIntegrationService.IsRegistered();
+            CacheSizeLabel = FormatFileSize(ComputeAppCacheMediaBytes());
         }
 
         RefreshFilteredTracks();
@@ -647,6 +649,7 @@ public partial class Home
             ContextMenuItem.Cmd("Olası Kopyaları Bul (Benzer Ad)", () => { var d = PlaylistService.CreateProbableDuplicatesPlaylist(pl); if (d is not null) { PlaylistService.SetActivePlaylist(d); ShowToast($"{d.Tracks.Count} olası kopya listelendi"); } else ShowToast("Olası benzer kopya bulunamadı"); }),
             ContextMenuItem.Cmd("Eksik Parçaları Temizle", () => { int r = PlaylistService.RemoveMissingTracks(pl); ShowToast(r > 0 ? $"{r} eksik kaldırıldı" : "Eksik yok"); }),
             ContextMenuItem.CmdAsync("GUID ile Onar", async () => { var rep = await PlaylistService.RepairPlaylistAsync(pl, BuildRepairSearchRoots()); ShowToast(rep.RepairedCount > 0 ? $"{rep.RepairedCount} parça onarıldı" : "Eksik parça bulunamadı"); }),
+            ContextMenuItem.CmdAsync("Başka Klasörde GUID ile Onar...", () => RepairPlaylistInCustomFolderAsync(pl)),
             ContextMenuItem.Cmd(PlaylistService.CanUndo ? $"Geri Al ({PlaylistService.LastUndoLabel})" : "Geri Al", UndoLastPlaylistAction, "Ctrl+Z", disabled: !PlaylistService.CanUndo)
         ];
 
@@ -1975,6 +1978,84 @@ public partial class Home
             ShowToast(report.RepairedCount > 0 ? $"{report.RepairedCount} parça onarıldı" : "Onarılacak eksik parça yok");
         }
         finally { IsRepairing = false; }
+    }
+
+    async Task RepairPlaylistInCustomFolderAsync(PlaylistDocument pl)
+    {
+        if (IsRepairing || WindowHostBridge.PickFolderAsync is null) return;
+        string? folder = await WindowHostBridge.PickFolderAsync();
+        if (string.IsNullOrWhiteSpace(folder)) return;
+        IsRepairing = true;
+        ShowToast($"'{Path.GetFileName(folder)}' içinde GUID aranıyor...");
+        try
+        {
+            var rep = await PlaylistService.RepairPlaylistAsync(pl, [folder]);
+            ShowToast(rep.RepairedCount > 0 ? $"{rep.RepairedCount} parça yeni klasörde onarıldı" : "Bu klasörde eşleşen parça bulunamadı");
+        }
+        finally { IsRepairing = false; }
+    }
+
+    async Task BrowseAndRepairMissingTrackAsync()
+    {
+        var track = MissingTrackDialogItem;
+        if (track is null || ActivePlaylist is null || WindowHostBridge.PickFolderAsync is null) return;
+        string? folder = await WindowHostBridge.PickFolderAsync();
+        if (string.IsNullOrWhiteSpace(folder)) return;
+        MissingTrackDialogItem = null;
+        IsRepairing = true;
+        ShowToast("Seçilen klasörde GUID aranıyor...");
+        try
+        {
+            string? found = await TrackIdentityService.LocateMovedTrackAsync(track.TrackGuid, track.FilePath, [folder]);
+            if (found is not null)
+            {
+                track.FilePath = found;
+                track.IsMissing = false;
+                PlaylistService.SavePlaylist(ActivePlaylist);
+                ShowToast($"Onarıldı: {Path.GetFileName(found)}");
+                await PlayTrackFromActivePlaylistAsync(track);
+            }
+            else
+            {
+                ShowToast("Seçilen klasörde eşleşme bulunamadı");
+            }
+        }
+        finally { IsRepairing = false; }
+    }
+
+    void ToggleRemainingTimeDisplay()
+    {
+        AppSettings.ShowRemainingTime.Value = !AppSettings.ShowRemainingTime.Value;
+        ApplicationServices.SaveSettings();
+    }
+
+    string FormatRightDurationText()
+    {
+        var dur = AudioEngine.Duration;
+        if (!AppSettings.ShowRemainingTime.Value || dur <= TimeSpan.Zero)
+            return TrackItem.FormatTime(dur);
+        var rem = dur - DisplayPosition;
+        if (rem < TimeSpan.Zero) rem = TimeSpan.Zero;
+        return "-" + TrackItem.FormatTime(rem);
+    }
+
+    static long ComputeAppCacheMediaBytes()
+    {
+        long total = 0;
+        foreach (string sub in new[] { "RetroRenderCache", "Waveforms" })
+        {
+            string dir = Path.Combine(AppPaths.AppCache, sub);
+            if (!Directory.Exists(dir)) continue;
+            try
+            {
+                foreach (string f in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
+                {
+                    try { total += new FileInfo(f).Length; } catch { }
+                }
+            }
+            catch { }
+        }
+        return total;
     }
     #endregion
 
