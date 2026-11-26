@@ -1333,6 +1333,10 @@ public partial class Home
         "arrange-windows" => RunAction(ArrangeWindows),
         "random-jump" => PlayRandomDiscoveryAsync(),
         "history" => RunAction(() => HistoryModalOpen = !HistoryModalOpen),
+        "queue-mgr" => RunAction(() => UpNextModalOpen = !UpNextModalOpen),
+        "named-bookmark" => RunAction(OpenNamedBookmarkDialog),
+        "analyze-loudness" => AnalyzePlaylistLoudnessFromMenuAsync(ActivePlaylist),
+        "library-stats" => RunAction(OpenLibraryOverviewModal),
         _ => Task.CompletedTask
     };
 

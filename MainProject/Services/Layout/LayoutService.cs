@@ -92,7 +92,11 @@ public static class LayoutService
         ["subsong-next"] = new("subsong-next", "Sonraki Alt-Parça", "Next Subsong"),
         ["arrange-windows"] = new("arrange-windows", "Hizala", "Arrange Windows"),
         ["random-jump"] = new("random-jump", "Rastgele Keşif", "Random Discovery"),
-        ["history"] = new("history", "Geçmiş", "History")
+        ["history"] = new("history", "Geçmiş", "History"),
+        ["queue-mgr"] = new("queue-mgr", "Kuyruk", "Up Next Queue", ShowText: true),
+        ["named-bookmark"] = new("named-bookmark", "İsimli Yer İmi", "Named Bookmark"),
+        ["analyze-loudness"] = new("analyze-loudness", "Ses Dengele", "Level Loudness", ShowText: true),
+        ["library-stats"] = new("library-stats", "Kütüphane Özeti", "Library Overview")
     };
 
     static WorkspaceLayoutConfig _config = BuildDefaultConfig(120, 80, 1600, 900);

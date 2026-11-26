@@ -93,6 +93,10 @@ public static class AppIcons
         "arrange-windows" => Grid(13),
         "random-jump" => Shuffle(13),
         "history" => Undo(13),
+        "queue-mgr" => ListMusic(13),
+        "named-bookmark" => Bookmark(13),
+        "analyze-loudness" => Equalizer(13),
+        "library-stats" => Info(13),
         _ => Bolt(13)
     };
 }
