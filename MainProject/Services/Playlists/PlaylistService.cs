@@ -1130,6 +1130,23 @@ public static class PlaylistService
         return created;
     }
 
+    /// <summary>Merges all playlists into a single deduplicated master playlist without altering existing lists.</summary>
+    public static PlaylistDocument? MergeAllPlaylistsIntoMaster()
+    {
+        HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+        List<TrackItem> all = [];
+        foreach (var pl in _playlists)
+        {
+            foreach (var t in pl.Tracks)
+            {
+                string key = !string.IsNullOrWhiteSpace(t.TrackGuid) ? t.TrackGuid : t.FilePath;
+                if (seen.Add(key)) all.Add(t);
+            }
+        }
+        if (all.Count == 0) return null;
+        return CreatePlaylistFromTracks("Tüm Koleksiyon (Birleşik)", all);
+    }
+
     /// <summary>Removes tracks from <paramref name="target"/> that already exist (by path or GUID) in <paramref name="toExclude"/>.</summary>
     public static int SubtractPlaylist(PlaylistDocument target, PlaylistDocument toExclude)
     {

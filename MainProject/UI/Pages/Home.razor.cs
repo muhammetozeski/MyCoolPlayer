@@ -641,6 +641,7 @@ public partial class Home
             ContextMenuItem.CmdAsync("Playlist Aç / İçe Aktar...", ImportExternalPlaylistAsync),
             ContextMenuItem.CmdAsync("Klasördeki Playlistleri Toplu İçe Aktar...", ImportPlaylistsFromFolderAsync),
             ContextMenuItem.Cmd("Kütüphane & Dinleme Özeti...", OpenLibraryOverviewModal),
+            ContextMenuItem.Cmd("Tüm Playlistleri Tek Listede Birleştir", MergeAllPlaylistsFromMenu, disabled: PlaylistService.Playlists.Count < 2),
             ContextMenuItem.Sep(),
             ContextMenuItem.Section("Hızlı Akıllı Liste Oluştur"),
             ContextMenuItem.Cmd("★4+ Favori Seçkim", () => CreateSmartPlaylistFromMenu("top-rated")),
@@ -1664,6 +1665,7 @@ public partial class Home
             new("KOMUT", "Tüm Playlistlerde Yinelenenleri Temizle", "Her playlistteki yinelenen kayıtları Ctrl+Z güvenliğiyle temizle", () => { DeduplicateAllPlaylists(); return Task.CompletedTask; }),
             new("KOMUT", "Tüm Playlistlerde Eksikleri Temizle", "Diskte bulunamayan kırık kayıtları Ctrl+Z güvenliğiyle temizle", () => { RemoveMissingAllPlaylists(); return Task.CompletedTask; }),
             new("KOMUT", "Kütüphane & Dinleme Özeti", "Toplam parça, GUID kapsamı ve en çok dinlenenler", () => { OpenLibraryOverviewModal(); return Task.CompletedTask; }),
+            new("KOMUT", "Tüm Playlistleri Tek Listede Birleştir", "Tüm listeleri bozmadan tekilleştirilmiş birleşik koleksiyon oluştur", () => { MergeAllPlaylistsFromMenu(); return Task.CompletedTask; }),
             new("KOMUT", "Son Çalınanlar Geçmişi (Ctrl+H)", "Oturumda dinlenen son 60 parça", () => { HistoryModalOpen = true; return Task.CompletedTask; }),
             new("KOMUT", "Sıradaki Çal Kuyruk Yöneticisi (Shift+Q)", $"Kuyruktaki {AudioEngine.UpNextQueue.Count} parçayı sırala veya listeye çevir", () => { UpNextModalOpen = true; return Task.CompletedTask; }),
             new("KOMUT", "Sıradaki Çal Kuyruğunu Karıştır", "Öncelikli kuyruk sırasını rastgele karıştır", () => { AudioEngine.ShuffleUpNext(); ShowToast(AudioEngine.UpNextQueue.Count >= 2 ? "Sıradaki kuyruğu karıştırıldı" : "Karıştırmak için en az 2 parça gerekli"); return Task.CompletedTask; }),
@@ -4630,6 +4632,39 @@ public partial class Home
             StateHasChanged();
         });
 
+    void MergeAllPlaylistsFromMenu()
+    {
+        var merged = PlaylistService.MergeAllPlaylistsIntoMaster();
+        if (merged is null) { ShowToast("Birleştirilecek parça bulunamadı"); return; }
+        PlaylistService.SetActivePlaylist(merged);
+        ShowToast($"'{merged.Name}' oluşturuldu ({merged.Tracks.Count} tekil parça)");
+    }
+
+    void CopyTrackBookmarksToClipboard(TrackItem track)
+    {
+        if (track.Bookmarks.Count == 0) return;
+        string text = string.Join(Environment.NewLine, track.Bookmarks
+            .OrderBy(b => b.Seconds)
+            .Select(b => $"{TrackItem.FormatTime(TimeSpan.FromSeconds(b.Seconds))} - {b.Label}"));
+        WindowHostBridge.CopyTextToClipboard?.Invoke(text);
+        ShowToast($"{track.Bookmarks.Count} yer imi panoya kopyalandı");
+    }
+
+    void StepContextualChapter(int delta)
+    {
+        if (AudioEngine.SubsongCount > 1 && AudioEngine.StepSubsong(delta))
+        {
+            ShowToast($"Alt-Parça: {AudioEngine.CurrentSubsong + 1}/{AudioEngine.SubsongCount}");
+            return;
+        }
+        if (AudioEngine.GetTrackerSnapshot() is { TotalOrders: > 1 })
+        {
+            StepTrackerOrder(delta);
+            return;
+        }
+        JumpToAdjacentBookmark(delta);
+    }
+
     void CreateSmartPlaylistFromMenu(string kind)
     {
         var created = PlaylistService.CreateSmartPlaylist(kind);
@@ -5187,6 +5222,12 @@ public partial class Home
             case "AltArrowDown":
                 if (shift) MoveSelectedTracksToEdge(toTop: false);
                 else MoveSelectedTrackBy(+1);
+                break;
+            case "AltArrowLeft":
+                StepContextualChapter(-1);
+                break;
+            case "AltArrowRight":
+                StepContextualChapter(+1);
                 break;
             case "AltEnter":
                 if ((SelectedTrack ?? AudioEngine.CurrentTrack) is { } altInsp)

@@ -751,6 +751,8 @@
                                         @onclick="@(() => { PlaylistService.RemoveTrackBookmark(tr, sec); ShowToast($"Yer imi silindi: {lbl}"); })">×</button>
                             </span>
                         }
+                        <button type="button" class="mcp-vmode" title="Tüm yer imlerini zaman damgası listesi olarak panoya kopyala"
+                                @onclick="@(() => CopyTrackBookmarksToClipboard(tr))">Kopyala</button>
                         @if (tr.Bookmarks.Count > 1)
                         {
                             <button type="button" class="mcp-vmode" title="Bu parçadaki tüm yer imlerini temizle"
