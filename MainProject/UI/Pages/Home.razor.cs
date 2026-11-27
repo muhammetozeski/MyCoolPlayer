@@ -1063,6 +1063,7 @@ public partial class Home
         items.Add(ContextMenuItem.Sep());
         items.Add(ContextMenuItem.Cmd("Kuyruk Yöneticisini Aç...", () => UpNextModalOpen = true));
         items.Add(ContextMenuItem.Cmd("Kuyruğu Karıştır", () => { AudioEngine.ShuffleUpNext(); ShowToast("Sıradaki kuyruğu karıştırıldı"); }, disabled: AudioEngine.UpNextQueue.Count < 2));
+        items.Add(ContextMenuItem.Cmd("Kuyruğu Tersine Çevir", () => { AudioEngine.ReverseUpNext(); ShowToast("Sıradaki kuyruğu tersine çevrildi"); }, disabled: AudioEngine.UpNextQueue.Count < 2));
         items.Add(ContextMenuItem.Cmd("Yinelenenleri Temizle", () => { int rem = AudioEngine.DeduplicateUpNext(); ShowToast(rem > 0 ? $"{rem} yinelenen kuyruktan çıkarıldı" : "Kuyrukta yinelenen yok"); }, disabled: AudioEngine.UpNextQueue.Count < 2));
         items.Add(ContextMenuItem.Cmd("Kuyruktan Yeni Playlist Oluştur", CreatePlaylistFromUpNextQueue, disabled: AudioEngine.UpNextQueue.Count == 0));
         items.Add(ContextMenuItem.Cmd("Sıradakine Geç", () => _ = AudioEngine.NextAsync(), disabled: AudioEngine.UpNextQueue.Count == 0));
@@ -1214,6 +1215,38 @@ public partial class Home
         ShowToast($"Uzantı süzgeci: .{clean.ToUpperInvariant()}");
     }
 
+    void JumpFromLibraryStatsFolder(string folderName)
+    {
+        LibraryStatsModalData = null;
+        string clean = folderName.Trim();
+        if (clean.Length == 0) return;
+        if (ActivePlaylist is null || !ActivePlaylist.Tracks.Any(t => string.Equals(t.FolderName, clean, StringComparison.OrdinalIgnoreCase)))
+        {
+            var bestPl = PlaylistService.Playlists
+                .OrderByDescending(p => p.Tracks.Count(t => string.Equals(t.FolderName, clean, StringComparison.OrdinalIgnoreCase)))
+                .FirstOrDefault(p => p.Tracks.Any(t => string.Equals(t.FolderName, clean, StringComparison.OrdinalIgnoreCase)));
+            if (bestPl is not null) PlaylistService.SetActivePlaylist(bestPl);
+        }
+        ClearTrackFilters();
+        SearchQuery = "folder:" + clean;
+        ShowToast($"Klasör süzgeci: {clean}");
+    }
+
+    void OnInspectorFolderClick(MouseEventArgs e, TrackItem track)
+    {
+        CloseTrackInspector();
+        if (e.ShiftKey)
+        {
+            CreatePlaylistFromSameFolder(track);
+            return;
+        }
+        string fld = track.FolderName.Trim();
+        if (fld.Length == 0) return;
+        ClearTrackFilters();
+        SearchQuery = "folder:" + fld;
+        ShowToast($"Klasör süzgeci: {fld}");
+    }
+
     void OnInspectorQueueClick(MouseEventArgs e, TrackItem track)
     {
         if (e.ShiftKey)
@@ -1348,6 +1381,7 @@ public partial class Home
             new("KOMUT", "Son Çalınanlar Geçmişi (Ctrl+H)", "Oturumda dinlenen son 60 parça", () => { HistoryModalOpen = true; return Task.CompletedTask; }),
             new("KOMUT", "Sıradaki Çal Kuyruk Yöneticisi (Shift+Q)", $"Kuyruktaki {AudioEngine.UpNextQueue.Count} parçayı sırala veya listeye çevir", () => { UpNextModalOpen = true; return Task.CompletedTask; }),
             new("KOMUT", "Sıradaki Çal Kuyruğunu Karıştır", "Öncelikli kuyruk sırasını rastgele karıştır", () => { AudioEngine.ShuffleUpNext(); ShowToast(AudioEngine.UpNextQueue.Count >= 2 ? "Sıradaki kuyruğu karıştırıldı" : "Karıştırmak için en az 2 parça gerekli"); return Task.CompletedTask; }),
+            new("KOMUT", "Sıradaki Çal Kuyruğunu Tersine Çevir", "Öncelikli kuyruktaki parça sırasını ters çevir", () => { AudioEngine.ReverseUpNext(); ShowToast(AudioEngine.UpNextQueue.Count >= 2 ? "Sıradaki kuyruğu tersine çevrildi" : "Tersine çevirmek için en az 2 parça gerekli"); return Task.CompletedTask; }),
             new("KOMUT", "Aktif Playlisti Markdown Tablosu Olarak Kopyala", "Puan, süre ve notlarla Markdown tablosunu panoya al", () => { if (ActivePlaylist is { } ap) { WindowHostBridge.CopyTextToClipboard?.Invoke(PlaylistService.FormatPlaylistAsMarkdown(ap)); ShowToast($"'{ap.Name}' Markdown olarak kopyalandı"); } return Task.CompletedTask; }),
             new("KOMUT", "Aktif Playlisti CSV Olarak Dışa Aktar (.csv)...", "Excel uyumlu UTF-8 CSV dosyası oluştur", () => ActivePlaylist is { } ap ? ExportPlaylistCsvAsync(ap) : Task.CompletedTask),
             new("KOMUT", "Aktif Playlist Sırasını Tersine Çevir", "Parça sırasını ters çevir (Ctrl+Z ile geri alınabilir)", () => { if (ActivePlaylist is { } ap) { PlaylistService.SortTracks(ap, "reverse"); ShowToast($"'{ap.Name}' sırası tersine çevrildi (Ctrl+Z)"); } return Task.CompletedTask; }),

@@ -690,6 +690,13 @@ public static class AudioEngine
         return removed;
     }
 
+    public static void ReverseUpNext()
+    {
+        if (_upNext.Count < 2) return;
+        _upNext.Reverse();
+        NotifyStateChanged();
+    }
+
     public static void ClearHistory()
     {
         if (_history.Count == 0 && _historyEntries.Count == 0) return;

@@ -398,6 +398,17 @@
                 }
             </div>
         }
+        @if (lib.FolderCounts.Count > 0)
+        {
+            <div class="mcp-stats-cats">
+                @foreach (var kv in lib.FolderCounts.OrderByDescending(x => x.Value).Take(4))
+                {
+                    string fld = kv.Key;
+                    <button type="button" class="mcp-stat-pill jump" title="Tıkla: '@fld' klasörüne göre süz"
+                            @onclick="@(() => JumpFromLibraryStatsFolder(fld))">📁 @fld: @kv.Value</button>
+                }
+            </div>
+        }
         @if (lib.TopPlayed.Count > 0)
         {
             <div class="mcp-top-list">
@@ -512,6 +523,7 @@
     }
     <div class="mcp-dialog-acts">
         <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(AudioEngine.UpNextQueue.Count < 2)" OnClick="@(() => { AudioEngine.ShuffleUpNext(); ShowToast("Sıradaki kuyruğu karıştırıldı"); })">Karıştır</CoreButton>
+        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(AudioEngine.UpNextQueue.Count < 2)" OnClick="@(() => { AudioEngine.ReverseUpNext(); ShowToast("Sıradaki kuyruğu tersine çevrildi"); })">Tersine Çevir</CoreButton>
         <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(AudioEngine.UpNextQueue.Count < 2)" OnClick="@(() => { int rem = AudioEngine.DeduplicateUpNext(); ShowToast(rem > 0 ? $"{rem} yinelenen kuyruktan çıkarıldı" : "Kuyrukta yinelenen yok"); })">Tekilleştir</CoreButton>
         <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(AudioEngine.UpNextQueue.Count == 0)" OnClick="CreatePlaylistFromUpNextQueue">Playliste Dönüştür</CoreButton>
         <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(AudioEngine.UpNextQueue.Count == 0)" OnClick="@(() => { AudioEngine.ClearUpNext(); ShowToast("Kuyruk temizlendi"); })">Temizle</CoreButton>
@@ -572,7 +584,18 @@
                     }
                 </span>
             </div>
-            <div class="mcp-insp-row span2"><span>Dosya Yolu</span><code class="mcp-insp-path copyable" title="Tıkla: Dosya yolunu panoya kopyala" @onclick="@(() => { WindowHostBridge.CopyTextToClipboard?.Invoke(tr.FilePath); ShowToast("Dosya yolu kopyalandı"); })">@tr.FilePath</code></div>
+            <div class="mcp-insp-row span2">
+                <span>Dosya Yolu</span>
+                <div class="mcp-insp-badges">
+                    @if (!string.IsNullOrWhiteSpace(tr.FolderName))
+                    {
+                        <button type="button" class="mcp-stat-pill jump"
+                                title="Sol Tık: '@tr.FolderName' klasörüne göre süz · Shift+Tık: Klasörden yeni playlist"
+                                @onclick="@(e => OnInspectorFolderClick(e, tr))">📁 @tr.FolderName</button>
+                    }
+                    <code class="mcp-insp-path copyable" title="Tıkla: Dosya yolunu panoya kopyala" @onclick="@(() => { WindowHostBridge.CopyTextToClipboard?.Invoke(tr.FilePath); ShowToast("Dosya yolu kopyalandı"); })">@tr.FilePath</code>
+                </div>
+            </div>
             <div class="mcp-insp-row"><span>GUID (⧇)</span><code class="mcp-insp-path copyable" title="Tıkla: ⧇GUID⧇ kimliğini panoya kopyala" @onclick="@(() => { if (!string.IsNullOrEmpty(tr.TrackGuid)) { string full = TrackIdentityService.FormatDelimitedGuid(tr.TrackGuid); WindowHostBridge.CopyTextToClipboard?.Invoke(full); ShowToast($"GUID kopyalandı: {full}"); } })">@(!string.IsNullOrEmpty(tr.TrackGuid) ? TrackIdentityService.FormatDelimitedGuid(tr.TrackGuid) : "Henüz damgalanmadı")</code></div>
             <div class="mcp-insp-row">
                 <span>Parça Ses Telafisi (@($"{tr.GainDb:+0.#;-0.#;0} dB"))</span>

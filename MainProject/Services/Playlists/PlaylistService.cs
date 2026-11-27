@@ -45,6 +45,7 @@ public static class PlaylistService
         TimeSpan TotalDuration,
         Dictionary<AudioFormatCategory, int> CategoryCounts,
         Dictionary<string, int> ExtensionCounts,
+        Dictionary<string, int> FolderCounts,
         List<TrackItem> TopPlayed);
 
     public static IReadOnlyList<PlaylistDocument> Playlists => _playlists;
@@ -1037,6 +1038,7 @@ public static class PlaylistService
         double totalSec = 0;
         Dictionary<AudioFormatCategory, int> cats = [];
         Dictionary<string, int> exts = new(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, int> folders = new(StringComparer.OrdinalIgnoreCase);
 
         foreach (var pl in _playlists)
         {
@@ -1053,6 +1055,8 @@ public static class PlaylistService
                 string badge = t.FormatBadge;
                 if (!string.IsNullOrWhiteSpace(badge))
                     exts[badge] = exts.TryGetValue(badge, out int ec) ? ec + 1 : 1;
+                if (!string.IsNullOrWhiteSpace(t.FolderName))
+                    folders[t.FolderName] = folders.TryGetValue(t.FolderName, out int fc) ? fc + 1 : 1;
             }
         }
 
@@ -1064,7 +1068,7 @@ public static class PlaylistService
 
         return new LibraryOverviewStats(
             _playlists.Count, unique.Count, guidCovered, highRated, totalPlays,
-            TimeSpan.FromSeconds(totalSec), cats, exts, top);
+            TimeSpan.FromSeconds(totalSec), cats, exts, folders, top);
     }
 
     public static TrackCueBookmark AddTrackBookmark(TrackItem track, double seconds, string? label = null)
