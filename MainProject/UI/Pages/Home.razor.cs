@@ -1703,6 +1703,8 @@ public partial class Home
             new("KOMUT", "Bu Parçadan Sonra Durdur (Alt+S)", AudioEngine.StopAfterCurrentTrack ? "Açık (iptal etmek için seç)" : "Parça bitince otomatik durdur", () => { ToggleStopAfterCurrentTrack(); return Task.CompletedTask; }),
             new("KOMUT", "Her Zaman Üstte Aç / Kapat (Alt+A)", IsAlwaysOnTop ? "Açık" : "Kapalı", () => { ToggleAlwaysOnTop(); return Task.CompletedTask; }),
             new("KOMUT", "Pencere Opaklığını Döngüle (Alt+O)", $"Aktif: %{AppSettings.WindowOpacity.Value} (%100 → %90 → %80)", () => { CycleWindowOpacity(); return Task.CompletedTask; }),
+            new("KOMUT", "Odak Modu Aç / Kapat (Alt+F)", _focusHiddenPanels is { Count: > 0 } ? $"Aktif ({_focusHiddenPanels.Count} panel gizli)" : "Yalnızca ana çaları bırak, yan panelleri gizle", () => { ToggleFocusMode(); return Task.CompletedTask; }),
+            new("KOMUT", "Uyku Zamanlayıcısı Döngüsü (Alt+Z)", AudioEngine.SleepTimerRemaining is { } srem ? $"Aktif: {Math.Ceiling(srem.TotalMinutes):0} dk" : "Kapalı → 15 dk → 30 dk → 60 dk", () => { CycleSleepTimer(); return Task.CompletedTask; }),
             new("KOMUT", "Rastgele Keşif Çal (R)", "Koleksiyondan rastgele bir parçaya zıpla", PlayRandomDiscoveryAsync),
             new("KOMUT", "Parça İçinde Rastgele Bir Konuma Zıpla", "Çalan parçanın %10–%85 arasında rastgele bir saniyesine atla", () => { SeekRandomPosition(); return Task.CompletedTask; }),
             new("KOMUT", "Aktif Listeden Rastgele 15 Parçalık Mini Liste", "Aktif playlistten rastgele en fazla 15 parçalık yeni seçki oluştur", () => { if (ActivePlaylist is { } ap && PlaylistService.CreateRandomSamplePlaylist(ap, 15) is { } s) { PlaylistService.SetActivePlaylist(s); ShowToast($"'{s.Name}' oluşturuldu ({s.Tracks.Count} parça)"); } return Task.CompletedTask; }),
@@ -2136,6 +2138,8 @@ public partial class Home
         "skip-silence" => RunAction(ToggleSkipSilence),
         "theme-cycle" => CycleThemeAsync(1),
         "stop-after" => RunAction(ToggleStopAfterCurrentTrack),
+        "focus-mode" => RunAction(ToggleFocusMode),
+        "sleep-cycle" => RunAction(() => CycleSleepTimer()),
         "reverse-pl" => RunAction(() => { if (ActivePlaylist is { } ap) { PlaylistService.SortTracks(ap, "reverse"); ShowToast($"'{ap.Name}' sırası tersine çevrildi (Ctrl+Z)"); } }),
         _ => Task.CompletedTask
     };
@@ -2174,6 +2178,49 @@ public partial class Home
     {
         AudioEngine.SetSleepTimerMinutes(minutes);
         ShowToast(minutes is > 0 ? $"Uyku zamanlayıcısı: {minutes} dk (son 15 sn fade-out)" : "Uyku zamanlayıcısı iptal edildi");
+    }
+
+    void CycleSleepTimer(bool cancel = false)
+    {
+        if (cancel)
+        {
+            SetSleepTimer(null);
+            return;
+        }
+        if (AudioEngine.SleepTimerRemaining is not { } rem) SetSleepTimer(15);
+        else if (rem.TotalMinutes <= 16) SetSleepTimer(30);
+        else if (rem.TotalMinutes <= 35) SetSleepTimer(60);
+        else SetSleepTimer(null);
+    }
+
+    static List<string>? _focusHiddenPanels;
+
+    void ToggleFocusMode()
+    {
+        if (_focusHiddenPanels is { Count: > 0 } saved)
+        {
+            _focusHiddenPanels = null;
+            foreach (string pid in saved)
+                WindowHostBridge.OpenPanelWindow?.Invoke(pid);
+            ShowToast($"Odak modu kapandı ({saved.Count} panel geri yüklendi)");
+            return;
+        }
+
+        var openSecondary = (WindowHostBridge.GetOpenWindowsInfo?.Invoke() ?? [])
+            .Select(w => w.PanelId)
+            .Where(id => !string.Equals(id, LayoutService.PanelPlayer, StringComparison.OrdinalIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (openSecondary.Count == 0)
+        {
+            ShowToast("Gizlenecek yardımcı panel yok");
+            return;
+        }
+
+        _focusHiddenPanels = openSecondary;
+        foreach (string pid in openSecondary)
+            WindowHostBridge.ClosePanelWindow?.Invoke(pid);
+        ShowToast($"Odak modu açık ({openSecondary.Count} panel gizlendi — Alt+F ile geri yükle)");
     }
 
     void ExtendSleepTimer(int addMinutes)
@@ -3060,6 +3107,7 @@ public partial class Home
             ContextMenuItem.Cmd($"Seçili {selected.Count} Parçayı Kuyruğa Ekle", () => { AudioEngine.EnqueueUpNextRange(selected); ShowToast($"{selected.Count} parça kuyruğa eklendi"); }),
             ContextMenuItem.Sep(),
             ContextMenuItem.Cmd($"Seçili {selected.Count} Parçadan Yeni Playlist", CreatePlaylistFromSelectedTracks),
+            ContextMenuItem.Cmd($"Seçili {selected.Count} Parçayı Yeni Listeye Taşı", () => MoveSelectedTracksToNewPlaylist(selected)),
             ContextMenuItem.Cmd($"Seçili {selected.Count} Parçaya Not / #Etiket Ekle...", () => StartBatchEditTrackNotes(selected), "E"),
             ContextMenuItem.CmdAsync($"Seçili {selected.Count} Parçanın Sesini Ölç (-14 dBFS)", () => AnalyzeTracksLoudnessAsync(selected), disabled: IsAnalyzingLoudness),
             ContextMenuItem.CmdAsync($"Seçili {selected.Count} Parçayı .wav Klasörüne Dönüştür...", () => ExportTracksToWavFolderAsync(selected)),
@@ -4353,6 +4401,19 @@ public partial class Home
         ShowToast($"'{created.Name}' ({list.Count} parça) oluşturuldu");
     }
 
+    void MoveSelectedTracksToNewPlaylist(List<TrackItem>? explicitTracks = null)
+    {
+        var source = ActivePlaylist;
+        if (source is null) return;
+        var list = explicitTracks ?? PlaylistService.SelectedTracks.ToList();
+        if (list.Count == 0) return;
+        string baseName = $"{source.Name} Taşınan";
+        var created = PlaylistService.CreatePlaylistFromTracks(baseName, list);
+        int removed = PlaylistService.RemoveTracks(source, list);
+        PlaylistService.SetActivePlaylist(created);
+        ShowToast($"'{created.Name}' oluşturuldu, {removed} parça '{source.Name}' listesinden taşındı (Ctrl+Z)");
+    }
+
     void RemoveSelectedOrSingleTracks(int fallbackIndex)
     {
         if (ActivePlaylist is null) return;
@@ -5278,6 +5339,12 @@ public partial class Home
             case "AltKeyL":
                 if (LibraryStatsModalData is not null) LibraryStatsModalData = null;
                 else OpenLibraryOverviewModal();
+                break;
+            case "AltKeyF":
+                ToggleFocusMode();
+                break;
+            case "AltKeyZ":
+                CycleSleepTimer(cancel: shift);
                 break;
             case "Backspace":
                 if (shift && LiveTracker is not null)
