@@ -621,7 +621,7 @@ public partial class Home
         }, operationName: operationName);
 
         if (!result.Succeeded)
-            ShowToast($"{operationName}: {result.Error?.Message}");
+            ShowToast(string.Format(Strings.OperationFailedFormat, operationName, result.Error?.Message ?? "?"));
     }
 
     void ShowToast(string message)

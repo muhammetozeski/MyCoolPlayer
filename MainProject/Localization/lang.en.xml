@@ -118,4 +118,16 @@
   <s name="MinimizeToTrayLabel">Minimize to system tray</s>
   <s name="HideToTrayLabel">Hide to System Tray</s>
   <s name="SkipSilenceLabel">Skip end-of-track silence (advance on dead air)</s>
+  <s name="ShowWindowsLabel">Show Windows</s>
+  <s name="ExitLabel">Exit</s>
+  <s name="NextTrackLabel">Next Track</s>
+  <s name="PreviousTrackLabel">Previous Track</s>
+  <s name="BrowseAndRepair">Browse Folder &amp; Repair...</s>
+  <s name="StatsTitleFormat">{0} · Statistics</s>
+  <s name="LibraryOverviewTitle">Library &amp; Listening Overview</s>
+  <s name="PlaybackHistoryTitleFormat">Playback History ({0})</s>
+  <s name="UpNextQueueTitleFormat">Up Next Queue ({0})</s>
+  <s name="EditTitleArtistTitle">Edit Title &amp; Artist</s>
+  <s name="NamedBookmarkTitleFormat">Named Bookmark · {0}</s>
+  <s name="OperationFailedFormat">Operation failed ({0}): {1}</s>
 </strings>

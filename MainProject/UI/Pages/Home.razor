@@ -275,7 +275,7 @@
         <p>@Strings.MissingTrackPrompt</p>
         <div class="mcp-dialog-acts">
             <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="CloseMissingModal">@Strings.Cancel</CoreButton>
-            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="BrowseAndRepairMissingTrackAsync">Klasör Seç &amp; Ara...</CoreButton>
+            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="BrowseAndRepairMissingTrackAsync">@Strings.BrowseAndRepair</CoreButton>
             <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="ConfirmRepairMissingTrackAsync">@Strings.FindAndRepair</CoreButton>
         </div>
     }
@@ -305,7 +305,7 @@
            OnBackdropClick="ClosePlaylistStatsModal">
     @if (StatsModalPlaylist is { } spl && StatsModalData is { } st)
     {
-        <h3>@spl.Name · İstatistikler</h3>
+        <h3>@string.Format(Strings.StatsTitleFormat, spl.Name)</h3>
         <div class="mcp-stats-grid">
             <div class="mcp-stat-box"><span class="mcp-stat-lbl">Parça</span><strong>@st.TotalTracks</strong></div>
             <button type="button" class="mcp-stat-box clickable"
@@ -383,7 +383,7 @@
     @if (LibraryStatsModalData is { } lib)
     {
         <div class="mcp-insp-head">
-            <h3>Kütüphane &amp; Dinleme Özeti</h3>
+            <h3>@Strings.LibraryOverviewTitle</h3>
             <span class="mcp-fmt-tag cat-1">@lib.PlaylistCount Liste · @lib.UniqueTrackCount Parça@(lib.TotalBytes > 0 ? $" · {FormatFileSize(lib.TotalBytes)}" : "")</span>
         </div>
         <div class="mcp-stats-grid four">
@@ -473,7 +473,7 @@
            ContentClass="mcp-dialog mcp-dialog-wide"
            OnBackdropClick="@(() => HistoryModalOpen = false)">
     <div class="mcp-insp-head">
-        <h3>Son Çalınanlar Geçmişi (@AudioEngine.HistoryEntries.Count)</h3>
+        <h3>@string.Format(Strings.PlaybackHistoryTitleFormat, AudioEngine.HistoryEntries.Count)</h3>
         <span class="mcp-fmt-tag">Ctrl+H</span>
     </div>
     @if (AudioEngine.HistoryEntries.Count == 0)
@@ -536,7 +536,7 @@
            ContentClass="mcp-dialog mcp-dialog-wide"
            OnBackdropClick="@(() => UpNextModalOpen = false)">
     <div class="mcp-insp-head">
-        <h3>Sıradaki Çal Kuyruğu (@AudioEngine.UpNextQueue.Count)</h3>
+        <h3>@string.Format(Strings.UpNextQueueTitleFormat, AudioEngine.UpNextQueue.Count)</h3>
         <span class="mcp-fmt-tag">Q@(FormatUpNextTotalDuration() is { Length: > 0 } qDur ? $" · {qDur}" : "")</span>
     </div>
     @if (AudioEngine.UpNextQueue.Count == 0)
@@ -853,7 +853,7 @@
            Appearance="ControlAppearance.Compact"
            ContentClass="mcp-dialog"
            OnBackdropClick="CancelEditTrackMetadata">
-    <h3>Başlık &amp; Sanatçı Düzenle</h3>
+    <h3>@Strings.EditTitleArtistTitle</h3>
     <p class="mcp-muted">@MetaEditingTrack?.FileName</p>
     <CoreInput IsGrouped="false"
                Placeholder="Parça Başlığı (boş bırak: dosya adı)"
@@ -878,7 +878,7 @@
            Appearance="ControlAppearance.Compact"
            ContentClass="mcp-dialog"
            OnBackdropClick="CancelNamedBookmark">
-    <h3>İsimli Yer İmi · @TrackItem.FormatTime(TimeSpan.FromSeconds(NamedBookmarkSeconds))</h3>
+    <h3>@string.Format(Strings.NamedBookmarkTitleFormat, TrackItem.FormatTime(TimeSpan.FromSeconds(NamedBookmarkSeconds)))</h3>
     <p class="mcp-muted">@NamedBookmarkTrack?.DisplayTitle</p>
     <CoreInput IsGrouped="false"
                Placeholder="örn. Drop, Solo, Nakarat, Pattern 12"

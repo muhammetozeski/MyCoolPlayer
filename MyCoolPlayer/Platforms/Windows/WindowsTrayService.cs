@@ -197,13 +197,13 @@ internal static class WindowsTrayService
 
             AppendMenuW(menu, MF_STRING | MF_GRAYED, UIntPtr.Zero, header);
             AppendMenuW(menu, MF_SEPARATOR, UIntPtr.Zero, null);
-            AppendMenuW(menu, MF_STRING, new UIntPtr(CMD_PLAY_PAUSE), playing ? "Duraklat" : "Oynat");
-            AppendMenuW(menu, MF_STRING, new UIntPtr(CMD_NEXT), "Sonraki Parça");
-            AppendMenuW(menu, MF_STRING, new UIntPtr(CMD_PREV), "Önceki Parça");
-            AppendMenuW(menu, MF_STRING, new UIntPtr(CMD_STOP), "Durdur");
+            AppendMenuW(menu, MF_STRING, new UIntPtr(CMD_PLAY_PAUSE), playing ? Strings.Pause : Strings.Play);
+            AppendMenuW(menu, MF_STRING, new UIntPtr(CMD_NEXT), Strings.NextTrackLabel);
+            AppendMenuW(menu, MF_STRING, new UIntPtr(CMD_PREV), Strings.PreviousTrackLabel);
+            AppendMenuW(menu, MF_STRING, new UIntPtr(CMD_STOP), Strings.Stop);
             AppendMenuW(menu, MF_SEPARATOR, UIntPtr.Zero, null);
-            AppendMenuW(menu, MF_STRING, new UIntPtr(CMD_TOGGLE_SHOW), hidden ? "Pencereleri Göster" : "Tepsiye Gizle");
-            AppendMenuW(menu, MF_STRING, new UIntPtr(CMD_EXIT), "Çıkış");
+            AppendMenuW(menu, MF_STRING, new UIntPtr(CMD_TOGGLE_SHOW), hidden ? Strings.ShowWindowsLabel : Strings.HideToTrayLabel);
+            AppendMenuW(menu, MF_STRING, new UIntPtr(CMD_EXIT), Strings.ExitLabel);
 
             GetCursorPos(out POINT pt);
             SetForegroundWindow(hWnd);

@@ -76,3 +76,26 @@ CoreTooltip owns hover/focus timing in C# and uses CorePopup for anchored render
 CorePopup also accepts a typed PopupPoint for cursor/context-menu placement. Tooltip wait and fade defaults are1second and0.6seconds; PopupScope.ConfigureTooltips provides per-layout enablement and timing overrides. Tooltip pointer events update C# state without scheduling a render on every mouse move. CoreButtonClasses shares actual selector names between markup and Css.razor; Bare buttons reset native browser chrome with zero-specificity rules, preserving caller styles.
 
 CoreHelp passes a ControlDescription through a C# cascading value so field controls share their explanation. Explicit data-tooltip content takes precedence over the field description; accessible labels remain available as fallback. Tooltip clicks prevent native label activation, allowing explanations inside form labels to be read without toggling the field.
+
+## MyCoolPlayer Product Architecture Extensions
+
+MyCoolPlayer builds on the template contracts without breaking or bloating the core primitives:
+
+- **Theme and Color Center (`AppTheme`, `AppThemes`, `AppColors`, `AppStyles`):**
+  - Four curated desktop studio palettes (`Compact Graphite`, `Keygen Terminal`, `Winamp Slate`, `Deep Charcoal`) live in `AppThemes.cs`.
+  - Audio-culture semantic color roles (`CategoryKeygen`, `CategoryConsole`, `CategoryExotic`, `CategoryMidi`, `CategoryTelecom`, `CategoryLossless`, `ErrorSoft`, `ErrorLabel`, `SuccessSoft`, `TextOnBrightAccent`) are defined directly on `AppTheme` and forwarded through `AppColors`.
+  - `HomeCss.razor` contains zero hardcoded `#hex` or `rgba(...)` literals; translucent tokens use built-in `Microsoft.Maui.Graphics.Color.WithAlpha(...).ToRgbaHex(true)` plus `AppStyles.GetShadow`/`Scrim`.
+- **Core Primitives vs Upper-Layer Controls:**
+  - `UI/Elements/Core/` holds minimal general-purpose primitives: `CoreButton`, `CoreInput`, `CoreSelect`, `CoreSlider` (+ `CoreSliderCss`, horizontal/vertical), `CoreCheckBox` (+ `CoreCheckBoxCss`), `CoreModal`, `CorePopup`, and `CoreTooltip`.
+  - Desktop studio buttons needing right-click context menus, middle-click actions, mouse-wheel scrubbing, double-click resets, or click-propagation control are built on top of `CoreElement` + `CoreButtonClasses` + `CoreButtonCss` + `CoreTooltip` in **`UI/Elements/Buttons/StudioButton.razor`**, leaving `CoreButton` lean and focused.
+  - High-frequency `<Virtualize>` track-row micro-buttons and clickable list/card rows (`mcp-pal-item`, `mcp-lrc-row`, `mcp-stat-box`) intentionally remain lightweight HTML buttons for virtualization performance and semantic clarity.
+- **Modular Page & Service Boundaries:**
+  - Stateless track search/operator evaluation (`fmt:`, `cat:`, `r>=`, `dur>`, `size<`, `age<`, `has:sidecar`, `#tag`, exclusions) is isolated in `MainProject/Services/Playlists/TrackSearchService.cs`.
+  - `Home` code-behind is split across five cohesive partial files by responsibility: `Home.razor.cs` (lifecycle, window/drag bridge, action dispatcher, reactive subscriptions, `RunUiBoundaryAsync`), `Home.ContextMenus.razor.cs`, `Home.StudioAudio.razor.cs`, `Home.PlaylistActions.razor.cs`, and `Home.HotkeysAndPalette.razor.cs`.
+  - Legacy `LibraryService.cs` is excluded from compilation (`<Compile Remove>` in `MainProject.csproj`); MyCoolPlayer is strictly playlist-centric with zero background library scanners.
+- **CSharpProgram Infrastructure Standards:**
+  - `MauiProgram.cs` verifies `ApplicationServices.Initialize().Succeeded` before continuing startup.
+  - Both `MainProject/GlobalUsings.cs` and `MyCoolPlayer/GlobalUsings.cs` import `global using static Logger;` so every logging class uses local `const bool IsLogEnabled = true;` with direct `Log(..., isRun: IsLogEnabled)`.
+  - Zero empty `catch {}` blocks remain across `MainProject` and `MyCoolPlayer/Platforms/Windows`.
+  - Top-level UI file/export/import actions pass through `Home.RunUiBoundaryAsync` (`ExceptionBoundary.RunSafelyAsync`) to log and present clean localized toast errors without dropping the UI circuit.
+  - `Strings.cs` (Turkish default) and `lang.en.xml` (English) maintain 100% key and placeholder parity, covering panels, modals, settings, error toasts, and native Windows tray menus.

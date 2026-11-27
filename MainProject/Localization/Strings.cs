@@ -122,4 +122,16 @@ public static class Strings
     public static string MinimizeToTrayLabel = "Küçültürken sistem tepsisine (Tray) gizle";
     public static string HideToTrayLabel = "Sistem Tepsisine Gizle";
     public static string SkipSilenceLabel = "Parça sonu sessizliği atla (ölü sessizlikte sonrakine geç)";
+    public static string ShowWindowsLabel = "Pencereleri Göster";
+    public static string ExitLabel = "Çıkış";
+    public static string NextTrackLabel = "Sonraki Parça";
+    public static string PreviousTrackLabel = "Önceki Parça";
+    public static string BrowseAndRepair = "Klasör Seç & Ara...";
+    public static string StatsTitleFormat = "{0} · İstatistikler";
+    public static string LibraryOverviewTitle = "Kütüphane & Dinleme Özeti";
+    public static string PlaybackHistoryTitleFormat = "Son Çalınanlar Geçmişi ({0})";
+    public static string UpNextQueueTitleFormat = "Sıradaki Çal Kuyruğu ({0})";
+    public static string EditTitleArtistTitle = "Başlık & Sanatçı Düzenle";
+    public static string NamedBookmarkTitleFormat = "İsimli Yer İmi · {0}";
+    public static string OperationFailedFormat = "İşlem başarısız ({0}): {1}";
 }
