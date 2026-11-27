@@ -70,14 +70,16 @@
             {
                 <button type="button" class="mcp-status-pill queue" title="@BuildUpNextTooltip()"
                         @onclick="@(() => UpNextModalOpen = true)"
+                        @onmouseup="OnUpNextPillAuxClick"
                         @oncontextmenu:preventDefault="true"
                         @oncontextmenu:stopPropagation="true"
                         @oncontextmenu="@(e => OpenUpNextContextMenu(e))">Q:@AudioEngine.UpNextQueue.Count</button>
             }
             @if (AudioEngine.LoopA is { } shLa)
             {
-                <button type="button" class="mcp-ab-chip" title="Sol Tık: A noktasına sar · Tekerlek: ±2 sn · Shift+Tekerlek: ×2/÷2 · Sağ Tık: Temizle"
+                <button type="button" class="mcp-ab-chip" title="Sol Tık: A noktasına sar · Tekerlek: ±2 sn · Shift+Tekerlek: ×2/÷2 · Orta/Sağ Tık: Temizle"
                         @onclick="@(() => AudioEngine.Seek(shLa))"
+                        @onmouseup="OnAbChipAuxClick"
                         @onwheel="OnAbChipWheel"
                         @onwheel:preventDefault="true"
                         @onwheel:stopPropagation="true"
@@ -716,8 +718,8 @@
                             double sec = bm.Seconds;
                             string lbl = bm.Label;
                             <span class="mcp-bm-chip">
-                                <button type="button" class="mcp-bm-go" title="@TrackItem.FormatTime(TimeSpan.FromSeconds(sec)) konumundan başlat · Sağ Tık: A–B &amp; Menü"
-                                        @onclick="@(() => PlayTrackAtBookmarkAsync(tr, sec, lbl))"
+                                <button type="button" class="mcp-bm-go" title="@TrackItem.FormatTime(TimeSpan.FromSeconds(sec)) konumundan başlat · Shift+Tık: A–B döngüsü kur · Sağ Tık: Menü"
+                                        @onclick="@(e => OnInspectorBookmarkClickAsync(e, tr, capBm))"
                                         @oncontextmenu:preventDefault="true"
                                         @oncontextmenu:stopPropagation="true"
                                         @oncontextmenu="@(e => OpenCueBookmarkContextMenu(e, tr, capBm))">⚑ @lbl</button>
@@ -1198,6 +1200,7 @@
                             <button type="button" class="mcp-status-pill queue"
                                     title="@BuildUpNextTooltip()"
                                     @onclick="@(() => UpNextModalOpen = true)"
+                                    @onmouseup="OnUpNextPillAuxClick"
                                     @oncontextmenu:preventDefault="true"
                                     @oncontextmenu:stopPropagation="true"
                                     @oncontextmenu="@(e => OpenUpNextContextMenu(e))">Q:@AudioEngine.UpNextQueue.Count</button>

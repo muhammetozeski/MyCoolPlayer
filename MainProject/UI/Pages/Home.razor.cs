@@ -911,6 +911,7 @@ public partial class Home
             }, danger: true));
         }
         items.Add(ContextMenuItem.Cmd("Klasörde Göster", () => WindowHostBridge.OpenInExplorer?.Invoke(track.FilePath)));
+        items.Add(ContextMenuItem.Cmd("Klasördeki Tüm Müzikleri Aktif Listeye Ekle", () => AddTrackFolderToActivePlaylist(track), disabled: ActivePlaylist is null || string.IsNullOrWhiteSpace(Path.GetDirectoryName(track.FilePath))));
         items.Add(ContextMenuItem.Sep());
         items.Add(ContextMenuItem.Cmd("Tümünü Seç", () => { PlaylistService.SelectAllTracks(FilteredTracks); ShowToast($"{FilteredTracks.Count} parça seçildi"); }, "Ctrl+A"));
         items.Add(ContextMenuItem.Cmd("Seçimi Tersine Çevir", () => { int n = PlaylistService.InvertTrackSelection(FilteredTracks); ShowToast($"{n} parça seçildi"); }));
@@ -1146,6 +1147,7 @@ public partial class Home
         items.Add(ContextMenuItem.Sep());
         items.Add(ContextMenuItem.Cmd("Parça Adını Kopyala", CopyCurrentTrackTitle));
         items.Add(ContextMenuItem.Cmd("Klasörde Göster", () => WindowHostBridge.OpenInExplorer?.Invoke(cur.FilePath)));
+        items.Add(ContextMenuItem.Cmd("Klasördeki Tüm Müzikleri Aktif Listeye Ekle", () => AddTrackFolderToActivePlaylist(cur), disabled: ActivePlaylist is null || string.IsNullOrWhiteSpace(Path.GetDirectoryName(cur.FilePath))));
         items.Add(ContextMenuItem.Cmd("Dosya Yolunu Kopyala", () => { WindowHostBridge.CopyTextToClipboard?.Invoke(cur.FilePath); ShowToast("Yol kopyalandı"); }));
         items.Add(ContextMenuItem.Sep());
         items.Add(ContextMenuItem.CmdAsync("Aktif Listeden Kaldır & Sonrakine Geç", RemoveCurrentTrackAndPlayNextAsync, "Ctrl+Del", danger: true, disabled: ActivePlaylist is null));
@@ -1691,6 +1693,7 @@ public partial class Home
             new("KOMUT", Strings.BatchStampGuidLabel, "Tüm playlistlerde ⧇ ADS + Comment damgala", BatchStampAllPlaylistsAsync),
             new("KOMUT", "Aktif Playlist Süre & Sanatçı Tara", "Eksik süre ve sanatçı etiketlerini doldur", EnrichActivePlaylistMetadataAsync),
             new("KOMUT", "Listedeki Klasörlerden Yeni Müzikleri Tara", "Aktif playlist klasörlerindeki yeni dosyaları listeye ekle", () => ActivePlaylist is { } ap ? ScanNewFilesInPlaylistFoldersAsync(ap) : Task.CompletedTask),
+            new("KOMUT", "Çalan Parçanın Klasörünü Aktif Listeye Ekle", "Çalan veya seçili parçanın klasöründeki tüm müzikleri aktif playliste ekle", () => { AddTrackFolderToActivePlaylist(AudioEngine.CurrentTrack ?? SelectedTrack); return Task.CompletedTask; }),
             new("KOMUT", "Çalan Parçayı Listeden Kaldır & Sonrakine Geç", "Aktif playlistten çıkarıp hemen sonraki parçaya geç (Ctrl+Del / Ctrl+Z)", RemoveCurrentTrackAndPlayNextAsync),
             new("KOMUT", Strings.BackupWorkspaceLabel, "Playlist + GUID + Düzen .zip yedeği", () => { CreateWorkspaceBackupZip(); return Task.CompletedTask; }),
             new("KOMUT", "Keygen Tracker Penceresi", "Aç / Gizle", () => { ToggleWindow(LayoutService.PanelTracker); return Task.CompletedTask; }),
@@ -3251,6 +3254,61 @@ public partial class Home
     {
         if (e.Button == 1 && AudioEngine.CurrentTrack is { } cur)
             OpenTrackInspector(cur);
+    }
+
+    async Task OnUpNextPillAuxClick(MouseEventArgs e)
+    {
+        if (e.Button == 1 && AudioEngine.UpNextQueue.Count > 0)
+            await AudioEngine.NextAsync();
+    }
+
+    void OnAbChipAuxClick(MouseEventArgs e)
+    {
+        if (e.Button == 1 && AudioEngine.LoopA is not null)
+        {
+            AudioEngine.ClearAbLoop();
+            ShowToast("A-B döngüsü temizlendi");
+        }
+    }
+
+    async Task OnInspectorBookmarkClickAsync(MouseEventArgs e, TrackItem tr, TrackCueBookmark bm)
+    {
+        if (e.ShiftKey)
+        {
+            bool isSame = AudioEngine.CurrentTrack is { } cur &&
+                string.Equals(cur.FilePath, tr.FilePath, StringComparison.OrdinalIgnoreCase);
+            if (!isSame)
+                await PlayTrackFromActivePlaylistAsync(tr);
+            var ordered = tr.Bookmarks.OrderBy(b => b.Seconds).ToList();
+            var nextBm = ordered.FirstOrDefault(b => b.Seconds > bm.Seconds + 0.5);
+            double endSec = nextBm?.Seconds ?? Math.Min(bm.Seconds + 10.0, AudioEngine.Duration.TotalSeconds > 1 ? AudioEngine.Duration.TotalSeconds : bm.Seconds + 10.0);
+            if (endSec > bm.Seconds + 0.3)
+            {
+                AudioEngine.SetAbLoopRange(TimeSpan.FromSeconds(bm.Seconds), TimeSpan.FromSeconds(endSec));
+                ShowToast($"A-B: {TrackItem.FormatTime(TimeSpan.FromSeconds(bm.Seconds))} – {TrackItem.FormatTime(TimeSpan.FromSeconds(endSec))}");
+                return;
+            }
+        }
+        await PlayTrackAtBookmarkAsync(tr, bm.Seconds, bm.Label);
+    }
+
+    void AddTrackFolderToActivePlaylist(TrackItem? track)
+    {
+        if (track is null || ActivePlaylist is not { } pl) { ShowToast("Aktif playlist veya parça yok"); return; }
+        string? dir = Path.GetDirectoryName(track.FilePath);
+        if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir)) { ShowToast("Parça klasörü bulunamadı"); return; }
+        List<TrackItem> found = [];
+        try
+        {
+            foreach (string f in Directory.EnumerateFiles(dir))
+            {
+                if (FormatCatalog.IsSupportedAudioFile(f))
+                    found.Add(TrackItem.FromFilePath(f));
+            }
+        }
+        catch { }
+        int added = found.Count > 0 ? PlaylistService.AddTracks(pl, found, preventDuplicates: true) : 0;
+        ShowToast(added > 0 ? $"'{Path.GetFileName(dir)}' klasöründen {added} yeni parça eklendi" : $"'{Path.GetFileName(dir)}' klasöründeki tüm parçalar zaten listede");
     }
 
     void AddUpNextToActivePlaylist()
