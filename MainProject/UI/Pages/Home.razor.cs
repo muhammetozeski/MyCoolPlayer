@@ -599,6 +599,14 @@ public partial class Home
             ContextMenuItem.CmdAsync("Klasördeki Playlistleri Toplu İçe Aktar...", ImportPlaylistsFromFolderAsync),
             ContextMenuItem.Cmd("Kütüphane & Dinleme Özeti...", OpenLibraryOverviewModal),
             ContextMenuItem.Sep(),
+            ContextMenuItem.Section("Hızlı Akıllı Liste Oluştur"),
+            ContextMenuItem.Cmd("★4+ Favori Seçkim", () => CreateSmartPlaylistFromMenu("top-rated")),
+            ContextMenuItem.Cmd("Keygen Koleksiyonu", () => CreateSmartPlaylistFromMenu("keygen")),
+            ContextMenuItem.Cmd("Retro & Demoscene Seçkisi", () => CreateSmartPlaylistFromMenu("retro")),
+            ContextMenuItem.Cmd("Hiç Dinlenmemişler", () => CreateSmartPlaylistFromMenu("unplayed")),
+            ContextMenuItem.Cmd("Kısa Parçalar (< 2 dk)", () => CreateSmartPlaylistFromMenu("short")),
+            ContextMenuItem.Cmd("Kayıpsız Arşiv (FLAC/WAV)", () => CreateSmartPlaylistFromMenu("lossless")),
+            ContextMenuItem.Sep(),
             ContextMenuItem.Section("Playlistleri Sırala"),
             ContextMenuItem.Cmd("Kısayol [1–9] Üstte", () => { PlaylistService.SortPlaylists("hotkey"); ShowToast("Playlistler kısayol sırasına dizildi"); }),
             ContextMenuItem.Cmd("Ada Göre (A–Z)", () => { PlaylistService.SortPlaylists("name-asc"); ShowToast("Playlistler A–Z sıralandı"); }),
@@ -3077,9 +3085,29 @@ public partial class Home
         ShowToast($"Sonraki: {track.DisplayTitle}");
     }
 
+    void OnPlaylistSlotWheel(WheelEventArgs e, PlaylistDocument pl)
+    {
+        int cur = pl.HotkeySlot ?? 0; // 0 = unset, 1..9 = slot
+        int next = (cur + (e.DeltaY < 0 ? 1 : -1) + 10) % 10;
+        PlaylistService.SetHotkeySlot(pl, next == 0 ? null : next);
+        ShowToast(next == 0 ? $"'{pl.Name}' kısayolu kaldırıldı" : $"'{pl.Name}' → [{next}] tuşuna atandı");
+    }
+
     void OnPlaylistRowAuxClick(MouseEventArgs e, PlaylistDocument pl)
     {
         if (e.Button != 1) return;
+        if (e.ShiftKey)
+        {
+            if (pl.Tracks.Count == 0) { ShowToast($"'{pl.Name}' boş"); return; }
+            AudioEngine.EnqueueUpNextRange(pl.Tracks);
+            ShowToast($"'{pl.Name}' ({pl.Tracks.Count} parça) kuyruğa eklendi");
+            return;
+        }
+        if (AudioEngine.CurrentTrack is null && SelectedTrack is null && pl.Tracks.Count > 0)
+        {
+            _ = PlayPlaylistFromStartAsync(pl);
+            return;
+        }
         QuickAddCurrentToPlaylist(pl);
     }
 

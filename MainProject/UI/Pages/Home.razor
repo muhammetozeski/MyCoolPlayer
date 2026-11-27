@@ -817,11 +817,11 @@
         <span class="mcp-fmt-tag">F1</span>
     </div>
     <div class="mcp-sc-grid">
-        <div class="mcp-sc-item"><kbd>Space</kbd><span>Oynat / Duraklat</span></div>
+        <div class="mcp-sc-item"><kbd>Space / F2</kbd><span>Oynat · Liste adlandır</span></div>
         <div class="mcp-sc-item"><kbd>1 – 9</kbd><span>Çalan/seçiliyi listeye ekle</span></div>
         <div class="mcp-sc-item"><kbd>Ctrl+1..5</kbd><span>Parçaya ★1–★5 puan ver</span></div>
-        <div class="mcp-sc-item"><kbd>Ctrl+K</kbd><span>Komut &amp; Parça Paleti</span></div>
-        <div class="mcp-sc-item"><kbd>Ctrl+H</kbd><span>Son Çalınanlar (60)</span></div>
+        <div class="mcp-sc-item"><kbd>Ctrl+K / H</kbd><span>Palet · Son Çalınanlar (60)</span></div>
+        <div class="mcp-sc-item"><kbd>T / X / V / ⇧S</kbd><span>Tracker · EQ · Görsel · Şerit</span></div>
         <div class="mcp-sc-item"><kbd>B / , / .</kbd><span>Yer imi (+Shift) / Atla</span></div>
         <div class="mcp-sc-item"><kbd>[ / ] / \</kbd><span>A-B döngüsü A / B / Sil</span></div>
         <div class="mcp-sc-item"><kbd>←→ / Shift+↑↓</kbd><span>Sar (±5/30s) · Hız ±0.05x</span></div>
@@ -831,7 +831,7 @@
         <div class="mcp-sc-item"><kbd>Q / Shift+Q</kbd><span>Kuyruk / Yönetici modalı</span></div>
         <div class="mcp-sc-item"><kbd>I / Alt+Enter / E</kbd><span>Bilgi / Toplu #etiket notu</span></div>
         <div class="mcp-sc-item"><kbd>G / R / Ctrl+F</kbd><span>Odak / Keşif / Listede ara</span></div>
-        <div class="mcp-sc-item"><kbd>Orta Tık</kbd><span>Parça: Sonraki · Liste: Ekle</span></div>
+        <div class="mcp-sc-item"><kbd>Orta Tık</kbd><span>Parça: Sonraki · Liste: Ekle/Kuyruk</span></div>
         <div class="mcp-sc-item"><kbd>Alt+Sürükle</kbd><span>Herhangi bir butonu kopyala</span></div>
     </div>
     <div class="mcp-dialog-acts">
@@ -1264,9 +1264,12 @@
                          @oncontextmenu="@(e => OpenPlaylistContextMenu(e, pl))">
                         <button type="button"
                                 class="mcp-slot @(pl.HotkeySlot.HasValue ? "set" : "")"
-                                title="Sol Tık: Sıradaki slot · Sağ Tık: 1–9 doğrudan seç"
+                                title="Sol Tık / Tekerlek: 1–9 slot · Sağ Tık: Doğrudan seç"
                                 @onclick:stopPropagation="true"
                                 @onclick="@(() => CycleHotkeySlot(pl))"
+                                @onwheel="@(e => OnPlaylistSlotWheel(e, pl))"
+                                @onwheel:preventDefault="true"
+                                @onwheel:stopPropagation="true"
                                 @oncontextmenu:preventDefault="true"
                                 @oncontextmenu:stopPropagation="true"
                                 @oncontextmenu="@(e => OpenHotkeySlotContextMenu(e, pl))">
@@ -1302,7 +1305,7 @@
         <div class="mcp-col">
             <div class="mcp-toolbar tracks-tb">
                 <div class="mcp-search-box"
-                     title="Ara veya sağ tıkla operatör ekle: fmt:xm  r>=4  dur>3m  pc>=3  has:bm  has:note  has:gain  unplayed  -hariç"
+                     title="Ara veya sağ tıkla operatör ekle: fmt:xm  cat:keygen  r>=4  dur>3m  size<200kb  age<7d  pc>=3  has:bm  has:note  has:gain  -has:artist  missing  unplayed"
                      @oncontextmenu:preventDefault="true"
                      @oncontextmenu:stopPropagation="true"
                      @oncontextmenu="OpenSearchOperatorsContextMenu">
