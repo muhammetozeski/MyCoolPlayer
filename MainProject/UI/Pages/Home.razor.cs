@@ -889,6 +889,7 @@ public partial class Home
             ContextMenuItem.Cmd("Sırayı Tersine Çevir", () => { PlaylistService.SortTracks(pl, "reverse"); ShowToast("Liste sırası tersine çevrildi (Ctrl+Z)"); }),
             ContextMenuItem.Cmd("Yinelenenleri Temizle", () => { int n = PlaylistService.RemoveDuplicates(pl); ShowToast(n > 0 ? $"{n} yinelenen kaldırıldı" : "Yinelenen yok"); }),
             ContextMenuItem.Cmd("Dosya Adından Sanatçı - Başlık Ayrıştır", () => { int c = PlaylistService.ParseArtistsFromFilenames(pl); ShowToast(c > 0 ? $"{c} parçada Sanatçı & Başlık ayrıştırıldı (Ctrl+Z)" : "Ayrıştırılacak 'Sanatçı - Başlık' bulunamadı"); }),
+            ContextMenuItem.Cmd("Tüm Parçalara #Etiket / Not Ekle...", () => StartBatchEditTrackNotes(pl.Tracks.ToList()), disabled: pl.Tracks.Count == 0),
             ContextMenuItem.CmdAsync("Etiketleri & Süreleri Yenile", () => RefreshPlaylistMetadataAsync(pl), disabled: pl.Tracks.Count == 0),
             ContextMenuItem.Cmd("Olası Kopyaları Bul (Benzer Ad)", () => { var d = PlaylistService.CreateProbableDuplicatesPlaylist(pl); if (d is not null) { PlaylistService.SetActivePlaylist(d); ShowToast($"{d.Tracks.Count} olası kopya listelendi"); } else ShowToast("Olası benzer kopya bulunamadı"); }),
             ContextMenuItem.Cmd("Eksik Parçaları Temizle", () => { int r = PlaylistService.RemoveMissingTracks(pl); ShowToast(r > 0 ? $"{r} eksik kaldırıldı" : "Eksik yok"); }),
@@ -3526,6 +3527,14 @@ public partial class Home
         WindowHostBridge.OpenInExplorer?.Invoke(target);
     }
 
+    void OnSubsongWheel(WheelEventArgs e)
+    {
+        if (AudioEngine.SubsongCount <= 1) return;
+        int delta = e.DeltaY < 0 ? -1 : 1;
+        AudioEngine.StepSubsong(delta);
+        ShowToast($"Alt-parça: {AudioEngine.CurrentSubsong + 1}/{AudioEngine.SubsongCount}");
+    }
+
     void OpenSubsongPickerMenu(MouseEventArgs e)
     {
         int total = AudioEngine.SubsongCount;
@@ -4114,10 +4123,12 @@ public partial class Home
                 break;
             case "ArrowRight":
                 if (InspectedTrack is not null) StepInspectedTrack(+1);
+                else if (ctrl) await NextTrackAsync();
                 else AudioEngine.Seek(AudioEngine.Position + TimeSpan.FromSeconds(shift ? 30 : 5));
                 break;
             case "ArrowLeft":
                 if (InspectedTrack is not null) StepInspectedTrack(-1);
+                else if (ctrl) await PreviousTrackAsync();
                 else AudioEngine.Seek(AudioEngine.Position - TimeSpan.FromSeconds(shift ? 30 : 5));
                 break;
             case "ArrowUp":
@@ -4128,6 +4139,11 @@ public partial class Home
                     ApplicationServices.SaveSettings();
                     ShowToast($"Hız: {AudioEngine.PlaybackSpeed:0.##}x");
                 }
+                else if (ctrl)
+                {
+                    AudioEngine.Volume += 0.01f;
+                    ShowToast($"Ses: {(int)Math.Round(AudioEngine.Volume * 100)}%");
+                }
                 else AudioEngine.Volume += 0.05f;
                 break;
             case "ArrowDown":
@@ -4137,6 +4153,11 @@ public partial class Home
                     AppSettings.PlaybackSpeed.Value = AudioEngine.PlaybackSpeed;
                     ApplicationServices.SaveSettings();
                     ShowToast($"Hız: {AudioEngine.PlaybackSpeed:0.##}x");
+                }
+                else if (ctrl)
+                {
+                    AudioEngine.Volume -= 0.01f;
+                    ShowToast($"Ses: {(int)Math.Round(AudioEngine.Volume * 100)}%");
                 }
                 else AudioEngine.Volume -= 0.05f;
                 break;
