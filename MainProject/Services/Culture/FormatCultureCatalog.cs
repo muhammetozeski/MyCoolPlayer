@@ -1,7 +1,10 @@
 using System.Globalization;
 using System.Reflection;
 using System.Text.Json;
+using MyCoolPlayer.MainProject.DataModels;
+using MyCoolPlayer.MainProject.Services.Audio;
 using MyCoolPlayer.MainProject.Services.Audio.Capabilities;
+using MyCoolPlayer.MainProject.Services.Playlists;
 
 namespace MyCoolPlayer.MainProject.Services.Culture;
 
@@ -162,6 +165,162 @@ public static class FormatCultureCatalog
             humanOriginal,
             humanPcm,
             headline);
+    }
+
+    /// <summary>
+    /// Builds a complete <see cref="CulturePanelViewModel"/> by combining the embedded format encyclopedia,
+    /// live decoder metadata, compression statistics, extracted demoscene notes, and sibling NFO release art.
+    /// </summary>
+    /// <param name="track">Currently loaded track item, or null when idle.</param>
+    /// <param name="liveMetadata">Optional live metadata snapshot returned by the active decoder.</param>
+    /// <param name="activeComment">Optional fallback embedded comment string.</param>
+    /// <param name="duration">Reported track duration used for uncompressed PCM size comparison.</param>
+    /// <param name="richTracker">Optional rich tracker snapshot providing uncapped instrument names.</param>
+    /// <param name="languageCode">Optional language override (<c>tr</c> or <c>en</c>); defaults to <see cref="LocManager.Current"/>.</param>
+    /// <returns>Aggregated presentation model for the Culture panel, or null when no track or metadata is active.</returns>
+    public static CulturePanelViewModel? BuildCultureViewModel(
+        TrackItem? track,
+        RichCultureSnapshot? liveMetadata,
+        string? activeComment,
+        TimeSpan duration,
+        TrackerRichSnapshot? richTracker = null,
+        string? languageCode = null)
+    {
+        if (track is null && liveMetadata is null)
+            return null;
+
+        string ext = track?.Extension ?? string.Empty;
+        string formatKey = !string.IsNullOrWhiteSpace(liveMetadata?.FormatKey)
+            ? liveMetadata.FormatKey.Trim().ToLowerInvariant()
+            : ext.Trim().TrimStart('.').ToLowerInvariant();
+
+        FormatCultureEntry? encyclopedia = !string.IsNullOrWhiteSpace(liveMetadata?.FormatKey)
+            ? GetByFormatKey(liveMetadata.FormatKey, languageCode) ?? GetByExtension(ext, languageCode)
+            : GetByExtension(ext, languageCode);
+
+        if (string.IsNullOrWhiteSpace(formatKey) && encyclopedia is not null)
+            formatKey = encyclopedia.FormatKey;
+
+        CompressionMiracleSummary? compression = null;
+        if (liveMetadata?.Compression is { } liveStats)
+        {
+            compression = BuildCompressionMiracle(liveStats, languageCode);
+        }
+        else
+        {
+            long fileBytes = liveMetadata is { OriginalFileBytes: > 0 }
+                ? liveMetadata.OriginalFileBytes
+                : (track is not null ? TrackSearchService.TryGetFileSize(track) : -1L);
+            if (fileBytes > 0)
+            {
+                int pcmRate = liveMetadata is { DecodedPcmBytesPerSecond: > 0 }
+                    ? liveMetadata.DecodedPcmBytesPerSecond
+                    : DefaultPcmBytesPerSecond;
+                compression = BuildCompressionMiracle(
+                    new CompressionStats(fileBytes, fileBytes, duration, pcmRate),
+                    languageCode);
+            }
+        }
+
+        DemosceneNotepadData? notepad = ExtractDemosceneNotepad(liveMetadata, activeComment, richTracker);
+
+        string? nfoName = null;
+        string? nfoText = null;
+        if (track is not null && !string.IsNullOrWhiteSpace(track.FilePath))
+            TrackSidecarService.TryLoadSiblingNfo(track.FilePath, out nfoName, out nfoText);
+
+        string trackTitle = !string.IsNullOrWhiteSpace(liveMetadata?.Title)
+            ? liveMetadata.Title
+            : (track?.DisplayTitle ?? string.Empty);
+
+        return new CulturePanelViewModel(
+            TrackTitle: trackTitle,
+            FormatKey: formatKey,
+            Encyclopedia: encyclopedia,
+            LiveMetadata: liveMetadata,
+            Compression: compression,
+            Notepad: notepad,
+            SidecarNfoText: nfoText,
+            SidecarNfoName: nfoName);
+    }
+
+    static DemosceneNotepadData? ExtractDemosceneNotepad(
+        RichCultureSnapshot? liveMetadata,
+        string? activeComment,
+        TrackerRichSnapshot? richTracker)
+    {
+        string? songMessage = !string.IsNullOrWhiteSpace(richTracker?.EmbeddedComments)
+            ? richTracker.EmbeddedComments
+            : activeComment;
+
+        IEnumerable<string>? instruments = null;
+        IEnumerable<string>? samples = null;
+
+        if (richTracker is { Instruments.Count: > 0 })
+        {
+            bool hasInstrumentSection = liveMetadata?.Sections.Any(
+                static s => s.Title.StartsWith("Instruments", StringComparison.OrdinalIgnoreCase)) == true;
+            bool isSampleOnlyFallback = !hasInstrumentSection
+                && richTracker.Instruments.All(static inst => inst.SampleCount == 1);
+
+            if (isSampleOnlyFallback)
+            {
+                samples = richTracker.Instruments.Select(static inst => inst.Name);
+            }
+            else
+            {
+                instruments = richTracker.Instruments.Select(static inst => inst.Name);
+                samples = FindSectionLinesWithoutSlotPrefix(liveMetadata, "Samples");
+            }
+
+            return DemosceneNoteExtractor.Extract(songMessage: songMessage, instrumentNames: instruments, sampleNames: samples);
+        }
+
+        if (liveMetadata is { DemosceneNotes.Count: > 0 })
+        {
+            List<string> cleanedNotes = new(liveMetadata.DemosceneNotes.Count);
+            foreach (string raw in liveMetadata.DemosceneNotes)
+                cleanedNotes.Add(StripSlotIndexPrefix(raw));
+
+            string? msgForNonTracker = string.IsNullOrWhiteSpace(songMessage) ? null : songMessage;
+            if (msgForNonTracker is not null && cleanedNotes.Any(l => !string.IsNullOrWhiteSpace(l) && msgForNonTracker.Contains(l.Trim(), StringComparison.Ordinal)))
+                msgForNonTracker = null;
+            return DemosceneNoteExtractor.Extract(songMessage: msgForNonTracker, instrumentNames: cleanedNotes);
+        }
+
+        instruments = FindSectionLinesWithoutSlotPrefix(liveMetadata, "Instruments");
+        samples = FindSectionLinesWithoutSlotPrefix(liveMetadata, "Samples");
+        return DemosceneNoteExtractor.Extract(songMessage: songMessage, instrumentNames: instruments, sampleNames: samples);
+    }
+
+    static IEnumerable<string>? FindSectionLinesWithoutSlotPrefix(RichCultureSnapshot? liveMetadata, string titlePrefix)
+    {
+        if (liveMetadata is not { Sections.Count: > 0 })
+            return null;
+
+        foreach (CultureSection section in liveMetadata.Sections)
+        {
+            if (section.Lines.Count == 0) continue;
+            if (section.Title.StartsWith(titlePrefix, StringComparison.OrdinalIgnoreCase))
+                return section.Lines.Select(static line => StripSlotIndexPrefix(line));
+        }
+
+        return null;
+    }
+
+    static string StripSlotIndexPrefix(string? line)
+    {
+        if (string.IsNullOrEmpty(line))
+            return string.Empty;
+
+        int digits = 0;
+        while (digits < line.Length && digits < 3 && char.IsAsciiDigit(line[digits]))
+            digits++;
+
+        if (digits > 0 && digits + 1 < line.Length && line[digits] == ' ' && line[digits + 1] == ' ')
+            return line[(digits + 2)..];
+
+        return line;
     }
 
     #endregion

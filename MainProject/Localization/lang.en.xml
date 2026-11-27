@@ -216,4 +216,6 @@
   <s name="VizCorrscope">Channel Scope</s>
   <s name="VizPhaseModeDelay">Delay (x, x-τ)</s>
   <s name="VizPhaseModeDerivative">Derivative (x, x')</s>
+  <s name="VizPhaseModeStereoXy">Stereo XY (L, R)</s>
+  <s name="VizCorrscopeHint">Left Click: Mute · Right Click: Solo</s>
 </strings>

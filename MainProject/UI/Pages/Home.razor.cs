@@ -6,7 +6,9 @@ using MyCoolPlayer.MainProject.UI.Components;
 using MyCoolPlayer.MainProject.DataModels;
 using MyCoolPlayer.MainProject.Events;
 using MyCoolPlayer.MainProject.Services.Audio;
+using MyCoolPlayer.MainProject.Services.Audio.Capabilities;
 using MyCoolPlayer.MainProject.Services.Audio.Decoders;
+using MyCoolPlayer.MainProject.Services.Culture;
 using MyCoolPlayer.MainProject.Services.Identity;
 using MyCoolPlayer.MainProject.Services.Layout;
 using MyCoolPlayer.MainProject.Services.Platform;
@@ -26,6 +28,15 @@ public partial class Home
     const bool IsLogEnabled = true;
     const string WindowDialogPanelClass = "WindowDialogPanel";
     const string WindowDialogScrollClass = "WindowDialogScroll";
+    const string ChipLabCanvasToolbarClass = "ChipLabCanvasToolbar";
+    const string ChipLabModeGroupClass = "ChipLabModeGroup";
+    const string ChipLabModeButtonClass = "ChipLabModeButton";
+    const string ChipLabVariantButtonClass = "ChipLabVariantButton";
+    const string ChipLabModeButtonActiveClass = "ChipLabModeButtonActive";
+    const string ChipLabCanvasHintClass = "ChipLabCanvasHint";
+    const string ChipLabCanvasStageClass = "ChipLabCanvasStage";
+    const string ChipLabCanvasElementClass = "ChipLabCanvasElement";
+    const int ScopeSampleWindow = 512;
     readonly record struct IndexedTrack(int Index, TrackItem Track);
 
     sealed class ContextMenuState
@@ -69,7 +80,24 @@ public partial class Home
         ("DualStudio", () => Strings.VizDualStudio),
         ("Spectrogram", () => Strings.VizSpectrogram),
         ("PhaseScope", () => "Faz"),
-        ("StereoScope", () => "L/R")
+        ("StereoScope", () => "L/R"),
+        ("phase-attractor", static () => Strings.VizPhaseAttractor),
+        ("polar-wave", static () => Strings.VizPolarWave),
+        ("corrscope", static () => Strings.VizCorrscope)
+    ];
+
+    static readonly (string Id, Func<string> Label)[] ChipLabCanvasModes =
+    [
+        ("phase-attractor", static () => Strings.VizPhaseAttractor),
+        ("polar-wave", static () => Strings.VizPolarWave),
+        ("corrscope", static () => Strings.VizCorrscope)
+    ];
+
+    static readonly (string Id, Func<string> Label)[] ChipLabPhaseVariants =
+    [
+        ("delay", static () => Strings.VizPhaseModeDelay),
+        ("derivative", static () => Strings.VizPhaseModeDerivative),
+        ("stereo-xy", static () => Strings.VizPhaseModeStereoXy)
     ];
 
     PlaylistDocument? ActivePlaylist => PlaylistService.ActivePlaylist ?? PlaylistService.Playlists.FirstOrDefault();
@@ -148,10 +176,28 @@ public partial class Home
     CancellationTokenSource? _loopCts;
     Task? _loopTask;
     CoreCanvas? VisualizerCanvas;
+    CoreCanvas? ChipLabCanvas;
     StudioSearchBox? TracksSearchBox;
     object VisualizerThemeConfig = new();
     bool _disposed;
     int _artExtractVersion;
+
+    CulturePanelViewModel? CurrentCultureModel { get; set; }
+    LoopPolicyConfig CurrentLoopPolicy { get; set; } = AudioEngine.BuildLoopPolicyFromSettings();
+    AudioEngine.LoopPolicyStateSnapshot? CurrentLoopState { get; set; }
+    string _cultureModelCacheKey = string.Empty;
+
+    IReadOnlyList<HardwareOptionSpec> LiveHardwareOptions { get; set; } = [];
+    IReadOnlyList<ChipChannelInfo> LiveChipChannels { get; set; } = [];
+    int LiveActiveVoiceCount { get; set; }
+    MathWaveTelemetrySnapshot? LiveMathTelemetry { get; set; }
+    string SelectedChipLabCanvasMode { get; set; } = "phase-attractor";
+    string SelectedChipLabPhaseVariant { get; set; } = "delay";
+    string PlayerPhaseVariant { get; set; } = "delay";
+    string _chipLabOptionsCacheKey = string.Empty;
+    bool _playerHadPerChannelScope;
+    bool _chipLabHadPerChannelScope;
+    readonly List<float[]> _scopeChannelBuffers = [];
 
     int SeekSliderValue
     {
@@ -189,11 +235,23 @@ public partial class Home
             WindowHostBridge.DebugKeyDispatched += HandleDebugKeyDispatched;
             DialogWindowState.ToastRequested += HandleToastRequested;
             ProcessStartupCommandLineArgs();
+            CurrentLoopState = AudioEngine.GetLoopPolicyState();
         }
 
         if (ActivePanelId == LayoutService.PanelTracker)
         {
             LiveTracker = AudioEngine.GetTrackerSnapshot();
+        }
+
+        if (ActivePanelId == LayoutService.PanelCulture)
+        {
+            DisplayPosition = AudioEngine.Position;
+            RefreshCultureState(forceRebuild: true);
+        }
+
+        if (ActivePanelId == LayoutService.PanelChipLab)
+        {
+            RefreshChipLabState(forceOptions: true);
         }
 
         if (ActivePanelId == LayoutService.PanelSettings)
@@ -235,7 +293,7 @@ public partial class Home
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender && ActivePanelId is LayoutService.PanelPlayer or LayoutService.PanelTracker or LayoutService.PanelSidecar)
+        if (firstRender && ActivePanelId is LayoutService.PanelPlayer or LayoutService.PanelTracker or LayoutService.PanelSidecar or LayoutService.PanelCulture or LayoutService.PanelChipLab)
         {
             _loopCts = new CancellationTokenSource();
             _loopTask = RunRealtimeLoopAsync(_loopCts.Token);
@@ -263,6 +321,7 @@ public partial class Home
         int intervalMs = ActivePanelId switch
         {
             LayoutService.PanelPlayer => 22,
+            LayoutService.PanelChipLab => 33,
             LayoutService.PanelTracker => 65,
             _ => 250
         };
@@ -282,13 +341,67 @@ public partial class Home
                     bool shouldDraw = AppSettings.VisualizerFps.Value > 30 || (tick % 2 == 0);
                     if (shouldDraw && !WindowHostBridge.IsPlayerShadeMode && VisualizerCanvas is { IsReady: true } canvas)
                     {
-                        var frame = AudioEngine.Spectrum.CaptureFrame(VisualizerSensitivity, AudioEngine.IsPlaying);
-                        await canvas.RenderFrameAsync(frame, ct);
+                        if (string.Equals(SelectedVisualizerMode, "corrscope", StringComparison.OrdinalIgnoreCase))
+                        {
+                            await PushCorrscopeOrMasterFrameAsync(canvas, isChipLab: false, ct);
+                        }
+                        else
+                        {
+                            _playerHadPerChannelScope = false;
+                            bool includeStereo = string.Equals(SelectedVisualizerMode, "phase-attractor", StringComparison.OrdinalIgnoreCase)
+                                && string.Equals(PlayerPhaseVariant, "stereo-xy", StringComparison.OrdinalIgnoreCase);
+                            var frame = AudioEngine.Spectrum.CaptureFrame(VisualizerSensitivity, AudioEngine.IsPlaying, includeStereoPhase: includeStereo);
+                            await canvas.RenderFrameAsync(frame, ct);
+                        }
                     }
                     if (tick % 8 == 0 && (AudioEngine.IsPlaying || AudioEngine.SleepTimerRemaining is not null))
                     {
                         DisplayPosition = AudioEngine.Position;
+                        CurrentLoopState = AudioEngine.GetLoopPolicyState();
                         SyncTaskbarIndicator();
+                        await InvokeAsync(StateHasChanged);
+                    }
+                }
+                else if (ActivePanelId == LayoutService.PanelChipLab)
+                {
+                    if (tick % 2 == 0)
+                        RefreshChipLabState();
+
+                    if (ChipLabCanvas is { IsReady: true } labCanvas)
+                    {
+                        if (string.Equals(SelectedChipLabCanvasMode, "corrscope", StringComparison.OrdinalIgnoreCase))
+                        {
+                            await PushCorrscopeOrMasterFrameAsync(labCanvas, isChipLab: true, ct);
+                        }
+                        else
+                        {
+                            _chipLabHadPerChannelScope = false;
+                            bool includeStereo = string.Equals(SelectedChipLabCanvasMode, "phase-attractor", StringComparison.OrdinalIgnoreCase)
+                                && string.Equals(SelectedChipLabPhaseVariant, "stereo-xy", StringComparison.OrdinalIgnoreCase);
+                            var frame = AudioEngine.Spectrum.CaptureFrame(VisualizerSensitivity, AudioEngine.IsPlaying, includeStereoPhase: includeStereo);
+                            await labCanvas.RenderFrameAsync(frame, ct);
+                        }
+                    }
+                    if (tick % 2 == 0)
+                    {
+                        await InvokeAsync(StateHasChanged);
+                    }
+                }
+                else if (ActivePanelId == LayoutService.PanelCulture)
+                {
+                    var prevLoop = CurrentLoopState;
+                    string prevCacheKey = _cultureModelCacheKey;
+                    TimeSpan prevPos = DisplayPosition;
+
+                    DisplayPosition = AudioEngine.Position;
+                    RefreshCultureState(forceRebuild: false);
+
+                    bool changed = AudioEngine.IsPlaying
+                        || prevPos != DisplayPosition
+                        || !string.Equals(prevCacheKey, _cultureModelCacheKey, StringComparison.Ordinal)
+                        || !Equals(prevLoop, CurrentLoopState);
+                    if (changed)
+                    {
                         await InvokeAsync(StateHasChanged);
                     }
                 }
@@ -326,6 +439,15 @@ public partial class Home
         success = AppColors.Success.ToRgbaHex(false),
         error = AppColors.Error.ToRgbaHex(false),
         bg = AppColors.BackgroundDeep.ToRgbaHex(false),
+        textPrimary = AppColors.TextPrimary.ToRgbaHex(false),
+        textSecondary = AppColors.TextSecondary.ToRgbaHex(false),
+        textMuted = AppColors.TextMuted.ToRgbaHex(false),
+        border = AppColors.GlassBorderDefault.ToRgbaHex(false),
+        telemetryCyan = AppColors.TelemetryCyan.ToRgbaHex(false),
+        telemetryAmber = AppColors.TelemetryAmber.ToRgbaHex(false),
+        telemetryEmerald = AppColors.TelemetryEmerald.ToRgbaHex(false),
+        telemetryMagenta = AppColors.TelemetryMagenta.ToRgbaHex(false),
+        telemetryDim = AppColors.TelemetryDim.ToRgbaHex(false),
         showPeaks = AppSettings.VisualizerPeakHold.Value
     };
 
@@ -341,6 +463,8 @@ public partial class Home
         LayoutService.PanelTracks => Strings.PanelTracksTitle,
         LayoutService.PanelTracker => Strings.PanelTrackerTitle,
         LayoutService.PanelEq => Strings.PanelEqTitle,
+        LayoutService.PanelCulture => Strings.PanelCultureTitle,
+        LayoutService.PanelChipLab => Strings.PanelChipLabTitle,
         LayoutService.PanelSettings => Strings.PanelSettingsTitle,
         LayoutService.PanelLibraryStats => ToHeaderUpper(Strings.LibraryOverviewTitle),
         LayoutService.PanelPlaylistStats => ToHeaderUpper(DialogWindowState.StatsPlaylist?.Name ?? Strings.PanelPlaylistsTitle),
@@ -369,6 +493,8 @@ public partial class Home
         LayoutService.PanelTracks => AppIcons.Music(13),
         LayoutService.PanelTracker => AppIcons.Tracker(13),
         LayoutService.PanelEq => AppIcons.Equalizer(13),
+        LayoutService.PanelCulture => AppIcons.Culture(13),
+        LayoutService.PanelChipLab => AppIcons.ChipLab(13),
         LayoutService.PanelSettings => AppIcons.Settings(13),
         LayoutService.PanelLibraryStats => AppIcons.ListMusic(13),
         LayoutService.PanelPlaylistStats => AppIcons.ListMusic(13),
@@ -461,6 +587,8 @@ public partial class Home
         "toggle-tracks" => IsWindowOpen(LayoutService.PanelTracks),
         "toggle-tracker" => IsWindowOpen(LayoutService.PanelTracker),
         "toggle-eq" => IsWindowOpen(LayoutService.PanelEq),
+        "toggle-culture" => IsWindowOpen(LayoutService.PanelCulture),
+        "toggle-chiplab" => IsWindowOpen(LayoutService.PanelChipLab),
         "always-top" => IsAlwaysOnTop,
         "settings" => IsWindowOpen(LayoutService.PanelSettings),
         "shade-mode" => WindowHostBridge.IsPlayerShadeMode,
@@ -494,6 +622,8 @@ public partial class Home
         "toggle-tracks" => RunAction(() => ToggleWindow(LayoutService.PanelTracks)),
         "toggle-tracker" => RunAction(() => ToggleWindow(LayoutService.PanelTracker)),
         "toggle-eq" => RunAction(() => ToggleWindow(LayoutService.PanelEq)),
+        "toggle-culture" => RunAction(() => ToggleWindow(LayoutService.PanelCulture)),
+        "toggle-chiplab" => RunAction(() => ToggleWindow(LayoutService.PanelChipLab)),
         "always-top" => RunAction(ToggleAlwaysOnTop),
         "settings" => RunAction(() => ToggleWindow(LayoutService.PanelSettings)),
         "shade-mode" => RunAction(TogglePlayerShadeMode),
@@ -775,12 +905,28 @@ public partial class Home
         });
     }
 
-    void HandleAudioStateChanged() => SafeUiInvoke(() => { DisplayPosition = AudioEngine.Position; SyncTaskbarIndicator(); StateHasChanged(); });
+    void HandleAudioStateChanged() => SafeUiInvoke(() =>
+    {
+        DisplayPosition = AudioEngine.Position;
+        if (ActivePanelId == LayoutService.PanelPlayer)
+            CurrentLoopState = AudioEngine.GetLoopPolicyState();
+        else if (ActivePanelId == LayoutService.PanelCulture)
+            RefreshCultureState(forceRebuild: false);
+        else if (ActivePanelId == LayoutService.PanelChipLab)
+            RefreshChipLabState(forceOptions: true);
+        SyncTaskbarIndicator();
+        StateHasChanged();
+    });
     void HandlePlaylistsChanged() => SafeUiInvoke(() => { RefreshFilteredTracks(); StateHasChanged(); });
     void HandleActiveSelectionChanged() => SafeUiInvoke(() => { ActiveTrackSortKey = string.Empty; RefreshFilteredTracks(); StateHasChanged(); });
     void HandleLayoutChanged() => SafeUiInvoke(StateHasChanged);
     void HandleOpenWindowsChanged() => SafeUiInvoke(StateHasChanged);
-    void HandleLanguageChanged() => SafeUiInvoke(StateHasChanged);
+    void HandleLanguageChanged() => SafeUiInvoke(() =>
+    {
+        if (ActivePanelId == LayoutService.PanelCulture)
+            RefreshCultureState(forceRebuild: true);
+        StateHasChanged();
+    });
     void HandleAppEvent(string name, object? _)
     {
         if (name is "OnThemeChanged" or "OnVisualizerConfigChanged")
@@ -793,7 +939,14 @@ public partial class Home
         }
         else if (name == "OnAppStateSynced")
         {
-            SafeUiInvoke(StateHasChanged);
+            SafeUiInvoke(() =>
+            {
+                CurrentLoopPolicy = AudioEngine.BuildLoopPolicyFromSettings();
+                CurrentLoopState = AudioEngine.GetLoopPolicyState();
+                if (ActivePanelId == LayoutService.PanelCulture)
+                    RefreshCultureState(forceRebuild: false);
+                StateHasChanged();
+            });
         }
     }
 

@@ -60,6 +60,14 @@ public static class AppIcons
     public static MarkupString ChevronLeft(int s = 13) => Svg(@"<polyline points=""15 18 9 12 15 6""/>", s);
     public static MarkupString ChevronRight(int s = 13) => Svg(@"<polyline points=""9 18 15 12 9 6""/>", s);
 
+    /// <summary>Returns an open-book encyclopedia icon for the Format &amp; Culture panel.</summary>
+    /// <param name="s">Icon width and height in pixels.</param>
+    public static MarkupString Culture(int s = 13) => Svg(@"<path d=""M2 4h7a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H2z""/><path d=""M22 4h-7a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h8z""/>", s);
+
+    /// <summary>Returns a hardware microchip icon for the Chip &amp; Math Wave Lab panel.</summary>
+    /// <param name="s">Icon width and height in pixels.</param>
+    public static MarkupString ChipLab(int s = 13) => Svg(@"<rect x=""6"" y=""6"" width=""12"" height=""12"" rx=""2""/><rect x=""9.5"" y=""9.5"" width=""5"" height=""5""/><line x1=""9"" y1=""2"" x2=""9"" y2=""6""/><line x1=""15"" y1=""2"" x2=""15"" y2=""6""/><line x1=""9"" y1=""18"" x2=""9"" y2=""22""/><line x1=""15"" y1=""18"" x2=""15"" y2=""22""/><line x1=""2"" y1=""9"" x2=""6"" y2=""9""/><line x1=""2"" y1=""15"" x2=""6"" y2=""15""/><line x1=""18"" y1=""9"" x2=""22"" y2=""9""/><line x1=""18"" y1=""15"" x2=""22"" y2=""15""/>", s);
+
     public static MarkupString ForAction(string actionId, bool isPlaying = false, bool isMuted = false, float volume = 0.85f, int repeatMode = 0) => actionId switch
     {
         "play" => isPlaying ? Pause(14) : Play(14),
@@ -80,6 +88,8 @@ public static class AppIcons
         "toggle-tracks" => Music(13),
         "toggle-tracker" => Tracker(13),
         "toggle-eq" => Equalizer(13),
+        "toggle-culture" => Culture(13),
+        "toggle-chiplab" => ChipLab(13),
         "always-top" => Pin(13),
         "settings" => Settings(13),
         "shade-mode" => Shade(13),

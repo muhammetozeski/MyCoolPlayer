@@ -5,6 +5,8 @@ using Microsoft.AspNetCore.Components.Web;
 using MyCoolPlayer.MainProject.DataModels;
 using MyCoolPlayer.MainProject.Events;
 using MyCoolPlayer.MainProject.Services.Audio;
+using MyCoolPlayer.MainProject.Services.Audio.Capabilities;
+using MyCoolPlayer.MainProject.Services.Culture;
 using MyCoolPlayer.MainProject.Services.Layout;
 using MyCoolPlayer.MainProject.Services.Platform;
 using MyCoolPlayer.MainProject.Services.Playlists;
@@ -1033,6 +1035,229 @@ public partial class Home
         ApplicationServices.SaveSettings();
         Events.MainEvents.Trigger("OnThemeChanged");
         ShowToast($"{Strings.FontFamilyLabel}: Segoe UI (12 px)");
+    }
+    #endregion
+
+    #region Culture, Loop Policy & Chip/Math Wave Lab
+    void RefreshCultureState(bool forceRebuild)
+    {
+        TrackItem? cur = AudioEngine.CurrentTrack;
+        string cacheKey = $"{cur?.FilePath ?? string.Empty}|{AudioEngine.CurrentSubsong}|{AudioEngine.ActiveDecoderName}|{LocManager.Current}";
+        CurrentLoopPolicy = AudioEngine.BuildLoopPolicyFromSettings();
+        CurrentLoopState = AudioEngine.GetLoopPolicyState();
+
+        if (!forceRebuild && string.Equals(_cultureModelCacheKey, cacheKey, StringComparison.Ordinal))
+            return;
+
+        _cultureModelCacheKey = cacheKey;
+        RichCultureSnapshot? live = AudioEngine.GetRichCultureMetadata();
+        TrackerRichSnapshot? richTracker = AudioEngine.GetRichTrackerSnapshot();
+        CurrentCultureModel = FormatCultureCatalog.BuildCultureViewModel(
+            cur,
+            live,
+            AudioEngine.ActiveComment,
+            AudioEngine.Duration,
+            richTracker);
+    }
+
+    void RefreshChipLabState(bool forceOptions = false)
+    {
+        TrackItem? cur = AudioEngine.CurrentTrack;
+        string optionsKey = $"{cur?.FilePath ?? string.Empty}|{AudioEngine.CurrentSubsong}|{AudioEngine.ActiveDecoderName}";
+        if (forceOptions || !string.Equals(_chipLabOptionsCacheKey, optionsKey, StringComparison.Ordinal))
+        {
+            _chipLabOptionsCacheKey = optionsKey;
+            LiveHardwareOptions = AudioEngine.GetHardwareOptions();
+        }
+
+        LiveChipChannels = AudioEngine.GetChipChannels();
+        LiveActiveVoiceCount = AudioEngine.ActiveChipVoiceCount;
+        LiveMathTelemetry = AudioEngine.GetMathWaveTelemetry();
+    }
+
+    static string ResolveCurrentFormatKey()
+    {
+        if (AudioEngine.CurrentTrack is { Extension.Length: > 0 } cur)
+            return cur.Extension.TrimStart('.').ToLowerInvariant();
+        return string.Empty;
+    }
+
+    async Task PushCorrscopeOrMasterFrameAsync(CoreCanvas canvas, bool isChipLab, CancellationToken ct)
+    {
+        bool hadPerChannel = isChipLab ? _chipLabHadPerChannelScope : _playerHadPerChannelScope;
+        if (AudioEngine.SupportsPerChannelScope)
+        {
+            IReadOnlyList<ChipChannelInfo> channels = isChipLab && LiveChipChannels.Count > 0
+                ? LiveChipChannels
+                : AudioEngine.GetChipChannels();
+            if (channels.Count > 0)
+            {
+                while (_scopeChannelBuffers.Count < channels.Count)
+                    _scopeChannelBuffers.Add(new float[ScopeSampleWindow]);
+
+                object[] payloadChannels = new object[channels.Count];
+                for (int i = 0; i < channels.Count; i++)
+                {
+                    ChipChannelInfo ch = channels[i];
+                    float[] buf = _scopeChannelBuffers[i];
+                    int copied = AudioEngine.CopyChannelScope(ch.Index, buf);
+                    float[] samples = copied == buf.Length ? buf : (copied > 0 ? buf[..copied] : []);
+                    payloadChannels[i] = new
+                    {
+                        index = ch.Index,
+                        name = ch.Name,
+                        badge = ch.HardwareBadge,
+                        muted = ch.Muted,
+                        soloed = ch.Soloed,
+                        vu = MathF.Max(ch.VuLeft, ch.VuRight),
+                        samples
+                    };
+                }
+
+                if (isChipLab) _chipLabHadPerChannelScope = true;
+                else _playerHadPerChannelScope = true;
+
+                await canvas.RenderChannelScopeAsync(new
+                {
+                    triggerMode = "rising-zero",
+                    channels = payloadChannels
+                }, ct);
+                return;
+            }
+        }
+
+        if (hadPerChannel)
+        {
+            if (isChipLab) _chipLabHadPerChannelScope = false;
+            else _playerHadPerChannelScope = false;
+
+            await canvas.RenderChannelScopeAsync(new
+            {
+                triggerMode = "rising-zero",
+                channels = Array.Empty<object>()
+            }, ct);
+        }
+
+        var fallbackFrame = AudioEngine.Spectrum.CaptureFrame(VisualizerSensitivity, AudioEngine.IsPlaying);
+        await canvas.RenderFrameAsync(fallbackFrame, ct);
+    }
+
+    void HandleLoopPolicyChanged(LoopPolicyConfig next)
+    {
+        AppSettings.LoopPolicyMode.Value = (int)next.Mode;
+        AppSettings.LoopTargetCount.Value = Math.Clamp(next.TargetLoops, 1, 16);
+        AppSettings.LoopMaxMinutes.Value = Math.Clamp((int)Math.Round(next.MaxDurationSeconds / 60.0), 1, 30);
+        AppSettings.LoopFadeSeconds.Value = Math.Clamp(next.FadeOutSeconds, 1, 15);
+        AppSettings.LoopPreferEmbeddedFade.Value = next.PreferEmbeddedFade;
+        ApplicationServices.SaveSettings();
+        AudioEngine.UpdateLoopPolicyFromSettings();
+        CurrentLoopPolicy = AudioEngine.BuildLoopPolicyFromSettings();
+        CurrentLoopState = AudioEngine.GetLoopPolicyState();
+        MainEvents.Trigger("OnAppStateSynced");
+        StateHasChanged();
+    }
+
+    void HandleCultureSubsongSelected(int index)
+    {
+        if (AudioEngine.SelectSubsong(index))
+        {
+            RefreshCultureState(forceRebuild: true);
+            StateHasChanged();
+        }
+    }
+
+    void HandleCultureMarkerSeek(TimeSpan target)
+    {
+        if (!AudioEngine.CanSeek) return;
+        AudioEngine.Seek(target);
+        DisplayPosition = AudioEngine.Position;
+        StateHasChanged();
+    }
+
+    void HandleHardwareOptionChanged((string OptionId, string Value) change)
+    {
+        if (AudioEngine.ApplyHardwareOption(change.OptionId, change.Value))
+        {
+            RefreshChipLabState(forceOptions: true);
+            StateHasChanged();
+        }
+    }
+
+    void HandleChipChannelMuteChanged((int ChannelIndex, bool Muted) change)
+    {
+        AudioEngine.SetChipChannelMute(change.ChannelIndex, change.Muted);
+        LiveChipChannels = AudioEngine.GetChipChannels();
+        StateHasChanged();
+    }
+
+    void HandleChipChannelSoloToggled(int channelIndex)
+    {
+        AudioEngine.ToggleChipChannelSolo(channelIndex);
+        LiveChipChannels = AudioEngine.GetChipChannels();
+        StateHasChanged();
+    }
+
+    void HandleChipInvertMutes()
+    {
+        AudioEngine.InvertChipChannelMute();
+        LiveChipChannels = AudioEngine.GetChipChannels();
+        StateHasChanged();
+    }
+
+    void HandleChipResetMutes()
+    {
+        AudioEngine.ResetChipChannelMutes();
+        LiveChipChannels = AudioEngine.GetChipChannels();
+        StateHasChanged();
+    }
+
+    Task HandleCanvasChannelActionAsync(CoreCanvas.CanvasChannelAction action)
+    {
+        IReadOnlyList<ChipChannelInfo> channels = AudioEngine.GetChipChannels();
+        if (channels.Count == 0)
+            return Task.CompletedTask;
+
+        if (action.Solo)
+        {
+            AudioEngine.ToggleChipChannelSolo(action.ChannelIndex);
+        }
+        else
+        {
+            bool currentlyMuted = false;
+            for (int i = 0; i < channels.Count; i++)
+            {
+                if (channels[i].Index == action.ChannelIndex)
+                {
+                    currentlyMuted = channels[i].Muted;
+                    break;
+                }
+            }
+            AudioEngine.SetChipChannelMute(action.ChannelIndex, !currentlyMuted);
+        }
+
+        if (ActivePanelId == LayoutService.PanelChipLab)
+            LiveChipChannels = AudioEngine.GetChipChannels();
+
+        StateHasChanged();
+        return Task.CompletedTask;
+    }
+
+    void SelectChipLabCanvasMode(string modeId)
+    {
+        SelectedChipLabCanvasMode = modeId;
+        StateHasChanged();
+    }
+
+    void SelectChipLabPhaseVariant(string variantId)
+    {
+        SelectedChipLabPhaseVariant = variantId;
+        StateHasChanged();
+    }
+
+    void SelectPlayerPhaseVariant(string variantId)
+    {
+        PlayerPhaseVariant = variantId;
+        StateHasChanged();
     }
     #endregion
 }

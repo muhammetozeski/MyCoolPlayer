@@ -31,6 +31,9 @@
     string accentTint16 = AppColors.Accent.WithAlpha(0.16f).ToRgbaHex(true);
     string accentTint18 = AppColors.Accent.WithAlpha(0.18f).ToRgbaHex(true);
     string accentTint36 = AppColors.Accent.WithAlpha(0.36f).ToRgbaHex(true);
+    string cyan = AppColors.TelemetryCyan.ToRgbaHex(true);
+    string cyanTint14 = AppColors.TelemetryCyan.WithAlpha(0.14f).ToRgbaHex(true);
+    string cyanBorder42 = AppColors.TelemetryCyan.WithAlpha(0.42f).ToRgbaHex(true);
     string successTint14 = AppColors.Success.WithAlpha(0.14f).ToRgbaHex(true);
     string successTint22 = AppColors.Success.WithAlpha(0.22f).ToRgbaHex(true);
     string errorTint12 = AppColors.Error.WithAlpha(0.12f).ToRgbaHex(true);
@@ -211,6 +214,8 @@
         font-size: @Fs(10); font-weight: @Fw(700); cursor: pointer;
     }
     .mcp-status-pill.warn { border-color: @accent; color: @accent; background: @accentTint12; }
+    .mcp-status-pill.loop { border-color: @cyanBorder42; color: @cyan; background: @cyanTint14; }
+    .mcp-status-pill.loop:hover { background: @cyan; color: @textOnBright; }
 
     .mcp-drag-ghost {
         position: fixed;
@@ -269,12 +274,13 @@
     .mcp-now-artist { font-size: @Fs(11.5); color: @primaryLight; white-space: nowrap; flex-shrink: 0; }
     .mcp-now-meta { font-size: @Fs(10.5); color: @textMuted; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-    .mcp-vmodes { display: flex; align-items: center; gap: 3px; flex-shrink: 0; }
+    .mcp-vmodes { display: flex; align-items: center; gap: 3px; flex-shrink: 1; min-width: 0; max-width: 68%; overflow-x: auto; scrollbar-width: none; }
+    .mcp-vmodes::-webkit-scrollbar { display: none; }
     .mcp-vmode {
-        min-height: 20px; padding: 1px 7px;
+        min-height: 20px; padding: 1px 7px; flex-shrink: 0;
         border-radius: 4px; border: 1px solid @borderDef;
         background: @surfDark; color: @textMuted;
-        font-size: @Fs(10); font-weight: @Fw(600); cursor: pointer;
+        font-size: @Fs(10); font-weight: @Fw(600); cursor: pointer; white-space: nowrap;
     }
     .mcp-vmode:hover { color: @textPrimary; background: @surfNormal; }
     .mcp-vmode.on { background: @surfTint; border-color: @primary; color: @primaryLight; }
@@ -1042,4 +1048,66 @@
     .mcp-font-item:hover { border-color: @primaryLight; background: @surfTint; }
     .mcp-font-item.active { border-color: @primary; background: @surfTint; color: @primaryLight; font-weight: @Fw(700); }
     .mcp-font-item.active .mcp-font-wbadge { border-color: @primary; color: @primaryLight; }
+
+    /* ==================== CHIP & MATH LAB CANVAS SLOT ==================== */
+    .ChipLabCanvasToolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: @(AppMeasures.Space.Px6)px;
+        padding: @(AppMeasures.Space.Px6)px @(AppMeasures.Space.Px8)px;
+        background: @surfNormal;
+        border-bottom: @(AppMeasures.Border.Thin)px solid @borderDef;
+    }
+    .ChipLabModeGroup {
+        display: inline-flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: @(AppMeasures.Space.Px4)px;
+    }
+    .ChipLabModeButton,
+    .ChipLabVariantButton {
+        min-height: @(AppMeasures.Size.Px22)px;
+        padding: @(AppMeasures.Space.Px2)px @(AppMeasures.Space.Px8)px;
+        border-radius: @(AppMeasures.Radius.Px4)px;
+        border: @(AppMeasures.Border.Thin)px solid @borderDef;
+        background: @surfDark;
+        color: @textSecondary;
+        font-size: @Fs(AppMeasures.Font.XSmall);
+        font-weight: @Fw(AppMeasures.Weight.Medium);
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background @(AppMeasures.Duration.Instant)s, color @(AppMeasures.Duration.Instant)s, border-color @(AppMeasures.Duration.Instant)s;
+    }
+    .ChipLabModeButton:hover,
+    .ChipLabVariantButton:hover {
+        background: @surfStrong;
+        color: @textPrimary;
+        border-color: @borderTop;
+    }
+    .ChipLabModeButtonActive {
+        background: @surfTint;
+        border-color: @primary;
+        color: @primaryLight;
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+    }
+    .ChipLabCanvasHint {
+        font-size: @Fs(AppMeasures.Font.XSmall);
+        color: @textMuted;
+        white-space: nowrap;
+    }
+    .ChipLabCanvasStage {
+        position: relative;
+        flex: 1;
+        min-height: @(AppMeasures.Size.Px180)px;
+        height: @(AppMeasures.Size.Px220)px;
+        background: @bgDeep;
+        overflow: hidden;
+    }
+    .ChipLabCanvasElement {
+        width: @(AppMeasures.Percent.Full)%;
+        height: @(AppMeasures.Percent.Full)%;
+        display: block;
+    }
 </style>

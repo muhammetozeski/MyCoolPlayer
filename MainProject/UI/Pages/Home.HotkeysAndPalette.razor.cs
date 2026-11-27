@@ -153,6 +153,8 @@ public partial class Home
             new("KOMUT", Strings.BackupWorkspaceLabel, "Playlist + GUID + Düzen .zip yedeği", () => { CreateWorkspaceBackupZip(); return Task.CompletedTask; }),
             new("KOMUT", "Keygen Tracker Penceresi", "Aç / Gizle", () => { ToggleWindow(LayoutService.PanelTracker); return Task.CompletedTask; }),
             new("KOMUT", "10-Band Equalizer Penceresi", "Aç / Gizle", () => { ToggleWindow(LayoutService.PanelEq); return Task.CompletedTask; }),
+            new("KOMUT", Strings.PanelCultureTitle, $"{Strings.CultureHistoryTitle} · {Strings.CultureCompressionMiracleTitle} · {Strings.LoopPolicyLabel}", () => { ToggleWindow(LayoutService.PanelCulture); return Task.CompletedTask; }),
+            new("KOMUT", Strings.PanelChipLabTitle, $"{Strings.ChipLabHardwareTimeMachineTitle} · {Strings.ChipLabChannelMixerTitle} · {Strings.ChipLabTelemetryMatrixTitle}", () => { ToggleWindow(LayoutService.PanelChipLab); return Task.CompletedTask; }),
             new("KOMUT", "Ayarlar Penceresi", "Tema, Dil, GUID, Profiller", () => { ToggleWindow(LayoutService.PanelSettings); return Task.CompletedTask; }),
             new("KOMUT", "Özelleştirme Modu", "Butonları taşı / Alt+Sürükle kopyala", () => { ToggleCustomizeMode(); return Task.CompletedTask; })
         ];

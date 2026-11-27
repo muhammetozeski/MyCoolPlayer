@@ -224,4 +224,6 @@ public static class Strings
     public static string VizCorrscope = "Kanal Osiloskopu";
     public static string VizPhaseModeDelay = "Gecikmeli (x, x-τ)";
     public static string VizPhaseModeDerivative = "Türev (x, x')";
+    public static string VizPhaseModeStereoXy = "Stereo XY (L, R)";
+    public static string VizCorrscopeHint = "Sol Tık: Sustur · Sağ Tık: Solo";
 }

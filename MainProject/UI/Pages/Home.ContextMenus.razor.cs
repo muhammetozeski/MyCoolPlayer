@@ -47,6 +47,8 @@ public partial class Home
             ContextMenuItem.Cmd("Parçalar", () => ToggleWindow(LayoutService.PanelTracks), isChecked: IsWindowOpen(LayoutService.PanelTracks)),
             ContextMenuItem.Cmd("Keygen Tracker", () => ToggleWindow(LayoutService.PanelTracker), isChecked: IsWindowOpen(LayoutService.PanelTracker)),
             ContextMenuItem.Cmd("10-Band Equalizer", () => ToggleWindow(LayoutService.PanelEq), isChecked: IsWindowOpen(LayoutService.PanelEq)),
+            ContextMenuItem.Cmd(Strings.PanelCultureTitle, () => ToggleWindow(LayoutService.PanelCulture), isChecked: IsWindowOpen(LayoutService.PanelCulture)),
+            ContextMenuItem.Cmd(Strings.PanelChipLabTitle, () => ToggleWindow(LayoutService.PanelChipLab), isChecked: IsWindowOpen(LayoutService.PanelChipLab)),
             ContextMenuItem.Sep(),
             ContextMenuItem.Section("Uyku Zamanlayıcı"),
             ContextMenuItem.Cmd("Bu Parça Bitince Dur", () => { AudioEngine.StopAfterCurrentTrack = !AudioEngine.StopAfterCurrentTrack; ShowToast(AudioEngine.StopAfterCurrentTrack ? "Parça bitince duracak" : "İptal edildi"); }, isChecked: AudioEngine.StopAfterCurrentTrack),
@@ -80,6 +82,17 @@ public partial class Home
             items.Add(ContextMenuItem.CmdAsync(vm.Label(), () => SelectVisualizerModeAsync(id), isChecked: SelectedVisualizerMode == id));
         }
 
+        if (string.Equals(SelectedVisualizerMode, "phase-attractor", StringComparison.OrdinalIgnoreCase))
+        {
+            items.Add(ContextMenuItem.Sep());
+            items.Add(ContextMenuItem.Section(Strings.VizPhaseAttractor));
+            foreach (var variant in ChipLabPhaseVariants)
+            {
+                string variantId = variant.Id;
+                items.Add(ContextMenuItem.Cmd(variant.Label(), () => SelectPlayerPhaseVariant(variantId), isChecked: PlayerPhaseVariant == variantId));
+            }
+        }
+
         items.Add(ContextMenuItem.Sep());
         items.Add(ContextMenuItem.Cmd("Hassasiyeti Sıfırla (1.65x)", ResetVisualizerSensitivity, disabled: MathF.Abs(VisualizerSensitivity - 1.65f) < 0.02f));
         items.Add(ContextMenuItem.Section("Oynatma Hızı"));
@@ -111,6 +124,8 @@ public partial class Home
         items.Add(ContextMenuItem.Sep());
         items.Add(ContextMenuItem.Cmd("Keygen Tracker Penceresi", () => ToggleWindow(LayoutService.PanelTracker), isChecked: IsWindowOpen(LayoutService.PanelTracker)));
         items.Add(ContextMenuItem.Cmd("10-Band EQ Penceresi", () => ToggleWindow(LayoutService.PanelEq), isChecked: IsWindowOpen(LayoutService.PanelEq)));
+        items.Add(ContextMenuItem.Cmd(Strings.PanelCultureTitle, () => ToggleWindow(LayoutService.PanelCulture), isChecked: IsWindowOpen(LayoutService.PanelCulture)));
+        items.Add(ContextMenuItem.Cmd(Strings.PanelChipLabTitle, () => ToggleWindow(LayoutService.PanelChipLab), isChecked: IsWindowOpen(LayoutService.PanelChipLab)));
         OpenContextMenu(e, "Oynatıcı & Görselleştirici", items);
     }
 
