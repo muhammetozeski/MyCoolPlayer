@@ -638,13 +638,14 @@
     .mcp-pal-head > *, .mcp-pal-head input { width: 100% !important; box-sizing: border-box; }
     .mcp-settings-shell { display: flex; flex-direction: column; height: 100%; overflow: hidden; }
     .mcp-set-tabs {
-        display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+        display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
         gap: 4px; padding: 6px 10px 4px; border-bottom: 1px solid @borderDef; flex-shrink: 0;
     }
     .mcp-set-tab {
-        height: 26px; border-radius: 4px; border: 1px solid @borderDef;
-        background: @surfDark; color: @textSecondary; font-size: @Fs(11); font-weight: @Fw(700);
+        height: 26px; padding: 0 4px; border-radius: 4px; border: 1px solid @borderDef;
+        background: @surfDark; color: @textSecondary; font-size: @Fs(10.5); font-weight: @Fw(700);
         cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
     .mcp-set-tab:hover { color: @textPrimary; border-color: @primary; }
     .mcp-set-tab.on { background: @surfTint; border-color: @primary; color: @primaryLight; }
@@ -1058,6 +1059,7 @@
 
     /* ==================== TYPOGRAPHY SETTINGS TAB ==================== */
     .mcp-font-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .mcp-font-slider-row .mcp-set-lbl { min-width: 112px; flex-shrink: 0; }
     .mcp-font-preview {
         padding: 7px 10px; border-radius: 5px;
         background: @bgDeep; border: 1px solid @borderDef;

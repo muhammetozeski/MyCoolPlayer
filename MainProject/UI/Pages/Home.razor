@@ -50,7 +50,7 @@
                           @oncontextmenu:stopPropagation="true"
                           @oncontextmenu="OpenCurrentTrackContextMenu">@shCur.DisplayTitle</span>
                 }
-                else
+                else if (ActiveSettingsTab == 2)
                 {
                     <span class="mcp-shade-title muted">MYCOOLPLAYER</span>
                 }
@@ -1458,7 +1458,7 @@
                         </div>
                     </div>
                 }
-                else
+                else if (ActiveSettingsTab == 2)
                 {
                     <Virtualize Items="@IndexedTracks" Context="row" ItemSize="30" OverscanCount="12">
                         @{
@@ -1974,7 +1974,7 @@
                                       CheckedChanged="@(v => { AppSettings.EnableLogging.Value = v; ApplicationServices.SaveSettings(); })" />
                     </div>
                 }
-                else
+                else if (ActiveSettingsTab == 2)
                 {
                     <div class="mcp-set-sec">
                         <div class="mcp-set-title">@Strings.LayoutProfilesTitle</div>
@@ -2036,13 +2036,11 @@
                 }
                 else if (ActiveSettingsTab == 3)
                 {
-                    @{
-                        var featuredFonts = GetFilteredFeaturedFonts();
-                        var systemFonts = GetFilteredSystemFonts();
-                        string activeFont = AppSettings.UiFontFamily.Value;
-                        float curSize = Math.Clamp(AppSettings.UiFontSizePx.Value, AppStyles.MinFontSizePx, AppStyles.MaxFontSizePx);
-                        float curWeightOff = Math.Clamp(AppSettings.UiFontWeightOffset.Value, AppStyles.MinFontWeightOffset, AppStyles.MaxFontWeightOffset);
-                    }
+                    var featuredFonts = GetFilteredFeaturedFonts();
+                    var systemFonts = GetFilteredSystemFonts();
+                    string activeFont = AppSettings.UiFontFamily.Value;
+                    float curSize = Math.Clamp(AppSettings.UiFontSizePx.Value, AppStyles.MinFontSizePx, AppStyles.MaxFontSizePx);
+                    float curWeightOff = Math.Clamp(AppSettings.UiFontWeightOffset.Value, AppStyles.MinFontWeightOffset, AppStyles.MaxFontWeightOffset);
 
                     <div class="mcp-set-sec">
                         <div class="mcp-font-head">
@@ -2055,7 +2053,7 @@
                     </div>
 
                     <div class="mcp-set-sec">
-                        <div class="mcp-set-row">
+                        <div class="mcp-set-row mcp-font-slider-row">
                             <span class="mcp-set-lbl">@Strings.FontSizeLabel (@($"{curSize:0.#} px"))</span>
                             <CoreSlider Min="@AppStyles.MinFontSizePx.ToString(System.Globalization.CultureInfo.InvariantCulture)"
                                         Max="@AppStyles.MaxFontSizePx.ToString(System.Globalization.CultureInfo.InvariantCulture)"
@@ -2066,7 +2064,7 @@
                                         title="Çift Tık: 12 px varsayılana sıfırla"
                                         CustomClass="mcp-slider mcp-seek-slider" />
                         </div>
-                        <div class="mcp-set-row">
+                        <div class="mcp-set-row mcp-font-slider-row">
                             <span class="mcp-set-lbl">@Strings.FontWeightOffsetLabel (@($"{curWeightOff:+0;-0;0}"))</span>
                             <CoreSlider Min="@AppStyles.MinFontWeightOffset.ToString(System.Globalization.CultureInfo.InvariantCulture)"
                                         Max="@AppStyles.MaxFontWeightOffset.ToString(System.Globalization.CultureInfo.InvariantCulture)"
