@@ -8,7 +8,7 @@ namespace MyCoolPlayer.MainProject.Services.Audio;
 /// <summary>
 /// Background 120-bin audio waveform peak generator with tiny 120-byte disk cache under AppCache\Waveforms.
 /// Lets the studio seek bar display a crisp real-time loudness silhouette (drops, quiet intros, breaks)
-/// without blocking playback or re-decoding external retro processes.
+/// without blocking live playback across both standard and in-process retro synthesis streams.
 /// </summary>
 public static class WaveformPeakService
 {
@@ -43,14 +43,19 @@ public static class WaveformPeakService
         return null;
     }
 
+    /// <summary>Computes or loads cached 120-bin waveform peak amplitudes for <paramref name="filePath"/>.</summary>
+    /// <param name="filePath">Absolute path to the audio file.</param>
+    /// <param name="ct">Cancellation token to abort background scanning.</param>
+    /// <returns>120-byte normalized peak array, or null when unavailable or canceled.</returns>
     public static Task<byte[]?> ComputeAsync(string filePath, CancellationToken ct = default)
     {
         var cached = TryGetCached(filePath);
         if (cached is not null) return Task.FromResult<byte[]?>(cached);
 
-        // Skip external-process retro renderers unless already cached so we never spawn double external renderers
+        // Skip single-instance 68000 emulation (.sc68/.sndh) to prevent native contention during live playback,
+        // and non-seekable heavy 6502 SID emulation (.sid/.psid/.rsid) which cannot seek and burns CPU for 180s scans
         string ext = Path.GetExtension(filePath).ToLowerInvariant();
-        if (ext is ".sid" or ".v2m" or ".ym" or ".sc68" or ".d00" or ".rad" or ".hsc" or ".amd" or ".ahx" or ".hvl" or ".bp")
+        if (ext is ".sc68" or ".sndh" or ".sid" or ".psid" or ".rsid")
             return Task.FromResult<byte[]?>(null);
 
         return Task.Run(() => ComputeCore(filePath, ct), ct);
@@ -71,7 +76,16 @@ public static class WaveformPeakService
             float[] peaks = new float[BinCount];
             float[] buf = new float[8192];
 
-            bool canFastSeek = stream.CanSeek && durSec > 12.0 && stream is not FfmpegPipeStream and not MidiSynthStream;
+            // Synth/68k/OPL/snapshot streams scan sequentially in one O(N) pass instead of 120 seek probes
+            bool canFastSeek = stream.CanSeek
+                && durSec > 12.0
+                && stream is not FfmpegPipeStream
+                    and not MidiSynthStream
+                    and not HivelyStream
+                    and not Sc68Stream
+                    and not AdPlugStream
+                    and not V2ReduxStream
+                    and not NostalgicModuleStream;
             if (canFastSeek)
             {
                 // Fast strided seek-sampling for longer random-access tracks (~120 quick probes)

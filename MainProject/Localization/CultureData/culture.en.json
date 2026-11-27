@@ -466,7 +466,8 @@
   {
     "FormatKey": "ahx",
     "Extensions": [
-      ".ahx"
+      ".ahx",
+      ".thx"
     ],
     "DisplayName": "AHX / THX (Abyss' Highest eXperience)",
     "EraYear": "1995",
@@ -761,7 +762,8 @@
   {
     "FormatKey": "hsc",
     "Extensions": [
-      ".hsc"
+      ".hsc",
+      ".hsp"
     ],
     "DisplayName": "HSC AdLib Composer",
     "EraYear": "1991",
@@ -810,7 +812,8 @@
     "FormatKey": "imf",
     "Extensions": [
       ".imf",
-      ".wlf"
+      ".wlf",
+      ".adlib"
     ],
     "DisplayName": "id Software / Apogee IMF & Wolfenstein WLF",
     "EraYear": "1991–1993",
@@ -920,9 +923,23 @@
       ".sci",
       ".adl",
       ".hsq",
+      ".sqx",
+      ".sdb",
+      ".agd",
+      ".ha2",
       ".rix",
+      ".mkf",
       ".xmi",
-      ".mus"
+      ".mus",
+      ".mdy",
+      ".ims",
+      ".mdi",
+      ".bam",
+      ".ksm",
+      ".m",
+      ".jbm",
+      ".got",
+      ".wm"
     ],
     "DisplayName": "Classic DOS Game AdLib & Compact MIDI Heritage",
     "EraYear": "1987–1996",
@@ -953,7 +970,22 @@
       ".sat",
       ".sa2",
       ".sop",
-      ".fmk"
+      ".fmk",
+      ".xms",
+      ".dfm",
+      ".cff",
+      ".dmo",
+      ".sng",
+      ".mtk",
+      ".mtr",
+      ".mad",
+      ".xad",
+      ".bmf",
+      ".mkj",
+      ".plx",
+      ".xsm",
+      ".pis",
+      ".msc"
     ],
     "DisplayName": "AdLib Tracker II & Scene OPL2/OPL3 Trackers",
     "EraYear": "1994–2009",

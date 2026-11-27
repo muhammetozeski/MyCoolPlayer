@@ -26,6 +26,7 @@ public sealed class SidStream :
 {
     const bool IsLogEnabled = true;
     const uint PlayCyclesPerChunk = 20000;
+    const int MaxZeroCycles = 8;
     const int VoicesPerSid = 4; // 3 synth voices + 1 hidden $D418 Digi channel
     const int DefaultPlayOnceCapSeconds = 180;
     const int DefaultPlayOnceFadeSeconds = 4;
@@ -412,6 +413,7 @@ public sealed class SidStream :
             if (count <= 0) return 0;
 
             int written = 0;
+            int consecutiveZeroCycles = 0;
             while (written < count)
             {
                 if (_pendingCount > 0)
@@ -431,7 +433,16 @@ public sealed class SidStream :
                     _ended = true;
                     break;
                 }
-                if (samplesPerSid == 0) continue;
+                if (samplesPerSid == 0)
+                {
+                    if (++consecutiveZeroCycles >= MaxZeroCycles)
+                    {
+                        Log($"LibSidPlayFp produced 0 samples for {MaxZeroCycles} consecutive cycles in '{Path.GetFileName(_filePath)}'; terminating stream.", isRun: IsLogEnabled);
+                        _ended = true;
+                        break;
+                    }
+                    continue;
+                }
 
                 int interleavedShorts = samplesPerSid * AppConstants.MasterChannels;
                 if (_mixScratch.Length < interleavedShorts)
@@ -439,7 +450,17 @@ public sealed class SidStream :
 
                 uint mixedShorts = _engine.Mix(_mixScratch, (uint)samplesPerSid);
                 int totalFloats = (int)mixedShorts;
-                if (totalFloats <= 0) continue;
+                if (totalFloats <= 0)
+                {
+                    if (++consecutiveZeroCycles >= MaxZeroCycles)
+                    {
+                        Log($"LibSidPlayFp mixed 0 samples for {MaxZeroCycles} consecutive cycles in '{Path.GetFileName(_filePath)}'; terminating stream.", isRun: IsLogEnabled);
+                        _ended = true;
+                        break;
+                    }
+                    continue;
+                }
+                consecutiveZeroCycles = 0;
 
                 if (_pendingSamples.Length < totalFloats)
                     _pendingSamples = new float[totalFloats * 2];

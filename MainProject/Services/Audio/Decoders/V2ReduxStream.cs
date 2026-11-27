@@ -1057,7 +1057,9 @@ public sealed class V2ReduxStream :
             ? _ronanTexts[rt.TextSlot]
             : (_ronanTexts.Length > 0 ? _ronanTexts[0] : string.Empty);
 
-        int cursor = rt.TextCursor >= 0 && rt.TextCursor <= fullText.Length ? rt.TextCursor : 0;
+        int cursor = rt.TextCursor < 0
+            ? -1
+            : Math.Clamp(rt.TextCursor, 0, fullText.Length);
         string syl = rt.GetSyllableText();
         if (string.IsNullOrEmpty(syl))
             syl = rt.Wait4On != 0 ? "WAIT!" : (rt.Wait4Off != 0 ? "HOLD_" : "sil");

@@ -8,6 +8,9 @@ public static class AudioDecoderFactory
 {
     const bool IsLogEnabled = true;
 
+    /// <summary>Opens the best live in-process audio decoder for <paramref name="filePath"/> with automatic fallback cascading.</summary>
+    /// <param name="filePath">Absolute path to the audio file.</param>
+    /// <returns>An initialized <see cref="IAudioTrackStream"/> ready for playback.</returns>
     public static IAudioTrackStream Open(string filePath)
     {
         if (!File.Exists(filePath))
@@ -38,13 +41,141 @@ public static class AudioDecoderFactory
     {
         switch (ext)
         {
-            // Codec2 — exclusive native decoder
+            // Codec2 — exclusive native amateur radio vocoder
             case ".c2":
-                yield return ("Codec2", p => new Codec2Stream(p));
-                yield return ("FFmpeg", p => new FfmpegPipeStream(p));
+                yield return ("Codec2", static p => new Codec2Stream(p));
+                yield return ("FFmpeg", static p => new FfmpegPipeStream(p));
                 break;
 
-            // Keygen / Tracker / Future Composer modules — instant native libopenmpt with live notes/comments + FFmpeg fallback
+            // HivelyTracker / AHX / THX — live native pure mathematical Amiga synthesis
+            case ".ahx":
+            case ".hvl":
+            case ".thx":
+                yield return ("HivelyTracker", static p => new HivelyStream(p));
+                yield return ("FFmpeg", static p => new FfmpegPipeStream(p));
+                break;
+
+            // Atari ST YM2149F PSG register streams — live native StSound
+            case ".ym":
+                yield return ("StSound", static p => new StSoundStream(p));
+                yield return ("FFmpeg", static p => new FfmpegPipeStream(p));
+                break;
+
+            // Atari ST / Amiga Motorola 68000 executable music — live native Sc68
+            case ".sc68":
+            case ".sndh":
+                yield return ("Sc68", static p => new Sc68Stream(p));
+                yield return ("FFmpeg", static p => new FfmpegPipeStream(p));
+                break;
+
+            // Farbrausch V2 64KB intro synthesizer + Ronan speech — live native V2Redux
+            case ".v2m":
+                yield return ("V2Redux", static p => new V2ReduxStream(p));
+                yield return ("FFmpeg", static p => new FfmpegPipeStream(p));
+                break;
+
+            // Commodore 64 MOS 6581 / CSG 8580 SID — live in-process LibSidPlayFp
+            case ".sid":
+            case ".psid":
+            case ".rsid":
+                yield return ("LibSidPlayFp", static p => new SidStream(p));
+                yield return ("FFmpeg", static p => new FfmpegPipeStream(p));
+                break;
+
+            // Amiga Future Composer — live NostalgicPlayer primary with OpenMPT and FFmpeg fallbacks
+            case ".fc":
+            case ".fc13":
+            case ".fc14":
+                yield return ("NostalgicPlayer", static p => new NostalgicModuleStream(p));
+                yield return ("OpenMPT", static p => new OpenMptStream(p));
+                yield return ("FFmpeg", static p => new FfmpegPipeStream(p));
+                break;
+
+            // Amiga Brian Postma SoundMon — live NostalgicPlayer
+            case ".bp":
+            case ".bp2":
+            case ".bp3":
+                yield return ("NostalgicPlayer", static p => new NostalgicModuleStream(p));
+                yield return ("FFmpeg", static p => new FfmpegPipeStream(p));
+                break;
+
+            // Exclusive AdLib / Yamaha OPL2 / OPL3 FM formats — live native AdPlug
+            case ".d00":
+            case ".rad":
+            case ".hsc":
+            case ".amd":
+            case ".xms":
+            case ".wlf":
+            case ".adlib":
+            case ".dro":
+            case ".cmf":
+            case ".lds":
+            case ".laa":
+            case ".sci":
+            case ".rol":
+            case ".a2m":
+            case ".a2t":
+            case ".sat":
+            case ".sa2":
+            case ".raw":
+            case ".rac":
+            case ".hsq":
+            case ".sqx":
+            case ".sdb":
+            case ".agd":
+            case ".ha2":
+            case ".rix":
+            case ".mkf":
+            case ".adl":
+            case ".xmi":
+            case ".mus":
+            case ".mdy":
+            case ".ims":
+            case ".mdi":
+            case ".sop":
+            case ".fmk":
+            case ".dfm":
+            case ".cff":
+            case ".dmo":
+            case ".sng":
+            case ".mtk":
+            case ".mtr":
+            case ".mad":
+            case ".hsp":
+            case ".xad":
+            case ".bmf":
+            case ".bam":
+            case ".ksm":
+            case ".mkj":
+            case ".plx":
+            case ".m":
+            case ".xsm":
+            case ".pis":
+            case ".msc":
+            case ".jbm":
+            case ".got":
+            case ".wm":
+                yield return ("AdPlug", static p => new AdPlugStream(p));
+                yield return ("FFmpeg", static p => new FfmpegPipeStream(p));
+                break;
+
+            // Smart Cascade: .imf (Imago Orpheus tracker vs Apogee/id OPL2) and .dtm (Digital Tracker vs DeFy AdLib)
+            case ".imf":
+            case ".dtm":
+                yield return ("OpenMPT", static p => new OpenMptStream(p));
+                yield return ("AdPlug", static p => new AdPlugStream(p));
+                yield return ("FFmpeg", static p => new FfmpegPipeStream(p));
+                break;
+
+            // Smart Cascade: .vgm/.vgz (console/arcade GME primary, OPL2/OPL3 AdPlug fallback)
+            case ".vgm":
+            case ".vgz":
+                yield return ("GME", static p => new GmeStream(p));
+                yield return ("AdPlug", static p => new AdPlugStream(p));
+                yield return ("FFmpeg", static p => new FfmpegPipeStream(p));
+                break;
+
+            // Keygen / Tracker modules — instant native libopenmpt with live notes/comments + FFmpeg fallback
             case ".xm":
             case ".it":
             case ".s3m":
@@ -53,13 +184,9 @@ public static class AudioDecoderFactory
             case ".mtm":
             case ".mptm":
             case ".umx":
-            case ".fc":
-            case ".fc13":
-            case ".fc14":
             case ".oxm":
             case ".mt2":
             case ".digi":
-            case ".dtm":
             case ".sfx":
             case ".sfx2":
             case ".symmod":
@@ -71,18 +198,21 @@ public static class AudioDecoderFactory
             case ".dsm":
             case ".far":
             case ".gdm":
-            case ".imf":
             case ".j2b":
             case ".mdl":
             case ".med":
+            case ".mmd0":
+            case ".mmd1":
+            case ".mmd2":
+            case ".mmd3":
             case ".okt":
             case ".plm":
             case ".psm":
             case ".ptm":
             case ".stm":
             case ".ult":
-                yield return ("OpenMPT", p => new OpenMptStream(p));
-                yield return ("FFmpeg", p => new FfmpegPipeStream(p));
+                yield return ("OpenMPT", static p => new OpenMptStream(p));
+                yield return ("FFmpeg", static p => new FfmpegPipeStream(p));
                 break;
 
             // Game Console hardware chip dumps — instant native libgme + FFmpeg fallback
@@ -91,14 +221,12 @@ public static class AudioDecoderFactory
             case ".nsfe":
             case ".gbs":
             case ".gym":
-            case ".vgm":
-            case ".vgz":
             case ".ay":
             case ".hes":
             case ".kss":
             case ".sap":
-                yield return ("GME", p => new GmeStream(p));
-                yield return ("FFmpeg", p => new FfmpegPipeStream(p));
+                yield return ("GME", static p => new GmeStream(p));
+                yield return ("FFmpeg", static p => new FfmpegPipeStream(p));
                 break;
 
             // MIDI — pure C# real-time MeltySynth + SoundFont + FFmpeg fallback
@@ -106,31 +234,15 @@ public static class AudioDecoderFactory
             case ".midi":
             case ".kar":
             case ".rmi":
-                yield return ("MeltySynth", p => new MidiSynthStream(p));
-                yield return ("FFmpeg", p => new FfmpegPipeStream(p));
-                break;
-
-            // Exotic Demoscene / Amiga / Atari / AdLib / C64 SID
-            case ".v2m":
-            case ".ym":
-            case ".sc68":
-            case ".d00":
-            case ".rad":
-            case ".hsc":
-            case ".amd":
-            case ".ahx":
-            case ".hvl":
-            case ".bp":
-            case ".sid":
-                yield return ("RetroExternal", p => new RetroExternalStream(p));
-                yield return ("FFmpeg", p => new FfmpegPipeStream(p));
+                yield return ("MeltySynth", static p => new MidiSynthStream(p));
+                yield return ("FFmpeg", static p => new FfmpegPipeStream(p));
                 break;
 
             // Ogg Vorbis — ultra-fast direct NVorbis (0-process!) + FFmpeg fallback
             case ".ogg":
             case ".oga":
-                yield return ("NVorbis", p => new VorbisStream(p));
-                yield return ("FFmpeg", p => new FfmpegPipeStream(p));
+                yield return ("NVorbis", static p => new VorbisStream(p));
+                yield return ("FFmpeg", static p => new FfmpegPipeStream(p));
                 break;
 
             // Standard direct NAudio / MediaFoundation formats + FFmpeg fallback
@@ -142,14 +254,14 @@ public static class AudioDecoderFactory
             case ".aac":
             case ".wma":
             case ".mp4":
-                yield return ("NAudioDirect", p => new NAudioDirectStream(p));
-                yield return ("FFmpeg", p => new FfmpegPipeStream(p));
+                yield return ("NAudioDirect", static p => new NAudioDirectStream(p));
+                yield return ("FFmpeg", static p => new FfmpegPipeStream(p));
                 break;
 
             // Opus, FLAC, AMR, 3GP, WebA/WebM, MKV, FLV, TS, AVI, WMV, MP2, ALAC, APE, etc.
             default:
-                yield return ("FFmpeg", p => new FfmpegPipeStream(p));
-                yield return ("NAudioDirect", p => new NAudioDirectStream(p));
+                yield return ("FFmpeg", static p => new FfmpegPipeStream(p));
+                yield return ("NAudioDirect", static p => new NAudioDirectStream(p));
                 break;
         }
     }

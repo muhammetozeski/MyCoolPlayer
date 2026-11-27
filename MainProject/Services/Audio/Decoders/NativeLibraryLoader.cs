@@ -22,7 +22,12 @@ internal static class NativeLibraryLoader
     {
         "libopenmpt", "libopenmpt.dll",
         "libgme", "libgme.dll",
-        "libcodec2", "libcodec2.dll"
+        "libcodec2", "libcodec2.dll",
+        "libhively", "libhively.dll",
+        "libstsound", "libstsound.dll",
+        "libsc68", "libsc68.dll",
+        "mcp_adplug", "mcp_adplug.dll",
+        "mcp_v2redux", "mcp_v2redux.dll"
     };
 
     [ModuleInitializer]
@@ -69,17 +74,23 @@ internal static class NativeLibraryLoader
             fileName
         ];
 
+        List<string> failedAttempts = [];
+
         foreach (string candidate in candidates)
         {
             if (OperatingSystem.IsWindows() && Path.IsPathRooted(candidate) && File.Exists(candidate))
             {
-                // LoadWithAlteredSearchPath ensures libopenmpt.dll finds openmpt-mpg123/ogg/vorbis/zlib in Decoders\
+                // LoadWithAlteredSearchPath ensures bundled native DLLs resolve sibling dependencies in Decoders\
                 IntPtr h = LoadLibraryExW(candidate, IntPtr.Zero, LoadWithAlteredSearchPath);
                 if (h != IntPtr.Zero)
                 {
                     Log($"Loaded native library {fileName} from {candidate}", isRun: IsLogEnabled);
                     return h;
                 }
+
+                int win32Error = Marshal.GetLastPInvokeError();
+                failedAttempts.Add($"{candidate} (LoadLibraryExW Win32={win32Error})");
+                Log($"LoadLibraryExW failed for '{candidate}' (Win32 error {win32Error})", isRun: IsLogEnabled);
             }
 
             if (NativeLibrary.TryLoad(candidate, out IntPtr handle))
@@ -87,8 +98,13 @@ internal static class NativeLibraryLoader
                 Log($"Loaded native library {fileName} from {candidate}", isRun: IsLogEnabled);
                 return handle;
             }
+
+            failedAttempts.Add(File.Exists(candidate)
+                ? $"{candidate} (TryLoad failed)"
+                : $"{candidate} (not found)");
         }
 
+        Log($"Failed to resolve bundled native library '{fileName}'. Attempted: {string.Join("; ", failedAttempts)}", isRun: IsLogEnabled);
         return IntPtr.Zero;
     }
 

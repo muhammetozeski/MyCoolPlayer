@@ -159,18 +159,18 @@ public static class FormatCatalog
         AddFromCulture(AudioFormatCategory.Keygen, "STM", "OpenMPT", "Scream Tracker 2 DOS Module", ".stm");
         AddFromCulture(AudioFormatCategory.Keygen, "GDM", "OpenMPT", "General DigiMusic Module", ".gdm");
         AddFromCulture(AudioFormatCategory.Keygen, "PLM", "OpenMPT", "Disorder Tracker 2 Module", ".plm");
-        AddFromCulture(AudioFormatCategory.Keygen, "DTM", "OpenMPT", "Atari Falcon / PC Digital Tracker Module", ".dtm");
+        AddFromCulture(AudioFormatCategory.Keygen, "DTM", "OpenMPT / AdPlug", "Atari Falcon / PC Digital Tracker & DeFy AdLib Module", ".dtm");
         AddFromCulture(AudioFormatCategory.Keygen, "SFX", "OpenMPT", "Amiga SoundFX Module", ".sfx", ".sfx2");
         AddFromCulture(AudioFormatCategory.Keygen, "SYMMOD", "OpenMPT", "Amiga Symphonie Pro 16-Bit Module", ".symmod");
         AddFromCulture(AudioFormatCategory.Keygen, "TRACKER", "OpenMPT", "Classic Scene Tracker Module", ".dmf", ".dsm", ".mdl");
 
         // Console & Home Computer Hardware Sound Chips
         AddFromCulture(AudioFormatCategory.Console, "SPC", "GME", "Super Nintendo Sony SPC700 + S-DSP Dump", ".spc");
-        AddFromCulture(AudioFormatCategory.Console, "SID", "Nostalgic/SID", "Commodore 64 SID 6581/8580 Synth Chip", ".sid", ".psid", ".rsid");
+        AddFromCulture(AudioFormatCategory.Console, "SID", "LibSidPlayFp", "Commodore 64 SID 6581/8580 Synth Chip", ".sid", ".psid", ".rsid");
         AddFromCulture(AudioFormatCategory.Console, "YM", "StSound", "Atari ST YM2149F PSG Register Stream", ".ym");
         AddFromCulture(AudioFormatCategory.Console, "NSF", "GME", "NES / Famicom 2A03 + Expansion Sound Format", ".nsf", ".nsfe");
         AddFromCulture(AudioFormatCategory.Console, "GBS", "GME", "Game Boy Sharp LR35902 Sound System", ".gbs");
-        AddFromCulture(AudioFormatCategory.Console, "VGM", "GME", "Video Game Music Universal Chip Archive", ".vgm", ".vgz");
+        AddFromCulture(AudioFormatCategory.Console, "VGM", "GME / AdPlug", "Video Game Music Universal Chip Archive", ".vgm", ".vgz");
         AddFromCulture(AudioFormatCategory.Console, "GYM", "GME", "Sega Mega Drive / Genesis YM2612 Log", ".gym");
         AddFromCulture(AudioFormatCategory.Console, "AY", "GME", "ZX Spectrum 128K / Amstrad CPC AY-3-8910", ".ay");
         AddFromCulture(AudioFormatCategory.Console, "HES", "GME", "PC Engine / TurboGrafx-16 HuC6280 Wavetable", ".hes");
@@ -179,20 +179,21 @@ public static class FormatCatalog
 
         // Exotic & Demoscene (64KB Intro Synths, Amiga Pure Synth, Atari 68000, AdLib OPL2/OPL3)
         AddFromCulture(AudioFormatCategory.Exotic, "V2M", "V2Redux", "Farbrausch V2 64KB Intro Softsynth", ".v2m");
-        AddFromCulture(AudioFormatCategory.Exotic, "FC", "OpenMPT", "Amiga Future Composer Synth Module", ".fc");
-        AddFromCulture(AudioFormatCategory.Exotic, "FC14", "OpenMPT", "Amiga Future Composer 1.4 Synth Module", ".fc14");
-        AddFromCulture(AudioFormatCategory.Exotic, "FC13", "OpenMPT", "Amiga Future Composer 1.3 Synth Module", ".fc13");
-        AddFromCulture(AudioFormatCategory.Exotic, "AHX", "Hively", "Abyss' Highest eXperience Pure Amiga Synth", ".ahx");
-        AddFromCulture(AudioFormatCategory.Exotic, "HVL", "Hively", "HivelyTracker 16-Channel Pure Synth", ".hvl");
-        AddFromCulture(AudioFormatCategory.Exotic, "BP", "Nostalgic", "Brian Postma SoundMon Amiga Synth", ".bp", ".bp2", ".bp3");
+        AddFromCulture(AudioFormatCategory.Exotic, "FC", "NostalgicPlayer", "Amiga Future Composer Synth Module", ".fc");
+        AddFromCulture(AudioFormatCategory.Exotic, "FC14", "NostalgicPlayer", "Amiga Future Composer 1.4 Synth Module", ".fc14");
+        AddFromCulture(AudioFormatCategory.Exotic, "FC13", "NostalgicPlayer", "Amiga Future Composer 1.3 Synth Module", ".fc13");
+        AddFromCulture(AudioFormatCategory.Exotic, "AHX", "HivelyTracker", "Abyss' Highest eXperience Pure Amiga Synth", ".ahx");
+        AddFromCulture(AudioFormatCategory.Exotic, "THX", "HivelyTracker", "THX / AHX Pure Amiga Synth", ".thx");
+        AddFromCulture(AudioFormatCategory.Exotic, "HVL", "HivelyTracker", "HivelyTracker 16-Channel Pure Synth", ".hvl");
+        AddFromCulture(AudioFormatCategory.Exotic, "BP", "NostalgicPlayer", "Brian Postma SoundMon Amiga Synth", ".bp", ".bp2", ".bp3");
         AddFromCulture(AudioFormatCategory.Exotic, "SC68", "Sc68", "Atari ST / Amiga Motorola 68000 Music", ".sc68");
         AddFromCulture(AudioFormatCategory.Exotic, "SNDH", "Sc68", "Atari ST SNDH 68000 Music Archive", ".sndh");
         AddFromCulture(AudioFormatCategory.Exotic, "D00", "AdPlug", "EdLib (JCH) AdLib OPL2 FM Synth", ".d00");
         AddFromCulture(AudioFormatCategory.Exotic, "RAD", "AdPlug", "Reality AdLib Tracker OPL2/OPL3 FM", ".rad");
-        AddFromCulture(AudioFormatCategory.Exotic, "HSC", "AdPlug", "HSC AdLib Composer OPL2 FM", ".hsc");
+        AddFromCulture(AudioFormatCategory.Exotic, "HSC", "AdPlug", "HSC AdLib Composer OPL2 FM", ".hsc", ".hsp");
         AddFromCulture(AudioFormatCategory.Exotic, "AMD", "AdPlug", "AMUSIC AdLib OPL2 Scene Tracker", ".amd");
-        AddFromCulture(AudioFormatCategory.Exotic, "IMF", "AdPlug/OpenMPT", "id Software / Apogee OPL2 Music Format", ".imf");
-        AddFromCulture(AudioFormatCategory.Exotic, "WLF", "AdPlug", "Wolfenstein 3D 700 Hz AdLib OPL2 Music", ".wlf");
+        AddFromCulture(AudioFormatCategory.Exotic, "IMF", "OpenMPT / AdPlug", "Imago Orpheus / id Software Apogee OPL2 Music Format", ".imf");
+        AddFromCulture(AudioFormatCategory.Exotic, "WLF", "AdPlug", "Wolfenstein 3D 700 Hz AdLib OPL2 Music", ".wlf", ".adlib");
         AddFromCulture(AudioFormatCategory.Exotic, "DRO", "AdPlug", "DOSBox Raw OPL2/OPL3 Register Capture", ".dro");
         AddFromCulture(AudioFormatCategory.Exotic, "RAW", "AdPlug", "Rdos AdLib OPL2 Raw Register Capture", ".raw", ".rac");
         AddFromCulture(AudioFormatCategory.Exotic, "CMF", "AdPlug", "Creative Music Format Sound Blaster OPL2", ".cmf");
@@ -202,11 +203,15 @@ public static class FormatCatalog
         AddFromCulture(AudioFormatCategory.Exotic, "ROL", "AdPlug", "AdLib Visual Composer OPL2 Song", ".rol");
         AddFromCulture(AudioFormatCategory.Exotic, "A2M", "AdPlug", "AdLib Tracker II OPL3 FM Module", ".a2m", ".a2t");
         AddFromCulture(AudioFormatCategory.Exotic, "SA2", "AdPlug", "Surprise! AdLib Tracker OPL2 FM Module", ".sat", ".sa2");
-        AddFromCulture(AudioFormatCategory.Exotic, "HSQ", "AdPlug", "HERAD (Dune / Cryo) OPL2 FM Music", ".hsq");
-        AddFromCulture(AudioFormatCategory.Exotic, "RIX", "AdPlug", "Softstar RIX OPL2 FM Game Music", ".rix");
+        AddFromCulture(AudioFormatCategory.Exotic, "HSQ", "AdPlug", "HERAD (Dune / Cryo) OPL2 FM Music", ".hsq", ".sqx", ".sdb", ".agd", ".ha2");
+        AddFromCulture(AudioFormatCategory.Exotic, "RIX", "AdPlug", "Softstar RIX OPL2 FM Game Music", ".rix", ".mkf");
         AddFromCulture(AudioFormatCategory.Exotic, "ADL", "AdPlug", "Westwood / Coktel AdLib OPL2 Music", ".adl");
         AddFromCulture(AudioFormatCategory.Exotic, "SOP", "AdPlug", "Note Sequencer (sopepos) OPL2/OPL3 FM", ".sop");
         AddFromCulture(AudioFormatCategory.Exotic, "FMK", "AdPlug", "FM Kingtracker OPL2 Module", ".fmk");
+        AddFromCulture(AudioFormatCategory.Exotic, "OPL", "AdPlug", "Classic DOS AdLib OPL2/OPL3 FM Tracker & Game Driver",
+            ".xms", ".dfm", ".cff", ".dmo", ".sng", ".mtk", ".mtr", ".mad", ".xad", ".bmf",
+            ".bam", ".ksm", ".mkj", ".plx", ".m", ".xsm", ".pis", ".msc", ".jbm", ".got", ".wm",
+            ".mdy", ".ims", ".mdi");
 
         // MIDI, Karaoke & Compact Game Sequencers
         AddFromCulture(AudioFormatCategory.Midi, "MIDI", "MeltySynth", "Standard MIDI — Live SoundFont Synthesis", ".mid", ".midi");
