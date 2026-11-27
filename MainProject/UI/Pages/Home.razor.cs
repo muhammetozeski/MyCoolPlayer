@@ -2303,6 +2303,48 @@ public partial class Home
         ShowToast(string.IsNullOrEmpty(SearchQuery) ? "Sanatçı süzgeci temizlendi" : $"Sanatçı süzgeci: {a}");
     }
 
+    void OnTrackFolderClick(MouseEventArgs e, TrackItem track)
+    {
+        if (e.ShiftKey)
+        {
+            CreatePlaylistFromSameFolder(track);
+            return;
+        }
+        string fld = track.FolderName.Trim();
+        if (fld.Length == 0) return;
+        if (string.Equals(SearchQuery.Trim(), fld, StringComparison.OrdinalIgnoreCase))
+            SearchQuery = string.Empty;
+        else
+            SearchQuery = fld;
+        ShowToast(string.IsNullOrEmpty(SearchQuery) ? "Klasör süzgeci temizlendi" : $"Klasör süzgeci: {fld}");
+    }
+
+    void JumpFromLibraryStatsHighRated()
+    {
+        LibraryStatsModalData = null;
+        if (ActivePlaylist is null || !ActivePlaylist.Tracks.Any(t => t.Rating >= 4))
+        {
+            var bestPl = PlaylistService.Playlists
+                .OrderByDescending(p => p.Tracks.Count(t => t.Rating >= 4))
+                .FirstOrDefault(p => p.Tracks.Any(t => t.Rating >= 4));
+            if (bestPl is not null) PlaylistService.SetActivePlaylist(bestPl);
+        }
+        SetHighRatedOnlyFilter(true);
+    }
+
+    void JumpFromLibraryStatsMostPlayed()
+    {
+        LibraryStatsModalData = null;
+        if (ActivePlaylist is null || !ActivePlaylist.Tracks.Any(t => t.PlayCount > 0))
+        {
+            var bestPl = PlaylistService.Playlists
+                .OrderByDescending(p => p.Tracks.Sum(t => t.PlayCount))
+                .FirstOrDefault(p => p.Tracks.Any(t => t.PlayCount > 0));
+            if (bestPl is not null) PlaylistService.SetActivePlaylist(bestPl);
+        }
+        SortActiveByColumn("plays");
+    }
+
     void CreatePlaylistFromHistory()
     {
         if (AudioEngine.HistoryEntries.Count == 0) return;

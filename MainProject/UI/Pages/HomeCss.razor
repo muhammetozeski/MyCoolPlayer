@@ -522,8 +522,11 @@
     }
     .mcp-stat-box {
         background: @surfDark; border: 1px solid @borderDef; border-radius: 5px;
-        padding: 8px 10px; display: flex; flex-direction: column; gap: 2px;
+        padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; text-align: left; font-family: inherit;
     }
+    .mcp-stat-box.clickable:not(:disabled) { cursor: pointer; }
+    .mcp-stat-box.clickable:not(:disabled):hover { border-color: @primary; background: @surfTint; }
+    .mcp-stat-box.clickable:disabled { opacity: 0.65; cursor: default; }
     .mcp-stat-lbl { font-size: 10px; color: @textMuted; text-transform: uppercase; letter-spacing: 0.4px; }
     .mcp-stat-box strong { font-size: 15px; color: @textPrimary; font-variant-numeric: tabular-nums; }
     .mcp-stats-cats { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
@@ -731,6 +734,11 @@
     }
     .mcp-resume-chip:hover { filter: brightness(1.18); }
     .mcp-tfolder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 10.5px; color: @textMuted; }
+    .mcp-tfolder.clickable {
+        background: transparent; border: none; padding: 0; font-family: inherit;
+        text-align: left; cursor: pointer; max-width: 100%;
+    }
+    .mcp-tfolder.clickable:hover { color: @primaryLight; text-decoration: underline; }
 
     .mcp-fmt-tag {
         display: inline-block;

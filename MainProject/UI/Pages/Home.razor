@@ -267,8 +267,19 @@
         <h3>@spl.Name · İstatistikler</h3>
         <div class="mcp-stats-grid">
             <div class="mcp-stat-box"><span class="mcp-stat-lbl">Parça</span><strong>@st.TotalTracks</strong></div>
-            <div class="mcp-stat-box"><span class="mcp-stat-lbl">GUID Kapsamı</span><strong>@(st.TotalTracks > 0 ? $"{(int)Math.Round(100.0 * st.GuidStampedTracks / st.TotalTracks)}%" : "0%")</strong></div>
-            <div class="mcp-stat-box"><span class="mcp-stat-lbl">Eksik</span><strong>@st.MissingTracks</strong></div>
+            <button type="button" class="mcp-stat-box clickable"
+                    title="Tıkla: GUID damgasız parçaları (-has:guid) süz"
+                    @onclick="@(() => { PlaylistService.SetActivePlaylist(spl); ClearTrackFilters(); SearchQuery = "-has:guid"; ClosePlaylistStatsModal(); ShowToast("Süzgeç: GUID damgasız parçalar"); })">
+                <span class="mcp-stat-lbl">GUID Kapsamı</span>
+                <strong>@(st.TotalTracks > 0 ? $"{(int)Math.Round(100.0 * st.GuidStampedTracks / st.TotalTracks)}%" : "0%")</strong>
+            </button>
+            <button type="button" class="mcp-stat-box clickable"
+                    disabled="@(st.MissingTracks == 0)"
+                    title="Tıkla: Yalnızca eksik parçaları göster"
+                    @onclick="@(() => { PlaylistService.SetActivePlaylist(spl); SetMissingOnlyFilter(true); ClosePlaylistStatsModal(); })">
+                <span class="mcp-stat-lbl">Eksik</span>
+                <strong>@st.MissingTracks</strong>
+            </button>
             <div class="mcp-stat-box"><span class="mcp-stat-lbl">Toplam Süre</span><strong>@(st.TotalDuration.TotalHours >= 1 ? st.TotalDuration.ToString(@"hh\:mm\:ss") : st.TotalDuration.ToString(@"mm\:ss"))</strong></div>
         </div>
         @if (st.CategoryCounts.Count > 0)
@@ -313,8 +324,20 @@
         <div class="mcp-stats-grid four">
             <div class="mcp-stat-box"><span class="mcp-stat-lbl">Tekil Parça</span><strong>@lib.UniqueTrackCount</strong></div>
             <div class="mcp-stat-box"><span class="mcp-stat-lbl">GUID Kapsamı</span><strong>@(lib.UniqueTrackCount > 0 ? $"{(int)Math.Round(100.0 * lib.GuidCoveredCount / lib.UniqueTrackCount)}%" : "0%")</strong></div>
-            <div class="mcp-stat-box"><span class="mcp-stat-lbl">Toplam Çalma</span><strong>@lib.TotalPlays</strong></div>
-            <div class="mcp-stat-box"><span class="mcp-stat-lbl">★4+ Favori</span><strong>@lib.HighRatedCount</strong></div>
+            <button type="button" class="mcp-stat-box clickable"
+                    disabled="@(lib.TotalPlays == 0)"
+                    title="Tıkla: Aktif listede En Çok Dinlenenlere göre sırala"
+                    @onclick="JumpFromLibraryStatsMostPlayed">
+                <span class="mcp-stat-lbl">Toplam Çalma</span>
+                <strong>@lib.TotalPlays</strong>
+            </button>
+            <button type="button" class="mcp-stat-box clickable"
+                    disabled="@(lib.HighRatedCount == 0)"
+                    title="Tıkla: ★4+ Favori parçaları süz"
+                    @onclick="JumpFromLibraryStatsHighRated">
+                <span class="mcp-stat-lbl">★4+ Favori</span>
+                <strong>@lib.HighRatedCount</strong>
+            </button>
         </div>
         @if (lib.CategoryCounts.Count > 0)
         {
@@ -1186,7 +1209,10 @@
                                 }
                             </div>
 
-                            <span class="mcp-tfolder" title="@track.FolderName">@track.FolderName</span>
+                            <button type="button" class="mcp-tfolder clickable"
+                                    title="Sol Tık: Klasöre göre süz (@track.FolderName) · Shift+Tık: Bu klasörden yeni playlist"
+                                    @onclick:stopPropagation="true"
+                                    @onclick="@(e => OnTrackFolderClick(e, track))">@track.FolderName</button>
                             <span class="mcp-tdur">@(track.DurationSeconds > 0 ? track.FormattedDuration : "")</span>
                             <button type="button" class="mcp-fmt-tag cat-@((int)track.Category) clickable"
                                     title="Tıkla: @FormatCatalog.GetCategoryDisplayName(track.Category) süz · Shift+Tık: Sadece @track.FormatBadge süz"
