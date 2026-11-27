@@ -449,13 +449,7 @@ public partial class Home
         }
 
         items.Add(ContextMenuItem.Sep());
-        items.Add(ContextMenuItem.Cmd($"Hassasiyeti Sıfırla (1.65x)", () =>
-        {
-            VisualizerSensitivity = 1.65f;
-            AppSettings.VisualizerSensitivity.Value = 1.65f;
-            ApplicationServices.SaveSettings();
-            ShowToast("Görselleştirici hassasiyeti: 1.65x");
-        }, disabled: MathF.Abs(VisualizerSensitivity - 1.65f) < 0.02f));
+        items.Add(ContextMenuItem.Cmd("Hassasiyeti Sıfırla (1.65x)", ResetVisualizerSensitivity, disabled: MathF.Abs(VisualizerSensitivity - 1.65f) < 0.02f));
         items.Add(ContextMenuItem.Section("Oynatma Hızı"));
         foreach (float sp in new[] { 0.75f, 1.0f, 1.25f, 1.5f, 2.0f })
         {
@@ -2812,6 +2806,21 @@ public partial class Home
             ApplicationServices.SaveSettings();
         }
     }
+
+    void ResetVisualizerSensitivity()
+    {
+        VisualizerSensitivity = 1.65f;
+        AppSettings.VisualizerSensitivity.Value = 1.65f;
+        ApplicationServices.SaveSettings();
+        ShowToast("Görselleştirici hassasiyeti: 1.65x");
+    }
+
+    void OnHeaderDragAuxClick(MouseEventArgs e)
+    {
+        if (e.Button != 1) return;
+        ToggleAlwaysOnTop();
+        ShowToast(IsAlwaysOnTop ? "Her zaman üstte: Açık" : "Her zaman üstte: Kapalı");
+    }
     #endregion
 
     #region Playlists, Search & Files
@@ -3530,6 +3539,7 @@ public partial class Home
             ContextMenuItem.Cmd("Yüksek puanlılar (r>=4)", () => AppendSearchOperator("r>=4"), "r>="),
             ContextMenuItem.Cmd("Uzun parçalar (dur>3m)", () => AppendSearchOperator("dur>3m"), "dur>"),
             ContextMenuItem.Cmd("Kısa parçalar (dur<2m)", () => AppendSearchOperator("dur<2m"), "dur<"),
+            ContextMenuItem.Cmd("Süresi taranmamışlar (dur:0)", () => AppendSearchOperator("dur:0"), "dur:0"),
             ContextMenuItem.Cmd("Küçük dosyalar (size<200kb)", () => AppendSearchOperator("size<200kb"), "size<"),
             ContextMenuItem.Cmd("Büyük dosyalar (size>5mb)", () => AppendSearchOperator("size>5mb"), "size>"),
             ContextMenuItem.Cmd("Son 7 günün dosyaları (age<7d)", () => AppendSearchOperator("age<7d"), "age<"),
@@ -5044,6 +5054,18 @@ public partial class Home
             string want = tok[7..].Trim();
             return want.Length == 0 || (t.Artist?.Contains(want, StringComparison.OrdinalIgnoreCase) ?? false);
         }
+        if (tok.StartsWith("title:", StringComparison.OrdinalIgnoreCase))
+        {
+            string want = tok[6..].Trim();
+            return want.Length == 0 || t.DisplayTitle.Contains(want, StringComparison.OrdinalIgnoreCase);
+        }
+        if (tok.StartsWith("note:", StringComparison.OrdinalIgnoreCase))
+        {
+            string want = tok[5..].Trim();
+            return want.Length == 0 ? !string.IsNullOrWhiteSpace(t.Note) : (t.Note?.Contains(want, StringComparison.OrdinalIgnoreCase) ?? false);
+        }
+        if (tok.Equals("dur:0", StringComparison.OrdinalIgnoreCase))
+            return t.DurationSeconds <= 0.1;
         if (tok.StartsWith("folder:", StringComparison.OrdinalIgnoreCase))
         {
             string want = tok[7..].Trim();

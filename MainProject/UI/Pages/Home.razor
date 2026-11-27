@@ -106,7 +106,11 @@
             @oncontextmenu:preventDefault="true"
             @oncontextmenu:stopPropagation="true"
             @oncontextmenu="@(e => OpenHeaderContextMenu(e))">
-        <div class="mcp-hdr-drag" @onpointerdown="BeginDragCurrentWindow" @ondblclick="@(() => { if (ActivePanelId == LayoutService.PanelPlayer) TogglePlayerShadeMode(); })">
+        <div class="mcp-hdr-drag"
+             title="Sürükle: Taşı · Alt+Tekerlek: Opaklık · Orta Tık: Her Zaman Üstte"
+             @onpointerdown="BeginDragCurrentWindow"
+             @onmouseup="OnHeaderDragAuxClick"
+             @ondblclick="@(() => { if (ActivePanelId == LayoutService.PanelPlayer) TogglePlayerShadeMode(); })">
             <span class="mcp-hdr-ico">@GetPanelIcon(ActivePanelId)</span>
             <span class="mcp-hdr-title">@GetPanelTitle(ActivePanelId)</span>
             @if (ActivePanelId == LayoutService.PanelTracks && ActivePlaylist is not null)
@@ -1823,6 +1827,8 @@
                             <input type="range" min="0.5" max="3.5" step="0.05"
                                    value="@VisualizerSensitivity.ToString(System.Globalization.CultureInfo.InvariantCulture)"
                                    @oninput="OnSensitivityInput"
+                                   @ondblclick="ResetVisualizerSensitivity"
+                                   title="Çift Tık: 1.65x varsayılana sıfırla"
                                    class="mcp-slider mcp-seek-slider" />
                         </div>
                     </div>
