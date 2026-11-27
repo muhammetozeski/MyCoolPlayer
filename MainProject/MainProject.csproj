@@ -16,10 +16,13 @@
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == 'win10-arm64'">win-arm64</RuntimeIdentifier>
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == 'android-arm'">android-arm64</RuntimeIdentifier>
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == 'android-x86'">android-x64</RuntimeIdentifier>
+    <!-- Static web asset compression is not used by Blazor Hybrid (loads directly from disk) -->
+    <EnableDefaultCompressionFormats>false</EnableDefaultCompressionFormats>
+    <PublishCompressionFormats></PublishCompressionFormats>
+    <DisableBuildCompression>true</DisableBuildCompression>
   </PropertyGroup>
 
   <ItemGroup>
-    <SupportedPlatform Include="browser" />
     <SupportedPlatform Include="android" />
     <SupportedPlatform Include="windows" />
   </ItemGroup>
@@ -34,8 +37,6 @@
   <ItemGroup>
     <PackageReference Include="MeltySynth" Version="2.4.1" />
     <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="10.0.0" />
-    <PackageReference Include="Microsoft.CodeAnalysis.Common" Version="5.6.0" />
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.6.0" />
     <PackageReference Include="Microsoft.Maui.Graphics" Version="10.0.90" />
     <PackageReference Include="NAudio" Version="2.2.1" />
     <PackageReference Include="NVorbis" Version="0.10.5" />
