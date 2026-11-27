@@ -1644,8 +1644,9 @@
                         int pct = (int)Math.Clamp(trk.ChannelLevels[ch] * 100f, 0f, 100f);
                         bool isMuted = trk.ChannelMuted is not null && ch < trk.ChannelMuted.Length && trk.ChannelMuted[ch];
                         <button type="button" class="mcp-ch-vu @(isMuted ? "muted" : "")"
-                                title="C@(ch + 1) · Sol Tık: Sustur · Çift/Sağ Tık: Solo · Ctrl+Tık: Tersine Çevir · Shift+Tık: Tümünü Aç"
+                                title="C@(ch + 1) · Sol Tık: Sustur · Orta/Çift/Sağ Tık: Solo · Ctrl+Tık: Tersine Çevir · Shift+Tık: Tümünü Aç"
                                 @onclick="@(e => OnTrackerChannelVuClick(e, chIdx))"
+                                @onmouseup="@(e => { if (e.Button == 1) SoloTrackerChannel(chIdx); })"
                                 @ondblclick="@(() => SoloTrackerChannel(chIdx))"
                                 @oncontextmenu:preventDefault="true"
                                 @oncontextmenu:stopPropagation="true"
