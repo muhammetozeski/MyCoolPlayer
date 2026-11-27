@@ -1465,6 +1465,32 @@ public static class PlaylistService
         return affected;
     }
 
+    /// <summary>Resets Rating to 0 for every rated track in the given playlist (undoable with Ctrl+Z).</summary>
+    public static int ResetPlaylistRatings(PlaylistDocument playlist)
+    {
+        int affected = playlist.Tracks.Count(t => t.Rating > 0);
+        if (affected == 0) return 0;
+        PushUndo(playlist, "Tüm puanları sıfırla");
+        foreach (var t in playlist.Tracks)
+            t.Rating = 0;
+        SavePlaylist(playlist);
+        NotifyChanged();
+        return affected;
+    }
+
+    /// <summary>Clears Note/tags for every noted track in the given playlist (undoable with Ctrl+Z).</summary>
+    public static int ClearPlaylistNotes(PlaylistDocument playlist)
+    {
+        int affected = playlist.Tracks.Count(t => !string.IsNullOrWhiteSpace(t.Note));
+        if (affected == 0) return 0;
+        PushUndo(playlist, "Tüm notları temizle");
+        foreach (var t in playlist.Tracks)
+            t.Note = string.Empty;
+        SavePlaylist(playlist);
+        NotifyChanged();
+        return affected;
+    }
+
     public static bool ContainsTrack(PlaylistDocument playlist, TrackItem? track)
     {
         if (track is null) return false;

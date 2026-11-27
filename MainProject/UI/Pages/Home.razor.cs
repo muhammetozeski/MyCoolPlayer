@@ -991,6 +991,8 @@ public partial class Home
             ContextMenuItem.Cmd("Olası Kopyaları Bul (Benzer Ad)", () => { var d = PlaylistService.CreateProbableDuplicatesPlaylist(pl); if (d is not null) { PlaylistService.SetActivePlaylist(d); ShowToast($"{d.Tracks.Count} olası kopya listelendi"); } else ShowToast("Olası benzer kopya bulunamadı"); }),
             ContextMenuItem.Cmd("Eksik Parçaları Temizle", () => { int r = PlaylistService.RemoveMissingTracks(pl); ShowToast(r > 0 ? $"{r} eksik kaldırıldı" : "Eksik yok"); }),
             ContextMenuItem.Cmd("Çalma Sayaçlarını Sıfırla", () => { int c = PlaylistService.ResetPlaylistPlayCounts(pl); ShowToast(c > 0 ? $"{c} parçanın çalma sayacı sıfırlandı (Ctrl+Z)" : "Sıfırlanacak çalma sayacı yok"); }, disabled: !pl.Tracks.Any(t => t.PlayCount > 0)),
+            ..(pl.Tracks.Any(t => t.Rating > 0) ? [ContextMenuItem.Cmd("Tüm Puanları Sıfırla", () => { int c = PlaylistService.ResetPlaylistRatings(pl); ShowToast($"{c} parçanın puanı sıfırlandı (Ctrl+Z)"); })] : Array.Empty<ContextMenuItem>()),
+            ..(pl.Tracks.Any(t => !string.IsNullOrWhiteSpace(t.Note)) ? [ContextMenuItem.Cmd("Tüm Notları Temizle", () => { int c = PlaylistService.ClearPlaylistNotes(pl); ShowToast($"{c} parçanın notu temizlendi (Ctrl+Z)"); })] : Array.Empty<ContextMenuItem>()),
             ContextMenuItem.CmdAsync("GUID ile Onar", async () => { var rep = await PlaylistService.RepairPlaylistAsync(pl, BuildRepairSearchRoots()); ShowToast(rep.RepairedCount > 0 ? $"{rep.RepairedCount} parça onarıldı" : "Eksik parça bulunamadı"); }),
             ContextMenuItem.CmdAsync("Başka Klasörde GUID ile Onar...", () => RepairPlaylistInCustomFolderAsync(pl)),
             ContextMenuItem.Cmd(PlaylistService.CanUndo ? $"Geri Al ({PlaylistService.LastUndoLabel})" : "Geri Al", UndoLastPlaylistAction, "Ctrl+Z", disabled: !PlaylistService.CanUndo)
@@ -1709,6 +1711,8 @@ public partial class Home
             new("KOMUT", "Odak Modu Aç / Kapat (Alt+F)", _focusHiddenPanels is { Count: > 0 } ? $"Aktif ({_focusHiddenPanels.Count} panel gizli)" : "Yalnızca ana çaları bırak, yan panelleri gizle", () => { ToggleFocusMode(); return Task.CompletedTask; }),
             new("KOMUT", "Uyku Zamanlayıcısı Döngüsü (Alt+Z)", AudioEngine.SleepTimerRemaining is { } srem ? $"Aktif: {Math.Ceiling(srem.TotalMinutes):0} dk" : "Kapalı → 15 dk → 30 dk → 60 dk", () => { CycleSleepTimer(); return Task.CompletedTask; }),
             new("KOMUT", "Dalga Formu Seek Bar Aç / Kapat (Alt+V)", AppSettings.ShowSeekWaveform.Value ? "Açık" : "Kapalı", () => { ToggleSeekWaveform(); return Task.CompletedTask; }),
+            new("KOMUT", "Görselleştirici Peak-Hold Aç / Kapat (Alt+P)", AppSettings.VisualizerPeakHold.Value ? "Açık" : "Kapalı", ToggleVisualizerPeakHoldAsync),
+            new("KOMUT", "Otomatik RMS Ses Dengeleme Aç / Kapat (Alt+N)", AppSettings.AutoNormalizeLoudness.Value ? "Açık (-14 dBFS)" : "Kapalı", () => { ToggleAutoNormalizeLoudness(); return Task.CompletedTask; }),
             new("KOMUT", "Aktif Playlisti JSON Olarak Dışa Aktar (.json)...", "Tüm parça alanlarını (GUID, puan, yer imi, not) JSON olarak kaydet", () => ActivePlaylist is { } ap ? ExportPlaylistJsonAsync(ap) : Task.CompletedTask),
             new("KOMUT", "Rastgele Keşif Çal (R)", "Koleksiyondan rastgele bir parçaya zıpla", PlayRandomDiscoveryAsync),
             new("KOMUT", "Parça İçinde Rastgele Bir Konuma Zıpla", "Çalan parçanın %10–%85 arasında rastgele bir saniyesine atla", () => { SeekRandomPosition(); return Task.CompletedTask; }),
@@ -3601,6 +3605,13 @@ public partial class Home
         ShowToast(AppSettings.ShowSeekWaveform.Value ? "Dalga formu seek bar: Açık" : "Dalga formu seek bar: Kapalı");
     }
 
+    void ToggleAutoNormalizeLoudness()
+    {
+        AppSettings.AutoNormalizeLoudness.Value = !AppSettings.AutoNormalizeLoudness.Value;
+        ApplicationServices.SaveSettings();
+        ShowToast(AppSettings.AutoNormalizeLoudness.Value ? "Otomatik RMS ses dengeleme: Açık" : "Otomatik RMS ses dengeleme: Kapalı");
+    }
+
     void SyncTaskbarIndicator()
     {
         if (ActivePanelId != LayoutService.PanelPlayer) return;
@@ -3989,6 +4000,7 @@ public partial class Home
             ContextMenuItem.Cmd("Sanatçısız parçalar (-has:artist)", () => AppendSearchOperator("-has:artist")),
             ContextMenuItem.Cmd("Yalnızca bu listedekiler (pl:1)", () => AppendSearchOperator("pl:1"), "pl:1"),
             ContextMenuItem.Cmd("Birden fazla listedekiler (pl>=2)", () => AppendSearchOperator("pl>=2"), "pl>=2"),
+            ContextMenuItem.Cmd("Yan dosyası olanlar (.lrc/.nfo/.txt)", () => AppendSearchOperator("has:sidecar"), "sidecar"),
             ContextMenuItem.Cmd("Eksik dosyalar (missing)", () => AppendSearchOperator("missing")),
             ContextMenuItem.Sep(),
             ContextMenuItem.Cmd($"Arama Sonucundan Yeni Playlist ({FilteredTracks.Count})", CreatePlaylistFromFilteredTracks, disabled: string.IsNullOrWhiteSpace(SearchQuery) || FilteredTracks.Count == 0),
@@ -5403,6 +5415,12 @@ public partial class Home
             case "AltKeyV":
                 ToggleSeekWaveform();
                 break;
+            case "AltKeyP":
+                await ToggleVisualizerPeakHoldAsync();
+                break;
+            case "AltKeyN":
+                ToggleAutoNormalizeLoudness();
+                break;
             case "Minus":
                 SetPlaybackSpeed(MathF.Round(Math.Clamp(AudioEngine.PlaybackSpeed - (shift ? 0.10f : 0.05f), 0.5f, 2.0f), 2));
                 break;
@@ -5788,6 +5806,8 @@ public partial class Home
             return t.Rating > 0;
         if (tok.Equals("has:plays", StringComparison.OrdinalIgnoreCase) || tok.Equals("played", StringComparison.OrdinalIgnoreCase))
             return t.PlayCount > 0;
+        if (tok.Equals("has:sidecar", StringComparison.OrdinalIgnoreCase))
+            return HasTrackSidecarFile(t);
         if (tok.Equals("missing", StringComparison.OrdinalIgnoreCase) || tok.Equals("is:missing", StringComparison.OrdinalIgnoreCase))
             return t.IsMissing;
         if (tok.Equals("unplayed", StringComparison.OrdinalIgnoreCase))
@@ -5805,6 +5825,18 @@ public partial class Home
         if (t.IsMissing || string.IsNullOrWhiteSpace(t.FilePath)) return -1;
         try { return File.Exists(t.FilePath) ? new FileInfo(t.FilePath).Length : -1; }
         catch { return -1; }
+    }
+
+    static bool HasTrackSidecarFile(TrackItem t)
+    {
+        if (t.IsMissing || string.IsNullOrWhiteSpace(t.FilePath)) return false;
+        try
+        {
+            return File.Exists(Path.ChangeExtension(t.FilePath, ".lrc"))
+                || File.Exists(Path.ChangeExtension(t.FilePath, ".nfo"))
+                || File.Exists(Path.ChangeExtension(t.FilePath, ".txt"));
+        }
+        catch { return false; }
     }
 
     static double TryGetTrackAgeDays(TrackItem t)
