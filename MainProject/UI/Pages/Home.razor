@@ -434,6 +434,11 @@
                         </button>
                         <button type="button" class="mcp-pl-add" title="Sıradaki Çal kuyruğuna ekle"
                                 @onclick="@(() => { AudioEngine.EnqueueUpNext(captured); ShowToast($"Kuyruğa eklendi: {captured.DisplayTitle}"); })">Q</button>
+                        @if (ActivePlaylist is { } apl)
+                        {
+                            <button type="button" class="mcp-pl-add" title="Aktif playliste (@apl.Name) ekle"
+                                    @onclick="@(() => AddSpecificTrackToPlaylist(captured, apl))">+</button>
+                        }
                     </div>
                 }
             </div>
@@ -493,6 +498,7 @@
         </div>
     }
     <div class="mcp-dialog-acts">
+        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(AudioEngine.HistoryEntries.Count == 0)" OnClick="EnqueueFilteredHistory">Hepsini Kuyruğa Ekle</CoreButton>
         <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(AudioEngine.HistoryEntries.Count == 0)" OnClick="CreatePlaylistFromHistory">Geçmişten Playlist</CoreButton>
         <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(AudioEngine.HistoryEntries.Count == 0)" OnClick="@(() => { AudioEngine.ClearHistory(); ShowToast("Oturum geçmişi temizlendi"); })">Temizle</CoreButton>
         <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="@(() => HistoryModalOpen = false)">@Strings.Close</CoreButton>

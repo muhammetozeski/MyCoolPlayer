@@ -391,7 +391,7 @@ public static class PlaylistService
     public static PlaylistDocument? GetByHotkeySlot(int slot) =>
         _playlists.FirstOrDefault(p => p.HotkeySlot == slot);
 
-    /// <summary>Sorts the playlist list itself by hotkey slot, alphabetical name, or track count.</summary>
+    /// <summary>Sorts the playlist list itself by hotkey slot, alphabetical name, track count, total duration, or missing tracks.</summary>
     public static void SortPlaylists(string mode)
     {
         if (_playlists.Count <= 1) return;
@@ -399,6 +399,8 @@ public static class PlaylistService
         {
             "name-asc" => [.. _playlists.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)],
             "count-desc" => [.. _playlists.OrderByDescending(p => p.Tracks.Count).ThenBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)],
+            "duration-desc" => [.. _playlists.OrderByDescending(p => p.Tracks.Sum(t => t.DurationSeconds > 0 ? t.DurationSeconds : 0)).ThenBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)],
+            "missing-desc" => [.. _playlists.OrderByDescending(p => p.MissingCount).ThenByDescending(p => p.Tracks.Count).ThenBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)],
             _ => [.. _playlists.OrderBy(p => p.HotkeySlot ?? 99).ThenBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)]
         };
         _playlists.Clear();

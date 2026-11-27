@@ -611,6 +611,8 @@ public partial class Home
             ContextMenuItem.Cmd("Kısayol [1–9] Üstte", () => { PlaylistService.SortPlaylists("hotkey"); ShowToast("Playlistler kısayol sırasına dizildi"); }),
             ContextMenuItem.Cmd("Ada Göre (A–Z)", () => { PlaylistService.SortPlaylists("name-asc"); ShowToast("Playlistler A–Z sıralandı"); }),
             ContextMenuItem.Cmd("Parça Sayısına Göre", () => { PlaylistService.SortPlaylists("count-desc"); ShowToast("Playlistler parça sayısına göre sıralandı"); }),
+            ContextMenuItem.Cmd("Toplam Süreye Göre", () => { PlaylistService.SortPlaylists("duration-desc"); ShowToast("Playlistler toplam süreye göre sıralandı"); }),
+            ContextMenuItem.Cmd("Eksik Parçası Olanlar Üstte", () => { PlaylistService.SortPlaylists("missing-desc"); ShowToast("Eksik parçalı playlistler üste alındı"); }),
             ContextMenuItem.Sep(),
             ContextMenuItem.CmdAsync("Tüm Playlistleri GUID ile Onar", RepairAllPlaylistsAsync),
             ContextMenuItem.CmdAsync("Tüm Playlistlerde Eksikleri Raporla (.txt)...", ExportAllMissingReportAsync),
@@ -1006,6 +1008,8 @@ public partial class Home
         items.Add(ContextMenuItem.Cmd("Kısayol [1–9] Üstte", () => { PlaylistService.SortPlaylists("hotkey"); ShowToast("Playlistler kısayol sırasına dizildi"); }));
         items.Add(ContextMenuItem.Cmd("Playlist Adına Göre (A–Z)", () => { PlaylistService.SortPlaylists("name-asc"); ShowToast("Playlistler A–Z sıralandı"); }));
         items.Add(ContextMenuItem.Cmd("Parça Sayısına Göre", () => { PlaylistService.SortPlaylists("count-desc"); ShowToast("Playlistler parça sayısına göre sıralandı"); }));
+        items.Add(ContextMenuItem.Cmd("Toplam Süreye Göre", () => { PlaylistService.SortPlaylists("duration-desc"); ShowToast("Playlistler toplam süreye göre sıralandı"); }));
+        items.Add(ContextMenuItem.Cmd("Eksik Parçası Olanlar Üstte", () => { PlaylistService.SortPlaylists("missing-desc"); ShowToast("Eksik parçalı playlistler üste alındı"); }));
         items.Add(ContextMenuItem.Sep());
         items.Add(ContextMenuItem.CmdAsync(Strings.FindUncategorizedLabel, FindUncategorizedInFolderAsync));
         items.Add(ContextMenuItem.CmdAsync(Strings.BatchStampGuidLabel, BatchStampAllPlaylistsAsync));
@@ -3268,6 +3272,15 @@ public partial class Home
         SortActiveByColumn("plays");
     }
 
+    void EnqueueFilteredHistory()
+    {
+        var tracks = GetFilteredHistoryEntries().Select(e => e.Track).ToList();
+        if (tracks.Count == 0) return;
+        AudioEngine.EnqueueUpNextRange(tracks);
+        HistoryModalOpen = false;
+        ShowToast($"Geçmişten {tracks.Count} parça kuyruğa eklendi");
+    }
+
     void CreatePlaylistFromHistory()
     {
         if (AudioEngine.HistoryEntries.Count == 0) return;
@@ -3311,6 +3324,8 @@ public partial class Home
             ContextMenuItem.Cmd("Yükseltilmiş ses (gain>0)", () => AppendSearchOperator("gain>0"), "gain>"),
             ContextMenuItem.Cmd("GUID damgalılar (has:guid)", () => AppendSearchOperator("has:guid")),
             ContextMenuItem.Cmd("Sanatçısız parçalar (-has:artist)", () => AppendSearchOperator("-has:artist")),
+            ContextMenuItem.Cmd("Yalnızca bu listedekiler (pl:1)", () => AppendSearchOperator("pl:1"), "pl:1"),
+            ContextMenuItem.Cmd("Birden fazla listedekiler (pl>=2)", () => AppendSearchOperator("pl>=2"), "pl>=2"),
             ContextMenuItem.Cmd("Eksik dosyalar (missing)", () => AppendSearchOperator("missing")),
             ContextMenuItem.Sep(),
             ContextMenuItem.Cmd($"Arama Sonucundan Yeni Playlist ({FilteredTracks.Count})", CreatePlaylistFromFilteredTracks, disabled: string.IsNullOrWhiteSpace(SearchQuery) || FilteredTracks.Count == 0),
@@ -4720,6 +4735,18 @@ public partial class Home
             return TryGetTrackAgeDays(t) >= minAgeD;
         if (tok.StartsWith("age>", StringComparison.OrdinalIgnoreCase) && TryParseAgeDays(tok[4..], out double gtAgeD))
             return TryGetTrackAgeDays(t) > gtAgeD;
+        if (tok.StartsWith("pl>=", StringComparison.OrdinalIgnoreCase) && int.TryParse(tok[4..], out int minPl))
+            return PlaylistService.GetPlaylistsContaining(t).Count >= minPl;
+        if (tok.StartsWith("pl<=", StringComparison.OrdinalIgnoreCase) && int.TryParse(tok[4..], out int maxPl))
+            return PlaylistService.GetPlaylistsContaining(t).Count <= maxPl;
+        if (tok.StartsWith("pl>", StringComparison.OrdinalIgnoreCase) && int.TryParse(tok[3..], out int gtPl))
+            return PlaylistService.GetPlaylistsContaining(t).Count > gtPl;
+        if (tok.StartsWith("pl<", StringComparison.OrdinalIgnoreCase) && int.TryParse(tok[3..], out int ltPl))
+            return PlaylistService.GetPlaylistsContaining(t).Count < ltPl;
+        if (tok.StartsWith("pl:", StringComparison.OrdinalIgnoreCase) && int.TryParse(tok[3..], out int eqPl))
+            return PlaylistService.GetPlaylistsContaining(t).Count == eqPl;
+        if (tok.StartsWith("bm:", StringComparison.OrdinalIgnoreCase) && int.TryParse(tok[3..], out int eqBm))
+            return t.Bookmarks.Count == eqBm;
         if (tok.Equals("has:bm", StringComparison.OrdinalIgnoreCase))
             return t.Bookmarks.Count > 0;
         if (tok.Equals("has:note", StringComparison.OrdinalIgnoreCase))
