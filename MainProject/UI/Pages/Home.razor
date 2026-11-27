@@ -67,11 +67,10 @@
                       @onpointerdown:stopPropagation="true"
                       @ondblclick:stopPropagation="true"
                       @ondblclick="@(() => StartRenamePlaylist(ActivePlaylist))">@ActivePlaylist.Name</span>
-                <span class="mcp-hdr-pill">@FilteredTracks.Count</span>
-                @if (FormatFilteredTotalDuration() is { Length: > 0 } totDur)
-                {
-                    <span class="mcp-hdr-pill" title="Bilinen parçaların toplam süresi">@totDur</span>
-                }
+                <button type="button" class="mcp-hdr-pill clickable" title="Tıkla: Playlist İstatistikleri &amp; Dağılım"
+                        @onpointerdown:stopPropagation="true"
+                        @onclick:stopPropagation="true"
+                        @onclick="@(() => OpenPlaylistStatsModal(ActivePlaylist))">@FilteredTracks.Count@(FormatFilteredTotalDuration() is { Length: > 0 } totDur ? $" · {totDur}" : "")</button>
                 @if (ActivePlaylist.MissingCount > 0 && !OnlyMissingFilter)
                 {
                     <button type="button" class="mcp-filter-chip" title="Yalnızca eksik parçaları göster"
@@ -525,7 +524,23 @@
             </div>
             @if (!string.IsNullOrWhiteSpace(tr.Note))
             {
-                <div class="mcp-insp-row span2"><span>Not / Etiketler</span><span class="mcp-insp-val">@tr.Note</span></div>
+                var noteTags = ExtractHashTagsFromNote(tr.Note);
+                <div class="mcp-insp-row span2">
+                    <span>Not / Etiketler</span>
+                    <div class="mcp-insp-badges">
+                        @if (noteTags.Count > 0)
+                        {
+                            @foreach (string tg in noteTags)
+                            {
+                                string capTag = tg;
+                                <button type="button" class="mcp-stat-pill jump" title="Tıkla: @capTag etiketine göre süz"
+                                        @onclick="@(() => { CloseTrackInspector(); ToggleNoteTagFilter(capTag); })">@capTag</button>
+                            }
+                        }
+                        <button type="button" class="mcp-tartist clickable" title="Tıkla: Notu düzenle (E)"
+                                @onclick="@(() => StartEditTrackNote(tr))">@tr.Note</button>
+                    </div>
+                </div>
             }
             @if (tr.Bookmarks.Count > 0)
             {
@@ -1005,14 +1020,15 @@
                 </div>
             }
 
-            @if (PlaylistService.Playlists.Count >= 6)
+            @if (PlaylistService.Playlists.Count >= 4)
             {
                 <div class="mcp-inline-bar">
                     <CoreInput IsGrouped="false"
-                               Placeholder="Playlist ara..."
+                               Placeholder="Playlist ara (Enter: aç)..."
                                Value="@PlaylistSearchQuery"
                                ValueChanged="@(v => PlaylistSearchQuery = v ?? string.Empty)"
-                               CustomClass="mcp-raw-input" />
+                               CustomClass="mcp-raw-input"
+                               @onkeydown="OnPlaylistSearchKeyDown" />
                     @if (!string.IsNullOrEmpty(PlaylistSearchQuery))
                     {
                         <button type="button" class="mcp-search-clr" title="Temizle" @onclick="@(() => PlaylistSearchQuery = string.Empty)">×</button>

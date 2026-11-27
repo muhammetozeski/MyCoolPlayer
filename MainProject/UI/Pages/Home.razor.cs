@@ -2402,6 +2402,20 @@ public partial class Home
         ShowToast($"Playlist: {next.Name} ({next.Tracks.Count})");
     }
 
+    void OnPlaylistSearchKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") { PlaylistSearchQuery = string.Empty; return; }
+        if (e.Key != "Enter" || string.IsNullOrWhiteSpace(PlaylistSearchQuery)) return;
+        string q = PlaylistSearchQuery.Trim();
+        var match = PlaylistService.Playlists.FirstOrDefault(p => p.Name.Contains(q, StringComparison.OrdinalIgnoreCase));
+        if (match is not null)
+        {
+            PlaylistService.SetActivePlaylist(match);
+            PlaylistSearchQuery = string.Empty;
+            ShowToast($"Playlist açıldı: {match.Name}");
+        }
+    }
+
     void HandleEscapeKey()
     {
         if (ActiveContextMenu is not null) { ActiveContextMenu = null; return; }
@@ -2473,15 +2487,23 @@ public partial class Home
         Dictionary<string, int> counts = new(StringComparer.OrdinalIgnoreCase);
         foreach (var t in pl.Tracks)
         {
-            if (string.IsNullOrWhiteSpace(t.Note)) continue;
-            foreach (string word in t.Note.Split([' ', ',', ';', '|'], StringSplitOptions.RemoveEmptyEntries))
-            {
-                if (word.Length > 1 && word[0] == '#')
-                    counts[word] = counts.TryGetValue(word, out int c) ? c + 1 : 1;
-            }
+            foreach (string word in ExtractHashTagsFromNote(t.Note))
+                counts[word] = counts.TryGetValue(word, out int c) ? c + 1 : 1;
         }
         return counts.OrderByDescending(kv => kv.Value).ThenBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
             .Take(8).Select(kv => (kv.Key, kv.Value)).ToList();
+    }
+
+    static List<string> ExtractHashTagsFromNote(string? note)
+    {
+        if (string.IsNullOrWhiteSpace(note)) return [];
+        List<string> res = [];
+        foreach (string word in note.Split([' ', ',', ';', '|'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (word.Length > 1 && word[0] == '#' && !res.Contains(word, StringComparer.OrdinalIgnoreCase))
+                res.Add(word);
+        }
+        return res;
     }
 
     async Task EnrichActivePlaylistMetadataAsync()
