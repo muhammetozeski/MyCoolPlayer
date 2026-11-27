@@ -581,7 +581,9 @@ window.mcpVisualizer = (() => {
             if (tag === "input" || tag === "textarea" || tag === "select") return;
             const isDigit = e.key >= "0" && e.key <= "9" && !e.ctrlKey && !e.altKey;
             const isRatingKey = e.ctrlKey && !e.altKey && e.key >= "0" && e.key <= "5";
-            const isCtrlShortcut = e.ctrlKey && !e.altKey && (e.key === "a" || e.key === "A" || e.key === "z" || e.key === "Z" || e.key === "k" || e.key === "K" || e.key === "h" || e.key === "H");
+            const hasTextSel = !!(window.getSelection && window.getSelection().toString());
+            const isCopyKey = e.ctrlKey && !e.altKey && (e.key === "c" || e.key === "C") && (!hasTextSel || e.shiftKey);
+            const isCtrlShortcut = isCopyKey || (e.ctrlKey && !e.altKey && (e.key === "a" || e.key === "A" || e.key === "z" || e.key === "Z" || e.key === "k" || e.key === "K" || e.key === "h" || e.key === "H"));
             const isAbKey = !e.ctrlKey && !e.altKey && (e.key === "[" || e.key === "]" || e.key === "{" || e.key === "}" || e.key === "\\" || e.key === "," || e.key === "." || e.code === "BracketLeft" || e.code === "BracketRight");
             const isNavEnter = e.code === "Enter" && !e.ctrlKey && !e.altKey && tag !== "button" && tag !== "a";
             const isSingleKey = !e.ctrlKey && !e.altKey && "mMnNpPbBgGrRjJkKqQsSlLiIeE".includes(e.key) && e.key.length === 1;

@@ -822,6 +822,7 @@ public partial class Home
             ContextMenuItem.CmdAsync("Rastgele Çal", () => ShuffleAndPlayPlaylistAsync(pl), disabled: pl.Tracks.Count == 0),
             ContextMenuItem.Cmd("İstatistikler...", () => OpenPlaylistStatsModal(pl)),
             ContextMenuItem.Cmd($"Tüm Parçaları Kuyruğa Ekle ({pl.Tracks.Count})", () => { AudioEngine.EnqueueUpNextRange(pl.Tracks); ShowToast($"'{pl.Name}' ({pl.Tracks.Count} parça) kuyruğa eklendi"); }, disabled: pl.Tracks.Count == 0),
+            ContextMenuItem.Cmd("Rastgele 10 Parça Kuyruğa Ekle", () => EnqueueRandomFromPlaylist(pl, 10), disabled: pl.Tracks.Count == 0),
             ContextMenuItem.Cmd("Yeniden Adlandır...", () => StartRenamePlaylist(pl)),
             ContextMenuItem.Cmd("Playlisti Klonla", () => { var dup = PlaylistService.DuplicatePlaylist(pl); PlaylistService.SetActivePlaylist(dup); ShowToast($"'{dup.Name}' klonlandı"); }),
             ContextMenuItem.Cmd("Kısayol Tuşu Değiştir (1–9)", () => CycleHotkeySlot(pl), pl.HotkeySlot.HasValue ? $"[{pl.HotkeySlot}]" : "Yok"),
@@ -836,6 +837,7 @@ public partial class Home
             ContextMenuItem.Cmd("Sırayı Tersine Çevir", () => { PlaylistService.SortTracks(pl, "reverse"); ShowToast("Liste sırası tersine çevrildi (Ctrl+Z)"); }),
             ContextMenuItem.Cmd("Yinelenenleri Temizle", () => { int n = PlaylistService.RemoveDuplicates(pl); ShowToast(n > 0 ? $"{n} yinelenen kaldırıldı" : "Yinelenen yok"); }),
             ContextMenuItem.Cmd("Dosya Adından Sanatçı - Başlık Ayrıştır", () => { int c = PlaylistService.ParseArtistsFromFilenames(pl); ShowToast(c > 0 ? $"{c} parçada Sanatçı & Başlık ayrıştırıldı (Ctrl+Z)" : "Ayrıştırılacak 'Sanatçı - Başlık' bulunamadı"); }),
+            ContextMenuItem.CmdAsync("Etiketleri & Süreleri Yenile", () => RefreshPlaylistMetadataAsync(pl), disabled: pl.Tracks.Count == 0),
             ContextMenuItem.Cmd("Olası Kopyaları Bul (Benzer Ad)", () => { var d = PlaylistService.CreateProbableDuplicatesPlaylist(pl); if (d is not null) { PlaylistService.SetActivePlaylist(d); ShowToast($"{d.Tracks.Count} olası kopya listelendi"); } else ShowToast("Olası benzer kopya bulunamadı"); }),
             ContextMenuItem.Cmd("Eksik Parçaları Temizle", () => { int r = PlaylistService.RemoveMissingTracks(pl); ShowToast(r > 0 ? $"{r} eksik kaldırıldı" : "Eksik yok"); }),
             ContextMenuItem.CmdAsync("GUID ile Onar", async () => { var rep = await PlaylistService.RepairPlaylistAsync(pl, BuildRepairSearchRoots()); ShowToast(rep.RepairedCount > 0 ? $"{rep.RepairedCount} parça onarıldı" : "Eksik parça bulunamadı"); }),
@@ -2283,6 +2285,28 @@ public partial class Home
         var pick = candidates[Random.Shared.Next(candidates.Count)];
         await AudioEngine.PlayFromListAsync(pl.Tracks, pick);
         ShowToast($"Rastgele çalınıyor: {pl.Name}");
+    }
+
+    void EnqueueRandomFromPlaylist(PlaylistDocument pl, int maxCount)
+    {
+        var pool = pl.Tracks.Where(t => !t.IsMissing).ToList();
+        if (pool.Count == 0) pool = pl.Tracks.ToList();
+        if (pool.Count == 0) return;
+        for (int i = pool.Count - 1; i > 0; i--)
+        {
+            int j = Random.Shared.Next(i + 1);
+            (pool[i], pool[j]) = (pool[j], pool[i]);
+        }
+        var chosen = pool.Take(Math.Min(maxCount, pool.Count)).ToList();
+        AudioEngine.EnqueueUpNextRange(chosen);
+        ShowToast($"'{pl.Name}' listesinden rastgele {chosen.Count} parça kuyruğa eklendi");
+    }
+
+    async Task RefreshPlaylistMetadataAsync(PlaylistDocument pl)
+    {
+        ShowToast($"'{pl.Name}' etiket & süre taraması başlatıldı...");
+        await PlaylistService.EnrichPlaylistMetadataAsync(pl);
+        ShowToast($"'{pl.Name}' etiket & süreleri yenilendi");
     }
 
     void OnVolumeInput(ChangeEventArgs e)
@@ -3787,6 +3811,20 @@ public partial class Home
         {
             UndoLastPlaylistAction();
             await InvokeAsync(StateHasChanged);
+            return;
+        }
+
+        if (ctrl && key is "c" or "C")
+        {
+            List<TrackItem> targets = PlaylistService.SelectedTracks.Count > 0
+                ? PlaylistService.SelectedTracks.ToList()
+                : (AudioEngine.CurrentTrack is { } curToCopy ? [curToCopy] : []);
+            if (targets.Count > 0)
+            {
+                if (shift) CopyTrackPathsToClipboard(targets);
+                else CopyTrackNamesToClipboard(targets);
+                await InvokeAsync(StateHasChanged);
+            }
             return;
         }
 
