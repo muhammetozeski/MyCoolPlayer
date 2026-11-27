@@ -9,6 +9,7 @@ Bu fihrist, `MyCoolPlayer` projesinin kalıcı mimari ve teknik bilgi giriş nok
 
 ## Mimari ve Başlangıç
 
+- [Vizyon.md](../Vizyon.md): MyCoolPlayer'ın internet müzik kültürü felsefesi, 10 format ailesinin (60+ uzantı) tarihçesi ve teknik incelikleri, matematiksel dalga görselleştirme laboratuvarı ve aşamalı yol haritası için okunur.
 - [Architecture.md](Architecture.md): MAUI Blazor Hybrid şablon mimarisi, tema merkezleri (`AppTheme`/`AppThemes`/`AppColors`), `Css.razor` düzeni ve hazır kontrol sözleşmeleri için okunur.
 - [Project-Start.md](Project-Start.md): Şablondan üretilen projede isteğe bağlı modül yönetimi ve hedef bazlı derleme kuralları için okunur.
 

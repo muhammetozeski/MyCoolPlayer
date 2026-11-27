@@ -10,6 +10,15 @@ Read [Docs/Architecture.md](Docs/Architecture.md) and [Docs/Project-Start.md](Do
 
 Projeyi devralırken [Walkthrough rehberini](Walkthrough/Walkthrough-Rehberi.md) uygula; önce kayıt adlarından seçim yap, en yeni güncel çerçeveyi ve ilgili tecrübeleri oku. Sonraki çalışmayı etkileyen bir sonuç, öğrenilen ders veya durum değişikliği oluştuğunda ayrıca istenmesini beklemeden yeni tarihli kayıt ekle. En az tokenla okuma ve yazma hedefi yalnızca Walkthrough içindir.
 
+## Ürün Vizyonu ve İnternet Müzik Kültürü ([Vizyon.md](Vizyon.md))
+
+- **Kimlik:** MyCoolPlayer yalnızca ses çalan sıradan bir oynatıcı değil; 1982'den bugüne bilgisayar, konsol, demoscene, keygen, saf matematiksel sentez ve telsiz ses kültürünü teknik hakikatine saygı duyarak yaşatan, öğreten ve görselleştiren canlı bir stüdyo ve dijital müzedir. Yeni özellik tasarlarken [Vizyon.md](Vizyon.md) belgesini pusula olarak oku.
+- **Merak Uyandıran ve Öğreten Arayüz:** Kullanıcı formatların teknik detaylarını önceden bilmek zorunda değildir; arayüz ve geliştirme sürecinde ajan da bu kültürün inceliklerini kullanıcıya aktif biçimde tanıtır ve önerir. Parça çalarken tek tıkla *"Bu dosya aslında ne çalıyor?"*, *"Neden 5 KB?"*, *"Hangi çipin hangi kanalı şu an bas vuruyor?"*, *"Bu şekli hangi matematiksel dalga çiziyor?"* sorularına canlı yanıt verebilmelidir.
+- **Gerçeklik İlkesi (Sahte Kültür Yasağı):** Zorlama göndermelere veya sahte nostalji süslerine yer yoktur; ekranda ne gösteriliyorsa motorun içindeki gerçek nota, gerçek donanım kaydı (register), gerçek gizli mesaj veya gerçek matematiksel dalga denklemidir.
+- **En Küçük Ortak Paydaya Ezmeme (`Capability Interfaces`):** Dekoderleri düz `read_pcm` veya düz `.wav` dökümüne indirgeyip formatların kendine has özelliklerini kaybetme. Ortak `IAudioTrackStream` çekirdeği üstünde yetenek tabanlı katmanlar (`ITrackerStream`, `IChipChannelStream`, `IChipHardwareOptions`, `ILoopPolicyStream`, `IRichCultureMetadata`, `IMathWaveTelemetry`) kurarak her formatın kendi ruhunu aç.
+- **Matematiksel Dalga & Donanım Laboratuvarı:** Düz çizgi/barların ötesinde; kare/pulse ve Hard Sync dalgalarında noktanın gerçekten ışınlandığı, FM sentezde Lissajous/gül geometrilerinin nefes aldığı **Faz Portresi (`Phase-Space Attractor`)**, **Polar Harmonik Yörünge**, **Per-Channel Corrscope Osiloskop**, canlı **Dalga Tablosu / Çip Şeması** ve meraklısı için canlı **Matematiksel / Register Tablosu** + **Akıllı Sonsuz Döngü Politikası** (`∞ / X dk fade / 1×`) temel vizyon sütunlarıdır.
+- **Açık Depo Gizlilik Disiplini:** Public belgelere (`Vizyon.md`, `README.md`, `Docs/*`) kullanıcının yerel disk yollarını, kişisel klasör adlarını veya kullanıcıyı tanımlayan kişisel ifadeleri yazma; referans arşiv istatistikleri anonim tutulur.
+
 ## Template Architecture Rules
 
 - Shared UI and services belong in `MainProject`. Hosts provide platform startup and native integration.
