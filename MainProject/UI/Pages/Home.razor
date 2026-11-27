@@ -52,7 +52,8 @@
                     <span class="mcp-shade-title muted">MYCOOLPLAYER</span>
                 }
             </div>
-            <span class="mcp-time">@TrackItem.FormatTime(DisplayPosition) / @TrackItem.FormatTime(AudioEngine.Duration)</span>
+            <button type="button" class="mcp-time mcp-time-btn" title="Tıkla: Toplam / Kalan süre"
+                    @onclick="ToggleRemainingTimeDisplay">@TrackItem.FormatTime(DisplayPosition) / @FormatRightDurationText()</button>
             @if (AudioEngine.UpNextQueue.Count > 0)
             {
                 <button type="button" class="mcp-status-pill queue" title="Sıradaki Çal Kuyruğu (@AudioEngine.UpNextQueue.Count)"
@@ -749,11 +750,23 @@
             <h3>@Path.GetFileName(scDoc.FilePath)</h3>
             <span class="mcp-fmt-tag cat-1">@scDoc.Kind</span>
         </div>
+        <div class="mcp-inline-bar">
+            <CoreInput IsGrouped="false"
+                       Placeholder="Metin veya şarkı sözü içinde ara..."
+                       Value="@SidecarSearchQuery"
+                       ValueChanged="@(v => SidecarSearchQuery = v ?? string.Empty)"
+                       CustomClass="mcp-raw-input" />
+            @if (!string.IsNullOrEmpty(SidecarSearchQuery))
+            {
+                <button type="button" class="mcp-search-clr" title="Temizle" @onclick="@(() => SidecarSearchQuery = string.Empty)">×</button>
+            }
+        </div>
         @if (scDoc.IsSynced)
         {
             string? activeLine = scDoc.GetActiveLine(DisplayPosition);
+            string sq = SidecarSearchQuery.Trim();
             <div class="mcp-lrc-box">
-                @foreach (var ln in scDoc.SyncedLines)
+                @foreach (var ln in scDoc.SyncedLines.Where(x => sq.Length == 0 || x.Text.Contains(sq, StringComparison.OrdinalIgnoreCase)))
                 {
                     double lsec = ln.Seconds;
                     bool isCur = activeLine is not null && string.Equals(activeLine, ln.Text, StringComparison.Ordinal);
@@ -766,7 +779,11 @@
         }
         else
         {
-            <pre class="mcp-nfo-box">@scDoc.RawText</pre>
+            string sq = SidecarSearchQuery.Trim();
+            string shownText = sq.Length == 0
+                ? scDoc.RawText
+                : string.Join("\n", scDoc.RawText.Split('\n').Where(l => l.Contains(sq, StringComparison.OrdinalIgnoreCase)));
+            <pre class="mcp-nfo-box">@shownText</pre>
         }
         <div class="mcp-dialog-acts">
             <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="@(() => WindowHostBridge.CopyTextToClipboard?.Invoke(scDoc.RawText))">Kopyala</CoreButton>
@@ -1178,17 +1195,17 @@
                 <div class="mcp-tcol-hdr">
                     <button type="button" class="mcp-col-btn center" title="Çalan parçaya odaklan (G)" @onclick="ScrollToPlayingTrackAsync">◎</button>
                     <button type="button" class="mcp-col-btn @(ActiveTrackSortKey is "title-asc" or "title-desc" ? "on" : "")" @onclick="@(() => SortActiveByColumn("title"))">Parça @(ActiveTrackSortKey == "title-asc" ? "▴" : ActiveTrackSortKey == "title-desc" ? "▾" : "")</button>
-                    <button type="button" class="mcp-col-btn @(ActiveTrackSortKey == "folder" ? "on" : "")" @onclick="@(() => SortActiveByColumn("folder"))">Klasör @(ActiveTrackSortKey == "folder" ? "▴" : "")</button>
+                    <button type="button" class="mcp-col-btn @(ActiveTrackSortKey is "folder" or "folder-desc" ? "on" : "")" @onclick="@(() => SortActiveByColumn("folder"))">Klasör @(ActiveTrackSortKey == "folder" ? "▴" : ActiveTrackSortKey == "folder-desc" ? "▾" : "")</button>
                     <button type="button" class="mcp-col-btn right @(ActiveTrackSortKey is "duration" or "duration-asc" ? "on" : "")"
                             title="Tıkla: Uzundan Kısaya / Kısadan Uzuna"
                             @onclick="@(() => SortActiveByColumn("duration"))">Süre @(ActiveTrackSortKey == "duration" ? "▾" : ActiveTrackSortKey == "duration-asc" ? "▴" : "")</button>
-                    <button type="button" class="mcp-col-btn center @(ActiveTrackSortKey == "format" ? "on" : "")" @onclick="@(() => SortActiveByColumn("format"))">Tür</button>
-                    <button type="button" class="mcp-col-btn right @(ActiveTrackSortKey is "rating" or "plays" ? "on" : "")"
-                            title="Sol Tık: ★ Puan · Sağ Tık / Shift+Tık: En Çok Dinlenenler"
+                    <button type="button" class="mcp-col-btn center @(ActiveTrackSortKey is "format" or "format-desc" ? "on" : "")" @onclick="@(() => SortActiveByColumn("format"))">Tür @(ActiveTrackSortKey == "format" ? "▴" : ActiveTrackSortKey == "format-desc" ? "▾" : "")</button>
+                    <button type="button" class="mcp-col-btn right @(ActiveTrackSortKey is "rating" or "rating-asc" or "plays" or "plays-asc" ? "on" : "")"
+                            title="Sol Tık: ★ Puan (↓/↑) · Sağ Tık / Shift+Tık: Çalma Sayısı (↓/↑)"
                             @onclick="@(e => SortActiveByColumn(e.ShiftKey ? "plays" : "rating"))"
                             @oncontextmenu:preventDefault="true"
                             @oncontextmenu:stopPropagation="true"
-                            @oncontextmenu="@(() => SortActiveByColumn("plays"))">@(ActiveTrackSortKey == "plays" ? "▶ Çalma ▾" : "★ Puan")</button>
+                            @oncontextmenu="@(() => SortActiveByColumn("plays"))">@(ActiveTrackSortKey == "plays" ? "▶ Çalma ▾" : ActiveTrackSortKey == "plays-asc" ? "▶ Çalma ▴" : ActiveTrackSortKey == "rating-asc" ? "★ Puan ▴" : "★ Puan")</button>
                 </div>
             }
 

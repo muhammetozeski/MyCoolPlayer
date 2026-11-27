@@ -76,6 +76,7 @@ public partial class Home
     }
     string PlaylistSearchQuery { get; set; } = string.Empty;
     string HistorySearchQuery { get; set; } = string.Empty;
+    string SidecarSearchQuery { get; set; } = string.Empty;
     string NewPlaylistName { get; set; } = string.Empty;
     bool ShowNewPlaylistInput { get; set; }
     bool IsRepairing { get; set; }
@@ -2771,7 +2772,11 @@ public partial class Home
         string key = col switch
         {
             "title" => ActiveTrackSortKey == "title-asc" ? "title-desc" : "title-asc",
+            "folder" => ActiveTrackSortKey == "folder" ? "folder-desc" : "folder",
+            "format" => ActiveTrackSortKey == "format" ? "format-desc" : "format",
             "duration" => ActiveTrackSortKey == "duration" ? "duration-asc" : "duration",
+            "rating" => ActiveTrackSortKey == "rating" ? "rating-asc" : "rating",
+            "plays" => ActiveTrackSortKey == "plays" ? "plays-asc" : "plays",
             _ => col
         };
         ActiveTrackSortKey = key;
