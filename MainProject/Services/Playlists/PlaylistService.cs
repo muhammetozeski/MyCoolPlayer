@@ -696,6 +696,8 @@ public static class PlaylistService
             "unrated" => ("Puanlanmamışlar", allUnique.Where(t => t.Rating == 0 && !t.IsMissing).OrderBy(t => t.DisplayTitle).ToList()),
             "bookmarked" => ("Yer İmli Parçalar", allUnique.Where(t => t.Bookmarks.Count > 0 && !t.IsMissing).OrderByDescending(t => t.Bookmarks.Count).ThenBy(t => t.DisplayTitle).ToList()),
             "noted" => ("Not & Etiketli Parçalar", allUnique.Where(t => !string.IsNullOrWhiteSpace(t.Note) && !t.IsMissing).OrderBy(t => t.DisplayTitle).ToList()),
+            "gained" => ("Ses Telafili Parçalar", allUnique.Where(t => MathF.Abs(t.GainDb) >= 0.1f && !t.IsMissing).OrderByDescending(t => MathF.Abs(t.GainDb)).ToList()),
+            "long" => ("Uzun Parçalar (4+ dk)", allUnique.Where(t => t.DurationSeconds >= 240 && !t.IsMissing).OrderByDescending(t => t.DurationSeconds).ToList()),
             _ => ("Akıllı Seçki", [])
         };
 

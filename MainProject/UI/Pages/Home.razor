@@ -824,9 +824,9 @@
         <div class="mcp-sc-item"><kbd>←→ / Shift+↑↓</kbd><span>Sar (±5/30s) · Hız ±0.05x</span></div>
         <div class="mcp-sc-item"><kbd>0 / PgUp·PgDn</kbd><span>Başa sar · Liste değiştir</span></div>
         <div class="mcp-sc-item"><kbd>Ctrl+A / Z / Del</kbd><span>Tümü / Geri al / Kaldır</span></div>
-        <div class="mcp-sc-item"><kbd>J / K / Enter</kbd><span>Listede gez &amp; çal</span></div>
+        <div class="mcp-sc-item"><kbd>Ctrl+C / Ctrl+V</kbd><span>Kopyala (+Shift:Yol) · Yapıştır</span></div>
         <div class="mcp-sc-item"><kbd>Q / Shift+Q</kbd><span>Kuyruk / Yönetici modalı</span></div>
-        <div class="mcp-sc-item"><kbd>I / E</kbd><span>Bilgi / Toplu #etiket notu</span></div>
+        <div class="mcp-sc-item"><kbd>I / Alt+Enter / E</kbd><span>Bilgi / Toplu #etiket notu</span></div>
         <div class="mcp-sc-item"><kbd>G / R / Ctrl+F</kbd><span>Odak / Keşif / Listede ara</span></div>
         <div class="mcp-sc-item"><kbd>Orta Tık</kbd><span>Parça: Sonraki · Liste: Ekle</span></div>
         <div class="mcp-sc-item"><kbd>Alt+Sürükle</kbd><span>Herhangi bir butonu kopyala</span></div>
@@ -1183,8 +1183,8 @@
                            class="mcp-slider mcp-vol-slider" />
                     <button type="button"
                             class="mcp-vol-pct @(AudioEngine.IsMuted ? "muted" : (AudioEngine.Volume > 1.005f ? "boost" : ""))"
-                            title="Tıkla: %100 / %85 ses sıfırla (100% üstü: Preamp Boost)"
-                            @onclick="ResetVolumeQuick">@($"{(int)Math.Round(AudioEngine.Volume * 100)}%")</button>
+                            title="Sol Tık: %100 / %85 sıfırla · Shift+Tık: %125 Preamp Boost / %100 · Sağ Tık: Hızlı seviyeler"
+                            @onclick="OnVolumePctClick">@($"{(int)Math.Round(AudioEngine.Volume * 100)}%")</button>
                 </div>
             </div>
         </div>

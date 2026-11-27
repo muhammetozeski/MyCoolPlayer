@@ -1550,6 +1550,8 @@ public partial class Home
             new("KOMUT", "Hiç Dinlenmemişler", "Henüz 0 kez çalınan parçaları kürasyon listesinde topla", () => { CreateSmartPlaylistFromMenu("unplayed"); return Task.CompletedTask; }),
             new("KOMUT", "Yer İmli Parçalar (⚑)", "İçinde zaman damgalı yer imi bulunan tüm parçaları topla", () => { CreateSmartPlaylistFromMenu("bookmarked"); return Task.CompletedTask; }),
             new("KOMUT", "Not & Etiketli Parçalar (#)", "Not veya #etiket eklediğin tüm parçaları topla", () => { CreateSmartPlaylistFromMenu("noted"); return Task.CompletedTask; }),
+            new("KOMUT", "Ses Telafili Parçalar (±dB)", "Özel veya -14 dBFS ses telafisi uygulanmış parçaları topla", () => { CreateSmartPlaylistFromMenu("gained"); return Task.CompletedTask; }),
+            new("KOMUT", "Uzun Parçalar (4+ dk)", "4 dakika ve üzeri uzun parçaları topla", () => { CreateSmartPlaylistFromMenu("long"); return Task.CompletedTask; }),
             new("KOMUT", "Playlistleri Kısayol [1–9] Sırasına Diz", "1–9 kısayol atanmış listeleri en üste al", () => { PlaylistService.SortPlaylists("hotkey"); ShowToast("Playlistler kısayol sırasına dizildi"); return Task.CompletedTask; }),
             new("KOMUT", "Playlistleri A–Z Sırala", "Tüm playlistleri alfabetik sırala", () => { PlaylistService.SortPlaylists("name-asc"); ShowToast("Playlistler A–Z sıralandı"); return Task.CompletedTask; }),
             new("KOMUT", Strings.BatchStampGuidLabel, "Tüm playlistlerde ⧇ ADS + Comment damgala", BatchStampAllPlaylistsAsync),
@@ -2105,6 +2107,18 @@ public partial class Home
         float delta = e.DeltaY < 0 ? step : -step;
         AudioEngine.Volume = MathF.Round(Math.Clamp(AudioEngine.Volume + delta, 0f, 1.5f), 2);
         ApplicationServices.SaveSettings();
+    }
+
+    void OnVolumePctClick(MouseEventArgs e)
+    {
+        if (e.ShiftKey)
+        {
+            AudioEngine.Volume = MathF.Abs(AudioEngine.Volume - 1.25f) < 0.02f ? 1.0f : 1.25f;
+            ApplicationServices.SaveSettings();
+            ShowToast(AudioEngine.Volume > 1.05f ? "Preamp Boost: %125" : "Ses: %100");
+            return;
+        }
+        ResetVolumeQuick();
     }
 
     void ResetVolumeQuick()
@@ -4101,6 +4115,10 @@ public partial class Home
                 break;
             case "AltArrowDown":
                 MoveSelectedTrackBy(+1);
+                break;
+            case "AltEnter":
+                if ((SelectedTrack ?? AudioEngine.CurrentTrack) is { } altInsp)
+                    OpenTrackInspector(altInsp);
                 break;
             case "Escape":
                 HandleEscapeKey();

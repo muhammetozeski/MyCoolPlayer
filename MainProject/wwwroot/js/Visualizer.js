@@ -587,7 +587,7 @@ window.mcpVisualizer = (() => {
             const isAbKey = !e.ctrlKey && !e.altKey && (e.key === "[" || e.key === "]" || e.key === "{" || e.key === "}" || e.key === "\\" || e.key === "," || e.key === "." || e.code === "BracketLeft" || e.code === "BracketRight");
             const isNavEnter = e.code === "Enter" && !e.ctrlKey && !e.altKey && tag !== "button" && tag !== "a";
             const isSingleKey = !e.ctrlKey && !e.altKey && "mMnNpPbBgGrRjJkKqQsSlLiIeE".includes(e.key) && e.key.length === 1;
-            const isAltMove = e.altKey && !e.ctrlKey && (e.code === "ArrowUp" || e.code === "ArrowDown");
+            const isAltMove = e.altKey && !e.ctrlKey && (e.code === "ArrowUp" || e.code === "ArrowDown" || e.code === "Enter");
             if (isAltMove) {
                 e.preventDefault();
                 dotNetRef.invokeMethodAsync("HandleGlobalKey", "Alt" + e.code, e.key, false, e.shiftKey);
