@@ -44,7 +44,7 @@ public static class AudioDecoderFactory
                 yield return ("FFmpeg", p => new FfmpegPipeStream(p));
                 break;
 
-            // Keygen / Tracker modules — instant native libopenmpt with live notes/comments + FFmpeg fallback
+            // Keygen / Tracker / Future Composer modules — instant native libopenmpt with live notes/comments + FFmpeg fallback
             case ".xm":
             case ".it":
             case ".s3m":
@@ -53,6 +53,17 @@ public static class AudioDecoderFactory
             case ".mtm":
             case ".mptm":
             case ".umx":
+            case ".fc":
+            case ".fc13":
+            case ".fc14":
+            case ".oxm":
+            case ".mt2":
+            case ".digi":
+            case ".dtm":
+            case ".sfx":
+            case ".sfx2":
+            case ".symmod":
+            case ".c67":
             case ".669":
             case ".amf":
             case ".dbm":
@@ -65,6 +76,7 @@ public static class AudioDecoderFactory
             case ".mdl":
             case ".med":
             case ".okt":
+            case ".plm":
             case ".psm":
             case ".ptm":
             case ".stm":
@@ -108,8 +120,6 @@ public static class AudioDecoderFactory
             case ".amd":
             case ".ahx":
             case ".hvl":
-            case ".fc13":
-            case ".fc14":
             case ".bp":
             case ".sid":
                 yield return ("RetroExternal", p => new RetroExternalStream(p));

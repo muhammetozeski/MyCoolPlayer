@@ -50,7 +50,7 @@ public static class WaveformPeakService
 
         // Skip external-process retro renderers unless already cached so we never spawn double external renderers
         string ext = Path.GetExtension(filePath).ToLowerInvariant();
-        if (ext is ".sid" or ".v2m" or ".ym" or ".sc68" or ".d00" or ".rad" or ".hsc" or ".amd" or ".ahx" or ".hvl" or ".fc13" or ".fc14" or ".bp")
+        if (ext is ".sid" or ".v2m" or ".ym" or ".sc68" or ".d00" or ".rad" or ".hsc" or ".amd" or ".ahx" or ".hvl" or ".bp")
             return Task.FromResult<byte[]?>(null);
 
         return Task.Run(() => ComputeCore(filePath, ct), ct);
