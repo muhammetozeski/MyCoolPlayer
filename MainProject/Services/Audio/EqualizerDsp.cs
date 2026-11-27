@@ -100,6 +100,18 @@ public sealed class EqualizerDsp
         return true;
     }
 
+    /// <summary>Sets PreampDb negatively to compensate the highest positive EQ band and prevent digital clipping.</summary>
+    public float ApplyAutoHeadroom()
+    {
+        float maxPos = 0f;
+        for (int i = 0; i < 10; i++)
+            if (_gainsDb[i] > maxPos) maxPos = _gainsDb[i];
+        float target = MathF.Round(-Math.Clamp(maxPos, 0f, 6f) * 2f) / 2f;
+        PreampDb = target;
+        SaveToSettings();
+        return target;
+    }
+
     public bool DeleteCustomPreset(string name)
     {
         int removed = _customPresets.RemoveAll(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));

@@ -1053,7 +1053,7 @@
                         @if (AudioEngine.UpNextQueue.Count > 0)
                         {
                             <button type="button" class="mcp-status-pill queue"
-                                    title="Sıradaki Çal Kuyruğu (@AudioEngine.UpNextQueue.Count parça) · Sol Tık: Yönet · Sağ Tık: Hızlı Menü"
+                                    title="@BuildUpNextTooltip()"
                                     @onclick="@(() => UpNextModalOpen = true)"
                                     @oncontextmenu:preventDefault="true"
                                     @oncontextmenu:stopPropagation="true"

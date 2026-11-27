@@ -1546,6 +1546,7 @@ public partial class Home
                 AudioEngine.Equalizer.SaveToSettings();
             }, isChecked: AudioEngine.Equalizer.Enabled),
             ContextMenuItem.Cmd("A/B Bypass (Ham Sesle Karşılaştır)", ToggleEqBypass, isChecked: AudioEngine.Equalizer.Bypassed),
+            ContextMenuItem.Cmd("Otomatik Headroom (Clipping Önle)", () => { float p = AudioEngine.Equalizer.ApplyAutoHeadroom(); ShowToast($"Otomatik Headroom: Preamp {p:+0.#;-0.#;0} dB"); }),
             ContextMenuItem.Cmd("Tüm EQ Ayarlarını Sıfırla (Flat / 0 dB / C)", ResetAllEqSettings),
             ContextMenuItem.Sep(),
             ContextMenuItem.Section("Ön Ayarlar")
@@ -3602,7 +3603,11 @@ public partial class Home
                 else AudioEngine.Volume -= 0.05f;
                 break;
             case "Home":
-                if (AudioEngine.CanSeek) { AudioEngine.Seek(TimeSpan.Zero); ShowToast("Başa sarıldı (00:00)"); }
+                if (shift) await SelectEdgeTrackAsync(top: true);
+                else if (AudioEngine.CanSeek) { AudioEngine.Seek(TimeSpan.Zero); ShowToast("Başa sarıldı (00:00)"); }
+                break;
+            case "End":
+                await SelectEdgeTrackAsync(top: false);
                 break;
             case "PageUp":
                 StepActivePlaylist(-1);
@@ -3694,6 +3699,27 @@ public partial class Home
             if (t.DurationSeconds > 0) totalSec += t.DurationSeconds;
         }
         return totalSec >= 1.0 ? TrackItem.FormatTime(TimeSpan.FromSeconds(totalSec)) : string.Empty;
+    }
+
+    static string BuildUpNextTooltip()
+    {
+        var q = AudioEngine.UpNextQueue;
+        if (q.Count == 0) return "Sıradaki Çal Kuyruğu boş";
+        string dur = FormatUpNextTotalDuration();
+        string head = string.IsNullOrEmpty(dur) ? $"Sıradaki ({q.Count} parça)" : $"Sıradaki ({q.Count} parça · {dur})";
+        string preview = string.Join(" → ", q.Take(3).Select((t, i) => $"{i + 1}. {t.DisplayTitle}"));
+        if (q.Count > 3) preview += $" (+{q.Count - 3})";
+        return $"{head}: {preview} · Sol Tık: Yönet · Sağ Tık: Menü";
+    }
+
+    async Task SelectEdgeTrackAsync(bool top)
+    {
+        if (IndexedTracks.Count == 0) return;
+        int idx = top ? 0 : IndexedTracks.Count - 1;
+        var target = IndexedTracks[idx].Track;
+        PlaylistService.SetSelectedTrack(target);
+        try { await JS.InvokeAsync<bool>("mcpVisualizer.scrollTracksToIndex", idx); } catch { }
+        ShowToast(top ? $"Liste başı: {target.DisplayTitle}" : $"Liste sonu: {target.DisplayTitle}");
     }
 
     static (string Path, string Name, double PosSec)? GetResumableLastTrackInfo()
