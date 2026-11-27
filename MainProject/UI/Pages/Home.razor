@@ -594,7 +594,7 @@
             <div class="mcp-insp-row">
                 <span>Boyut / Süre / Bitrate</span>
                 <span class="mcp-insp-val">
-                    <strong>@(File.Exists(tr.FilePath) ? FormatFileSize(new FileInfo(tr.FilePath).Length) : "Eksik") · @tr.FormattedDuration@(File.Exists(tr.FilePath) && tr.DurationSeconds > 1 ? $" · {(int)Math.Round(new FileInfo(tr.FilePath).Length * 8.0 / tr.DurationSeconds / 1000.0)} kbps" : "") · @tr.Bookmarks.Count yer imi</strong>
+                    <strong>@(File.Exists(tr.FilePath) ? FormatFileSize(new FileInfo(tr.FilePath).Length) : "Eksik") · @tr.FormattedDuration@(File.Exists(tr.FilePath) && tr.DurationSeconds > 1 ? $" · {(int)Math.Round(new FileInfo(tr.FilePath).Length * 8.0 / tr.DurationSeconds / 1000.0)} kbps" : "")@(File.Exists(tr.FilePath) ? $" · {File.GetLastWriteTime(tr.FilePath):yyyy-MM-dd}" : "") · @tr.Bookmarks.Count yer imi</strong>
                     @if (tr.PlayCount > 0)
                     {
                         <button type="button" class="mcp-tartist clickable" title="Tıkla: Çalma sayacını sıfırla"
@@ -1317,9 +1317,9 @@
                     <button type="button" class="mcp-col-btn center" title="Çalan parçaya odaklan (G)" @onclick="ScrollToPlayingTrackAsync">◎</button>
                     <button type="button" class="mcp-col-btn @(ActiveTrackSortKey is "title-asc" or "title-desc" ? "on" : "")" @onclick="@(() => SortActiveByColumn("title"))">Parça @(ActiveTrackSortKey == "title-asc" ? "▴" : ActiveTrackSortKey == "title-desc" ? "▾" : "")</button>
                     <button type="button" class="mcp-col-btn @(ActiveTrackSortKey is "folder" or "folder-desc" ? "on" : "")" @onclick="@(() => SortActiveByColumn("folder"))">Klasör @(ActiveTrackSortKey == "folder" ? "▴" : ActiveTrackSortKey == "folder-desc" ? "▾" : "")</button>
-                    <button type="button" class="mcp-col-btn right @(ActiveTrackSortKey is "duration" or "duration-asc" ? "on" : "")"
-                            title="Tıkla: Uzundan Kısaya / Kısadan Uzuna"
-                            @onclick="@(() => SortActiveByColumn("duration"))">Süre @(ActiveTrackSortKey == "duration" ? "▾" : ActiveTrackSortKey == "duration-asc" ? "▴" : "")</button>
+                    <button type="button" class="mcp-col-btn right @(ActiveTrackSortKey is "duration" or "duration-asc" or "size-desc" or "size-asc" ? "on" : "")"
+                            title="Sol Tık: Süre (↓/↑) · Shift+Tık: Dosya Boyutu (↓/↑)"
+                            @onclick="@(e => SortActiveByColumn(e.ShiftKey ? "size" : "duration"))">@(ActiveTrackSortKey == "size-desc" ? "Boyut ▾" : ActiveTrackSortKey == "size-asc" ? "Boyut ▴" : ActiveTrackSortKey == "duration" ? "Süre ▾" : ActiveTrackSortKey == "duration-asc" ? "Süre ▴" : "Süre")</button>
                     <button type="button" class="mcp-col-btn center @(ActiveTrackSortKey is "format" or "format-desc" ? "on" : "")" @onclick="@(() => SortActiveByColumn("format"))">Tür @(ActiveTrackSortKey == "format" ? "▴" : ActiveTrackSortKey == "format-desc" ? "▾" : "")</button>
                     <button type="button" class="mcp-col-btn right @(ActiveTrackSortKey is "rating" or "rating-asc" or "plays" or "plays-asc" ? "on" : "")"
                             title="Sol Tık: ★ Puan (↓/↑) · Sağ Tık / Shift+Tık: Çalma Sayısı (↓/↑)"

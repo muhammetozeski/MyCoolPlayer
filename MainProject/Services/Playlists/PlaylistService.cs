@@ -596,12 +596,30 @@ public static class PlaylistService
             "rating-asc" => [.. playlist.Tracks.OrderBy(t => t.Rating).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
             "duration" => [.. playlist.Tracks.OrderByDescending(t => t.DurationSeconds).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
             "duration-asc" => [.. playlist.Tracks.OrderBy(t => t.DurationSeconds <= 0 ? double.MaxValue : t.DurationSeconds).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
+            "size-desc" => [.. playlist.Tracks.OrderByDescending(GetTrackFileLength).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
+            "size-asc" => [.. playlist.Tracks.OrderBy(t => GetTrackFileLength(t) is var l && l < 0 ? long.MaxValue : l).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
+            "date-desc" => [.. playlist.Tracks.OrderByDescending(GetTrackLastWriteTicks).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
+            "date-asc" => [.. playlist.Tracks.OrderBy(t => GetTrackLastWriteTicks(t) is var d && d <= 0 ? long.MaxValue : d).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
             "shuffle" => ShuffleList(playlist.Tracks),
             "reverse" => [.. playlist.Tracks.AsEnumerable().Reverse()],
             _ => playlist.Tracks
         };
         SavePlaylist(playlist);
         NotifyChanged();
+    }
+
+    static long GetTrackFileLength(TrackItem t)
+    {
+        if (t.IsMissing || string.IsNullOrWhiteSpace(t.FilePath)) return -1;
+        try { return File.Exists(t.FilePath) ? new FileInfo(t.FilePath).Length : -1; }
+        catch { return -1; }
+    }
+
+    static long GetTrackLastWriteTicks(TrackItem t)
+    {
+        if (t.IsMissing || string.IsNullOrWhiteSpace(t.FilePath)) return 0;
+        try { return File.Exists(t.FilePath) ? File.GetLastWriteTimeUtc(t.FilePath).Ticks : 0; }
+        catch { return 0; }
     }
 
     static List<TrackItem> ShuffleList(List<TrackItem> src)
