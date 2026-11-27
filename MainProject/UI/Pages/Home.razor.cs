@@ -113,7 +113,7 @@ public partial class Home
     string[] AvailableSoundFonts => Services.Audio.Decoders.MidiSynthStream.GetAvailableSoundFonts();
     List<AudioEngine.AudioDeviceOption> AvailableOutputDevices { get; set; } = [];
 
-    sealed record PaletteEntry(string Kind, string Title, string Subtitle, Func<Task> Run);
+    sealed record PaletteEntry(string Kind, string Title, string Subtitle, Func<Task> Run, TrackItem? Track = null);
 
     AudioFormatCategory? ActiveCategoryFilter => PlaylistService.ActiveCategoryFilter;
     bool OnlyMissingFilter => PlaylistService.OnlyMissingFilter;
@@ -1357,7 +1357,7 @@ public partial class Home
                 {
                     var track = t;
                     var parentPl = pl;
-                    results.Add(new(t.FormatBadge, t.DisplayTitle, $"{pl.Name} · {t.FolderName}", () => AudioEngine.PlayFromListAsync(parentPl.Tracks, track)));
+                    results.Add(new(t.FormatBadge, t.DisplayTitle, $"{pl.Name} · {t.FolderName}", () => AudioEngine.PlayFromListAsync(parentPl.Tracks, track), track));
                     trackHits++;
                 }
             }
@@ -1602,6 +1602,25 @@ public partial class Home
         AudioEngine.PlaybackSpeed = rate;
         ApplicationServices.SaveSettings();
         ShowToast($"Hız: {rate:0.##}x");
+    }
+
+    void OnSpeedWheel(WheelEventArgs e)
+    {
+        float delta = e.DeltaY < 0 ? 0.05f : -0.05f;
+        float next = MathF.Round(Math.Clamp(AudioEngine.PlaybackSpeed + delta, 0.5f, 2.0f), 2);
+        SetPlaybackSpeed(next);
+    }
+
+    void OpenSpeedContextMenu(MouseEventArgs e)
+    {
+        List<ContextMenuItem> items = [ContextMenuItem.Section("Oynatma Hızı")];
+        foreach (float sp in new[] { 0.5f, 0.75f, 0.9f, 1.0f, 1.15f, 1.25f, 1.5f, 2.0f })
+        {
+            float rate = sp;
+            items.Add(ContextMenuItem.Cmd(rate == 1.0f ? "1.0x (Normal)" : $"{rate:0.##}x", () => SetPlaybackSpeed(rate),
+                isChecked: MathF.Abs(AudioEngine.PlaybackSpeed - rate) < 0.02f));
+        }
+        OpenContextMenu(e, "Oynatma Hızı", items);
     }
 
     void SetSleepTimer(int? minutes)

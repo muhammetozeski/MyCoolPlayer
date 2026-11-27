@@ -1076,6 +1076,51 @@ public static class PlaylistService
         NotifyChanged();
     }
 
+    public static int ClearTrackBookmarks(TrackItem track)
+    {
+        int removed = track.Bookmarks.Count;
+        track.Bookmarks.Clear();
+        foreach (var pl in _playlists)
+        {
+            bool dirty = false;
+            foreach (var t in pl.Tracks)
+            {
+                bool same = string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase) ||
+                    (!string.IsNullOrWhiteSpace(track.TrackGuid) && string.Equals(t.TrackGuid, track.TrackGuid, StringComparison.OrdinalIgnoreCase));
+                if (same && t.Bookmarks.Count > 0)
+                {
+                    if (removed == 0) removed = t.Bookmarks.Count;
+                    t.Bookmarks.Clear();
+                    dirty = true;
+                }
+            }
+            if (dirty) SavePlaylist(pl);
+        }
+        if (removed > 0) NotifyChanged();
+        return removed;
+    }
+
+    public static void ResetTrackPlayCount(TrackItem track)
+    {
+        track.PlayCount = 0;
+        foreach (var pl in _playlists)
+        {
+            bool dirty = false;
+            foreach (var t in pl.Tracks)
+            {
+                bool same = string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase) ||
+                    (!string.IsNullOrWhiteSpace(track.TrackGuid) && string.Equals(t.TrackGuid, track.TrackGuid, StringComparison.OrdinalIgnoreCase));
+                if (same && t.PlayCount != 0)
+                {
+                    t.PlayCount = 0;
+                    dirty = true;
+                }
+            }
+            if (dirty) SavePlaylist(pl);
+        }
+        NotifyChanged();
+    }
+
     public static bool ContainsTrack(PlaylistDocument playlist, TrackItem? track)
     {
         if (track is null) return false;

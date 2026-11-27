@@ -550,7 +550,17 @@
         </div>
         <div class="mcp-insp-grid">
             <div class="mcp-insp-row"><span>Kategori &amp; Kültür</span><span class="mcp-insp-val"><strong>@FormatCatalog.GetCategoryDisplayName(tr.Category)</strong> · @(LocManager.Current == "tr" ? desc.CultureNoteTr : desc.CultureNoteEn)</span></div>
-            <div class="mcp-insp-row"><span>Boyut / Süre / Bitrate</span><strong>@(File.Exists(tr.FilePath) ? FormatFileSize(new FileInfo(tr.FilePath).Length) : "Eksik") · @tr.FormattedDuration@(File.Exists(tr.FilePath) && tr.DurationSeconds > 1 ? $" · {(int)Math.Round(new FileInfo(tr.FilePath).Length * 8.0 / tr.DurationSeconds / 1000.0)} kbps" : "") · @tr.Bookmarks.Count yer imi@(tr.PlayCount > 0 ? $" · {tr.PlayCount}× çalma" : "")</strong></div>
+            <div class="mcp-insp-row">
+                <span>Boyut / Süre / Bitrate</span>
+                <span class="mcp-insp-val">
+                    <strong>@(File.Exists(tr.FilePath) ? FormatFileSize(new FileInfo(tr.FilePath).Length) : "Eksik") · @tr.FormattedDuration@(File.Exists(tr.FilePath) && tr.DurationSeconds > 1 ? $" · {(int)Math.Round(new FileInfo(tr.FilePath).Length * 8.0 / tr.DurationSeconds / 1000.0)} kbps" : "") · @tr.Bookmarks.Count yer imi</strong>
+                    @if (tr.PlayCount > 0)
+                    {
+                        <button type="button" class="mcp-tartist clickable" title="Tıkla: Çalma sayacını sıfırla"
+                                @onclick="@(() => { PlaylistService.ResetTrackPlayCount(tr); ShowToast("Çalma sayacı sıfırlandı"); })"> · @tr.PlayCount× çalma</button>
+                    }
+                </span>
+            </div>
             <div class="mcp-insp-row span2"><span>Dosya Yolu</span><code class="mcp-insp-path copyable" title="Tıkla: Dosya yolunu panoya kopyala" @onclick="@(() => { WindowHostBridge.CopyTextToClipboard?.Invoke(tr.FilePath); ShowToast("Dosya yolu kopyalandı"); })">@tr.FilePath</code></div>
             <div class="mcp-insp-row"><span>GUID (⧇)</span><code class="mcp-insp-path copyable" title="Tıkla: ⧇GUID⧇ kimliğini panoya kopyala" @onclick="@(() => { if (!string.IsNullOrEmpty(tr.TrackGuid)) { string full = TrackIdentityService.FormatDelimitedGuid(tr.TrackGuid); WindowHostBridge.CopyTextToClipboard?.Invoke(full); ShowToast($"GUID kopyalandı: {full}"); } })">@(!string.IsNullOrEmpty(tr.TrackGuid) ? TrackIdentityService.FormatDelimitedGuid(tr.TrackGuid) : "Henüz damgalanmadı")</code></div>
             <div class="mcp-insp-row">
@@ -605,6 +615,11 @@
                                 <button type="button" class="mcp-bm-del" title="Yer imini sil"
                                         @onclick="@(() => { PlaylistService.RemoveTrackBookmark(tr, sec); ShowToast($"Yer imi silindi: {lbl}"); })">×</button>
                             </span>
+                        }
+                        @if (tr.Bookmarks.Count > 1)
+                        {
+                            <button type="button" class="mcp-vmode" title="Bu parçadaki tüm yer imlerini temizle"
+                                    @onclick="@(() => { int n = PlaylistService.ClearTrackBookmarks(tr); ShowToast($"{n} yer imi temizlendi"); })">Tümünü Sil</button>
                         }
                     </div>
                 </div>
@@ -663,14 +678,21 @@
         @foreach (var entry in GetFilteredPaletteEntries())
         {
             var captured = entry;
-            <button type="button" class="mcp-pal-item" @onclick="@(() => ExecutePaletteEntryAsync(captured))">
-                <span class="mcp-pal-kind">@captured.Kind</span>
-                <span class="mcp-pal-title">@captured.Title</span>
-                @if (!string.IsNullOrEmpty(captured.Subtitle))
+            <div class="mcp-hist-row">
+                <button type="button" class="mcp-pal-item" @onclick="@(() => ExecutePaletteEntryAsync(captured))">
+                    <span class="mcp-pal-kind">@captured.Kind</span>
+                    <span class="mcp-pal-title">@captured.Title</span>
+                    @if (!string.IsNullOrEmpty(captured.Subtitle))
+                    {
+                        <span class="mcp-pal-sub">@captured.Subtitle</span>
+                    }
+                </button>
+                @if (captured.Track is { } palTrack)
                 {
-                    <span class="mcp-pal-sub">@captured.Subtitle</span>
+                    <button type="button" class="mcp-pl-add" title="Sol Tık: Kuyruğa ekle · Shift+Tık: Hemen Sonraki"
+                            @onclick="@(e => OnInspectorQueueClick(e, palTrack))">Q</button>
                 }
-            </button>
+            </div>
         }
     </div>
 </CoreModal>
@@ -1036,8 +1058,14 @@
                         }
                         @if (MathF.Abs(AudioEngine.PlaybackSpeed - 1.0f) > 0.01f)
                         {
-                            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-status-pill" title="1.0x hıza sıfırla"
-                                        OnClick="@(() => SetPlaybackSpeed(1.0f))">@($"{AudioEngine.PlaybackSpeed:0.##}x")</CoreButton>
+                            <button type="button" class="mcp-status-pill"
+                                    title="Sol Tık: 1.0x sıfırla · Tekerlek: ±0.05x · Sağ Tık: Hız seç"
+                                    @onclick="@(() => SetPlaybackSpeed(1.0f))"
+                                    @onwheel="OnSpeedWheel"
+                                    @onwheel:preventDefault="true"
+                                    @oncontextmenu:preventDefault="true"
+                                    @oncontextmenu:stopPropagation="true"
+                                    @oncontextmenu="OpenSpeedContextMenu">@($"{AudioEngine.PlaybackSpeed:0.##}x")</button>
                         }
                         @if (AudioEngine.SleepTimerRemaining is { } rem)
                         {
