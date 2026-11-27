@@ -211,6 +211,7 @@ public class Setting<T> : ISetting, ISettingSetup
             else
             {
                 if (type == typeof(bool) && Int128.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out Int128 number)) text = (number != 0).ToString();
+                if (type == typeof(int) && !int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out _) && double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double dVal)) text = ((int)Math.Round(dVal)).ToString(CultureInfo.InvariantCulture);
                 if (type.IsEnum) text = Regex.Replace(text, @"\s+", string.Empty);
                 value = type == typeof(DateTime) ? DateTime.Parse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind)
                     : CanReadText ? Converter.ConvertFromInvariantString(text)

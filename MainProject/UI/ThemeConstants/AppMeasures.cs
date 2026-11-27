@@ -164,7 +164,7 @@ namespace MyCoolPlayer.MainProject.Constants.ThemeConstants
             public const int Display = 40;
             public const int Giant = 48;
             public const int Mega = 64;
-            public const string SystemStack = "\"Noto Color Emoji\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif";
+            public const string SystemStack = "\"Segoe UI\", \"Segoe UI Emoji\", \"Segoe UI Symbol\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif";
         }
 
         /// <summary> Font weights (the unitless numbers the CSS font-weight property expects). </summary>

@@ -91,10 +91,10 @@ namespace MyCoolPlayer.MainProject.Constants.ThemeConstants
         public const float MinFontSizePx = 9.5f;
         public const float MaxFontSizePx = 18.0f;
         public const float DefaultFontSizePx = 12.0f;
-        public const int MinFontWeightOffset = -250;
-        public const int MaxFontWeightOffset = 300;
+        public const int MinFontWeightOffset = -200;
+        public const int MaxFontWeightOffset = 500;
         public const int MinEffectiveFontWeight = 200;
-        public const int MaxEffectiveFontWeight = 850;
+        public const int MaxEffectiveFontWeight = 900;
 
         /// <summary>Scale multiplier derived from the persisted UI base font size relative to the 12px default.</summary>
         public static float UiFontScale =>
@@ -132,7 +132,10 @@ namespace MyCoolPlayer.MainProject.Constants.ThemeConstants
             if (string.IsNullOrEmpty(raw)) raw = "Segoe UI";
             string safe = raw.Replace("\"", string.Empty).Replace(";", string.Empty);
 
-            return $"\"{safe}\", \"Segoe UI\", \"Segoe UI Emoji\", \"Segoe UI Symbol\", -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif";
+            string segoeFallback = string.Equals(safe, "Segoe UI", StringComparison.OrdinalIgnoreCase)
+                ? string.Empty
+                : "\"Segoe UI\", ";
+            return $"\"{safe}\", {segoeFallback}\"Segoe UI Emoji\", \"Segoe UI Symbol\", -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif";
         }
     }
 }

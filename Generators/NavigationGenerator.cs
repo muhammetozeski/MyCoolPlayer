@@ -37,7 +37,7 @@ public class NavigationGenerator : IIncrementalGenerator
     static Dictionary<string, string> ParseTuple(PropertyDeclarationSyntax propertyDeclaration)
     {
         Dictionary<string, string> extractedData = [];
-        ExpressionSyntax? expr = propertyDeclaration.ExpressionBody?.Expression;
+        ExpressionSyntax expr = propertyDeclaration.ExpressionBody?.Expression;
 
         if (expr is TupleExpressionSyntax tuple)
         {

@@ -138,4 +138,15 @@
   <s name="FeaturedFontsLabel">Featured</s>
   <s name="SystemFontsLabel">System Fonts</s>
   <s name="ResetTypography">Reset</s>
+  <s name="NoMatchingFonts">No matching fonts</s>
+  <s name="SingleWeightFontNote">single weight</s>
+  <s name="ClearLabel">Clear</s>
+  <s name="FontSizeResetHint">Double-click: reset to 12 px</s>
+  <s name="FontWeightVarHint">Variable font: adds +/- offset to each element's weight · Double-click: 0</s>
+  <s name="FontWeightChipHintFormat">Base weight: {0} (offset {1})</s>
+  <s name="VisualizerWaveformTitle">Visualizer &amp; Waveform</s>
+  <s name="WaveformLabel">Waveform</s>
+  <s name="OpenFolderShort">+ Open Folder</s>
+  <s name="UserDataFolderLabel">UserData Folder</s>
+  <s name="CacheLabel">Cache</s>
 </strings>

@@ -35,6 +35,7 @@ public static partial class SystemFontService
         "Calibri",
         "Segoe UI",
         "Segoe UI Variable",
+        "Bahnschrift",
         "Arial",
         "Verdana",
         "Tahoma",
@@ -72,7 +73,7 @@ public static partial class SystemFontService
         EnsureLoaded();
         string clean = (familyName ?? "Segoe UI").Trim();
         if (_byName!.TryGetValue(clean, out var info)) return info;
-        return new FontFamilyInfo(clean, [400, 700], false, 400, 700);
+        return new FontFamilyInfo(clean, [400], false, 400, 400);
     }
 
     static void EnsureLoaded()
@@ -119,11 +120,16 @@ public static partial class SystemFontService
         HashSet<string> featuredSet = new(StringComparer.OrdinalIgnoreCase);
         foreach (string fname in FeaturedFontNames)
         {
-            featuredSet.Add(fname);
             if (byName.TryGetValue(fname, out var info))
+            {
+                featuredSet.Add(fname);
                 featured.Add(info);
-            else
-                featured.Add(new FontFamilyInfo(fname, [400, 700], false, 400, 700));
+            }
+        }
+        if (featured.Count == 0)
+        {
+            featured.Add(new FontFamilyInfo("Segoe UI", [400, 700], false, 400, 700));
+            featuredSet.Add("Segoe UI");
         }
 
         List<FontFamilyInfo> others = byName.Values
@@ -211,6 +217,8 @@ public static partial class SystemFontService
 
             bool foundAny = false;
             Span<byte> faceHead = stackalloc byte[12];
+            Span<byte> os2 = stackalloc byte[6];
+            Span<byte> fvarHead = stackalloc byte[16];
             foreach (uint faceOff in faceOffsets)
             {
                 if (faceOff + 12 > fs.Length) continue;
@@ -237,7 +245,6 @@ public static partial class SystemFontService
 
                 if (os2Offset > 0 && os2Len >= 6 && os2Offset + 6 <= fs.Length)
                 {
-                    Span<byte> os2 = stackalloc byte[6];
                     fs.Position = os2Offset;
                     if (fs.Read(os2) == 6)
                     {
@@ -252,7 +259,6 @@ public static partial class SystemFontService
 
                 if (fvarOffset > 0 && fvarLen >= 16 && fvarOffset + 16 <= fs.Length)
                 {
-                    Span<byte> fvarHead = stackalloc byte[16];
                     fs.Position = fvarOffset;
                     if (fs.Read(fvarHead) == 16)
                     {

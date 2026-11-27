@@ -85,12 +85,12 @@
 
     /* Clean 28px Window Header Bar */
     .mcp-hdr {
-        height: 28px;
+        min-height: 28px;
         flex-shrink: 0;
         display: flex;
         align-items: center;
         justify-content: space-between;
-        padding: 0 6px 0 9px;
+        padding: 2px 6px 2px 9px;
         background: @surfDark;
         border-bottom: 1px solid @borderDef;
         gap: 8px;
@@ -145,7 +145,7 @@
     .mcp-ico-btn.close:hover { background: @error; color: @textOnFill; }
 
     .mcp-text-chip {
-        height: 22px; padding: 0 7px;
+        min-height: 22px; padding: 1px 7px;
         border-radius: 4px;
         border: 1px solid @borderDef;
         background: @surfNormal;
@@ -164,8 +164,8 @@
 
     /* Unified Balanced Button System */
     .mcp-btn {
-        height: 24px;
-        padding: 0 8px;
+        min-height: 24px;
+        padding: 2px 8px;
         border-radius: 4px;
         border: 1px solid @borderDef;
         background: @surfNormal;
@@ -282,7 +282,7 @@
     }
 
     .mcp-now-row {
-        height: 20px; flex-shrink: 0;
+        min-height: 20px; flex-shrink: 0;
         display: flex; align-items: center; justify-content: space-between; gap: 10px;
         overflow: hidden;
     }
@@ -297,7 +297,7 @@
 
     .mcp-vmodes { display: flex; align-items: center; gap: 3px; flex-shrink: 0; }
     .mcp-vmode {
-        height: 20px; padding: 0 7px;
+        min-height: 20px; padding: 1px 7px;
         border-radius: 4px; border: 1px solid @borderDef;
         background: @surfDark; color: @textMuted;
         font-size: @Fs(10); font-weight: @Fw(600); cursor: pointer;
@@ -323,6 +323,7 @@
 
     .mcp-seek-row { height: 18px; flex-shrink: 0; display: flex; align-items: center; gap: 8px; }
     .mcp-seek-slider { flex: 1; }
+    .mcp-flex-slider { flex: 1; }
     .mcp-time { font-size: @Fs(10.5); font-variant-numeric: tabular-nums; color: @textSecondary; min-width: 38px; text-align: center; }
     .mcp-time-btn { border: none; background: transparent; padding: 0; cursor: pointer; font-family: inherit; }
     .mcp-time-btn:hover { color: @primaryLight; }
@@ -362,8 +363,8 @@
     .mcp-col { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 
     .mcp-toolbar {
-        height: 34px; flex-shrink: 0;
-        padding: 0 7px;
+        min-height: 34px; flex-shrink: 0;
+        padding: 3px 7px;
         display: flex; align-items: center; gap: 6px;
         background: @surfSubtle;
         border-bottom: 1px solid @borderDef;
@@ -372,9 +373,9 @@
 
     .mcp-search-box {
         flex: 1; min-width: 110px; max-width: 280px;
-        height: 24px;
+        min-height: 24px;
         display: flex; align-items: center; gap: 6px;
-        padding: 0 8px;
+        padding: 2px 8px;
         border-radius: 4px;
         background: @bgDeep;
         border: 1px solid @borderDef;
@@ -401,8 +402,8 @@
         flex-shrink: 0;
     }
     .mcp-raw-input {
-        flex: 1; min-width: 0; height: 24px;
-        padding: 0 8px; border-radius: 4px;
+        flex: 1; min-width: 0; min-height: 24px;
+        padding: 2px 8px; border-radius: 4px;
         border: 1px solid @borderDef; background: @bgDeep;
         color: @textPrimary; font-size: @Fs(11.5); outline: none;
     }
@@ -500,11 +501,11 @@
 
     /* Compact 22px Sortable Track Column Header */
     .mcp-tcol-hdr {
-        height: 22px; flex-shrink: 0;
+        min-height: 22px; flex-shrink: 0;
         display: grid;
-        grid-template-columns: 22px minmax(0, 1fr) 105px 40px 44px 66px;
+        grid-template-columns: 22px minmax(0, 1fr) 105px 48px 48px 66px;
         align-items: center; gap: 6px;
-        padding: 0 10px;
+        padding: 2px 10px;
         background: @surfDark;
         border-bottom: 1px solid @borderDef;
     }
@@ -522,7 +523,7 @@
     .mcp-trow {
         height: @(AppStyles.TrackRowHeightPx)px;
         display: grid;
-        grid-template-columns: 22px minmax(0, 1fr) 105px 40px 44px 66px;
+        grid-template-columns: 22px minmax(0, 1fr) 105px 48px 48px 66px;
         align-items: center;
         gap: 6px;
         padding: 0 6px;
@@ -589,7 +590,8 @@
         background: @textMuted;
     }
     .mcp-wf-bar.played { background: @primaryLight; }
-    .mcp-seek-slider { position: relative; z-index: 2; background: transparent !important; }
+    .mcp-seek-slider { position: relative; z-index: 2; }
+    .mcp-seek-slider.has-wave { background: transparent !important; }
     .mcp-seek-tip {
         display: none;
         position: absolute; bottom: 16px; transform: translateX(-50%);
@@ -642,7 +644,7 @@
         gap: 4px; padding: 6px 10px 4px; border-bottom: 1px solid @borderDef; flex-shrink: 0;
     }
     .mcp-set-tab {
-        height: 26px; padding: 0 4px; border-radius: 4px; border: 1px solid @borderDef;
+        min-height: 26px; padding: 2px 4px; border-radius: 4px; border: 1px solid @borderDef;
         background: @surfDark; color: @textSecondary; font-size: @Fs(10.5); font-weight: @Fw(700);
         cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
         white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -955,12 +957,13 @@
 
     /* ==================== INDEPENDENT SETTINGS WINDOW ==================== */
     .mcp-settings { padding: 8px 12px; display: flex; flex-direction: column; gap: 8px; }
+    .mcp-settings.typo-tab { flex: 1; min-height: 0; overflow: hidden; }
     .mcp-set-sec { display: flex; flex-direction: column; gap: 5px; padding-bottom: 7px; border-bottom: 1px solid @borderDef; }
     .mcp-set-sec:last-child { border-bottom: none; padding-bottom: 0; }
     .mcp-set-title { font-size: @Fs(10); font-weight: @Fw(700); text-transform: uppercase; letter-spacing: 0.5px; color: @textMuted; }
     .mcp-set-row { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
     .mcp-select {
-        flex: 1; min-width: 180px; height: 24px; padding: 0 7px;
+        flex: 1; min-width: 180px; min-height: 24px; padding: 2px 7px;
         border-radius: 4px; border: 1px solid @borderDef;
         background: @bgDeep; color: @textPrimary; font-size: @Fs(11); outline: none;
     }
@@ -968,7 +971,7 @@
     .mcp-set-lbl { font-size: @Fs(11.5); color: @textSecondary; }
     .mcp-theme-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
     .mcp-theme-card {
-        height: 30px; padding: 0 9px;
+        min-height: 30px; padding: 3px 9px;
         display: flex; align-items: center; gap: 8px;
         border-radius: 5px; border: 1px solid @borderDef;
         background: @surfDark; color: @textSecondary;
@@ -1011,8 +1014,8 @@
     .mcp-ctx-sep { height: 1px; background: @borderDef; margin: 3px 4px; }
     .mcp-ctx-item {
         width: 100%;
-        height: 24px;
-        padding: 0 8px;
+        min-height: 24px;
+        padding: 2px 8px;
         border: none;
         border-radius: 4px;
         background: transparent;
@@ -1066,13 +1069,14 @@
         color: @textPrimary; font-size: @Fs(12.5); font-weight: @Fw(500);
         white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
-    .mcp-font-picker-sec { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
-    .mcp-font-search { height: 24px !important; font-size: @Fs(11) !important; }
+    .mcp-font-picker-sec { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; overflow: hidden; }
+    .mcp-font-search { min-height: 24px !important; height: auto !important; font-size: @Fs(11) !important; }
     .mcp-font-list {
-        max-height: 265px; overflow-y: auto;
+        flex: 1; min-height: 110px; overflow-y: auto;
         display: flex; flex-direction: column; gap: 5px;
         padding-right: 3px;
     }
+    .mcp-font-empty { padding: 14px 8px; text-align: center; color: @textMuted; font-size: @Fs(11); }
     .mcp-font-group {
         font-size: @Fs(10); font-weight: @Fw(700); letter-spacing: 0.4px;
         text-transform: uppercase; color: @primaryLight;
@@ -1094,7 +1098,7 @@
     .mcp-font-wbadge {
         flex-shrink: 0; font-size: @Fs(9.5); font-weight: @Fw(600);
         color: @textMuted; background: @bgDeep; border: 1px solid @borderDef;
-        border-radius: 3px; padding: 1px 5px; font-family: "Segoe UI", sans-serif;
+        border-radius: 3px; padding: 1px 5px; font-family: inherit; font-variant-numeric: tabular-nums;
     }
     .mcp-font-wbadge.head { margin-left: 4px; color: @primaryLight; }
     .mcp-font-wchips { display: flex; flex-wrap: wrap; gap: 4px; flex: 1; }

@@ -50,8 +50,8 @@
     }
 
     .nav-label {
-        font-size: @(AppMeasures.Font.Small + "px");
-        font-weight: @AppMeasures.Weight.Medium;
+        font-size: @AppStyles.ScaleFontSize(AppMeasures.Font.Small);
+        font-weight: @AppStyles.ResolveFontWeight(AppMeasures.Weight.Medium);
         color: @textSecondary;
         margin-top: @(AppMeasures.Space.Px4)px;
         transition: all @(AppMeasures.Duration.Normal)s ease;

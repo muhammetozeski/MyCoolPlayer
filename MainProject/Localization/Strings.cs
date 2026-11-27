@@ -142,4 +142,15 @@ public static class Strings
     public static string FeaturedFontsLabel = "Öne Çıkanlar";
     public static string SystemFontsLabel = "Sistem Yazı Tipleri";
     public static string ResetTypography = "Sıfırla";
+    public static string NoMatchingFonts = "Eşleşen yazı tipi yok";
+    public static string SingleWeightFontNote = "tek ağırlık";
+    public static string ClearLabel = "Temizle";
+    public static string FontSizeResetHint = "Çift Tık: 12 px varsayılana sıfırla";
+    public static string FontWeightVarHint = "Değişken font: her metnin doğal kalınlığına +/- ekler · Çift Tık: 0";
+    public static string FontWeightChipHintFormat = "Temel kalınlık: {0} (ofset {1})";
+    public static string VisualizerWaveformTitle = "Görselleştirici & Dalga Formu";
+    public static string WaveformLabel = "Dalga Formu";
+    public static string OpenFolderShort = "+ Klasör Aç";
+    public static string UserDataFolderLabel = "UserData Klasörü";
+    public static string CacheLabel = "Önbellek";
 }

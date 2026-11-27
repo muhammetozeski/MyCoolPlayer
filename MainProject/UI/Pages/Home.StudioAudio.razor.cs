@@ -951,10 +951,30 @@ public partial class Home
         string clean = family.Trim();
         AppSettings.UiFontFamily.Value = clean;
 
-        // Clamp/snap current weight offset if the newly selected non-variable font doesn't span that far
         var info = SystemFontService.GetFamilyInfo(clean);
-        if (!info.IsVariable && info.AvailableWeights.Length <= 1)
-            AppSettings.UiFontWeightOffset.Value = 0;
+        if (info.IsVariable)
+        {
+            int minOff = Math.Max(AppStyles.MinEffectiveFontWeight, info.MinWeight) - 400;
+            int maxOff = Math.Min(AppStyles.MaxEffectiveFontWeight, info.MaxWeight) - 400;
+            if (maxOff < minOff) (minOff, maxOff) = (AppStyles.MinFontWeightOffset, AppStyles.MaxFontWeightOffset);
+            AppSettings.UiFontWeightOffset.Value = Math.Clamp(AppSettings.UiFontWeightOffset.Value, minOff, maxOff);
+        }
+        else
+        {
+            int[] usable = info.AvailableWeights
+                .Where(w => w is >= AppStyles.MinEffectiveFontWeight and <= AppStyles.MaxEffectiveFontWeight)
+                .ToArray();
+            if (usable.Length <= 1)
+            {
+                AppSettings.UiFontWeightOffset.Value = 0;
+            }
+            else
+            {
+                int currentBase = AppStyles.ResolveFontWeight(400);
+                int nearest = usable.OrderBy(w => Math.Abs(w - currentBase)).First();
+                AppSettings.UiFontWeightOffset.Value = Math.Clamp(nearest - 400, AppStyles.MinFontWeightOffset, AppStyles.MaxFontWeightOffset);
+            }
+        }
 
         ApplicationServices.SaveSettings();
         Events.MainEvents.Trigger("OnThemeChanged");
