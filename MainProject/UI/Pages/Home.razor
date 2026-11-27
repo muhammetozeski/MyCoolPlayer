@@ -42,7 +42,11 @@
                             @onpointerdown:stopPropagation="true"
                             @onclick:stopPropagation="true"
                             @onclick="@(e => OnFormatBadgeClick(e, shCur))">@shCur.FormatBadge</button>
-                    <span class="mcp-shade-title"
+                    <span class="mcp-shade-title clickable"
+                          title="Tıkla: Parça adını kopyala · Shift+Tık: Dosya yolunu kopyala · Alt+Tık: Klasörde göster · Sağ Tık: Menü"
+                          @onpointerdown:stopPropagation="true"
+                          @onclick:stopPropagation="true"
+                          @onclick="OnNowTitleClick"
                           @oncontextmenu:preventDefault="true"
                           @oncontextmenu:stopPropagation="true"
                           @oncontextmenu="OpenCurrentTrackContextMenu">@shCur.DisplayTitle</span>
@@ -620,12 +624,12 @@
                                 OnClick="@(() => AnalyzeInspectedTrackLoudnessAsync(tr))">@(IsAnalyzingLoudness ? "…" : "Ölç")</CoreButton>
                 </div>
             </div>
-            @if (!string.IsNullOrWhiteSpace(tr.Note))
-            {
-                var noteTags = ExtractHashTagsFromNote(tr.Note);
-                <div class="mcp-insp-row span2">
-                    <span>Not / Etiketler</span>
-                    <div class="mcp-insp-badges">
+            <div class="mcp-insp-row span2">
+                <span>Not / Etiketler</span>
+                <div class="mcp-insp-badges">
+                    @if (!string.IsNullOrWhiteSpace(tr.Note))
+                    {
+                        var noteTags = ExtractHashTagsFromNote(tr.Note);
                         @if (noteTags.Count > 0)
                         {
                             @foreach (string tg in noteTags)
@@ -637,9 +641,14 @@
                         }
                         <button type="button" class="mcp-tartist clickable" title="Tıkla: Notu düzenle (E)"
                                 @onclick="@(() => StartEditTrackNote(tr))">@tr.Note</button>
-                    </div>
+                    }
+                    else
+                    {
+                        <button type="button" class="mcp-vmode" title="Parçaya not veya #etiket ekle (E)"
+                                @onclick="@(() => StartEditTrackNote(tr))">+ Not / #Etiket Ekle</button>
+                    }
                 </div>
-            }
+            </div>
             @if (tr.Bookmarks.Count > 0)
             {
                 <div class="mcp-insp-row">
@@ -717,16 +726,23 @@
         <CoreInput IsGrouped="false"
                    Placeholder="@Strings.CommandPalettePlaceholder"
                    Value="@CommandPaletteQuery"
-                   ValueChanged="@(v => CommandPaletteQuery = v ?? string.Empty)"
+                   ValueChanged="OnPaletteQueryChanged"
                    CustomClass="mcp-raw-input"
                    @onkeydown="OnPaletteKeyDown" />
     </div>
     <div class="mcp-pal-list">
-        @foreach (var entry in GetFilteredPaletteEntries())
+        @{
+            var palEntries = GetFilteredPaletteEntries();
+            int selPalIdx = palEntries.Count > 0 ? Math.Clamp(PaletteSelectedIndex, 0, palEntries.Count - 1) : 0;
+        }
+        @for (int pi = 0; pi < palEntries.Count; pi++)
         {
-            var captured = entry;
+            int idx = pi;
+            var captured = palEntries[idx];
             <div class="mcp-hist-row">
-                <button type="button" class="mcp-pal-item" @onclick="@(() => ExecutePaletteEntryAsync(captured))">
+                <button type="button" class="mcp-pal-item @(idx == selPalIdx ? "active" : "")"
+                        @onmouseenter="@(() => PaletteSelectedIndex = idx)"
+                        @onclick="@(() => ExecutePaletteEntryAsync(captured))">
                     <span class="mcp-pal-kind">@captured.Kind</span>
                     <span class="mcp-pal-title">@captured.Title</span>
                     @if (!string.IsNullOrEmpty(captured.Subtitle))

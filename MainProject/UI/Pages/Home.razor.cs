@@ -1455,22 +1455,44 @@ public partial class Home
         return $"{bytes / (1024.0 * 1024.0):F2} MB";
     }
 
+    int PaletteSelectedIndex;
+
     void OpenCommandPalette()
     {
         CommandPaletteOpen = true;
         CommandPaletteQuery = string.Empty;
+        PaletteSelectedIndex = 0;
         ActiveContextMenu = null;
     }
 
     void CloseCommandPalette() => CommandPaletteOpen = false;
 
+    void OnPaletteQueryChanged(string? v)
+    {
+        CommandPaletteQuery = v ?? string.Empty;
+        PaletteSelectedIndex = 0;
+    }
+
     async Task OnPaletteKeyDown(KeyboardEventArgs e)
     {
         if (e.Key == "Escape") { CloseCommandPalette(); return; }
+        var entries = GetFilteredPaletteEntries();
+        if (entries.Count == 0) return;
+
+        if (e.Key == "ArrowDown")
+        {
+            PaletteSelectedIndex = (PaletteSelectedIndex + 1) % entries.Count;
+            return;
+        }
+        if (e.Key == "ArrowUp")
+        {
+            PaletteSelectedIndex = (PaletteSelectedIndex - 1 + entries.Count) % entries.Count;
+            return;
+        }
         if (e.Key == "Enter")
         {
-            var first = GetFilteredPaletteEntries().FirstOrDefault();
-            if (first is not null) await ExecutePaletteEntryAsync(first);
+            int idx = Math.Clamp(PaletteSelectedIndex, 0, entries.Count - 1);
+            await ExecutePaletteEntryAsync(entries[idx]);
         }
     }
 
