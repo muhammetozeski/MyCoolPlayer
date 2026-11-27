@@ -2778,6 +2778,34 @@ public partial class Home
         }
     }
 
+    void OnTrackerChannelVuClick(MouseEventArgs e, int ch)
+    {
+        if (e.ShiftKey)
+        {
+            UnmuteAllTrackerChannels();
+            return;
+        }
+        if (e.CtrlKey)
+        {
+            InvertTrackerChannelMutes();
+            return;
+        }
+        ToggleTrackerChannelMute(ch);
+    }
+
+    async Task RepairActivePlaylistAsync()
+    {
+        if (ActivePlaylist is not { } pl || IsRepairing) return;
+        IsRepairing = true;
+        ShowToast($"'{pl.Name}' GUID ile onarılıyor...");
+        try
+        {
+            var rep = await PlaylistService.RepairPlaylistAsync(pl, BuildRepairSearchRoots());
+            ShowToast(rep.RepairedCount > 0 ? $"{rep.RepairedCount} parça onarıldı" : "Eşleşen taşınmış parça bulunamadı");
+        }
+        finally { IsRepairing = false; }
+    }
+
     void ToggleTrackerChannelMute(int ch)
     {
         if (AudioEngine.ToggleTrackerChannelMute(ch))

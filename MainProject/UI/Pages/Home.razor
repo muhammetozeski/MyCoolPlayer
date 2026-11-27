@@ -108,10 +108,13 @@
                         @onclick="@(() => OpenPlaylistStatsModal(ActivePlaylist))">@FilteredTracks.Count@(FormatFilteredTotalDuration() is { Length: > 0 } totDur ? $" · {totDur}" : "")</button>
                 @if (ActivePlaylist.MissingCount > 0 && !OnlyMissingFilter)
                 {
-                    <button type="button" class="mcp-filter-chip" title="Yalnızca eksik parçaları göster"
+                    <button type="button" class="mcp-filter-chip" title="Sol Tık: Yalnızca eksik parçaları göster · Sağ Tık: GUID ile onar"
                             @onpointerdown:stopPropagation="true"
                             @onclick:stopPropagation="true"
-                            @onclick="@(() => SetMissingOnlyFilter(true))">!@ActivePlaylist.MissingCount</button>
+                            @onclick="@(() => SetMissingOnlyFilter(true))"
+                            @oncontextmenu:preventDefault="true"
+                            @oncontextmenu:stopPropagation="true"
+                            @oncontextmenu="RepairActivePlaylistAsync">!@ActivePlaylist.MissingCount</button>
                 }
                 @if (PlaylistService.SelectedTracks.Count > 1)
                 {
@@ -454,6 +457,7 @@
             </div>
         }
         <div class="mcp-dialog-acts">
+            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="CopyAllPlaylistsOverviewMarkdown">Özeti Markdown Kopyala</CoreButton>
             <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="@(() => LibraryStatsModalData = null)">@Strings.Close</CoreButton>
         </div>
     }
@@ -985,8 +989,8 @@
                         {
                             string curArtist = cur.Artist;
                             <button type="button" class="mcp-now-artist clickable"
-                                    title="Tıkla: Bu sanatçıya göre süz (@curArtist)"
-                                    @onclick="@(() => ToggleArtistFilter(curArtist))">@curArtist</button>
+                                    title="Sol Tık: Sanatçıya göre süz (@curArtist) · Shift+Tık: Bu sanatçıdan yeni playlist"
+                                    @onclick="@(e => OnTrackArtistClick(e, curArtist))">@curArtist</button>
                         }
                         <button type="button" class="mcp-now-meta clickable"
                                 title="@(LocManager.Current == "tr" ? desc.CultureNoteTr : desc.CultureNoteEn) · Tıkla: @(cur.Category == AudioFormatCategory.Keygen ? "Keygen Tracker" : "10-Band EQ")"
@@ -1502,8 +1506,11 @@
                           @onwheel="OnTrackerOrderWheel"
                           @onwheel:preventDefault="true">
                         <button type="button" title="Önceki Pattern (ORD)" @onclick="@(() => StepTrackerOrder(-1))">‹</button>
-                        <button type="button" class="mcp-trk-ord-jump" title="Tıkla: Doğrudan bir Order bölümüne atla"
-                                @onclick="OpenTrackerOrderPickerMenu">ORD @trk.CurrentOrder.ToString("D2")/@trk.TotalOrders.ToString("D2")</button>
+                        <button type="button" class="mcp-trk-ord-jump" title="Sol Tık: Order seç · Sağ Tık: ORD 00 başa sar"
+                                @onclick="OpenTrackerOrderPickerMenu"
+                                @oncontextmenu:preventDefault="true"
+                                @oncontextmenu:stopPropagation="true"
+                                @oncontextmenu="@(() => { if (AudioEngine.JumpTrackerOrder(0)) { LiveTracker = AudioEngine.GetTrackerSnapshot(); ShowToast("Pattern başa sarıldı: ORD 00"); } })">ORD @trk.CurrentOrder.ToString("D2")/@trk.TotalOrders.ToString("D2")</button>
                         <button type="button" title="Sonraki Pattern (ORD)" @onclick="@(() => StepTrackerOrder(+1))">›</button>
                     </span>
                     <span>PAT @trk.CurrentPattern.ToString("D2")</span>
@@ -1559,8 +1566,8 @@
                         int pct = (int)Math.Clamp(trk.ChannelLevels[ch] * 100f, 0f, 100f);
                         bool isMuted = trk.ChannelMuted is not null && ch < trk.ChannelMuted.Length && trk.ChannelMuted[ch];
                         <button type="button" class="mcp-ch-vu @(isMuted ? "muted" : "")"
-                                title="C@(ch + 1) · Sol Tık: Sustur (Mute) · Çift Tık / Sağ Tık: Solo"
-                                @onclick="@(() => ToggleTrackerChannelMute(chIdx))"
+                                title="C@(ch + 1) · Sol Tık: Sustur · Çift/Sağ Tık: Solo · Ctrl+Tık: Tersine Çevir · Shift+Tık: Tümünü Aç"
+                                @onclick="@(e => OnTrackerChannelVuClick(e, chIdx))"
                                 @ondblclick="@(() => SoloTrackerChannel(chIdx))"
                                 @oncontextmenu:preventDefault="true"
                                 @oncontextmenu:stopPropagation="true"
