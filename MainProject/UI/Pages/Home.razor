@@ -664,8 +664,8 @@
                             @foreach (string tg in noteTags)
                             {
                                 string capTag = tg;
-                                <button type="button" class="mcp-stat-pill jump" title="Tıkla: @capTag etiketine göre süz"
-                                        @onclick="@(() => { CloseTrackInspector(); ToggleNoteTagFilter(capTag); })">@capTag</button>
+                                <button type="button" class="mcp-stat-pill jump" title="Sol Tık: @capTag etiketine göre süz · Shift+Tık: Yeni playlist"
+                                        @onclick="@(e => { CloseTrackInspector(); OnNoteTagClick(e, capTag); })">@capTag</button>
                             }
                         }
                         <button type="button" class="mcp-tartist clickable" title="Tıkla: Notu düzenle (E)"
@@ -993,8 +993,11 @@
                                     @onclick="@(e => OnTrackArtistClick(e, curArtist))">@curArtist</button>
                         }
                         <button type="button" class="mcp-now-meta clickable"
-                                title="@(LocManager.Current == "tr" ? desc.CultureNoteTr : desc.CultureNoteEn) · Tıkla: @(cur.Category == AudioFormatCategory.Keygen ? "Keygen Tracker" : "10-Band EQ")"
-                                @onclick="@(() => OnNowMetaClick(cur))">
+                                title="@(LocManager.Current == "tr" ? desc.CultureNoteTr : desc.CultureNoteEn) · Sol Tık: @(cur.Category == AudioFormatCategory.Keygen ? "Keygen Tracker" : "10-Band EQ") · Sağ Tık: Stüdyo Menüsü"
+                                @onclick="@(() => OnNowMetaClick(cur))"
+                                @oncontextmenu:preventDefault="true"
+                                @oncontextmenu:stopPropagation="true"
+                                @oncontextmenu="@(e => OpenDecoderMetaContextMenu(e, cur))">
                             @FormatCatalog.GetCategoryDisplayName(cur.Category) · @AudioEngine.ActiveDecoderName
                             @if (AudioEngine.LastLoadElapsedMs > 0)
                             {
@@ -1451,9 +1454,9 @@
                                 @if (!string.IsNullOrWhiteSpace(track.Note))
                                 {
                                     string noteVal = track.Note;
-                                    <button type="button" class="mcp-note-tag" title="Tıkla: Bu not/etikete göre süz (@noteVal)"
+                                    <button type="button" class="mcp-note-tag" title="Sol Tık: Bu not/etikete göre süz (@noteVal) · Shift+Tık: Bu etiketten yeni playlist"
                                             @onclick:stopPropagation="true"
-                                            @onclick="@(() => ToggleNoteTagFilter(noteVal))">@noteVal</button>
+                                            @onclick="@(e => OnNoteTagClick(e, noteVal))">@noteVal</button>
                                 }
                                 @if (!string.IsNullOrWhiteSpace(track.Artist))
                                 {

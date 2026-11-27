@@ -1630,6 +1630,16 @@ public partial class Home
             }
         }
 
+        // Library #hashtags
+        foreach (var (tag, cnt) in ExtractAllLibraryHashTags())
+        {
+            if (Matches(tag, "etiket tag #"))
+            {
+                string capTag = tag;
+                results.Add(new("ETİKET", capTag, $"{cnt} parça · tıkla: süz", () => { ClearTrackFilters(); SearchQuery = capTag; ShowToast($"Etiket süzgeci: {capTag}"); return Task.CompletedTask; }));
+            }
+        }
+
         // Tracks across playlists (up to 14 matches; supports all smart operators like fmt:, cat:, r>=4, #tag)
         int trackHits = 0;
         HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
@@ -3196,6 +3206,17 @@ public partial class Home
         if (e.Key == "Enter")
         {
             PlaylistService.RecordRecentSearch(SearchQuery);
+            if (e.ShiftKey && FilteredTracks.Count > 0)
+            {
+                CreatePlaylistFromFilteredTracks();
+                return;
+            }
+            if (e.CtrlKey && FilteredTracks.Count > 0)
+            {
+                AudioEngine.EnqueueUpNextRange(FilteredTracks);
+                ShowToast($"Arama sonucundaki {FilteredTracks.Count} parça kuyruğa eklendi");
+                return;
+            }
             var first = FilteredTracks.FirstOrDefault(t => !t.IsMissing) ?? FilteredTracks.FirstOrDefault();
             if (first is not null)
                 await PlayTrackFromActivePlaylistAsync(first);
@@ -3614,6 +3635,81 @@ public partial class Home
             _ => string.Empty
         };
         return label + extra + " · Sürükle: Taşı · Alt+Sürükle: Kopyala · Sağ Tık: Menü";
+    }
+
+    void OnNoteTagClick(MouseEventArgs e, string note)
+    {
+        if (e.ShiftKey)
+        {
+            CreatePlaylistFromHashTag(note);
+            return;
+        }
+        ToggleNoteTagFilter(note);
+    }
+
+    void CreatePlaylistFromHashTag(string note)
+    {
+        string token = note.Split([' ', ',', ';'], StringSplitOptions.RemoveEmptyEntries)
+            .FirstOrDefault(w => w.StartsWith('#') && w.Length > 1) ?? note.Trim();
+        if (token.Length == 0) return;
+
+        HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+        List<TrackItem> matches = [];
+        foreach (var pl in PlaylistService.Playlists)
+        {
+            foreach (var t in pl.Tracks)
+            {
+                if (!string.IsNullOrWhiteSpace(t.Note) &&
+                    t.Note.Contains(token, StringComparison.OrdinalIgnoreCase) &&
+                    seen.Add(t.FilePath))
+                {
+                    matches.Add(t);
+                }
+            }
+        }
+        if (matches.Count == 0) { ShowToast($"'{token}' etiketli parça bulunamadı"); return; }
+        var created = PlaylistService.CreatePlaylistFromTracks(token, matches);
+        PlaylistService.SetActivePlaylist(created);
+        ShowToast($"'{created.Name}' ({created.Tracks.Count} parça) oluşturuldu");
+    }
+
+    static List<(string Tag, int Count)> ExtractAllLibraryHashTags()
+    {
+        Dictionary<string, int> counts = new(StringComparer.OrdinalIgnoreCase);
+        HashSet<string> seenTracks = new(StringComparer.OrdinalIgnoreCase);
+        foreach (var pl in PlaylistService.Playlists)
+        {
+            foreach (var t in pl.Tracks)
+            {
+                if (!seenTracks.Add(t.FilePath)) continue;
+                foreach (string word in ExtractHashTagsFromNote(t.Note))
+                    counts[word] = counts.TryGetValue(word, out int c) ? c + 1 : 1;
+            }
+        }
+        return counts.OrderByDescending(kv => kv.Value).ThenBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
+            .Take(8).Select(kv => (kv.Key, kv.Value)).ToList();
+    }
+
+    void OpenDecoderMetaContextMenu(MouseEventArgs e, TrackItem cur)
+    {
+        string loadPart = AudioEngine.LastLoadElapsedMs > 0 ? $" · {AudioEngine.LastLoadElapsedMs:F0}ms" : string.Empty;
+        string techLine = $"{cur.DisplayTitle} [{cur.FormatBadge} · {FormatCatalog.GetCategoryDisplayName(cur.Category)} · {AudioEngine.ActiveDecoderName}{loadPart}]";
+        List<ContextMenuItem> items =
+        [
+            ContextMenuItem.Cmd("Keygen Tracker Penceresi", () => ToggleWindow(LayoutService.PanelTracker), "T", isChecked: IsWindowOpen(LayoutService.PanelTracker)),
+            ContextMenuItem.Cmd("10-Band EQ Penceresi", () => ToggleWindow(LayoutService.PanelEq), "X", isChecked: IsWindowOpen(LayoutService.PanelEq)),
+            ContextMenuItem.Sep(),
+            ContextMenuItem.CmdAsync("Parça Sesini Ölç (-14 dBFS)", () => AnalyzeInspectedTrackLoudnessAsync(cur), disabled: IsAnalyzingLoudness || !File.Exists(cur.FilePath)),
+            ContextMenuItem.CmdAsync("Parçayı .wav Olarak Dönüştür...", () => ExportTrackToWavAsync(cur, null, null), disabled: !File.Exists(cur.FilePath)),
+            ContextMenuItem.Cmd("Parça Bilgisi & GUID...", () => OpenTrackInspector(cur), "I"),
+            ContextMenuItem.Sep(),
+            ContextMenuItem.Cmd("Dekoder Bilgisini Panoya Kopyala", () =>
+            {
+                WindowHostBridge.CopyTextToClipboard?.Invoke(techLine);
+                ShowToast("Dekoder bilgisi panoya kopyalandı");
+            })
+        ];
+        OpenContextMenu(e, AudioEngine.ActiveDecoderName, items);
     }
 
     void ToggleNoteTagFilter(string note)
