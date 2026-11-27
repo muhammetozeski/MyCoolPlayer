@@ -85,9 +85,15 @@ namespace MyCoolPlayer.MainProject.Constants.ThemeConstants
         /// <summary> Stacks the active theme's AuroraStops as overlapping radial gradients on top of a vertical base gradient. </summary>
         public static string BuildAuroraBackground()
         {
+            string baseGrad = $"linear-gradient(180deg, {AppColors.BackgroundBase.ToRgbaHex(true)} 0%, {AppColors.BackgroundDeep.ToRgbaHex(true)} 100%)";
+            if (AppColors.AuroraStops.Length == 0)
+            {
+                return $"background:{baseGrad};";
+            }
+
             string radials = string.Join(", ", AppColors.AuroraStops.Select(s =>
                 $"radial-gradient(ellipse {s.Size} at {s.Position}, {s.Color.WithAlpha(0.55f).ToRgbaHex(true)} 0%, transparent 70%)"));
-            return $"background:{radials}, linear-gradient(180deg, {AppColors.BackgroundBase.ToRgbaHex(true)} 0%, {AppColors.BackgroundDeep.ToRgbaHex(true)} 100%);";
+            return $"background:{radials}, {baseGrad};";
         }
 
         public const float MinFontSizePx = 9.5f;
@@ -113,13 +119,13 @@ namespace MyCoolPlayer.MainProject.Constants.ThemeConstants
         /// <summary>Scales a base CSS pixel size proportionally to the user's chosen UI font size.</summary>
         public static string ScaleFontSize(double basePx)
         {
-            double scaled = Math.Clamp(basePx * UiFontScale, 8.5, 28.0);
+            double scaled = Math.Clamp(basePx * UiFontScale, 8.5, 96.0);
             return $"{scaled.ToString("0.##", CultureInfo.InvariantCulture)}px";
         }
 
         /// <summary>
         /// Applies the user's integer font-weight offset (positive or negative) onto any element's natural weight,
-        /// clamped to a readable floor (200) and a sane upper ceiling (850).
+        /// clamped to a readable floor (200) and upper ceiling (900).
         /// </summary>
         public static int ResolveFontWeight(int baseWeight)
         {

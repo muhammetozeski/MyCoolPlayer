@@ -1,15 +1,13 @@
 using System.Globalization;
-using System.Text.Json;
+using System.Text;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
-using Microsoft.JSInterop;
 using MyCoolPlayer.MainProject.DataModels;
+using MyCoolPlayer.MainProject.Events;
 using MyCoolPlayer.MainProject.Services.Audio;
-using MyCoolPlayer.MainProject.Services.Identity;
 using MyCoolPlayer.MainProject.Services.Layout;
 using MyCoolPlayer.MainProject.Services.Platform;
 using MyCoolPlayer.MainProject.Services.Playlists;
-using MyCoolPlayer.MainProject.UI.Components;
 using MyCoolPlayer.MainProject.UI.Elements.Core;
 using AppSettings = MyCoolPlayer.MainProject.Infrastructure.Settings;
 
@@ -681,14 +679,13 @@ public partial class Home
 
     void ToggleAlwaysOnTop()
     {
-        IsAlwaysOnTop = !IsAlwaysOnTop;
-        AppSettings.AlwaysOnTop.Value = IsAlwaysOnTop;
+        bool next = !IsAlwaysOnTop;
+        IsAlwaysOnTop = next;
         ApplicationServices.SaveSettings();
-        WindowHostBridge.SetAlwaysOnTopAll?.Invoke(IsAlwaysOnTop);
-        ShowToast(IsAlwaysOnTop ? "Her zaman üstte: Açık" : "Her zaman üstte: Kapalı");
+        WindowHostBridge.SetAlwaysOnTopAll?.Invoke(next);
+        MainEvents.Trigger("OnAppStateSynced");
+        ShowToast(next ? "Her zaman üstte: Açık" : "Her zaman üstte: Kapalı");
     }
-
-    void SelectTrack(TrackItem track) => PlaylistService.SetSelectedTrack(track);
 
     Task PlayTrackFromActivePlaylistAsync(TrackItem track)
     {
@@ -895,16 +892,18 @@ public partial class Home
     void OnVolumeInput(ChangeEventArgs e)
     {
         if (float.TryParse(e.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out float pct))
+        {
             AudioEngine.Volume = pct / 100f;
+            ApplicationServices.SaveSettings();
+        }
     }
 
-    async Task SelectVisualizerModeAsync(string modeId)
+    Task SelectVisualizerModeAsync(string modeId)
     {
         SelectedVisualizerMode = modeId;
-        AppSettings.VisualizerMode.Value = modeId;
         ApplicationServices.SaveSettings();
-        if (_visualizerReady)
-            await JS.InvokeVoidAsync("mcpVisualizer.setConfig", modeId, BuildJsTheme());
+        MainEvents.Trigger("OnVisualizerConfigChanged");
+        return Task.CompletedTask;
     }
 
     void OnSensitivityInput(ChangeEventArgs e)
@@ -912,16 +911,16 @@ public partial class Home
         if (float.TryParse(e.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out float val))
         {
             VisualizerSensitivity = Math.Clamp(val, 0.5f, 3.5f);
-            AppSettings.VisualizerSensitivity.Value = VisualizerSensitivity;
             ApplicationServices.SaveSettings();
+            MainEvents.Trigger("OnAppStateSynced");
         }
     }
 
     void ResetVisualizerSensitivity()
     {
         VisualizerSensitivity = 1.65f;
-        AppSettings.VisualizerSensitivity.Value = 1.65f;
         ApplicationServices.SaveSettings();
+        MainEvents.Trigger("OnAppStateSynced");
         ShowToast("Görselleştirici hassasiyeti: 1.65x");
     }
 

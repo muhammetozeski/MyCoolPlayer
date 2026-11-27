@@ -16,7 +16,7 @@ public sealed record PopupPoint(double X,double Y);
 /// <summary>Retains a direct browser-object handle after binding, without repeated selector searches in application code.</summary>
 public sealed class ElementHandle(IJSRuntime javascript,Func<ElementReference> currentElement):IAsyncDisposable
 {
-    const bool IsLogEnabled=true;
+    const bool IsLogEnabled=false;
     readonly SemaphoreSlim Gate=new(1,1);
     IJSObjectReference? Module,Handle;
     ElementReference Bound;
@@ -24,14 +24,14 @@ public sealed class ElementHandle(IJSRuntime javascript,Func<ElementReference> c
     public async ValueTask<ElementBounds> GetBoundsAsync(CancellationToken token=default)
     {
         await Gate.WaitAsync(token);
-        try{var bounds=await (await BindAsync(token)).InvokeAsync<ElementBounds>("bounds",token);Log($"Native bounds read; bounds={bounds}",Run:IsLogEnabled);return bounds;}
+        try{var bounds=await (await BindAsync(token)).InvokeAsync<ElementBounds>("bounds",token).AsTask().WaitAsync(token);Log($"Native bounds read; bounds={bounds}",Run:IsLogEnabled);return bounds;}
         finally{Gate.Release();}
     }
     public async ValueTask SetPositionAsync(double x,double y,ElementPositionMode mode=ElementPositionMode.Fixed,CancellationToken token=default)
     {
         if(!double.IsFinite(x)||!double.IsFinite(y))throw new ArgumentOutOfRangeException(nameof(x));
         await Gate.WaitAsync(token);
-        try{await (await BindAsync(token)).InvokeVoidAsync("position",token,x,y,mode==ElementPositionMode.Fixed?"fixed":"absolute");}
+        try{await (await BindAsync(token)).InvokeVoidAsync("position",token,x,y,mode==ElementPositionMode.Fixed?"fixed":"absolute").AsTask().WaitAsync(token);}
         finally{Gate.Release();}
     }
     /// <summary>Smoothly scrolls this element vertically so the given content offset lands near the upper-middle viewport.</summary>
@@ -44,20 +44,58 @@ public sealed class ElementHandle(IJSRuntime javascript,Func<ElementReference> c
         try{await (await BindAsync(token)).InvokeVoidAsync("scrollCenter",token,targetY).AsTask().WaitAsync(token);}
         finally{Gate.Release();}
     }
+    /// <summary>Focuses this native element and selects its text content when supported (e.g. search inputs).</summary>
+    /// <param name="token">Optional cancellation token.</param>
+    public async ValueTask FocusAndSelectAsync(CancellationToken token=default)
+    {
+        await Gate.WaitAsync(token);
+        try{await (await BindAsync(token)).InvokeVoidAsync("focusSelect",token).AsTask().WaitAsync(token);}
+        finally{Gate.Release();}
+    }
     async ValueTask<IJSObjectReference> BindAsync(CancellationToken token)
     {
         ObjectDisposedException.ThrowIf(Disposed,this);
         var element=currentElement();
         if(Handle is not null&&Bound.Equals(element))return Handle;
         if(Handle is not null){await Handle.DisposeAsync();Handle=null;}
-        Module??=await javascript.InvokeAsync<IJSObjectReference>("import",token,"./_content/MainProject/ui/element.js");
-        Handle=await Module.InvokeAsync<IJSObjectReference>("bind",token,element);Bound=element;Log("Native element reference bound",Run:IsLogEnabled);
+        Module??=await javascript.InvokeAsync<IJSObjectReference>("import",token,"./_content/MainProject/ui/element.js").AsTask().WaitAsync(token);
+        Handle=await Module.InvokeAsync<IJSObjectReference>("bind",token,element).AsTask().WaitAsync(token);Bound=element;Log("Native element reference bound",Run:IsLogEnabled);
         return Handle;
     }
     public async ValueTask DisposeAsync()
     {
-        await Gate.WaitAsync();
-        try{if(Disposed)return;Disposed=true;try{if(Handle is not null)await Handle.DisposeAsync();}finally{if(Module is not null)await Module.DisposeAsync();}}
-        finally{Gate.Release();}
+        if(Disposed)return;
+        bool entered=false;
+        try
+        {
+            await Gate.WaitAsync();
+            entered=true;
+            if(Disposed)return;
+            Disposed=true;
+            try
+            {
+                if(Handle is not null)await Handle.DisposeAsync();
+            }
+            catch(Exception ex) when (ex is JSDisconnectedException or TaskCanceledException or ObjectDisposedException) { }
+            finally
+            {
+                Handle=null;
+                try
+                {
+                    if(Module is not null)await Module.DisposeAsync();
+                }
+                catch(Exception ex) when (ex is JSDisconnectedException or TaskCanceledException or ObjectDisposedException) { }
+                Module=null;
+            }
+        }
+        catch(ObjectDisposedException) { }
+        finally
+        {
+            if(entered)
+            {
+                try{Gate.Release();}catch(ObjectDisposedException){}
+                Gate.Dispose();
+            }
+        }
     }
 }

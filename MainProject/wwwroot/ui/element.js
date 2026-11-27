@@ -10,12 +10,16 @@ export function bind(element) {
         scrollCenter(targetY) {
             const top = Math.max(0, targetY - element.clientHeight * 0.42);
             element.scrollTo({ top, behavior: 'smooth' });
+        },
+        focusSelect() {
+            element.focus({ preventScroll: true });
+            if (typeof element.select === 'function') element.select();
         }
     };
 }
 export function observeViewport(callback) {
     let active=true, scheduled=false;
-    const changed=()=>{
+    const notify=()=>{
         if(!active||scheduled)return;
         scheduled=true;
         requestAnimationFrame(()=>{
@@ -23,7 +27,19 @@ export function observeViewport(callback) {
             if(active)callback.invokeMethodAsync('ViewportChanged').catch(error=>{if(active)console.error(error);});
         });
     };
-    const events=['resize','scroll','blur'];
-    for(const event of events)window.addEventListener(event,changed);
-    return { dispose(){active=false;for(const event of events)window.removeEventListener(event,changed);} };
+    const onScroll=(event)=>{
+        if(event.target instanceof Element && event.target.closest('.core-popup-surface.anchored-surface'))return;
+        notify();
+    };
+    window.addEventListener('resize',notify);
+    window.addEventListener('blur',notify);
+    window.addEventListener('scroll',onScroll,{capture:true,passive:true});
+    return {
+        dispose(){
+            active=false;
+            window.removeEventListener('resize',notify);
+            window.removeEventListener('blur',notify);
+            window.removeEventListener('scroll',onScroll,true);
+        }
+    };
 }

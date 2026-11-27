@@ -11,7 +11,7 @@ public sealed class VorbisStream : IAudioTrackStream
     readonly VorbisReader _reader;
     readonly ISampleProvider _outputProvider;
     bool _disposed;
-    bool _ended;
+    volatile bool _ended;
 
     public WaveFormat WaveFormat { get; } = WaveFormat.CreateIeeeFloatWaveFormat(AppConstants.MasterSampleRate, AppConstants.MasterChannels);
     public string DecoderName => "NVorbis (Direct)";
@@ -34,17 +34,27 @@ public sealed class VorbisStream : IAudioTrackStream
     public VorbisStream(string filePath)
     {
         _reader = new VorbisReader(filePath);
-        Duration = _reader.TotalTime;
-        EmbeddedComment = string.Join(" | ", _reader.Tags.All.Where(kv => kv.Key.Equals("COMMENT", StringComparison.OrdinalIgnoreCase)).SelectMany(kv => kv.Value));
-        if (string.IsNullOrWhiteSpace(EmbeddedComment)) EmbeddedComment = null;
+        try
+        {
+            Duration = _reader.TotalTime;
+            EmbeddedComment = string.Join(" | ", _reader.Tags.All.Where(kv => kv.Key.Equals("COMMENT", StringComparison.OrdinalIgnoreCase)).SelectMany(kv => kv.Value));
+            if (string.IsNullOrWhiteSpace(EmbeddedComment)) EmbeddedComment = null;
 
-        ISampleProvider src = new VorbisSampleAdapter(_reader);
-        if (_reader.Channels == 1)
-            src = new MonoToStereoSampleProvider(src);
-        if (_reader.SampleRate != AppConstants.MasterSampleRate)
-            src = new WdlResamplingSampleProvider(src, AppConstants.MasterSampleRate);
+            ISampleProvider src = new VorbisSampleAdapter(_reader);
+            if (_reader.Channels == 1)
+                src = new MonoToStereoSampleProvider(src);
+            else if (_reader.Channels > 2)
+                src = new SurroundDownmixProvider(src);
+            if (_reader.SampleRate != AppConstants.MasterSampleRate)
+                src = new WdlResamplingSampleProvider(src, AppConstants.MasterSampleRate);
 
-        _outputProvider = src;
+            _outputProvider = src;
+        }
+        catch
+        {
+            _reader.Dispose();
+            throw;
+        }
     }
 
     public int Read(float[] buffer, int offset, int count)

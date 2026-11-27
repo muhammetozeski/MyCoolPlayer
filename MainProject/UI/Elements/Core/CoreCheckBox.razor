@@ -1,20 +1,12 @@
 @inherits CoreElement
-<label class="@LabelClass" style="@NativeStyle(AdditionalAttributes)">
-    <input @attributes="HtmlAttributes(AdditionalAttributes)"
-           @ref="NativeElement"
-           type="checkbox"
-           checked="@Checked"
-           disabled="@Disabled"
-           @onchange="HandleChange" />
-    @if (ChildContent is not null)
-    {
-        <span>@ChildContent</span>
-    }
-    else if (!string.IsNullOrEmpty(Label))
-    {
-        <span>@Label</span>
-    }
-</label>
+@if (NeedsTooltip(AdditionalAttributes))
+{
+    <CoreTooltip Text="@Description(AdditionalAttributes)" Anchor="@DomElement" Flat="true" Id="@DescriptionId" ShowOnFocus="false">@CheckBoxLabel()</CoreTooltip>
+}
+else
+{
+    @CheckBoxLabel()
+}
 <CoreCheckBoxCss />
 @code {
     [Parameter] public bool Checked { get; set; }
@@ -26,6 +18,23 @@
     [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
 
     string LabelClass => $"{CoreCheckBoxClasses.Root} {CustomClass}".Trim();
+
+    RenderFragment CheckBoxLabel() => @<label class="@LabelClass" style="@NativeStyle(AdditionalAttributes)">
+        <input @attributes="HtmlAttributes(AdditionalAttributes, stripStyle: true)"
+               @ref="NativeElement"
+               type="checkbox"
+               checked="@Checked"
+               disabled="@Disabled"
+               @onchange="HandleChange" />
+        @if (ChildContent is not null)
+        {
+            <span>@ChildContent</span>
+        }
+        else if (!string.IsNullOrEmpty(Label))
+        {
+            <span>@Label</span>
+        }
+    </label>;
 
     async Task HandleChange(ChangeEventArgs e)
     {

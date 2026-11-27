@@ -1,16 +1,11 @@
-using System.Globalization;
-using System.Text.Json;
-using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
-using Microsoft.JSInterop;
 using MyCoolPlayer.MainProject.DataModels;
+using MyCoolPlayer.MainProject.Events;
 using MyCoolPlayer.MainProject.Services.Audio;
 using MyCoolPlayer.MainProject.Services.Identity;
 using MyCoolPlayer.MainProject.Services.Layout;
 using MyCoolPlayer.MainProject.Services.Platform;
 using MyCoolPlayer.MainProject.Services.Playlists;
-using MyCoolPlayer.MainProject.UI.Components;
-using MyCoolPlayer.MainProject.UI.Elements.Core;
 using AppSettings = MyCoolPlayer.MainProject.Infrastructure.Settings;
 
 namespace MyCoolPlayer.MainProject.UI.Pages;
@@ -323,13 +318,13 @@ public partial class Home
         return true;
     }
 
-    async Task ToggleVisualizerPeakHoldAsync()
+    Task ToggleVisualizerPeakHoldAsync()
     {
         AppSettings.VisualizerPeakHold.Value = !AppSettings.VisualizerPeakHold.Value;
         ApplicationServices.SaveSettings();
-        if (_visualizerReady)
-            await JS.InvokeVoidAsync("mcpVisualizer.setConfig", SelectedVisualizerMode, BuildJsTheme());
+        MainEvents.Trigger("OnVisualizerConfigChanged");
         ShowToast(AppSettings.VisualizerPeakHold.Value ? "Peak-Hold: Açık" : "Peak-Hold: Kapalı");
+        return Task.CompletedTask;
     }
 
     async Task OnVisualizerAuxClick(MouseEventArgs e)
@@ -1367,8 +1362,12 @@ public partial class Home
         if (idx >= 0)
         {
             PlaylistService.SetSelectedTrack(IndexedTracks[idx].Track);
-            try { await JS.InvokeAsync<bool>("mcpVisualizer.scrollTracksToIndex", idx); }
-            catch (Exception ex) { Log($"ScrollToPlayingTrack JS failed: {ex.Message}", isRun: IsLogEnabled); }
+            try
+            {
+                if (TracksScrollElement is not null)
+                    await TracksScrollElement.ScrollToCenterAsync(idx * AppStyles.TrackRowHeightPx);
+            }
+            catch (Exception ex) { Log($"ScrollToPlayingTrack ScrollToCenterAsync failed: {ex.Message}", isRun: IsLogEnabled); }
             ShowToast($"Odaklanıldı: {cur.DisplayTitle}");
         }
         else
@@ -1814,6 +1813,7 @@ public partial class Home
         }
         catch (Exception ex)
         {
+            Log($"CopyTracksToFolderAsync failed: {ex.Message}", isRun: IsLogEnabled);
             ShowToast($"Kopyalama hatası: {ex.Message}");
         }
     }
@@ -1860,6 +1860,7 @@ public partial class Home
         }
         catch (Exception ex)
         {
+            Log($"CreateWorkspaceBackupZip failed: {ex.Message}", isRun: IsLogEnabled);
             ShowToast($"Yedekleme hatası: {ex.Message}");
         }
     }

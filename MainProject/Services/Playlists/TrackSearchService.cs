@@ -14,11 +14,11 @@ public static class TrackSearchService
 {
     const bool IsLogEnabled = true;
 
-    /// <summary>Evaluates whether <paramref name="track"/> matches all space-separated tokens in <paramref name="query"/>.</summary>
+    /// <summary>Evaluates whether <paramref name="track"/> matches all space-separated (or quoted) tokens in <paramref name="query"/>.</summary>
     public static bool MatchesQuery(TrackItem track, string query)
     {
         if (string.IsNullOrWhiteSpace(query)) return true;
-        foreach (string rawTok in query.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        foreach (string rawTok in TokenizeQuery(query))
         {
             bool negate = rawTok.Length > 1 && rawTok[0] == '-';
             string tok = negate ? rawTok[1..] : rawTok;
@@ -26,6 +26,33 @@ public static class TrackSearchService
             if (negate ? hit : !hit) return false;
         }
         return true;
+    }
+
+    static List<string> TokenizeQuery(string query)
+    {
+        List<string> tokens = [];
+        var sb = new System.Text.StringBuilder();
+        bool inQuotes = false;
+        foreach (char c in query)
+        {
+            if (c == '"')
+            {
+                inQuotes = !inQuotes;
+                continue;
+            }
+            if (char.IsWhiteSpace(c) && !inQuotes)
+            {
+                if (sb.Length > 0)
+                {
+                    tokens.Add(sb.ToString());
+                    sb.Clear();
+                }
+                continue;
+            }
+            sb.Append(c);
+        }
+        if (sb.Length > 0) tokens.Add(sb.ToString());
+        return tokens;
     }
 
     /// <summary>Extracts distinct <c>#tag</c> tokens from a track note.</summary>
@@ -49,9 +76,13 @@ public static class TrackSearchService
     public static long TryGetFileSize(TrackItem track)
     {
         if (track.IsMissing || string.IsNullOrWhiteSpace(track.FilePath)) return -1;
+        if (track.FileSizeBytes > 0) return track.FileSizeBytes;
         try
         {
-            return File.Exists(track.FilePath) ? new FileInfo(track.FilePath).Length : -1;
+            if (!File.Exists(track.FilePath)) return -1;
+            long len = new FileInfo(track.FilePath).Length;
+            track.FileSizeBytes = len;
+            return len;
         }
         catch (Exception ex)
         {
@@ -94,7 +125,7 @@ public static class TrackSearchService
         }
     }
 
-    /// <summary>Parses a duration expression such as <c>3m</c>, <c>90s</c>, or <c>2:30</c> into seconds.</summary>
+    /// <summary>Parses a duration expression such as <c>3m</c>, <c>90s</c>, <c>2:30</c>, or <c>1:02:30</c> into seconds.</summary>
     public static bool TryParseDurationSeconds(string raw, out double seconds)
     {
         seconds = 0;
@@ -105,25 +136,35 @@ public static class TrackSearchService
             string[] parts = s.Split(':');
             if (parts.Length == 2
                 && double.TryParse(parts[0], CultureInfo.InvariantCulture, out double mm)
-                && double.TryParse(parts[1], CultureInfo.InvariantCulture, out double ss))
+                && double.TryParse(parts[1], CultureInfo.InvariantCulture, out double ss)
+                && double.IsFinite(mm) && double.IsFinite(ss) && mm >= 0 && ss >= 0)
             {
                 seconds = mm * 60 + ss;
-                return seconds >= 0;
+                return double.IsFinite(seconds) && seconds >= 0;
+            }
+            if (parts.Length == 3
+                && double.TryParse(parts[0], CultureInfo.InvariantCulture, out double hh)
+                && double.TryParse(parts[1], CultureInfo.InvariantCulture, out double m3)
+                && double.TryParse(parts[2], CultureInfo.InvariantCulture, out double s3)
+                && double.IsFinite(hh) && double.IsFinite(m3) && double.IsFinite(s3) && hh >= 0 && m3 >= 0 && s3 >= 0)
+            {
+                seconds = hh * 3600 + m3 * 60 + s3;
+                return double.IsFinite(seconds) && seconds >= 0;
             }
             return false;
         }
         if (s.EndsWith('m') || s.EndsWith('M'))
         {
-            if (double.TryParse(s[..^1], CultureInfo.InvariantCulture, out double m))
+            if (double.TryParse(s[..^1], CultureInfo.InvariantCulture, out double m) && double.IsFinite(m) && m >= 0)
             {
                 seconds = m * 60;
-                return seconds >= 0;
+                return double.IsFinite(seconds) && seconds >= 0;
             }
             return false;
         }
         if (s.EndsWith('s') || s.EndsWith('S'))
             s = s[..^1];
-        return double.TryParse(s, CultureInfo.InvariantCulture, out seconds) && seconds >= 0;
+        return double.TryParse(s, CultureInfo.InvariantCulture, out seconds) && double.IsFinite(seconds) && seconds >= 0;
     }
 
     /// <summary>Parses a human-readable age token (<c>7d</c>, <c>2w</c>, <c>3m</c>, <c>1y</c>, <c>12h</c>) into days.</summary>
@@ -138,9 +179,11 @@ public static class TrackSearchService
         else if (s.EndsWith('w')) { mult = 7.0; s = s[..^1]; }
         else if (s.EndsWith('h')) { mult = 1.0 / 24.0; s = s[..^1]; }
         else if (s.EndsWith('d') || s.EndsWith('g')) { s = s[..^1]; }
-        if (double.TryParse(s, CultureInfo.InvariantCulture, out double val) && val >= 0)
+        if (double.TryParse(s, CultureInfo.InvariantCulture, out double val) && double.IsFinite(val) && val >= 0)
         {
-            days = val * mult;
+            double scaled = val * mult;
+            if (!double.IsFinite(scaled)) return false;
+            days = scaled;
             return true;
         }
         return false;
@@ -160,9 +203,11 @@ public static class TrackSearchService
         else if (s.EndsWith('m')) { mult = 1024d * 1024; s = s[..^1]; }
         else if (s.EndsWith('k')) { mult = 1024d; s = s[..^1]; }
         else if (s.EndsWith('b')) { s = s[..^1]; }
-        if (double.TryParse(s, CultureInfo.InvariantCulture, out double val) && val >= 0)
+        if (double.TryParse(s, CultureInfo.InvariantCulture, out double val) && double.IsFinite(val) && val >= 0)
         {
-            bytes = (long)Math.Round(val * mult);
+            double scaled = val * mult;
+            if (!double.IsFinite(scaled) || scaled > long.MaxValue) return false;
+            bytes = (long)Math.Round(scaled);
             return true;
         }
         return false;
@@ -208,9 +253,9 @@ public static class TrackSearchService
             return t.Bookmarks.Count >= minBm;
         if (tok.StartsWith("bm>", StringComparison.OrdinalIgnoreCase) && int.TryParse(tok[3..], out int gtBm))
             return t.Bookmarks.Count > gtBm;
-        if (tok.StartsWith("gain>", StringComparison.OrdinalIgnoreCase) && float.TryParse(tok[5..], CultureInfo.InvariantCulture, out float gtGain))
+        if (tok.StartsWith("gain>", StringComparison.OrdinalIgnoreCase) && float.TryParse(tok[5..], CultureInfo.InvariantCulture, out float gtGain) && float.IsFinite(gtGain))
             return t.GainDb > gtGain;
-        if (tok.StartsWith("gain<", StringComparison.OrdinalIgnoreCase) && float.TryParse(tok[5..], CultureInfo.InvariantCulture, out float ltGain))
+        if (tok.StartsWith("gain<", StringComparison.OrdinalIgnoreCase) && float.TryParse(tok[5..], CultureInfo.InvariantCulture, out float ltGain) && float.IsFinite(ltGain))
             return t.GainDb < ltGain;
         if (tok.StartsWith("r>=", StringComparison.OrdinalIgnoreCase) && int.TryParse(tok[3..], out int minR))
             return t.Rating >= minR;
@@ -231,9 +276,9 @@ public static class TrackSearchService
         if (tok.StartsWith("pc:", StringComparison.OrdinalIgnoreCase) && int.TryParse(tok[3..], out int eqPc))
             return t.PlayCount == eqPc;
         if (tok.StartsWith("dur>=", StringComparison.OrdinalIgnoreCase) && TryParseDurationSeconds(tok[5..], out double minDur))
-            return t.DurationSeconds > 0 && t.DurationSeconds >= minDur;
+            return minDur <= 0 ? t.DurationSeconds >= 0 : (t.DurationSeconds > 0 && t.DurationSeconds >= minDur);
         if (tok.StartsWith("dur>", StringComparison.OrdinalIgnoreCase) && TryParseDurationSeconds(tok[4..], out double gtDur))
-            return t.DurationSeconds > 0 && t.DurationSeconds > gtDur;
+            return t.DurationSeconds > gtDur;
         if (tok.StartsWith("dur<=", StringComparison.OrdinalIgnoreCase) && TryParseDurationSeconds(tok[5..], out double maxDur))
             return t.DurationSeconds > 0 && t.DurationSeconds <= maxDur;
         if (tok.StartsWith("dur<", StringComparison.OrdinalIgnoreCase) && TryParseDurationSeconds(tok[4..], out double ltDur))

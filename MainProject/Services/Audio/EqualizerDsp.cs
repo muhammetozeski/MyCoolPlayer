@@ -286,15 +286,18 @@ public sealed class EqualizerDsp
         ApplicationServices.SaveSettings();
     }
 
+    readonly object _dspLock = new();
+
     public void LoadFromSettings(bool enabled, string presetName, string csvGains, float preampDb = 0f, float balance = 0f, float stereoWidth = 1.0f)
     {
         LoadCustomPresets();
         Enabled = enabled;
-        PreampDb = Math.Clamp(preampDb, -6f, 6f);
-        Balance = Math.Clamp(balance, -1f, 1f);
-        StereoWidth = Math.Clamp(stereoWidth, 0f, 1.5f);
         if (!string.IsNullOrWhiteSpace(presetName))
             ApplyPreset(presetName);
+
+        PreampDb = float.IsFinite(preampDb) ? Math.Clamp(preampDb, -6f, 6f) : 0f;
+        Balance = float.IsFinite(balance) ? Math.Clamp(balance, -1f, 1f) : 0f;
+        StereoWidth = float.IsFinite(stereoWidth) ? Math.Clamp(stereoWidth, 0f, 1.5f) : 1.0f;
 
         if (!string.IsNullOrWhiteSpace(csvGains))
         {
@@ -304,7 +307,7 @@ public sealed class EqualizerDsp
                 bool parsedAny = false;
                 for (int i = 0; i < 10; i++)
                 {
-                    if (float.TryParse(parts[i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float db))
+                    if (float.TryParse(parts[i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float db) && float.IsFinite(db))
                     {
                         _gainsDb[i] = Math.Clamp(db, -12f, 12f);
                         UpdateBand(i, _gainsDb[i]);
@@ -321,46 +324,51 @@ public sealed class EqualizerDsp
     public void ProcessInterleaved(float[] buffer, int offset, int count)
     {
         if (Bypassed) return;
-        bool hasPreamp = MathF.Abs(PreampDb) >= 0.05f;
-        bool hasBalance = MathF.Abs(Balance) >= 0.01f;
-        bool hasWidth = MathF.Abs(StereoWidth - 1.0f) >= 0.02f;
+        float preampDb = float.IsFinite(PreampDb) ? Math.Clamp(PreampDb, -6f, 6f) : 0f;
+        float bal = float.IsFinite(Balance) ? Math.Clamp(Balance, -1f, 1f) : 0f;
+        float width = float.IsFinite(StereoWidth) ? Math.Clamp(StereoWidth, 0f, 1.5f) : 1.0f;
+        bool hasPreamp = MathF.Abs(preampDb) >= 0.05f;
+        bool hasBalance = MathF.Abs(bal) >= 0.01f;
+        bool hasWidth = MathF.Abs(width - 1.0f) >= 0.02f;
         if (!Enabled && !hasPreamp && !hasBalance && !hasWidth) return;
 
-        float preampLinear = hasPreamp ? MathF.Pow(10f, Math.Clamp(PreampDb, -6f, 6f) / 20f) : 1f;
-        float bal = Math.Clamp(Balance, -1f, 1f);
+        float preampLinear = hasPreamp ? MathF.Pow(10f, preampDb / 20f) : 1f;
         float leftGain = preampLinear * (bal > 0f ? 1f - bal : 1f);
         float rightGain = preampLinear * (bal < 0f ? 1f + bal : 1f);
-        float width = Math.Clamp(StereoWidth, 0f, 1.5f);
 
-        for (int i = 0; i < count - 1; i += 2)
+        lock (_dspLock)
         {
-            float l = buffer[offset + i];
-            float r = buffer[offset + i + 1];
-            if (Enabled)
+            for (int i = 0; i < count - 1; i += 2)
             {
-                for (int b = 0; b < 10; b++)
+                float l = buffer[offset + i];
+                float r = buffer[offset + i + 1];
+                if (Enabled)
                 {
-                    if (MathF.Abs(_gainsDb[b]) < 0.05f) continue;
-                    l = _left[b].Process(l);
-                    r = _right[b].Process(r);
+                    for (int b = 0; b < 10; b++)
+                    {
+                        if (MathF.Abs(_gainsDb[b]) < 0.05f) continue;
+                        l = _left[b].Process(l);
+                        r = _right[b].Process(r);
+                    }
                 }
+                if (hasWidth)
+                {
+                    float mid = (l + r) * 0.5f;
+                    float side = (l - r) * 0.5f * width;
+                    l = mid + side;
+                    r = mid - side;
+                }
+                l *= leftGain;
+                r *= rightGain;
+                buffer[offset + i] = float.IsFinite(l) ? Math.Clamp(l, -1.5f, 1.5f) : 0f;
+                buffer[offset + i + 1] = float.IsFinite(r) ? Math.Clamp(r, -1.5f, 1.5f) : 0f;
             }
-            if (hasWidth)
-            {
-                float mid = (l + r) * 0.5f;
-                float side = (l - r) * 0.5f * width;
-                l = mid + side;
-                r = mid - side;
-            }
-            l *= leftGain;
-            r *= rightGain;
-            buffer[offset + i] = Math.Clamp(l, -1.5f, 1.5f);
-            buffer[offset + i + 1] = Math.Clamp(r, -1.5f, 1.5f);
         }
     }
 
     void UpdateBand(int band, float gainDb)
     {
+        if (!float.IsFinite(gainDb)) gainDb = 0f;
         float freq = BandFrequencies[band];
         float a = MathF.Pow(10f, gainDb / 40f);
         float w0 = 2f * MathF.PI * freq / _sampleRate;
@@ -376,8 +384,16 @@ public sealed class EqualizerDsp
         float a1 = -2f * cosW0;
         float a2 = 1f - alpha / a;
 
-        _left[band].SetCoeffs(b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0);
-        _right[band].SetCoeffs(b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0);
+        lock (_dspLock)
+        {
+            _left[band].SetCoeffs(b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0);
+            _right[band].SetCoeffs(b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0);
+            if (MathF.Abs(gainDb) < 0.05f)
+            {
+                _left[band].Reset();
+                _right[band].Reset();
+            }
+        }
     }
 
     sealed class Biquad
@@ -390,11 +406,23 @@ public sealed class EqualizerDsp
             _b0 = b0; _b1 = b1; _b2 = b2; _a1 = a1; _a2 = a2;
         }
 
+        public void Reset()
+        {
+            _z1 = 0f;
+            _z2 = 0f;
+        }
+
         public float Process(float x)
         {
+            if (!float.IsFinite(x)) { Reset(); return 0f; }
             float y = _b0 * x + _z1;
             _z1 = _b1 * x - _a1 * y + _z2;
             _z2 = _b2 * x - _a2 * y;
+            if (!float.IsFinite(y) || !float.IsFinite(_z1) || !float.IsFinite(_z2))
+            {
+                Reset();
+                return 0f;
+            }
             return y;
         }
     }

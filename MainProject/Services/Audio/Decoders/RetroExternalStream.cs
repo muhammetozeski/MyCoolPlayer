@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using NAudio.Wave;
@@ -27,7 +28,8 @@ public sealed class RetroExternalStream : IAudioTrackStream
         string ext = Path.GetExtension(filePath).ToLowerInvariant();
         string wavPath = EnsureRenderedWav(filePath, ext, out string engineLabel);
         DecoderName = engineLabel;
-        EmbeddedComment = FormatCatalog.Describe(ext).CultureNoteTr;
+        var desc = FormatCatalog.Describe(ext);
+        EmbeddedComment = LocManager.Current == "tr" ? desc.CultureNoteTr : desc.CultureNoteEn;
         _wavStream = new NAudioDirectStream(wavPath);
     }
 
@@ -38,7 +40,7 @@ public sealed class RetroExternalStream : IAudioTrackStream
         // Hash file length + first 8 KB of content (independent of LastWriteTimeUtc so NTFS ADS GUID stamping never invalidates cache)
         byte[] headerSample = new byte[(int)Math.Min(8192, fi.Length)];
         using (var fs = new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-            _ = fs.Read(headerSample, 0, headerSample.Length);
+            fs.ReadExactly(headerSample, 0, headerSample.Length);
         using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         sha.AppendData(Encoding.UTF8.GetBytes($"{ext}|{fi.Length}|"));
         sha.AppendData(headerSample);
@@ -51,27 +53,34 @@ public sealed class RetroExternalStream : IAudioTrackStream
             return cachedWav;
         }
 
-        string tempWav = cachedWav + ".tmp.wav";
+        string tempWav = $"{cachedWav}.{Guid.NewGuid():N}.tmp.wav";
         List<Exception> errors = [];
 
-        foreach (var (name, renderAction) in GetRenderersForExtension(ext))
+        try
         {
-            try
+            foreach (var (name, renderAction) in GetRenderersForExtension(ext))
             {
-                if (File.Exists(tempWav)) File.Delete(tempWav);
-                renderAction(sourcePath, tempWav);
-                if (File.Exists(tempWav) && new FileInfo(tempWav).Length > 1024)
+                try
                 {
-                    File.Move(tempWav, cachedWav, overwrite: true);
-                    engineLabel = name;
-                    return cachedWav;
+                    if (File.Exists(tempWav)) File.Delete(tempWav);
+                    renderAction(sourcePath, tempWav);
+                    if (File.Exists(tempWav) && new FileInfo(tempWav).Length > 1024)
+                    {
+                        File.Move(tempWav, cachedWav, overwrite: true);
+                        engineLabel = name;
+                        return cachedWav;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    errors.Add(ex);
+                    Log($"Retro renderer '{name}' failed for '{Path.GetFileName(sourcePath)}': {ex.Message}", isRun: IsLogEnabled);
                 }
             }
-            catch (Exception ex)
-            {
-                errors.Add(ex);
-                Log($"Retro renderer '{name}' failed for '{Path.GetFileName(sourcePath)}': {ex.Message}", isRun: IsLogEnabled);
-            }
+        }
+        finally
+        {
+            try { if (File.Exists(tempWav)) File.Delete(tempWav); } catch (Exception) { }
         }
 
         throw new AggregateException($"All retro renderers failed for '{Path.GetFileName(sourcePath)}'.", errors);
@@ -128,7 +137,7 @@ public sealed class RetroExternalStream : IAudioTrackStream
             try { File.WriteAllText(sidIni, "[Options]\r\nMixer=Interpolate\r\n"); }
             catch (Exception ex) { Log($"SidPlay.ini write failed: {ex.Message}", isRun: IsLogEnabled); }
         }
-        RunTool("NostalgicRenderer.exe", "NostalgicRenderer", [src, dst, seconds.ToString(), settingsDir], timeoutMs);
+        RunTool("NostalgicRenderer.exe", "NostalgicRenderer", [src, dst, seconds.ToString(CultureInfo.InvariantCulture), settingsDir], timeoutMs);
     }
 
     static void RunTool(string exeName, string? subFolder, string[] args, int timeoutMs = 25000)
@@ -156,14 +165,16 @@ public sealed class RetroExternalStream : IAudioTrackStream
         {
             try { proc.Kill(entireProcessTree: true); }
             catch (Exception ex) { Log($"{exeName} timeout kill failed: {ex.Message}", isRun: IsLogEnabled); }
-            throw new TimeoutException($"{exeName} timed out while rendering '{Path.GetFileName(args[0])}'.");
+            string inputLabel = args.FirstOrDefault(a => !a.StartsWith('-')) ?? args[0];
+            throw new TimeoutException($"{exeName} timed out while rendering '{Path.GetFileName(inputLabel)}'.");
         }
 
-        string stderr = stderrTask.Wait(1000) ? stderrTask.Result : string.Empty;
-        _ = stdoutTask.Wait(500);
+        string stderr = string.Empty;
+        try { stderr = stderrTask.Wait(1000) ? stderrTask.Result : string.Empty; } catch (Exception) { }
+        try { _ = stdoutTask.Wait(500); } catch (Exception) { }
 
-        if (proc.ExitCode != 0 && !string.IsNullOrWhiteSpace(stderr))
-            throw new InvalidOperationException($"{exeName} exited with code {proc.ExitCode}: {stderr.Trim()}");
+        if (proc.ExitCode != 0)
+            throw new InvalidOperationException($"{exeName} exited with code {proc.ExitCode}: {(string.IsNullOrWhiteSpace(stderr) ? "no stderr output" : stderr.Trim())}");
     }
 
     public int Read(float[] buffer, int offset, int count) => _wavStream.Read(buffer, offset, count);

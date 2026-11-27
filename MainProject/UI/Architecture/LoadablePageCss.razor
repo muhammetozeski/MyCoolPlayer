@@ -12,7 +12,7 @@
     .loadable-spinner {
         width: @(AppMeasures.Spinner.SizePx)px;
         height: @(AppMeasures.Spinner.SizePx)px;
-        border: @(AppMeasures.Spinner.BorderWidthPx)px solid @AppColors.Primary;
+        border: @(AppMeasures.Spinner.BorderWidthPx)px solid @AppColors.Primary.ToRgbaHex(true);
         border-top-color: transparent;
         border-radius: @(AppMeasures.Radius.Circular)%;
         animation: loadable-spin @(AppMeasures.Spinner.SpinDurationMs)ms linear infinite;

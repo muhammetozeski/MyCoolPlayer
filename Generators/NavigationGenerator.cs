@@ -18,7 +18,10 @@ public class NavigationGenerator : IIncrementalGenerator
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         IncrementalValuesProvider<Dictionary<string, string>> provider = context.SyntaxProvider.CreateSyntaxProvider(
-            predicate: static (node, _) => node is PropertyDeclarationSyntax prop && prop.Identifier.Text == "Pages",
+            predicate: static (node, _) => node is PropertyDeclarationSyntax prop
+                && prop.Identifier.Text == "Pages"
+                && prop.Parent is ClassDeclarationSyntax cls
+                && cls.Identifier.Text == "NavigationData",
             transform: static (ctx, _) => ParseTuple((PropertyDeclarationSyntax)ctx.Node)
         ).Where(static dictionary => dictionary.Count > 0);
 
@@ -92,13 +95,13 @@ public class NavigationGenerator : IIncrementalGenerator
 
             builder.AppendLine($$"""
                 /// <summary>
-                /// Navigation constants for {{rawName}}.
+                /// Navigation constants for {{EscapeXmlComment(rawName)}}.
                 /// </summary>
                 public static class {{className}}
                 {
-                    public const string Label = "{{rawName}}";
-                    public const string Icon = "{{icon}}";
-                    public const string Link = "{{link}}";
+                    public const string Label = "{{EscapeStringLiteral(rawName)}}";
+                    public const string Icon = "{{EscapeStringLiteral(icon)}}";
+                    public const string Link = "{{EscapeStringLiteral(link)}}";
                 }
             """);
         }
@@ -119,8 +122,14 @@ public class NavigationGenerator : IIncrementalGenerator
         return builder.ToString();
     }
 
+    static string EscapeStringLiteral(string value) =>
+        value.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "\\r").Replace("\n", "\\n");
+
+    static string EscapeXmlComment(string value) =>
+        value.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
+
     /// <summary>
-    /// Converts a raw string identifier into PascalCase format suitable for class names.
+    /// Converts a raw string identifier into PascalCase format suitable for class names while preserving existing internal capitals.
     /// </summary>
     /// <param name="input">The raw text to convert.</param>
     /// <returns>A formatted PascalCase string.</returns>
@@ -144,7 +153,16 @@ public class NavigationGenerator : IIncrementalGenerator
             builder.Append(char.ToUpperInvariant(word[0]));
             if (word.Length > 1)
             {
-                builder.Append(word.Substring(1).ToLowerInvariant());
+                bool allUpper = true;
+                for (int i = 1; i < word.Length; i++)
+                {
+                    if (char.IsLetter(word[i]) && !char.IsUpper(word[i]))
+                    {
+                        allUpper = false;
+                        break;
+                    }
+                }
+                builder.Append(allUpper ? word.Substring(1).ToLowerInvariant() : word.Substring(1));
             }
         }
 

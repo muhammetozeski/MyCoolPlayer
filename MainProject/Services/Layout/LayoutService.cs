@@ -112,8 +112,10 @@ public static class LayoutService
         ["auto-rms"] = new("auto-rms", "Oto RMS", "Auto RMS", ShowText: true)
     };
 
+    static readonly object SaveLock = new();
     static WorkspaceLayoutConfig _config = BuildDefaultConfig(120, 80, 1600, 900);
     static bool _loaded;
+    static bool _loadedFromDisk;
 
     public static bool CustomizeMode { get; set; }
     public static bool CloneDragMode { get; set; }
@@ -131,9 +133,19 @@ public static class LayoutService
             {
                 string json = File.ReadAllText(FilePaths.LayoutConfigFile, Encoding.UTF8);
                 var loaded = JsonSerializer.Deserialize<WorkspaceLayoutConfig>(json);
-                if (loaded is not null && loaded.SchemaVersion >= 2 && loaded.Panels.Count >= 3 && loaded.Zones.Count >= 3)
+                if (loaded is not null && loaded.SchemaVersion >= 2 && loaded.Panels is { Count: >= 3 } && loaded.Zones is { Count: >= 3 })
                 {
+                    loaded.Zones = new Dictionary<string, List<ToolbarButtonItem>>(loaded.Zones, StringComparer.OrdinalIgnoreCase);
+                    loaded.SavedPresets ??= [];
+                    foreach (var preset in loaded.SavedPresets)
+                    {
+                        preset.Panels ??= [];
+                        preset.Zones = preset.Zones is null
+                            ? new Dictionary<string, List<ToolbarButtonItem>>(StringComparer.OrdinalIgnoreCase)
+                            : new Dictionary<string, List<ToolbarButtonItem>>(preset.Zones, StringComparer.OrdinalIgnoreCase);
+                    }
                     _config = loaded;
+                    _loadedFromDisk = true;
                     return;
                 }
             }
@@ -143,11 +155,12 @@ public static class LayoutService
             Log($"Failed to load LayoutConfig: {ex.Message}", isRun: IsLogEnabled);
         }
 
+        _loadedFromDisk = false;
         _config = BuildDefaultConfig(120, 80, 1600, 900);
     }
 
     public static bool HasSavedOsLayout() =>
-        File.Exists(FilePaths.LayoutConfigFile) && _config.SchemaVersion >= 2;
+        _loadedFromDisk && File.Exists(FilePaths.LayoutConfigFile) && _config.SchemaVersion >= 2;
 
     public static PanelBoxLayout GetPanel(string id)
     {
@@ -222,6 +235,7 @@ public static class LayoutService
 
     public static void UpdatePanelBounds(string panelId, double x, double y, double w, double h, bool save = true)
     {
+        if (!double.IsFinite(x) || !double.IsFinite(y) || !double.IsFinite(w) || !double.IsFinite(h)) return;
         var p = GetPanel(panelId);
         p.X = Math.Round(x);
         p.Y = Math.Round(y);
@@ -323,17 +337,26 @@ public static class LayoutService
 
     public static void Save()
     {
-        try
+        lock (SaveLock)
         {
-            string? dir = Path.GetDirectoryName(FilePaths.LayoutConfigFile);
-            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-            string temp = FilePaths.LayoutConfigFile + ".tmp";
-            File.WriteAllText(temp, JsonSerializer.Serialize(_config, new JsonSerializerOptions { WriteIndented = true }), Encoding.UTF8);
-            File.Move(temp, FilePaths.LayoutConfigFile, overwrite: true);
-        }
-        catch (Exception ex)
-        {
-            Log($"Failed to save LayoutConfig: {ex.Message}", isRun: IsLogEnabled);
+            string temp = $"{FilePaths.LayoutConfigFile}.{Guid.NewGuid():N}.tmp";
+            try
+            {
+                string? dir = Path.GetDirectoryName(FilePaths.LayoutConfigFile);
+                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                File.WriteAllText(temp, JsonSerializer.Serialize(_config, new JsonSerializerOptions { WriteIndented = true }), Encoding.UTF8);
+                File.Move(temp, FilePaths.LayoutConfigFile, overwrite: true);
+                _loadedFromDisk = true;
+            }
+            catch (Exception ex)
+            {
+                Log($"Failed to save LayoutConfig: {ex.Message}", isRun: IsLogEnabled);
+            }
+            finally
+            {
+                try { if (File.Exists(temp)) File.Delete(temp); }
+                catch { }
+            }
         }
     }
 

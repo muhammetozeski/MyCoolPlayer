@@ -33,6 +33,7 @@ public static partial class TrackIdentityService
     static readonly ConcurrentDictionary<string, TrackIdentityRecord> ByGuid = new(StringComparer.OrdinalIgnoreCase);
     static readonly ConcurrentDictionary<string, string> PathToGuid = new(StringComparer.OrdinalIgnoreCase);
     static bool _loaded;
+    static bool _loadFailed;
 
     // Matches ⧇<32-hex-guid>⧇ or ⧇<36-char-dashed-guid>⧇ regardless of prefix/suffix text
     [GeneratedRegex(@"⧇([0-9a-fA-F]{32}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})⧇", RegexOptions.Compiled)]
@@ -73,11 +74,14 @@ public static partial class TrackIdentityService
             }
             catch (Exception ex)
             {
+                _loadFailed = true;
                 Log($"Failed to load TrackIdentityIndex: {ex.Message}", isRun: IsLogEnabled);
             }
             _loaded = true;
         }
     }
+
+    static string? NonEmpty(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     public static string FormatDelimitedGuid(string guid) =>
         $"{AppConstants.TrackGuidDelimiter}{guid}{AppConstants.TrackGuidDelimiter}";
@@ -135,12 +139,12 @@ public static partial class TrackIdentityService
             return track.TrackGuid;
 
         string? adsGuid = ReadNtfsAdsGuid(track.FilePath);
-        string? tagGuid = writeCommentTag && CommentTagExtensions.Contains(Path.GetExtension(track.FilePath))
+        string? tagGuid = CommentTagExtensions.Contains(Path.GetExtension(track.FilePath))
             ? ReadCommentTagGuid(track.FilePath)
             : null;
         PathToGuid.TryGetValue(track.FilePath, out string? indexGuid);
 
-        string guid = adsGuid ?? tagGuid ?? track.TrackGuid ?? indexGuid ?? Guid.NewGuid().ToString("N");
+        string guid = NonEmpty(adsGuid) ?? NonEmpty(tagGuid) ?? NonEmpty(track.TrackGuid) ?? NonEmpty(indexGuid) ?? Guid.NewGuid().ToString("N");
         guid = NormalizeGuid(guid);
         track.TrackGuid = guid;
 
@@ -173,6 +177,12 @@ public static partial class TrackIdentityService
     {
         EnsureLoaded();
         guid = NormalizeGuid(guid);
+        if (ByGuid.TryGetValue(guid, out var prev) &&
+            !string.IsNullOrWhiteSpace(prev.LastKnownPath) &&
+            !string.Equals(prev.LastKnownPath, filePath, StringComparison.OrdinalIgnoreCase))
+        {
+            PathToGuid.TryRemove(prev.LastKnownPath, out _);
+        }
         ByGuid[guid] = new TrackIdentityRecord
         {
             Guid = guid,
@@ -296,6 +306,12 @@ public static partial class TrackIdentityService
     static void RegisterIdentityNoSave(string guid, string filePath)
     {
         guid = NormalizeGuid(guid);
+        if (ByGuid.TryGetValue(guid, out var prev) &&
+            !string.IsNullOrWhiteSpace(prev.LastKnownPath) &&
+            !string.Equals(prev.LastKnownPath, filePath, StringComparison.OrdinalIgnoreCase))
+        {
+            PathToGuid.TryRemove(prev.LastKnownPath, out _);
+        }
         ByGuid[guid] = new TrackIdentityRecord
         {
             Guid = guid,
@@ -308,13 +324,15 @@ public static partial class TrackIdentityService
 
     static void PersistIndex()
     {
+        if (_loadFailed) return;
         lock (SaveLock)
         {
+            if (_loadFailed) return;
+            string temp = $"{FilePaths.TrackIdentityIndex}.{Guid.NewGuid():N}.tmp";
             try
             {
                 string? dir = Path.GetDirectoryName(FilePaths.TrackIdentityIndex);
                 if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-                string temp = FilePaths.TrackIdentityIndex + ".tmp";
                 var list = ByGuid.Values.ToList();
                 File.WriteAllText(temp, JsonSerializer.Serialize(list, new JsonSerializerOptions { WriteIndented = false }), Encoding.UTF8);
                 File.Move(temp, FilePaths.TrackIdentityIndex, overwrite: true);
@@ -322,6 +340,11 @@ public static partial class TrackIdentityService
             catch (Exception ex)
             {
                 Log($"Failed to persist TrackIdentityIndex: {ex.Message}", isRun: IsLogEnabled);
+            }
+            finally
+            {
+                try { if (File.Exists(temp)) File.Delete(temp); }
+                catch { }
             }
         }
     }
@@ -381,7 +404,11 @@ public static partial class TrackIdentityService
     static string BuildAdsPath(string filePath)
     {
         string full = Path.GetFullPath(filePath);
-        string prefix = full.StartsWith(@"\\?\", StringComparison.Ordinal) ? full : @"\\?\" + full;
+        string prefix = full.StartsWith(@"\\?\", StringComparison.Ordinal)
+            ? full
+            : full.StartsWith(@"\\", StringComparison.Ordinal)
+                ? @"\\?\UNC\" + full[2..]
+                : @"\\?\" + full;
         return $"{prefix}:{AppConstants.NtfsGuidStreamName}";
     }
 
@@ -408,7 +435,12 @@ public static partial class TrackIdentityService
         try
         {
             using SafeFileHandle handle = CreateFileW(BuildAdsPath(filePath), GENERIC_WRITE, FILE_SHARE_READ_WRITE, IntPtr.Zero, CREATE_ALWAYS, 0, IntPtr.Zero);
-            if (handle.IsInvalid) return;
+            if (handle.IsInvalid)
+            {
+                int err = Marshal.GetLastWin32Error();
+                Log($"NTFS ADS CreateFileW failed for '{Path.GetFileName(filePath)}' (Win32={err})", isRun: IsLogEnabled);
+                return;
+            }
             using var fs = new FileStream(handle, FileAccess.Write);
             byte[] bytes = Encoding.UTF8.GetBytes(FormatDelimitedGuid(guid));
             fs.Write(bytes, 0, bytes.Length);

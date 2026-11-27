@@ -123,13 +123,18 @@ public static class ExceptionBoundary
             return true;
         }, cancellationToken, operationName);
 
-    public static void LogSafely(string message, bool isRun = true)
+    public static void LogSafely(
+        string message,
+        bool isRun = true,
+        [CallerMemberName] string callerFunction = "",
+        [CallerFilePath] string callerFilePath = "",
+        [CallerLineNumber] int callerLine = 0)
     {
         if (isRun)
         {
             try
             {
-                Log(message, isRun: isRun);
+                Log(message, isRun: isRun, callerFunction: callerFunction, callerFilePath: callerFilePath, callerLine: callerLine);
             }
             catch (Exception loggingException)
             {

@@ -51,7 +51,7 @@ public sealed class Codec2Stream : IAudioTrackStream
     readonly string _modeLabel;
     readonly object _sync = new();
     double _sourcePosition;
-    bool _ended;
+    volatile bool _ended;
 
     public WaveFormat WaveFormat { get; } = WaveFormat.CreateIeeeFloatWaveFormat(AppConstants.MasterSampleRate, AppConstants.MasterChannels);
     public string DecoderName => $"libcodec2 ({_modeLabel} bps)";
@@ -94,7 +94,7 @@ public sealed class Codec2Stream : IAudioTrackStream
                 throw new InvalidOperationException("libcodec2 reported invalid frame dimensions.");
 
             int frameCount = (data.Length - HeaderSize) / bytesPerFrame;
-            _monoSamples = new float[frameCount * samplesPerFrame];
+            _monoSamples = new float[checked(frameCount * samplesPerFrame)];
             byte[] bits = new byte[bytesPerFrame];
             short[] speech = new short[samplesPerFrame];
 
@@ -119,7 +119,12 @@ public sealed class Codec2Stream : IAudioTrackStream
     {
         lock (_sync)
         {
-            if (_ended || _monoSamples.Length == 0) return 0;
+            if (_ended) return 0;
+            if (_monoSamples.Length == 0)
+            {
+                _ended = true;
+                return 0;
+            }
             int framesRequested = count / 2;
             int framesWritten = 0;
 

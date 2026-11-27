@@ -139,6 +139,12 @@ internal static class WindowsHostService
     [DllImport("user32.dll")]
     static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
 
+    [DllImport("user32.dll")]
+    static extern bool IsWindowVisible(IntPtr hWnd);
+
+    [DllImport("comctl32.dll")]
+    static extern bool RemoveWindowSubclass(IntPtr hWnd, SubclassProc pfnSubclass, nuint uIdSubclass);
+
     const int SW_HIDE = 0;
     const int SW_SHOW = 5;
 
@@ -260,6 +266,7 @@ internal static class WindowsHostService
     static DispatcherQueueTimer? _interactionTimer;
 
     static readonly ConcurrentDictionary<string, HostedWindow> OpenWindows = new(StringComparer.OrdinalIgnoreCase);
+    static readonly ConcurrentDictionary<string, byte> OpeningPanels = new(StringComparer.OrdinalIgnoreCase);
     static readonly ConcurrentDictionary<string, CoreWebView2> PanelWebViews = new(StringComparer.OrdinalIgnoreCase);
 
     public static void AttachPanelWebView(string panelId, BlazorWebView blazorWebView)
@@ -279,10 +286,7 @@ internal static class WindowsHostService
     public static void Attach(Microsoft.UI.Xaml.Window nativeWindow)
     {
         if (_mainWindow is not null)
-        {
-            ConfigureZeroChrome(nativeWindow, out _);
-            return;
-        }
+            return; // Secondary windows are configured once with a rooted SubclassRef inside OpenPanelWindowInternal.
 
         var (hwnd, appWin, presenter) = ConfigureZeroChrome(nativeWindow, out SubclassProc sub);
         var workArea = DisplayArea.GetFromWindowId(Win32Interop.GetWindowIdFromWindow(hwnd), DisplayAreaFallback.Primary)?.WorkArea
@@ -327,18 +331,29 @@ internal static class WindowsHostService
         {
             if (_closingAll) return;
             _closingAll = true;
+            _interaction = null;
+            _pointerDrag = null;
+            _interactionTimer?.Stop();
             WindowsSmtcService.Dispose();
             WindowsTrayService.Dispose();
             SingleInstanceService.Shutdown();
+            MyCoolPlayer.MainProject.Services.Debug.DebugApiServer.Stop();
             ApplyGlobalMediaKeys(hwnd, false);
             AudioEngine.PersistLastTrack();
-            _interaction = null;
-            _interactionTimer?.Stop();
+            AudioEngine.Shutdown();
+            try { RemoveWindowSubclass(hwnd, sub, 0x4D4350); } catch { }
+            if (_taskbarList is not null)
+            {
+                try { Marshal.ReleaseComObject(_taskbarList); } catch { }
+                _taskbarList = null;
+            }
             foreach (var kv in OpenWindows.ToArray())
             {
                 if (kv.Value.IsMain) continue;
                 try
                 {
+                    if (kv.Value.SubclassRef is not null)
+                        RemoveWindowSubclass(kv.Value.Hwnd, kv.Value.SubclassRef, 0x4D4350);
                     if (kv.Value.MauiWindow is not null)
                         Microsoft.Maui.Controls.Application.Current?.CloseWindow(kv.Value.MauiWindow);
                 }
@@ -348,6 +363,7 @@ internal static class WindowsHostService
                 }
             }
             OpenWindows.Clear();
+            OpeningPanels.Clear();
             PanelWebViews.Clear();
         };
 
@@ -383,7 +399,7 @@ internal static class WindowsHostService
         {
             // Zero non-client area: HTML owns 100% of the window rectangle down to the last pixel
             if (msg == WM_NCCALCSIZE) return IntPtr.Zero;
-            if (msg == WindowsTrayService.WM_TRAYICON && WindowsTrayService.HandleWindowMessage(hWnd, msg, wParam, lParam))
+            if (WindowsTrayService.HandleWindowMessage(hWnd, msg, wParam, lParam))
                 return IntPtr.Zero;
             if (msg == WM_HOTKEY)
             {
@@ -520,7 +536,10 @@ internal static class WindowsHostService
         {
             var p = win.AppWin.Position;
             var s = win.AppWin.Size;
-            LayoutService.UpdatePanelBounds(win.PanelId, p.X, p.Y, s.Width, s.Height, save: false);
+            int persistedH = (win.IsMain && WindowHostBridge.IsPlayerShadeMode)
+                ? Math.Max(220, _expandedPlayerHeight)
+                : s.Height;
+            LayoutService.UpdatePanelBounds(win.PanelId, p.X, p.Y, s.Width, persistedH, save: false);
         }
         LayoutService.Save();
     }
@@ -566,8 +585,9 @@ internal static class WindowsHostService
                             hdwp, win.Hwnd, IntPtr.Zero,
                             orig.X + dx, orig.Y + dy, orig.Width, orig.Height,
                             SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+                        if (hdwp == IntPtr.Zero) break;
                     }
-                    EndDeferWindowPos(hdwp);
+                    if (hdwp != IntPtr.Zero) EndDeferWindowPos(hdwp);
                 }
             }
             else
@@ -642,21 +662,48 @@ internal static class WindowsHostService
 
     static void ApplyMagneticSnap(string movingId, ref int nx, ref int ny, int w, int h)
     {
+        int bestXDist = SnapThreshold + 1;
+        int bestX = nx;
+        int bestYDist = SnapThreshold + 1;
+        int bestY = ny;
+
         foreach (var other in OpenWindows.Values)
         {
             if (other.PanelId.Equals(movingId, StringComparison.OrdinalIgnoreCase)) continue;
+            if (!IsWindowVisible(other.Hwnd)) continue;
             var op = other.AppWin.Position;
             var os = other.AppWin.Size;
 
-            if (Math.Abs(nx - (op.X + os.Width + SnapGap)) <= SnapThreshold) nx = op.X + os.Width + SnapGap;
-            else if (Math.Abs((nx + w + SnapGap) - op.X) <= SnapThreshold) nx = op.X - w - SnapGap;
-            else if (Math.Abs(nx - op.X) <= SnapThreshold) nx = op.X;
-            else if (Math.Abs((nx + w) - (op.X + os.Width)) <= SnapThreshold) nx = op.X + os.Width - w;
+            bool nearVert = Math.Min(ny + h, op.Y + os.Height) - Math.Max(ny, op.Y) >= -SnapThreshold * 3;
+            bool nearHoriz = Math.Min(nx + w, op.X + os.Width) - Math.Max(nx, op.X) >= -SnapThreshold * 3;
 
-            if (Math.Abs(ny - (op.Y + os.Height + SnapGap)) <= SnapThreshold) ny = op.Y + os.Height + SnapGap;
-            else if (Math.Abs((ny + h + SnapGap) - op.Y) <= SnapThreshold) ny = op.Y - h - SnapGap;
-            else if (Math.Abs(ny - op.Y) <= SnapThreshold) ny = op.Y;
-            else if (Math.Abs((ny + h) - (op.Y + os.Height)) <= SnapThreshold) ny = op.Y + os.Height - h;
+            if (nearVert)
+            {
+                TrySnapCandidate(nx, op.X + os.Width + SnapGap, ref bestXDist, ref bestX);
+                TrySnapCandidate(nx, op.X - w - SnapGap, ref bestXDist, ref bestX);
+                TrySnapCandidate(nx, op.X, ref bestXDist, ref bestX);
+                TrySnapCandidate(nx, op.X + os.Width - w, ref bestXDist, ref bestX);
+            }
+            if (nearHoriz)
+            {
+                TrySnapCandidate(ny, op.Y + os.Height + SnapGap, ref bestYDist, ref bestY);
+                TrySnapCandidate(ny, op.Y - h - SnapGap, ref bestYDist, ref bestY);
+                TrySnapCandidate(ny, op.Y, ref bestYDist, ref bestY);
+                TrySnapCandidate(ny, op.Y + os.Height - h, ref bestYDist, ref bestY);
+            }
+        }
+
+        nx = bestX;
+        ny = bestY;
+    }
+
+    static void TrySnapCandidate(int current, int candidate, ref int bestDist, ref int bestValue)
+    {
+        int dist = Math.Abs(current - candidate);
+        if (dist < bestDist)
+        {
+            bestDist = dist;
+            bestValue = candidate;
         }
     }
 
@@ -673,9 +720,13 @@ internal static class WindowsHostService
             foreach (var (win, orig) in members)
             {
                 hdwp = DeferWindowPos(hdwp, win.Hwnd, IntPtr.Zero, orig.X + dx, orig.Y + dy, orig.Width, orig.Height, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
-                LayoutService.UpdatePanelBounds(win.PanelId, orig.X + dx, orig.Y + dy, orig.Width, orig.Height, save: false);
+                if (hdwp == IntPtr.Zero) break;
+                int persistedH = (win.IsMain && WindowHostBridge.IsPlayerShadeMode)
+                    ? Math.Max(220, _expandedPlayerHeight)
+                    : orig.Height;
+                LayoutService.UpdatePanelBounds(win.PanelId, orig.X + dx, orig.Y + dy, orig.Width, persistedH, save: false);
             }
-            EndDeferWindowPos(hdwp);
+            if (hdwp != IntPtr.Zero) EndDeferWindowPos(hdwp);
             LayoutService.Save();
         }
     }
@@ -743,6 +794,7 @@ internal static class WindowsHostService
         HostedWindow? mainHit = null;
         foreach (var hw in OpenWindows.Values)
         {
+            if (!IsWindowVisible(hw.Hwnd)) continue;
             if (!GetWindowRect(hw.Hwnd, out RECT r)) continue;
             if (screenX >= r.Left && screenX <= r.Right && screenY >= r.Top && screenY <= r.Bottom)
             {
@@ -764,6 +816,10 @@ internal static class WindowsHostService
                 drag.TargetId = id;
                 drag.TargetIndex = idx;
             }
+        }
+        catch (Exception ex)
+        {
+            Log($"InspectPanelTargetAsync failed for '{panelId}': {ex.Message}", isRun: IsLogEnabled);
         }
         finally
         {
@@ -887,10 +943,17 @@ internal static class WindowsHostService
         };
         rootElement.Drop += async (_, args) =>
         {
-            if (!args.DataView.Contains(StandardDataFormats.StorageItems)) return;
-            var items = await args.DataView.GetStorageItemsAsync();
-            string[] paths = items.Select(i => i.Path).Where(p => !string.IsNullOrWhiteSpace(p)).ToArray();
-            WindowHostBridge.RaiseNativeFilesDropped(paths);
+            try
+            {
+                if (!args.DataView.Contains(StandardDataFormats.StorageItems)) return;
+                var items = await args.DataView.GetStorageItemsAsync();
+                string[] paths = items.Select(i => i.Path).Where(p => !string.IsNullOrWhiteSpace(p)).ToArray();
+                WindowHostBridge.RaiseNativeFilesDropped(paths);
+            }
+            catch (Exception ex)
+            {
+                Log($"OS file drop failed: {ex.Message}", isRun: IsLogEnabled);
+            }
         };
     }
 
@@ -1084,7 +1147,11 @@ internal static class WindowsHostService
             if (string.IsNullOrWhiteSpace(path)) return;
             try
             {
-                string arg = File.Exists(path) ? $"/select,\"{path}\"" : $"\"{Path.GetDirectoryName(path) ?? path}\"";
+                string arg = Directory.Exists(path)
+                    ? $"\"{path}\""
+                    : File.Exists(path)
+                        ? $"/select,\"{path}\""
+                        : $"\"{Path.GetDirectoryName(path) ?? path}\"";
                 Process.Start(new ProcessStartInfo("explorer.exe", arg) { UseShellExecute = true });
             }
             catch (Exception ex)
@@ -1111,7 +1178,7 @@ internal static class WindowsHostService
         WindowHostBridge.ReadClipboardTextAsync = () =>
         {
             var tcs = new TaskCompletionSource<string>();
-            mainNative.DispatcherQueue.TryEnqueue(async () =>
+            bool queued = mainNative.DispatcherQueue.TryEnqueue(async () =>
             {
                 try
                 {
@@ -1123,13 +1190,14 @@ internal static class WindowsHostService
                 }
                 catch { tcs.TrySetResult(string.Empty); }
             });
+            if (!queued) tcs.TrySetResult(string.Empty);
             return tcs.Task;
         };
 
         WindowHostBridge.ReadClipboardPathsAsync = () =>
         {
             var tcs = new TaskCompletionSource<string[]>();
-            mainNative.DispatcherQueue.TryEnqueue(async () =>
+            bool queued = mainNative.DispatcherQueue.TryEnqueue(async () =>
             {
                 try
                 {
@@ -1167,6 +1235,7 @@ internal static class WindowsHostService
                     tcs.TrySetResult([]);
                 }
             });
+            if (!queued) tcs.TrySetResult([]);
             return tcs.Task;
         };
 
@@ -1279,22 +1348,34 @@ internal static class WindowsHostService
             existing.NativeWindow.Activate();
             return;
         }
+        if (!OpeningPanels.TryAdd(panelId, 0))
+            return;
 
         var app = Microsoft.Maui.Controls.Application.Current;
-        if (app is null) return;
+        if (app is null)
+        {
+            OpeningPanels.TryRemove(panelId, out _);
+            return;
+        }
 
         var layout = LayoutService.GetPanel(panelId);
+        uint mainDpi = _mainWindow is not null && _mainWindow.Hwnd != IntPtr.Zero ? GetDpiForWindow(_mainWindow.Hwnd) : 96u;
+        double dipScale = mainDpi > 0 ? mainDpi / 96.0 : 1.0;
         var page = new PanelPopOutPage(panelId);
         var mauiWin = new Microsoft.Maui.Controls.Window(page)
         {
             Title = $"MyCoolPlayer — {panelId}",
-            Width = Math.Max(260, layout.Width),
-            Height = Math.Max(160, layout.Height)
+            Width = Math.Max(260, layout.Width / dipScale),
+            Height = Math.Max(160, layout.Height / dipScale)
         };
 
         mauiWin.Destroying += (_, _) =>
         {
-            OpenWindows.TryRemove(panelId, out _);
+            OpeningPanels.TryRemove(panelId, out _);
+            if (OpenWindows.TryRemove(panelId, out var removed) && removed.SubclassRef is not null)
+            {
+                try { RemoveWindowSubclass(removed.Hwnd, removed.SubclassRef, 0x4D4350); } catch { }
+            }
             PanelWebViews.TryRemove(panelId, out _);
             if (!_closingAll && !panelId.Equals(LayoutService.PanelSettings, StringComparison.OrdinalIgnoreCase))
                 LayoutService.SetPanelVisible(panelId, false);
@@ -1312,7 +1393,9 @@ internal static class WindowsHostService
                 if (_mainWindow is not null && _mainWindow.Hwnd != IntPtr.Zero)
                     SetWindowLongPtr(hwnd, GWLP_HWNDPARENT, _mainWindow.Hwnd);
 
-                var workArea = DisplayArea.GetFromWindowId(Win32Interop.GetWindowIdFromWindow(hwnd), DisplayAreaFallback.Primary)?.WorkArea
+                var targetPoint = new PointInt32((int)layout.X + 40, (int)layout.Y + 40);
+                var workArea = DisplayArea.GetFromPoint(targetPoint, DisplayAreaFallback.Primary)?.WorkArea
+                    ?? DisplayArea.GetFromWindowId(Win32Interop.GetWindowIdFromWindow(hwnd), DisplayAreaFallback.Primary)?.WorkArea
                     ?? new RectInt32(0, 0, 1600, 900);
                 ApplyBounds(appWin, layout, workArea);
                 if (_mainWindow?.Presenter is { IsAlwaysOnTop: true } && presenter is not null)
@@ -1331,6 +1414,7 @@ internal static class WindowsHostService
                     SubclassRef = sub
                 };
                 OpenWindows[panelId] = hw;
+                OpeningPanels.TryRemove(panelId, out _);
                 EnableOsDrop(nw);
                 WindowHostBridge.RaiseOpenWindowsChanged();
             }
@@ -1350,8 +1434,13 @@ internal static class WindowsHostService
             return;
         }
 
+        OpeningPanels.TryRemove(panelId, out _);
         if (OpenWindows.TryRemove(panelId, out var hw))
         {
+            if (hw.SubclassRef is not null)
+            {
+                try { RemoveWindowSubclass(hw.Hwnd, hw.SubclassRef, 0x4D4350); } catch { }
+            }
             PanelWebViews.TryRemove(panelId, out _);
             if (hw.MauiWindow is not null)
                 Microsoft.Maui.Controls.Application.Current?.CloseWindow(hw.MauiWindow);
@@ -1392,11 +1481,13 @@ internal static class WindowsHostService
     static Task<T> RunOnUiAsync<T>(Microsoft.UI.Xaml.Window win, Func<Task<T>> action)
     {
         var tcs = new TaskCompletionSource<T>();
-        win.DispatcherQueue.TryEnqueue(async () =>
+        bool queued = win.DispatcherQueue.TryEnqueue(async () =>
         {
-            try { tcs.SetResult(await action()); }
-            catch (Exception ex) { tcs.SetException(ex); }
+            try { tcs.TrySetResult(await action()); }
+            catch (Exception ex) { tcs.TrySetException(ex); }
         });
+        if (!queued)
+            tcs.TrySetException(new InvalidOperationException("Window dispatcher queue is shutting down."));
         return tcs.Task;
     }
 }

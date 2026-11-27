@@ -1,15 +1,9 @@
-using System.Globalization;
-using System.Text.Json;
-using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
-using Microsoft.JSInterop;
 using MyCoolPlayer.MainProject.DataModels;
 using MyCoolPlayer.MainProject.Services.Audio;
-using MyCoolPlayer.MainProject.Services.Identity;
 using MyCoolPlayer.MainProject.Services.Layout;
 using MyCoolPlayer.MainProject.Services.Platform;
 using MyCoolPlayer.MainProject.Services.Playlists;
-using MyCoolPlayer.MainProject.UI.Components;
 using MyCoolPlayer.MainProject.UI.Elements.Core;
 using AppSettings = MyCoolPlayer.MainProject.Infrastructure.Settings;
 
@@ -253,10 +247,19 @@ public partial class Home
         string? dir = Path.GetDirectoryName(track.FilePath);
         if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir) || ActivePlaylist is null) return;
         List<TrackItem> siblings = [];
-        foreach (string f in Directory.EnumerateFiles(dir))
+        try
         {
-            if (FormatCatalog.IsSupportedAudioFile(f))
-                siblings.Add(TrackItem.FromFilePath(f));
+            foreach (string f in Directory.EnumerateFiles(dir))
+            {
+                if (FormatCatalog.IsSupportedAudioFile(f))
+                    siblings.Add(TrackItem.FromFilePath(f));
+            }
+        }
+        catch (Exception ex)
+        {
+            Log($"AddSiblingTracksFromFolder failed for '{dir}': {ex.Message}", isRun: IsLogEnabled);
+            ShowToast($"Klasör okunamadı: {ex.Message}");
+            return;
         }
         int added = PlaylistService.AddTracks(ActivePlaylist, siblings);
         if (added > 0) _ = PlaylistService.EnrichPlaylistMetadataAsync(ActivePlaylist);
@@ -266,10 +269,20 @@ public partial class Home
     void HandleTrackStartedRecord(TrackItem track)
     {
         PlaylistService.RecordTrackPlayed(track);
+        int version = Interlocked.Increment(ref _artExtractVersion);
+        string path = track.FilePath;
         _ = Task.Run(() =>
         {
-            var art = TrackArtService.ExtractArt(track.FilePath);
-            WindowHostBridge.UpdateMediaSessionThumbnail?.Invoke(art?.Bytes);
+            try
+            {
+                var art = TrackArtService.ExtractArt(path);
+                if (version == Volatile.Read(ref _artExtractVersion))
+                    WindowHostBridge.UpdateMediaSessionThumbnail?.Invoke(art?.Bytes);
+            }
+            catch (Exception ex)
+            {
+                Log($"Track art extraction failed for '{path}': {ex.Message}", isRun: IsLogEnabled);
+            }
         });
     }
 
@@ -307,13 +320,10 @@ public partial class Home
     #endregion
 
     #region Settings, Theme, Language & Global Hotkeys
-    async Task SelectTheme(string name)
+    Task SelectTheme(string name)
     {
-        ThemeManager.ApplyByName(name);
-        AppSettings.ThemeName.Value = ThemeManager.Current.Name;
-        ApplicationServices.SaveSettings();
-        if (_visualizerReady)
-            await JS.InvokeVoidAsync("mcpVisualizer.setConfig", SelectedVisualizerMode, BuildJsTheme());
+        ApplicationServices.ChangeTheme(name);
+        return Task.CompletedTask;
     }
 
     async Task CycleThemeAsync(int step = 1)
@@ -342,16 +352,21 @@ public partial class Home
 
     void SelectLanguage(string lang)
     {
-        LocManager.Apply(lang);
-        AppSettings.Language.Value = lang;
-        ApplicationServices.SaveSettings();
+        ApplicationServices.ChangeLanguage(lang);
     }
 
     void HandleDebugKeyDispatched(string code, string key) => _ = HandleGlobalKey(code, key, false, false);
 
-    [JSInvokable]
-    public async Task HandleGlobalKey(string code, string key, bool ctrl, bool shift)
+    Task HandleGlobalKeyEventAsync(CoreSurfaceHost.GlobalKeyEvent ev) => HandleGlobalKey(ev.Code, ev.Key, ev.Ctrl, ev.Shift);
+
+    async Task HandleGlobalKey(string code, string key, bool ctrl, bool shift)
     {
+        if (ctrl && key is "f" or "F")
+        {
+            if (TracksSearchBox is not null)
+                await TracksSearchBox.FocusAndSelectAsync();
+            return;
+        }
         if (ctrl && key is { Length: 1 } && key[0] is >= '0' and <= '5')
         {
             int stars = key[0] - '0';
@@ -477,32 +492,36 @@ public partial class Home
             case "ArrowUp":
                 if (shift)
                 {
-                    AudioEngine.PlaybackSpeed = MathF.Round(Math.Clamp(AudioEngine.PlaybackSpeed + 0.05f, 0.5f, 2.0f), 2);
-                    AppSettings.PlaybackSpeed.Value = AudioEngine.PlaybackSpeed;
-                    ApplicationServices.SaveSettings();
-                    ShowToast($"Hız: {AudioEngine.PlaybackSpeed:0.##}x");
+                    SetPlaybackSpeed(MathF.Round(Math.Clamp(AudioEngine.PlaybackSpeed + 0.05f, 0.5f, 2.0f), 2));
                 }
                 else if (ctrl)
                 {
                     AudioEngine.Volume += 0.01f;
+                    ApplicationServices.SaveSettings();
                     ShowToast($"Ses: {(int)Math.Round(AudioEngine.Volume * 100)}%");
                 }
-                else AudioEngine.Volume += 0.05f;
+                else
+                {
+                    AudioEngine.Volume += 0.05f;
+                    ApplicationServices.SaveSettings();
+                }
                 break;
             case "ArrowDown":
                 if (shift)
                 {
-                    AudioEngine.PlaybackSpeed = MathF.Round(Math.Clamp(AudioEngine.PlaybackSpeed - 0.05f, 0.5f, 2.0f), 2);
-                    AppSettings.PlaybackSpeed.Value = AudioEngine.PlaybackSpeed;
-                    ApplicationServices.SaveSettings();
-                    ShowToast($"Hız: {AudioEngine.PlaybackSpeed:0.##}x");
+                    SetPlaybackSpeed(MathF.Round(Math.Clamp(AudioEngine.PlaybackSpeed - 0.05f, 0.5f, 2.0f), 2));
                 }
                 else if (ctrl)
                 {
                     AudioEngine.Volume -= 0.01f;
+                    ApplicationServices.SaveSettings();
                     ShowToast($"Ses: {(int)Math.Round(AudioEngine.Volume * 100)}%");
                 }
-                else AudioEngine.Volume -= 0.05f;
+                else
+                {
+                    AudioEngine.Volume -= 0.05f;
+                    ApplicationServices.SaveSettings();
+                }
                 break;
             case "Home":
                 if (shift) await SelectEdgeTrackAsync(top: true);
@@ -552,7 +571,6 @@ public partial class Home
                 break;
             case "AltKeyW":
                 ArrangeWindows();
-                ShowToast("Pencereler hizalandı");
                 break;
             case "AltKeyL":
                 if (LibraryStatsModalData is not null) LibraryStatsModalData = null;
@@ -693,7 +711,8 @@ public partial class Home
                     if (AudioEngine.LoopA is not null && AudioEngine.LoopB is not null)
                     {
                         AudioEngine.ScaleAbLoop(0.5);
-                        ShowToast($"A-B (÷2): {TrackItem.FormatTime(AudioEngine.LoopA!.Value)} – {TrackItem.FormatTime(AudioEngine.LoopB!.Value)}");
+                        if (AudioEngine.LoopA is { } a && AudioEngine.LoopB is { } b)
+                            ShowToast($"A-B (÷2): {TrackItem.FormatTime(a)} – {TrackItem.FormatTime(b)}");
                     }
                     else JumpToAdjacentBookmark(-1);
                 }
@@ -702,7 +721,8 @@ public partial class Home
                     if (AudioEngine.LoopA is not null && AudioEngine.LoopB is not null)
                     {
                         AudioEngine.ScaleAbLoop(2.0);
-                        ShowToast($"A-B (×2): {TrackItem.FormatTime(AudioEngine.LoopA!.Value)} – {TrackItem.FormatTime(AudioEngine.LoopB!.Value)}");
+                        if (AudioEngine.LoopA is { } a && AudioEngine.LoopB is { } b)
+                            ShowToast($"A-B (×2): {TrackItem.FormatTime(a)} – {TrackItem.FormatTime(b)}");
                     }
                     else JumpToAdjacentBookmark(+1);
                 }

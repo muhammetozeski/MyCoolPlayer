@@ -3,17 +3,18 @@
 @inject IJSRuntime JavaScript
 <CoreTooltipCss />
 <span class="core-tooltip-anchor @(Flat ? "core-tooltip-flat" : "") @CustomClass"
-    @onpointerenter="PointerEntered" @onpointermove="PointerMoved" @onpointerleave="Leave" @onfocusin="Focused" @onfocusout="Leave" @onkeydown="KeyDown"
+    @onpointerenter="PointerEntered" @onpointermove="PointerMoved" @onpointerleave="Leave" @onpointerdown="HandlePointerDown" @onfocusin="Focused" @onfocusout="Leave" @onkeydown="KeyDown"
     aria-describedby="@(Open?TooltipId:null)" style="@AnchorStyle" @ref="Trigger">
     <CascadingValue Value="this" IsFixed="true">@ChildContent</CascadingValue>
 </span>
-<CorePopup IsVisible="@Open" Anchor="@Target" Point="@OpeningPoint" Role="tooltip" SurfaceStyle="@($"animation-duration:{Context.TooltipFade}ms")" Id="@TooltipId" SurfaceClass="@($"core-tooltip-panel {PanelClass}")"
+<CorePopup IsVisible="@Open" Anchor="@Target" Point="@OpeningPoint" PreferAbove="@PreferAbove" FastTrack="@TrackPointer" Role="tooltip" SurfaceStyle="@PopupSurfaceStyle" Id="@TooltipId" SurfaceClass="@PopupSurfaceClass"
     OnDismiss="Hide" OnPointerEnter="Retain" OnPointerLeave="Leave">
     @if(Content is not null){@Content}else{@Text}
 </CorePopup>
 @code {
-    const bool IsLogEnabled=true;
+    const bool IsLogEnabled=false;
     [CascadingParameter] public PopupScope? Scope {get;set;}
+    [CascadingParameter] public CoreTooltip? ParentTooltip {get;set;}
     [Parameter] public RenderFragment? ChildContent {get;set;}
     [Parameter] public RenderFragment? Content {get;set;}
     [Parameter] public string Text {get;set;}="";
@@ -22,44 +23,118 @@
     [Parameter] public ElementHandle? Anchor {get;set;}
     [Parameter] public bool Flat {get;set;}
     [Parameter] public bool ShowOnFocus {get;set;}=true;
+    [Parameter] public bool PreferAbove {get;set;}
+    [Parameter] public bool TrackPointer {get;set;}
+    [Parameter] public bool Interactive {get;set;}
+    [Parameter] public bool IsActive {get;set;}=true;
+    [Parameter] public int? DelayMs {get;set;}
     [Parameter] public string? AnchorStyle {get;set;}
     [Parameter] public string Id {get;set;}="tooltip-"+Guid.NewGuid().ToString("N");
     string TooltipId=>Id;
+    string PopupSurfaceStyle=>TrackPointer ? "" : $"animation-duration:{Context.TooltipFade}ms";
+    string PopupSurfaceClass=>$"core-tooltip-panel {(Interactive ? "is-interactive" : "")} {(TrackPointer ? "is-tracking" : "")} {PanelClass}".Trim();
     readonly PopupScope LocalScope=new();
     PopupScope Context=>Scope??LocalScope;
     ElementReference Trigger;
     ElementHandle? TriggerHandle;
     ElementHandle Target=>Anchor??(TriggerHandle??=new(JavaScript,()=>Trigger));
     CancellationTokenSource? Delay;
-    bool Open,Disposed;
-    // Pointer movement updates the next opening point without rendering on every mouse event.
+    CoreTooltip? ActiveChild;
+    bool Open,Disposed,PointerInside;
+    bool HasBody=>IsActive && (Content is not null || !string.IsNullOrWhiteSpace(Text));
+    // Pointer movement updates the next opening point without rendering on every mouse event unless TrackPointer is active.
     Task IHandleEvent.HandleEventAsync(EventCallbackWorkItem callback,object? args)=>callback.InvokeAsync(args);
     PopupPoint? PointerPoint,OpeningPoint;
-    Task PointerEntered(PointerEventArgs args){PointerPoint=new(args.ClientX,args.ClientY);return Enter();}
-    void PointerMoved(PointerEventArgs args){if(!Open)PointerPoint=new(args.ClientX,args.ClientY);}
+
+    protected override void OnParametersSet()
+    {
+        if(Open && !HasBody) Hide();
+        else if(PointerInside && !Open && HasBody && Delay is null && ActiveChild is null) _=Enter();
+    }
+
+    internal void SuppressByChild(CoreTooltip child)
+    {
+        ActiveChild=child;
+        CancelDelay();
+        if(Open)
+        {
+            Open=false;
+            Context.ReleaseTooltip(this);
+            if(!Disposed)_=InvokeAsync(StateHasChanged);
+        }
+    }
+
+    internal void ReleaseChild(CoreTooltip child)
+    {
+        if(ActiveChild==child)ActiveChild=null;
+    }
+
+    Task PointerEntered(PointerEventArgs args)
+    {
+        PointerInside=true;
+        ParentTooltip?.SuppressByChild(this);
+        PointerPoint=new(args.ClientX,args.ClientY);
+        return Enter();
+    }
+
+    Task PointerMoved(PointerEventArgs args)
+    {
+        PointerInside=true;
+        ParentTooltip?.SuppressByChild(this);
+        PointerPoint=new(args.ClientX,args.ClientY);
+        if(ActiveChild is not null)return Task.CompletedTask;
+        if(Open && TrackPointer)
+        {
+            OpeningPoint=PointerPoint;
+            return InvokeAsync(StateHasChanged);
+        }
+        if(!Open && Delay is null && HasBody) return Enter();
+        return Task.CompletedTask;
+    }
+
     async Task Enter()
     {
-        if(!Context.TooltipsEnabled || Disposed || (Content is null&&string.IsNullOrWhiteSpace(Text)))return;
+        if(!Context.TooltipsEnabled || Disposed || !HasBody || ActiveChild is not null)return;
         CancelDelay();if(Open)return;
-        CancelDelay();var delay=Delay=new();long version=Context.InteractionVersion;
+        int waitMs=DelayMs ?? Context.TooltipDelay;
+        if(waitMs<=0)
+        {
+            OpeningPoint=PointerPoint;
+            Context.ActivateTooltip(this,Hide);
+            Open=true;
+            Log($"Tooltip opened immediately; id={TooltipId}; rich={Content is not null}",Run:IsLogEnabled);
+            await InvokeAsync(StateHasChanged);
+            return;
+        }
+        var delay=Delay=new();long version=Context.InteractionVersion;
         try
         {
-            await Task.Delay(Context.TooltipDelay,delay.Token);
-            if(Disposed||delay.IsCancellationRequested||version!=Context.InteractionVersion||!Context.TooltipsEnabled)return;
+            await Task.Delay(waitMs,delay.Token);
+            if(Disposed||delay.IsCancellationRequested||version!=Context.InteractionVersion||!Context.TooltipsEnabled||!HasBody||ActiveChild is not null)return;
             OpeningPoint=PointerPoint;Context.ActivateTooltip(this,Hide);Open=true;Log($"Tooltip opened; id={TooltipId}; rich={Content is not null}",Run:IsLogEnabled);await InvokeAsync(StateHasChanged);
         }
         catch(OperationCanceledException)when(delay.IsCancellationRequested){}
     }
+
     async Task Leave()
     {
+        PointerInside=false;
+        ParentTooltip?.ReleaseChild(this);
+        if(!Interactive || TrackPointer || (DelayMs is <= 0))
+        {
+            Hide();
+            return;
+        }
         CancelDelay();var delay=Delay=new();
         try{await Task.Delay(AppMeasures.Tooltip.CloseDelay,delay.Token);if(!Disposed)Hide();}
         catch(OperationCanceledException)when(delay.IsCancellationRequested){}
     }
-    void Focused(){if(ShowOnFocus&&Context.KeyboardNavigation){PointerPoint=null;_=InvokeAsync(Enter);}}
-    void Retain()=>CancelDelay();
+
+    void HandlePointerDown(){Hide();}
+    void Focused(){if(ShowOnFocus&&Context.KeyboardNavigation&&ActiveChild is null){PointerPoint=null;_=InvokeAsync(Enter);}}
+    void Retain(){if(Interactive)CancelDelay();}
     void KeyDown(KeyboardEventArgs args){if(args.Key=="Escape")Hide();}
     void CancelDelay(){Delay?.Cancel();Delay?.Dispose();Delay=null;}
-    void Hide(){CancelDelay();Open=false;Context.ReleaseTooltip(this);if(!Disposed)_=InvokeAsync(StateHasChanged);}
-    public async ValueTask DisposeAsync(){Disposed=true;CancelDelay();Context.ReleaseTooltip(this);if(TriggerHandle is not null)await TriggerHandle.DisposeAsync();}
+    void Hide(){CancelDelay();if(!Open){Context.ReleaseTooltip(this);return;}Open=false;Context.ReleaseTooltip(this);if(!Disposed)_=InvokeAsync(StateHasChanged);}
+    public async ValueTask DisposeAsync(){Disposed=true;ParentTooltip?.ReleaseChild(this);CancelDelay();Context.ReleaseTooltip(this);if(TriggerHandle is not null)await TriggerHandle.DisposeAsync();}
 }

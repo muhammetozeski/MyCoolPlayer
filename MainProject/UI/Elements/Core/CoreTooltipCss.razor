@@ -1,6 +1,6 @@
 <style>
 .core-tooltip-anchor { display:inline-flex; min-width:0; align-items:center; }
-.core-tooltip-flat{display:contents}
+.core-tooltip-flat { display:contents; }
 .core-tooltip-panel {
     position:fixed; inset:auto; margin:0; padding:@(AppMeasures.Space.Px8)px;
     width:max-content; max-width:min(@(AppMeasures.Tooltip.TextWidth)px, calc(100vw - @(AppMeasures.Tooltip.ViewportInset)px));
@@ -13,12 +13,19 @@
     line-height: 1.5;
     white-space:normal; overflow-wrap:break-word; text-align:start; user-select:text;
 }
-
-
-
+.core-tooltip-panel:not(.is-interactive) { pointer-events:none; user-select:none; }
+.core-tooltip-panel.is-tracking {
+    padding:@(AppMeasures.Space.Px2)px @(AppMeasures.Space.Px6)px;
+    border-radius:@(AppMeasures.Radius.Px4)px;
+    font-family:@((MarkupString)AppMeasures.Font.MonoStack);
+    font-size:@AppStyles.ScaleFontSize(10.5);
+    font-weight:@AppStyles.ResolveFontWeight(AppMeasures.Weight.Heavy);
+    line-height:1.25;
+    font-variant-numeric:tabular-nums;
+    white-space:nowrap;
+}
 .core-tooltip-panel strong { display:block; margin:0 0 @(AppMeasures.Space.Px8)px; font-size:@AppStyles.ScaleFontSize(AppMeasures.Font.Normal); font-weight:@AppStyles.ResolveFontWeight(AppMeasures.Weight.Medium); }
 .core-tooltip-panel p { margin:@(AppMeasures.Space.Px8)px 0 0; }
-.core-tooltip-panel.detector-benchmark-tooltip { max-width:min(@(AppMeasures.Tooltip.TableWidth)px, calc(100vw - @(AppMeasures.Tooltip.ViewportInset)px)); max-height:min(@(AppMeasures.Tooltip.MaximumHeight)px,calc(100vh - @(AppMeasures.Tooltip.ViewportInset)px));padding:@(AppMeasures.Space.Px8)px; }
-.core-tooltip-panel.is-positioned{animation-name:core-tooltip-appear;animation-timing-function:ease-in-out;animation-fill-mode:both}
-@@keyframes core-tooltip-appear{from{opacity:0}to{opacity:1}}
+.core-tooltip-panel.is-positioned:not(.is-tracking) { animation-name:core-tooltip-appear; animation-timing-function:ease-in-out; animation-fill-mode:both; }
+@@keyframes core-tooltip-appear { from{opacity:0} to{opacity:1} }
 </style>

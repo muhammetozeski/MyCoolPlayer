@@ -36,9 +36,14 @@ public static class FormatCatalog
         return ext.Length > 1 && Map.ContainsKey(ext);
     }
 
-    public static AudioFormatDescriptor Describe(string pathOrExtension)
+    public static AudioFormatDescriptor Describe(string? pathOrExtension)
     {
-        string ext = pathOrExtension.StartsWith('.') ? pathOrExtension : Path.GetExtension(pathOrExtension);
+        if (string.IsNullOrWhiteSpace(pathOrExtension))
+            return new AudioFormatDescriptor(string.Empty, AudioFormatCategory.Digital, string.Empty, "FFmpeg", "Dijital ses", "Digital audio");
+        string trimmed = pathOrExtension.Trim();
+        string ext = trimmed.StartsWith('.') && !trimmed.Contains(Path.DirectorySeparatorChar) && !trimmed.Contains(Path.AltDirectorySeparatorChar) && trimmed.IndexOf('.', 1) < 0
+            ? trimmed
+            : Path.GetExtension(trimmed);
         if (!string.IsNullOrEmpty(ext) && Map.TryGetValue(ext, out var desc))
             return desc;
         return new AudioFormatDescriptor(ext.ToLowerInvariant(), AudioFormatCategory.Digital, ext.TrimStart('.').ToUpperInvariant(), "FFmpeg", "Dijital ses", "Digital audio");

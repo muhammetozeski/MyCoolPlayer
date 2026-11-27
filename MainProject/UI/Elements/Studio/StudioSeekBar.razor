@@ -1,0 +1,138 @@
+@namespace MyCoolPlayer.MainProject.UI.Elements.Studio
+@using System.Globalization
+@using MyCoolPlayer.MainProject.DataModels
+@inherits CoreElement
+<CoreTooltip Text="@HoverTimeLabel"
+             Anchor="@DomElement"
+             Flat="true"
+             DelayMs="0"
+             TrackPointer="true"
+             PreferAbove="true"
+             ShowOnFocus="false"
+             IsActive="@(DurationSeconds > 0.05 && !string.IsNullOrEmpty(HoverTimeLabel))">
+    <div class="mcp-seek-track-wrap"
+         @ref="NativeElement"
+         @onpointerenter="HandlePointerEnterAsync"
+         @onpointermove="HandlePointerMoveAsync"
+         @onpointerleave="HandlePointerLeave">
+        @if (HasWave && WaveformBins is { Length: > 0 } wfBins)
+        {
+            double progRatio = DurationSeconds > 0.1
+                ? Math.Clamp(PositionSeconds / DurationSeconds, 0, 1)
+                : 0;
+            <div class="mcp-seek-wave" aria-hidden="true">
+                @for (int wi = 0; wi < wfBins.Length; wi++)
+                {
+                    int hPct = Math.Clamp((int)Math.Round(wfBins[wi] / 255.0 * 100.0), 10, 100);
+                    bool played = (double)wi / wfBins.Length <= progRatio;
+                    <span class="mcp-wf-bar @(played ? "played" : "")" style="height:@(hPct)%;"></span>
+                }
+            </div>
+        }
+        @if (LoopASeconds is { } aSec && DurationSeconds > 0.5)
+        {
+            double aPct = Math.Clamp(aSec / DurationSeconds * 100.0, 0, 100);
+            double bPct = LoopBSeconds is { } bSec
+                ? Math.Clamp(bSec / DurationSeconds * 100.0, aPct, 100)
+                : Math.Min(100, aPct + 1.2);
+            <div class="mcp-ab-band" style="left:@(aPct.ToString("F2", CultureInfo.InvariantCulture))%;width:@(Math.Max(0.8, bPct - aPct).ToString("F2", CultureInfo.InvariantCulture))%;"></div>
+        }
+        <CoreSlider Min="0"
+                    Max="1000"
+                    Step="1"
+                    Value="@SliderValue.ToString(CultureInfo.InvariantCulture)"
+                    OnPointerDown="OnPointerDown"
+                    OnInput="OnInput"
+                    Disabled="@Disabled"
+                    aria-label="@SliderAriaLabel"
+                    CustomClass="@SliderCssClass" />
+        @if (Bookmarks is { Count: > 0 } && DurationSeconds > 0.5)
+        {
+            @foreach (var bm in Bookmarks)
+            {
+                var capBm = bm;
+                double pct = Math.Clamp(bm.Seconds / DurationSeconds * 100.0, 0, 100);
+                <StudioButton @key="@($"{bm.Seconds:0.###}_{bm.Label}")"
+                              CustomClass="mcp-cue-mark"
+                              Style="@($"left:{pct.ToString("F2", CultureInfo.InvariantCulture)}%;")"
+                              title="@($"Yer İmi: {bm.Label} (Sol Tık: Atla · Sağ Tık: A–B & Menü)")"
+                              StopClickPropagation="true"
+                              StopDoubleClickPropagation="true"
+                              StopMouseUpPropagation="true"
+                              OnClick="@(_ => OnBookmarkClick.InvokeAsync(capBm))"
+                              OnContextMenu="@(e => OnBookmarkContextMenu.InvokeAsync((e, capBm)))"
+                              PreventContextMenuDefault="true"
+                              StopContextMenuPropagation="true" />
+            }
+        }
+    </div>
+</CoreTooltip>
+@code {
+    /// <summary>
+    /// CoreElement-backed audio seek bar combining waveform bars, A-B loop band, bookmark cue markers,
+    /// CoreSlider scrubbing, and an instant pointer-tracking CoreTooltip time preview (replacing #mcp-seek-tip / bindSeekHover).
+    /// </summary>
+    [Parameter] public int SliderValue { get; set; }
+    [Parameter] public double PositionSeconds { get; set; }
+    [Parameter] public double DurationSeconds { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public bool ShowWaveform { get; set; }
+    [Parameter] public byte[]? WaveformBins { get; set; }
+    [Parameter] public double? LoopASeconds { get; set; }
+    [Parameter] public double? LoopBSeconds { get; set; }
+    [Parameter] public IReadOnlyList<TrackCueBookmark>? Bookmarks { get; set; }
+    [Parameter] public string SliderAriaLabel { get; set; } = "Seek";
+    [Parameter] public EventCallback<PointerEventArgs> OnPointerDown { get; set; }
+    [Parameter] public EventCallback<ChangeEventArgs> OnInput { get; set; }
+    [Parameter] public EventCallback<TrackCueBookmark> OnBookmarkClick { get; set; }
+    [Parameter] public EventCallback<(MouseEventArgs Args, TrackCueBookmark Bookmark)> OnBookmarkContextMenu { get; set; }
+
+    ElementBounds? _cachedBounds;
+    string HoverTimeLabel { get; set; } = "";
+
+    bool HasWave => ShowWaveform && WaveformBins is { Length: > 0 };
+    string SliderCssClass => HasWave
+        ? $"{CoreSliderClasses.Flex} {CoreSliderClasses.Overlay} {CoreSliderClasses.TransparentTrack}"
+        : $"{CoreSliderClasses.Flex} {CoreSliderClasses.Overlay}";
+
+    async Task HandlePointerEnterAsync(PointerEventArgs args)
+    {
+        if (DurationSeconds <= 0.05)
+        {
+            HoverTimeLabel = "";
+            return;
+        }
+        _cachedBounds = await TryGetBoundsAsync();
+        if (_cachedBounds is null)
+        {
+            HoverTimeLabel = "";
+            return;
+        }
+        UpdateHoverTime(args.ClientX);
+    }
+
+    async Task HandlePointerMoveAsync(PointerEventArgs args)
+    {
+        if (DurationSeconds <= 0.05) return;
+        _cachedBounds ??= await TryGetBoundsAsync();
+        if (_cachedBounds is null) return;
+        UpdateHoverTime(args.ClientX);
+    }
+
+    void HandlePointerLeave()
+    {
+        _cachedBounds = null;
+        HoverTimeLabel = "";
+    }
+
+    void UpdateHoverTime(double clientX)
+    {
+        if (_cachedBounds is not { Width: > 1 } bounds || DurationSeconds <= 0.05)
+        {
+            HoverTimeLabel = "";
+            return;
+        }
+        double ratio = Math.Clamp((clientX - bounds.X) / bounds.Width, 0.0, 1.0);
+        HoverTimeLabel = TrackItem.FormatTime(TimeSpan.FromSeconds(ratio * DurationSeconds));
+    }
+}

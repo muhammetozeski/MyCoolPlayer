@@ -65,7 +65,7 @@ public sealed class GmeStream : IAudioTrackStream
     readonly object _sync = new();
     IntPtr _emu;
     bool _disposed;
-    bool _ended;
+    volatile bool _ended;
     short[] _scratch = new short[4096];
     TimeSpan _duration;
     string _systemName = "Chiptune";
@@ -104,8 +104,17 @@ public sealed class GmeStream : IAudioTrackStream
             throw new InvalidDataException($"libgme failed to open '{Path.GetFileName(filePath)}': {msg}");
         }
 
-        _subsongCount = Math.Max(1, GmeNative.gme_track_count(_emu));
-        LoadSubsongLocked(0);
+        try
+        {
+            _subsongCount = Math.Max(1, GmeNative.gme_track_count(_emu));
+            LoadSubsongLocked(0);
+        }
+        catch
+        {
+            GmeNative.gme_delete(_emu);
+            _emu = IntPtr.Zero;
+            throw;
+        }
     }
 
     void LoadSubsongLocked(int index)
@@ -172,6 +181,8 @@ public sealed class GmeStream : IAudioTrackStream
                 return 0;
             }
 
+            count &= ~1;
+            if (count <= 0) return 0;
             if (_scratch.Length < count) _scratch = new short[count];
             IntPtr err = GmeNative.gme_play(_emu, count, _scratch);
             if (err != IntPtr.Zero)

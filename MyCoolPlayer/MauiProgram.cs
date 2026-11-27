@@ -19,15 +19,15 @@ namespace MyCoolPlayer
 
         public static MauiApp CreateMauiApp()
         {
+            if (!SingleInstanceService.TryAcquireOrForward())
+            {
+                Environment.Exit(0);
+            }
             var initResult = ApplicationServices.Initialize();
             if (!initResult.Succeeded)
             {
                 Log($"ApplicationServices.Initialize başarısız: {initResult.Error?.Message}", isRun: IsLogEnabled);
                 throw new InvalidOperationException(initResult.Error?.Message ?? "Application initialization failed.");
-            }
-            if (!SingleInstanceService.TryAcquireOrForward())
-            {
-                Environment.Exit(0);
             }
             string wvCache = Path.Combine(AppPaths.AppCache, "WebView2");
             Directory.CreateDirectory(wvCache);
@@ -53,7 +53,9 @@ namespace MyCoolPlayer
 
             builder.Logging.AddProvider(new AppFileLoggerProvider());
             builder.Services.AddMauiBlazorWebView();
+#if DEBUG
             builder.Services.AddBlazorWebViewDeveloperTools();
+#endif
 
             return builder.Build();
         }

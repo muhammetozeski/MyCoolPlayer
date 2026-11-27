@@ -105,10 +105,14 @@ internal static class WindowsTrayService
     [DllImport("user32.dll")]
     static extern bool PostMessageW(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern uint RegisterWindowMessageW(string lpString);
+
     static IntPtr _hwnd;
     static IntPtr _ownedIcon;
     static IntPtr _activeIcon;
     static bool _installed;
+    static uint _wmTaskbarCreated;
     static string _lastTip = "MyCoolPlayer";
 
     static Action? _onToggleShow;
@@ -145,6 +149,8 @@ internal static class WindowsTrayService
         _isHidden = isHidden;
         _isPlaying = isPlaying;
 
+        _wmTaskbarCreated = RegisterWindowMessageW("TaskbarCreated");
+
         string iconPath = Path.Combine(AppContext.BaseDirectory, "icon.ico");
         if (File.Exists(iconPath))
             _ownedIcon = LoadImageW(IntPtr.Zero, iconPath, IMAGE_ICON, 16, 16, LR_LOADFROMFILE);
@@ -153,6 +159,12 @@ internal static class WindowsTrayService
 
         var nid = BuildData(NIF_MESSAGE | NIF_ICON | NIF_TIP, "MyCoolPlayer");
         _installed = Shell_NotifyIconW(NIM_ADD, ref nid);
+        if (!_installed && _ownedIcon != IntPtr.Zero)
+        {
+            DestroyIcon(_ownedIcon);
+            _ownedIcon = IntPtr.Zero;
+            _activeIcon = IntPtr.Zero;
+        }
     }
 
     public static void UpdateTooltip(string title)
@@ -169,10 +181,17 @@ internal static class WindowsTrayService
 
     public static bool HandleWindowMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam)
     {
+        if (_wmTaskbarCreated != 0 && msg == _wmTaskbarCreated && _hwnd != IntPtr.Zero && _activeIcon != IntPtr.Zero)
+        {
+            var nid = BuildData(NIF_MESSAGE | NIF_ICON | NIF_TIP, _lastTip);
+            _installed = Shell_NotifyIconW(NIM_ADD, ref nid);
+            return false;
+        }
+
         if (msg != WM_TRAYICON || !_installed) return false;
         uint ev = unchecked((uint)(lParam.ToInt64() & 0xFFFF));
 
-        if (ev is WM_LBUTTONUP or WM_LBUTTONDBLCLK)
+        if (ev == WM_LBUTTONUP)
         {
             _onToggleShow?.Invoke();
             return true;

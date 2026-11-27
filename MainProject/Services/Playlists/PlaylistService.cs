@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
@@ -208,6 +209,23 @@ public static class PlaylistService
 
     public static bool IsTrackSelected(TrackItem track) => _selectedTracks.Contains(track);
 
+    static TrackItem CloneTrackItem(TrackItem t, bool? forceMissing = null)
+    {
+        var cloned = TrackItem.FromFilePath(t.FilePath);
+        cloned.Title = t.Title;
+        cloned.Artist = t.Artist;
+        cloned.DurationSeconds = t.DurationSeconds;
+        cloned.TrackGuid = t.TrackGuid;
+        cloned.FileSizeBytes = t.FileSizeBytes;
+        cloned.Rating = t.Rating;
+        cloned.GainDb = t.GainDb;
+        cloned.Note = t.Note;
+        cloned.PlayCount = t.PlayCount;
+        cloned.Bookmarks = [.. t.Bookmarks.Select(b => new TrackCueBookmark { Seconds = b.Seconds, Label = b.Label })];
+        cloned.IsMissing = forceMissing ?? t.IsMissing;
+        return cloned;
+    }
+
     static void PushUndo(PlaylistDocument playlist, string label)
     {
         if (_undoStack.Count >= MaxUndoEntries)
@@ -216,7 +234,7 @@ public static class PlaylistService
             _undoStack.Clear();
             foreach (var k in kept) _undoStack.Push(k);
         }
-        _undoStack.Push(new PlaylistUndoEntry(playlist.Id, label, [.. playlist.Tracks]));
+        _undoStack.Push(new PlaylistUndoEntry(playlist.Id, label, [.. playlist.Tracks.Select(t => CloneTrackItem(t))]));
     }
 
     public static string? UndoLastAction()
@@ -315,7 +333,13 @@ public static class PlaylistService
         if (hotkeySlot is >= 1 and <= 9)
         {
             foreach (var p in _playlists)
-                if (p.HotkeySlot == hotkeySlot) p.HotkeySlot = null;
+            {
+                if (p.HotkeySlot == hotkeySlot)
+                {
+                    p.HotkeySlot = null;
+                    SavePlaylist(p);
+                }
+            }
         }
 
         var doc = new PlaylistDocument
@@ -957,6 +981,7 @@ public static class PlaylistService
             HashSet<string> processedPaths = new(StringComparer.OrdinalIgnoreCase);
             foreach (var pl in snapshot)
             {
+                if (ct.IsCancellationRequested) break;
                 bool dirty = false;
                 foreach (var t in pl.Tracks)
                 {
@@ -1048,16 +1073,7 @@ public static class PlaylistService
     public static PlaylistDocument DuplicatePlaylist(PlaylistDocument source)
     {
         var copy = CreatePlaylist(EnsureUniquePlaylistName($"{source.Name} (Kopya)"));
-        copy.Tracks = [.. source.Tracks.Select(t =>
-        {
-            var cloned = TrackItem.FromFilePath(t.FilePath);
-            cloned.Title = t.Title;
-            cloned.Artist = t.Artist;
-            cloned.DurationSeconds = t.DurationSeconds;
-            cloned.TrackGuid = t.TrackGuid;
-            cloned.IsMissing = t.IsMissing;
-            return cloned;
-        })];
+        copy.Tracks = [.. source.Tracks.Select(t => CloneTrackItem(t))];
         SavePlaylist(copy);
         NotifyChanged();
         return copy;
@@ -1069,21 +1085,7 @@ public static class PlaylistService
         var existing = source.Tracks.Where(t => !t.IsMissing && File.Exists(t.FilePath)).ToList();
         if (existing.Count == 0) return null;
         var copy = CreatePlaylist(EnsureUniquePlaylistName($"{source.Name} (Mevcut)"));
-        copy.Tracks = [.. existing.Select(t =>
-        {
-            var cloned = TrackItem.FromFilePath(t.FilePath);
-            cloned.Title = t.Title;
-            cloned.Artist = t.Artist;
-            cloned.DurationSeconds = t.DurationSeconds;
-            cloned.TrackGuid = t.TrackGuid;
-            cloned.Rating = t.Rating;
-            cloned.GainDb = t.GainDb;
-            cloned.Note = t.Note;
-            cloned.PlayCount = t.PlayCount;
-            cloned.Bookmarks = [.. t.Bookmarks.Select(b => new TrackCueBookmark { Seconds = b.Seconds, Label = b.Label })];
-            cloned.IsMissing = false;
-            return cloned;
-        })];
+        copy.Tracks = [.. existing.Select(t => CloneTrackItem(t, forceMissing: false))];
         SavePlaylist(copy);
         NotifyChanged();
         return copy;
@@ -1356,7 +1358,7 @@ public static class PlaylistService
 
     public static void RemoveTrackBookmark(TrackItem track, double seconds)
     {
-        track.Bookmarks.RemoveAll(b => Math.Abs(b.Seconds - seconds) < 0.5);
+        bool removedOnSelf = track.Bookmarks.RemoveAll(b => Math.Abs(b.Seconds - seconds) < 0.5) > 0;
         foreach (var pl in _playlists)
         {
             bool dirty = false;
@@ -1364,17 +1366,25 @@ public static class PlaylistService
             {
                 bool same = string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase) ||
                     (!string.IsNullOrWhiteSpace(track.TrackGuid) && string.Equals(t.TrackGuid, track.TrackGuid, StringComparison.OrdinalIgnoreCase));
-                if (same && t.Bookmarks.RemoveAll(b => Math.Abs(b.Seconds - seconds) < 0.5) > 0)
+                if (!same) continue;
+                if (ReferenceEquals(t, track))
+                {
+                    if (removedOnSelf) dirty = true;
+                }
+                else if (t.Bookmarks.RemoveAll(b => Math.Abs(b.Seconds - seconds) < 0.5) > 0)
+                {
                     dirty = true;
+                }
             }
             if (dirty) SavePlaylist(pl);
         }
-        NotifyChanged();
+        if (removedOnSelf) NotifyChanged();
     }
 
     public static int ClearTrackBookmarks(TrackItem track)
     {
         int removed = track.Bookmarks.Count;
+        bool clearedOnSelf = removed > 0;
         track.Bookmarks.Clear();
         foreach (var pl in _playlists)
         {
@@ -1383,7 +1393,12 @@ public static class PlaylistService
             {
                 bool same = string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase) ||
                     (!string.IsNullOrWhiteSpace(track.TrackGuid) && string.Equals(t.TrackGuid, track.TrackGuid, StringComparison.OrdinalIgnoreCase));
-                if (same && t.Bookmarks.Count > 0)
+                if (!same) continue;
+                if (ReferenceEquals(t, track))
+                {
+                    if (clearedOnSelf) dirty = true;
+                }
+                else if (t.Bookmarks.Count > 0)
                 {
                     if (removed == 0) removed = t.Bookmarks.Count;
                     t.Bookmarks.Clear();
@@ -1398,6 +1413,7 @@ public static class PlaylistService
 
     public static void ResetTrackPlayCount(TrackItem track)
     {
+        bool resetOnSelf = track.PlayCount != 0;
         track.PlayCount = 0;
         foreach (var pl in _playlists)
         {
@@ -1406,7 +1422,12 @@ public static class PlaylistService
             {
                 bool same = string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase) ||
                     (!string.IsNullOrWhiteSpace(track.TrackGuid) && string.Equals(t.TrackGuid, track.TrackGuid, StringComparison.OrdinalIgnoreCase));
-                if (same && t.PlayCount != 0)
+                if (!same) continue;
+                if (ReferenceEquals(t, track))
+                {
+                    if (resetOnSelf) dirty = true;
+                }
+                else if (t.PlayCount != 0)
                 {
                     t.PlayCount = 0;
                     dirty = true;
@@ -2178,12 +2199,20 @@ public static class PlaylistService
         return doc;
     }
 
+    static readonly object SaveLock = new();
+
+    static readonly HashSet<string> WindowsReservedNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "CON", "PRN", "AUX", "NUL",
+        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
+    };
+
     /// <summary>Saves a playlist using our parse-proof JSONL .mcppl format (1 JSON object per line, portable relative + absolute paths + GUID).</summary>
     public static void SavePlaylist(PlaylistDocument playlist)
     {
         if (string.IsNullOrWhiteSpace(playlist.FilePath)) return;
         string? dir = Path.GetDirectoryName(playlist.FilePath);
-        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
 
         var sb = new StringBuilder();
         var meta = new { id = playlist.Id, name = playlist.Name, hotkey = playlist.HotkeySlot };
@@ -2219,9 +2248,21 @@ public static class PlaylistService
             sb.AppendLine(JsonSerializer.Serialize(entry, CompactJson));
         }
 
-        string temp = playlist.FilePath + ".tmp";
-        File.WriteAllText(temp, sb.ToString(), new UTF8Encoding(false));
-        File.Move(temp, playlist.FilePath, overwrite: true);
+        lock (SaveLock)
+        {
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            string temp = $"{playlist.FilePath}.{Guid.NewGuid():N}.tmp";
+            try
+            {
+                File.WriteAllText(temp, sb.ToString(), new UTF8Encoding(false));
+                File.Move(temp, playlist.FilePath, overwrite: true);
+            }
+            finally
+            {
+                try { if (File.Exists(temp)) File.Delete(temp); }
+                catch { }
+            }
+        }
     }
 
     /// <summary>Formats a playlist as standard UTF-8 #EXTM3U text for file export or clipboard sharing.</summary>
@@ -2399,7 +2440,7 @@ public static class PlaylistService
             if (s1 <= 0) continue;
             int s2 = line.IndexOf('*', s1 + 1);
             if (s2 <= s1) continue;
-            if (!int.TryParse(line[..s1], out int idx)) continue;
+            if (!int.TryParse(line[..s1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int idx)) continue;
 
             string field = line[(s1 + 1)..s2].ToLowerInvariant();
             string value = line[(s2 + 1)..];
@@ -2407,7 +2448,7 @@ public static class PlaylistService
 
             if (field == "file") cur.Path = value;
             else if (field == "title") cur.Title = value;
-            else if (field == "duration2" && double.TryParse(value, out double ms)) cur.DurSec = ms / 1000.0;
+            else if (field == "duration2" && double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double ms) && double.IsFinite(ms)) cur.DurSec = ms / 1000.0;
 
             entries[idx] = cur;
         }
@@ -2442,7 +2483,8 @@ public static class PlaylistService
                 int comma = line.IndexOf(',');
                 if (comma > 8)
                 {
-                    double.TryParse(line[8..comma], out pendingDur);
+                    if (!double.TryParse(line[8..comma].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out pendingDur) || !double.IsFinite(pendingDur))
+                        pendingDur = 0;
                     pendingTitle = line[(comma + 1)..].Trim();
                 }
                 continue;
@@ -2466,6 +2508,7 @@ public static class PlaylistService
     {
         var files = new SortedDictionary<int, string>();
         var titles = new Dictionary<int, string>();
+        var lengths = new Dictionary<int, double>();
         foreach (string raw in File.ReadLines(filePath, Encoding.UTF8))
         {
             string line = raw.Trim();
@@ -2473,10 +2516,15 @@ public static class PlaylistService
             if (eq <= 0) continue;
             string key = line[..eq].Trim();
             string val = line[(eq + 1)..].Trim();
-            if (key.StartsWith("File", StringComparison.OrdinalIgnoreCase) && int.TryParse(key[4..], out int fi))
+            if (key.StartsWith("File", StringComparison.OrdinalIgnoreCase) && int.TryParse(key[4..], NumberStyles.Integer, CultureInfo.InvariantCulture, out int fi))
                 files[fi] = val;
-            else if (key.StartsWith("Title", StringComparison.OrdinalIgnoreCase) && int.TryParse(key[5..], out int ti))
+            else if (key.StartsWith("Title", StringComparison.OrdinalIgnoreCase) && int.TryParse(key[5..], NumberStyles.Integer, CultureInfo.InvariantCulture, out int ti))
                 titles[ti] = val;
+            else if (key.StartsWith("Length", StringComparison.OrdinalIgnoreCase)
+                && int.TryParse(key[6..], NumberStyles.Integer, CultureInfo.InvariantCulture, out int li)
+                && double.TryParse(val, NumberStyles.Float, CultureInfo.InvariantCulture, out double sec)
+                && double.IsFinite(sec) && sec > 0)
+                lengths[li] = sec;
         }
 
         List<TrackItem> list = [];
@@ -2485,6 +2533,7 @@ public static class PlaylistService
             string resolved = ResolvePortablePath(path, path, baseDir);
             var item = TrackItem.FromFilePath(resolved);
             if (titles.TryGetValue(idx, out string? t) && !string.IsNullOrWhiteSpace(t)) item.Title = t;
+            if (lengths.TryGetValue(idx, out double dur) && dur > 0) item.DurationSeconds = dur;
             item.IsMissing = !File.Exists(resolved);
             if (!item.IsMissing) item.TrackGuid = TrackIdentityService.ReadGuid(resolved);
             list.Add(item);
@@ -2494,7 +2543,7 @@ public static class PlaylistService
 
     static string ResolvePortablePath(string primaryPath, string? relativePath, string baseDir)
     {
-        if (File.Exists(primaryPath)) return primaryPath;
+        if (Path.IsPathRooted(primaryPath) && File.Exists(primaryPath)) return primaryPath;
 
         if (!string.IsNullOrWhiteSpace(relativePath) && !string.IsNullOrEmpty(baseDir))
         {
@@ -2521,6 +2570,7 @@ public static class PlaylistService
             }
         }
 
+        if (File.Exists(primaryPath)) return primaryPath;
         return primaryPath;
     }
     #endregion
@@ -2531,7 +2581,10 @@ public static class PlaylistService
         var sb = new StringBuilder(name.Length);
         foreach (char c in name)
             sb.Append(Array.IndexOf(invalid, c) >= 0 ? '_' : c);
-        return sb.ToString().Trim();
+        string clean = sb.ToString().Trim().TrimEnd('.');
+        if (string.IsNullOrWhiteSpace(clean)) return "Playlist";
+        if (WindowsReservedNames.Contains(clean)) clean = "_" + clean;
+        return clean;
     }
 
     static void EnsureActivePlaylistValid()

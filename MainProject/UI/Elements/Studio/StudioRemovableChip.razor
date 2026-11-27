@@ -1,0 +1,29 @@
+@namespace MyCoolPlayer.MainProject.UI.Elements.Studio
+<span class="@WrapperClass">
+    <StudioButton CustomClass="@ActionClass"
+                  OnClick="OnAction"
+                  OnContextMenu="OnContextMenu"
+                  PreventContextMenuDefault="@PreventContextMenuDefault"
+                  title="@ActionTooltip">@ChildContent</StudioButton>
+    <CoreButton Appearance="ControlAppearance.Bare"
+                CustomClass="@RemoveClass"
+                OnClick="OnRemove"
+                title="@RemoveTooltip"
+                aria-label="@RemoveTooltip">×</CoreButton>
+</span>
+@code {
+    /// <summary>
+    /// Reusable composite chip pairing a primary StudioButton action with a CoreButton remove control
+    /// (used for custom EQ presets, saved layout presets, and track bookmarks).
+    /// </summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public string WrapperClass { get; set; } = "mcp-preset-chip";
+    [Parameter] public string ActionClass { get; set; } = "mcp-preset-load";
+    [Parameter] public string RemoveClass { get; set; } = "mcp-preset-del";
+    [Parameter] public string? ActionTooltip { get; set; }
+    [Parameter] public string RemoveTooltip { get; set; } = "Sil";
+    [Parameter] public bool PreventContextMenuDefault { get; set; }
+    [Parameter] public EventCallback<MouseEventArgs> OnAction { get; set; }
+    [Parameter] public EventCallback<MouseEventArgs> OnContextMenu { get; set; }
+    [Parameter] public EventCallback OnRemove { get; set; }
+}

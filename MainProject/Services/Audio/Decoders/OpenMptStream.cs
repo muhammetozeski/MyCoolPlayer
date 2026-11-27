@@ -167,6 +167,7 @@ internal static class OpenMptNative
 /// <summary>Zero-latency native libopenmpt streaming decoder with live tracker pattern/note/comment inspection.</summary>
 public sealed class OpenMptStream : IAudioTrackStream
 {
+    const bool IsLogEnabled = true;
     readonly object _sync = new();
     IntPtr _extModule;
     IntPtr _module;
@@ -184,7 +185,7 @@ public sealed class OpenMptStream : IAudioTrackStream
     readonly string _comments;
     readonly string[] _sampleNames;
     readonly int _channelCount;
-    readonly int _totalOrders;
+    int _totalOrders;
     readonly int _subsongCount;
     int _currentSubsong;
 
@@ -242,8 +243,10 @@ public sealed class OpenMptStream : IAudioTrackStream
                 }
             }
         }
-        catch
+        catch (Exception ex)
         {
+            Log($"libopenmpt ext interface fallback for '{Path.GetFileName(filePath)}': {ex.Message}", isRun: IsLogEnabled);
+            if (_extModule != IntPtr.Zero) OpenMptNative.openmpt_module_ext_destroy(_extModule);
             _extModule = IntPtr.Zero;
             _module = IntPtr.Zero;
         }
@@ -262,6 +265,7 @@ public sealed class OpenMptStream : IAudioTrackStream
                 if (errMsg != IntPtr.Zero) OpenMptNative.openmpt_free_string(errMsg);
                 throw new InvalidDataException($"libopenmpt failed to open '{Path.GetFileName(filePath)}': {msg}");
             }
+            if (errMsg != IntPtr.Zero) OpenMptNative.openmpt_free_string(errMsg);
         }
 
         // Configurable interpolation filter (1=Raw Amiga/DOS, 2=Linear, 8=Sinc) + crisp stereo separation
@@ -326,6 +330,7 @@ public sealed class OpenMptStream : IAudioTrackStream
             if (OpenMptNative.openmpt_module_select_subsong(_module, target) == 0) return false;
             _currentSubsong = target;
             _duration = TimeSpan.FromSeconds(Math.Max(0.1, OpenMptNative.openmpt_module_get_duration_seconds(_module)));
+            _totalOrders = Math.Max(1, OpenMptNative.openmpt_module_get_num_orders(_module));
             _ended = false;
             return true;
         }

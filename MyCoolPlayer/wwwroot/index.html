@@ -6,33 +6,29 @@
     <title>MyCoolPlayer</title>
     <base href="/" />
     <link rel="stylesheet" href="app.css" />
-    <link rel="stylesheet" href="MyCoolPlayer.styles.css" />
     <link rel="icon" href="data:,">
     <style>
         html, body { margin: 0; padding: 0; background: #090B10; color: #F1F5F9; font-family: "Segoe UI", sans-serif; }
-        #mcp-boot-err { display: none; position: fixed; inset: 12px; z-index: 99999; background: #1e1018; color: #fecdd3; border: 1px solid #f43f5e; border-radius: 10px; padding: 14px; font: 12px/1.5 Consolas, monospace; overflow: auto; white-space: pre-wrap; }
+        #mcp-boot-err { display: none; position: fixed; inset: 12px; z-index: 9999; background: #1e1018; color: #fecdd3; border: 1px solid #f43f5e; border-radius: 10px; padding: 14px 36px 14px 14px; font: 12px/1.5 Consolas, monospace; overflow: auto; white-space: pre-wrap; }
+        #mcp-boot-err-close { position: sticky; top: 0; float: right; margin: -6px -26px 0 8px; background: #3f1826; color: #fecdd3; border: 1px solid #f43f5e; border-radius: 4px; padding: 2px 7px; cursor: pointer; font: 12px Consolas, monospace; }
     </style>
 </head>
 
 <body>
-    <div class="status-bar-safe-area"></div>
     <div id="app" style="width:100vw;height:100vh;margin:0;padding:0;overflow:hidden;">Starting MyCoolPlayer...</div>
-    <div id="mcp-boot-err"></div>
+    <div id="mcp-boot-err"><button id="mcp-boot-err-close" type="button" onclick="this.parentElement.style.display='none'">×</button><span id="mcp-boot-err-body"></span></div>
 
     <script>
         (function () {
             const box = document.getElementById("mcp-boot-err");
+            const body = document.getElementById("mcp-boot-err-body");
             const show = (tag, msg) => {
+                if (!box || !body) return;
                 box.style.display = "block";
-                box.textContent += "[" + tag + "] " + msg + "\n";
+                body.textContent += "[" + tag + "] " + msg + "\n";
             };
             window.addEventListener("error", e => show("JS ERROR", (e.message || e) + " @ " + (e.filename || "") + ":" + (e.lineno || "")));
             window.addEventListener("unhandledrejection", e => show("PROMISE", e.reason && e.reason.stack ? e.reason.stack : String(e.reason)));
-            const origErr = console.error;
-            console.error = function () {
-                try { show("CONSOLE.ERROR", Array.from(arguments).map(a => a && a.stack ? a.stack : String(a)).join(" ")); } catch {}
-                return origErr.apply(console, arguments);
-            };
         })();
     </script>
     <script src="_content/MainProject/js/Visualizer.js?v=164"></script>

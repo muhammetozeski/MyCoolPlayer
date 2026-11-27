@@ -1,7 +1,7 @@
 @{
     string textSecondary = AppColors.TextSecondary.ToRgbaHex(true);
     string primary = AppColors.Primary.ToRgbaHex(true);
-    string primaryTint = AppColors.Primary.ToRgbaHex(true);
+    string primaryTint = AppColors.Primary.WithAlpha(0.16f).ToRgbaHex(true);
 }
 
 <style>
@@ -43,7 +43,7 @@
 
     /* Nav tab icon: grayscale + dimmed while its tab is inactive, full colour when active. Namespaced (".nav-icon", not ".icon") so it never leaks onto other icons app-wide. */
     .nav-icon {
-        font-size: @(AppMeasures.Font.Title)px;
+        font-size: @AppStyles.ScaleFontSize(AppMeasures.Font.Title);
         opacity: @(AppMeasures.Opacity.Dim);
         filter: grayscale(100%);
         transition: all @(AppMeasures.Duration.Normal)s ease;
@@ -80,6 +80,11 @@
     .nav-item.active .nav-label {
         color: @primary;
         transform: translateY(-@(AppMeasures.Space.Px2)px);
+    }
+
+    @@keyframes scaleIn {
+        from { transform: scale(0); opacity: 0; }
+        to { transform: scale(1); opacity: 1; }
     }
 </style>
 

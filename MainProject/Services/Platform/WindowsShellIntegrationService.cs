@@ -33,7 +33,21 @@ public static class WindowsShellIntegrationService
         try
         {
             using var key = Registry.CurrentUser.OpenSubKey(ProgKey + @"\shell\open\command");
-            return key?.GetValue(null) is string s && !string.IsNullOrWhiteSpace(s);
+            if (key?.GetValue(null) is not string s || string.IsNullOrWhiteSpace(s)) return false;
+            string trimmed = s.Trim();
+            string exePath;
+            if (trimmed.StartsWith('"'))
+            {
+                int close = trimmed.IndexOf('"', 1);
+                if (close <= 1) return false;
+                exePath = trimmed[1..close];
+            }
+            else
+            {
+                int space = trimmed.IndexOf(' ');
+                exePath = space > 0 ? trimmed[..space] : trimmed;
+            }
+            return !string.IsNullOrWhiteSpace(exePath) && File.Exists(exePath);
         }
         catch { return false; }
     }

@@ -10,7 +10,7 @@ public sealed class NAudioDirectStream : IAudioTrackStream
     readonly WaveStream _waveStream;
     readonly ISampleProvider _outputProvider;
     bool _disposed;
-    bool _ended;
+    volatile bool _ended;
 
     public WaveFormat WaveFormat { get; } = WaveFormat.CreateIeeeFloatWaveFormat(AppConstants.MasterSampleRate, AppConstants.MasterChannels);
     public string DecoderName { get; }
@@ -44,18 +44,26 @@ public sealed class NAudioDirectStream : IAudioTrackStream
             DecoderName = $"MediaFoundation ({ext.TrimStart('.').ToUpperInvariant()})";
         }
 
-        Duration = _waveStream.TotalTime;
-        ISampleProvider src = _waveStream.ToSampleProvider();
+        try
+        {
+            Duration = _waveStream.TotalTime;
+            ISampleProvider src = _waveStream.ToSampleProvider();
 
-        if (src.WaveFormat.Channels == 1)
-            src = new MonoToStereoSampleProvider(src);
-        else if (src.WaveFormat.Channels > 2)
-            src = new DownmixToStereoProvider(src);
+            if (src.WaveFormat.Channels == 1)
+                src = new MonoToStereoSampleProvider(src);
+            else if (src.WaveFormat.Channels > 2)
+                src = new SurroundDownmixProvider(src);
 
-        if (src.WaveFormat.SampleRate != AppConstants.MasterSampleRate)
-            src = new WdlResamplingSampleProvider(src, AppConstants.MasterSampleRate);
+            if (src.WaveFormat.SampleRate != AppConstants.MasterSampleRate)
+                src = new WdlResamplingSampleProvider(src, AppConstants.MasterSampleRate);
 
-        _outputProvider = src;
+            _outputProvider = src;
+        }
+        catch
+        {
+            _waveStream.Dispose();
+            throw;
+        }
     }
 
     public int Read(float[] buffer, int offset, int count)
@@ -89,26 +97,54 @@ public sealed class NAudioDirectStream : IAudioTrackStream
             _waveStream.Dispose();
         }
     }
+}
 
-    sealed class DownmixToStereoProvider(ISampleProvider source) : ISampleProvider
+/// <summary>Shared multi-channel (>2ch) to stereo ITU-R BS.775 downmixer preserving center/LFE/surround energy.</summary>
+internal sealed class SurroundDownmixProvider(ISampleProvider source) : ISampleProvider
+{
+    readonly int _ch = source.WaveFormat.Channels;
+    float[] _temp = [];
+    public WaveFormat WaveFormat { get; } = WaveFormat.CreateIeeeFloatWaveFormat(source.WaveFormat.SampleRate, 2);
+
+    public int Read(float[] buffer, int offset, int count)
     {
-        readonly int _ch = source.WaveFormat.Channels;
-        float[] _temp = [];
-        public WaveFormat WaveFormat { get; } = WaveFormat.CreateIeeeFloatWaveFormat(source.WaveFormat.SampleRate, 2);
-
-        public int Read(float[] buffer, int offset, int count)
+        int frames = count / 2;
+        int needed = frames * _ch;
+        if (_temp.Length < needed) _temp = new float[needed];
+        int read = source.Read(_temp, 0, needed);
+        int readFrames = read / _ch;
+        for (int f = 0; f < readFrames; f++)
         {
-            int frames = count / 2;
-            int needed = frames * _ch;
-            if (_temp.Length < needed) _temp = new float[needed];
-            int read = source.Read(_temp, 0, needed);
-            int readFrames = read / _ch;
-            for (int f = 0; f < readFrames; f++)
+            int baseIdx = f * _ch;
+            float l = _temp[baseIdx];
+            float r = _temp[baseIdx + 1];
+            if (_ch >= 3)
             {
-                buffer[offset + f * 2] = _temp[f * _ch];
-                buffer[offset + f * 2 + 1] = _temp[f * _ch + 1];
+                float c = _temp[baseIdx + 2] * 0.7071f;
+                l += c;
+                r += c;
             }
-            return readFrames * 2;
+            if (_ch >= 6)
+            {
+                // 5.1+: ch3=LFE, ch4=SL, ch5=SR (plus optional ch6/ch7 back surround)
+                float lfe = _temp[baseIdx + 3] * 0.35f;
+                l += lfe + _temp[baseIdx + 4] * 0.7071f;
+                r += lfe + _temp[baseIdx + 5] * 0.7071f;
+                if (_ch >= 8)
+                {
+                    l += _temp[baseIdx + 6] * 0.5f;
+                    r += _temp[baseIdx + 7] * 0.5f;
+                }
+            }
+            else if (_ch >= 4)
+            {
+                l += _temp[baseIdx + 3] * 0.5f;
+                r += _temp[baseIdx + 3] * 0.5f;
+            }
+            const float norm = 0.75f;
+            buffer[offset + f * 2] = l * norm;
+            buffer[offset + f * 2 + 1] = r * norm;
         }
+        return readFrames * 2;
     }
 }

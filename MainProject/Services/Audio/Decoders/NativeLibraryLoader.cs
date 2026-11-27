@@ -16,7 +16,14 @@ internal static class NativeLibraryLoader
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     static extern IntPtr LoadLibraryExW(string lpLibFileName, IntPtr hFile, uint dwFlags);
 
-    const uint LOAD_WITH_ALTERED_SEARCH_PATH = 0x00000008;
+    const uint LoadWithAlteredSearchPath = 0x00000008;
+
+    static readonly HashSet<string> BundledLibraries = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "libopenmpt", "libopenmpt.dll",
+        "libgme", "libgme.dll",
+        "libcodec2", "libcodec2.dll"
+    };
 
     [ModuleInitializer]
     internal static void Register()
@@ -46,6 +53,10 @@ internal static class NativeLibraryLoader
 
     static IntPtr Resolve(string libraryName, Assembly assembly, DllImportSearchPath? searchPath)
     {
+        // Let Windows resolve system DLLs (kernel32, user32, etc.) through default secure search order
+        if (!BundledLibraries.Contains(libraryName))
+            return IntPtr.Zero;
+
         string fileName = libraryName.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)
             ? libraryName
             : libraryName + ".dll";
@@ -62,8 +73,8 @@ internal static class NativeLibraryLoader
         {
             if (OperatingSystem.IsWindows() && Path.IsPathRooted(candidate) && File.Exists(candidate))
             {
-                // LOAD_WITH_ALTERED_SEARCH_PATH ensures libopenmpt.dll finds openmpt-mpg123/ogg/vorbis/zlib in Decoders\
-                IntPtr h = LoadLibraryExW(candidate, IntPtr.Zero, LOAD_WITH_ALTERED_SEARCH_PATH);
+                // LoadWithAlteredSearchPath ensures libopenmpt.dll finds openmpt-mpg123/ogg/vorbis/zlib in Decoders\
+                IntPtr h = LoadLibraryExW(candidate, IntPtr.Zero, LoadWithAlteredSearchPath);
                 if (h != IntPtr.Zero)
                 {
                     Log($"Loaded native library {fileName} from {candidate}", isRun: IsLogEnabled);
@@ -105,7 +116,8 @@ internal static class NativeLibraryLoader
             {
                 try
                 {
-                    string trimmed = dir.Trim();
+                    string trimmed = dir.Trim().Trim('"');
+                    if (string.IsNullOrEmpty(trimmed)) continue;
                     string full = Path.Combine(trimmed, fileName);
                     if (!File.Exists(full)) continue;
 

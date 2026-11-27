@@ -105,6 +105,12 @@ public static class AudioExporterService
             }
         }
 
+        if (ct.IsCancellationRequested)
+        {
+            try { if (File.Exists(outputWavPath)) File.Delete(outputWavPath); } catch (Exception) { }
+            ct.ThrowIfCancellationRequested();
+        }
+
         long size = File.Exists(outputWavPath) ? new FileInfo(outputWavPath).Length : 0;
         double durationSec = (double)writtenFrames / sampleRate;
         Log($"Exported WAV '{Path.GetFileName(outputWavPath)}' ({size} B, {durationSec:0.0}s) via {decoder}", isRun: IsLogEnabled);

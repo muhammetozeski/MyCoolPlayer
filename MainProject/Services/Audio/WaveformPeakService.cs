@@ -20,7 +20,7 @@ public static class WaveformPeakService
 
     public static byte[]? TryGetCached(string filePath)
     {
-        if (string.IsNullOrWhiteSpace(filePath)) return null;
+        if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath)) return null;
         if (MemoryCache.TryGetValue(filePath, out var mem)) return mem;
         try
         {
@@ -30,6 +30,7 @@ public static class WaveformPeakService
                 byte[] bytes = File.ReadAllBytes(disk);
                 if (bytes.Length == BinCount)
                 {
+                    if (MemoryCache.Count >= 512) MemoryCache.Clear();
                     MemoryCache[filePath] = bytes;
                     return bytes;
                 }
@@ -70,9 +71,10 @@ public static class WaveformPeakService
             float[] peaks = new float[BinCount];
             float[] buf = new float[8192];
 
-            if (stream.CanSeek && durSec > 12.0)
+            bool canFastSeek = stream.CanSeek && durSec > 12.0 && stream is not FfmpegPipeStream and not MidiSynthStream;
+            if (canFastSeek)
             {
-                // Fast strided seek-sampling for longer tracks (~120 quick probes in < 120ms!)
+                // Fast strided seek-sampling for longer random-access tracks (~120 quick probes)
                 int probeFloats = 1024;
                 for (int b = 0; b < BinCount; b++)
                 {
@@ -91,7 +93,7 @@ public static class WaveformPeakService
             }
             else
             {
-                // Sequential full scan for short tracks/chiptunes
+                // Sequential full scan for short tracks/chiptunes/piped streams
                 long framesPerBin = Math.Max(1, totalFrames / BinCount);
                 long framePos = 0;
                 while (framePos < totalFrames && !ct.IsCancellationRequested)
@@ -109,6 +111,7 @@ public static class WaveformPeakService
                     }
                     framePos += frames;
                 }
+                if (ct.IsCancellationRequested) return null;
             }
 
             float globalMax = 0.05f;
@@ -122,11 +125,15 @@ public static class WaveformPeakService
                 result[i] = (byte)Math.Clamp((int)MathF.Round(norm * 255f), 12, 255);
             }
 
+            if (MemoryCache.Count >= 512) MemoryCache.Clear();
             MemoryCache[filePath] = result;
             try
             {
                 Directory.CreateDirectory(CacheDir);
-                File.WriteAllBytes(GetCacheFilePath(filePath), result);
+                string dst = GetCacheFilePath(filePath);
+                string tmp = $"{dst}.{Guid.NewGuid():N}.tmp";
+                File.WriteAllBytes(tmp, result);
+                File.Move(tmp, dst, overwrite: true);
             }
             catch (Exception ex)
             {
@@ -145,7 +152,7 @@ public static class WaveformPeakService
     static string GetCacheFilePath(string filePath)
     {
         var fi = new FileInfo(filePath);
-        string sig = $"{Path.GetExtension(filePath).ToLowerInvariant()}|{fi.Length}|{Path.GetFileName(filePath).ToLowerInvariant()}";
+        string sig = $"{Path.GetFullPath(filePath).ToLowerInvariant()}|{fi.Length}|{fi.LastWriteTimeUtc.Ticks}";
         string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(sig)))[..16];
         return Path.Combine(CacheDir, hash + ".wf");
     }

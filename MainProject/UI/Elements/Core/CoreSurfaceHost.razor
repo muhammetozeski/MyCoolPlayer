@@ -1,0 +1,117 @@
+@namespace MyCoolPlayer.MainProject.UI.Elements.Core
+@inherits CoreElement
+<div @attributes="HtmlAttributes(AdditionalAttributes, stripStyle: true)"
+     @ref="NativeElement"
+     class="@CustomClass"
+     style="@NativeStyle(AdditionalAttributes)"
+     @onpointerdown="OnPointerDown"
+     @onpointerup="OnPointerUp"
+     @oncontextmenu:preventDefault="@PreventContextMenuDefault"
+     @oncontextmenu="OnContextMenu">
+    @ChildContent
+</div>
+@code {
+    /// <summary>Snapshot of a browser-level keyboard shortcut forwarded by <see cref="CoreSurfaceHost"/>.</summary>
+    public readonly record struct GlobalKeyEvent(string Code, string Key, bool Ctrl, bool Shift);
+
+    /// <summary>
+    /// Low-level CoreElement window root surface that owns browser global keyboard shortcuts
+    /// and pointer-driven drag-and-drop JS bridge lifecycles, exposing pure C# callbacks to pages.
+    /// </summary>
+    [Parameter] public string CustomClass { get; set; } = "";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public bool PreventContextMenuDefault { get; set; }
+    [Parameter] public bool EnableGlobalKeys { get; set; } = true;
+    [Parameter] public bool EnablePointerDrag { get; set; } = true;
+    [Parameter] public string DragCopyPrefix { get; set; } = "+ Kopyala: ";
+    [Parameter] public string DragMovePrefix { get; set; } = "↳ Taşı: ";
+    [Parameter] public EventCallback<PointerEventArgs> OnPointerDown { get; set; }
+    [Parameter] public EventCallback<PointerEventArgs> OnPointerUp { get; set; }
+    [Parameter] public EventCallback<MouseEventArgs> OnContextMenu { get; set; }
+    [Parameter] public EventCallback<GlobalKeyEvent> OnGlobalKey { get; set; }
+    [Parameter] public EventCallback<string> OnPointerDragStart { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    DotNetObjectReference<CoreSurfaceHost>? _dotNetRef;
+    bool _bound;
+    bool _disposed;
+    string? _lastCopyPrefix;
+    string? _lastMovePrefix;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_disposed) return;
+        if (firstRender)
+        {
+            _dotNetRef = DotNetObjectReference.Create(this);
+            _lastCopyPrefix = DragCopyPrefix;
+            _lastMovePrefix = DragMovePrefix;
+            try
+            {
+                if (EnablePointerDrag)
+                {
+                    await ElementJavaScript.InvokeVoidAsync("mcpDnd.init", _dotNetRef, new { copyPrefix = DragCopyPrefix, movePrefix = DragMovePrefix });
+                }
+                if (EnableGlobalKeys)
+                {
+                    await ElementJavaScript.InvokeVoidAsync("mcpVisualizer.bindKeys", _dotNetRef);
+                }
+                _bound = true;
+            }
+            catch (Exception ex) when (ex is JSDisconnectedException or TaskCanceledException or ObjectDisposedException) { }
+            catch (Exception ex)
+            {
+                Log($"CoreSurfaceHost bind failed: {ex.Message}");
+            }
+            return;
+        }
+
+        if (_bound && EnablePointerDrag && (_lastCopyPrefix != DragCopyPrefix || _lastMovePrefix != DragMovePrefix))
+        {
+            _lastCopyPrefix = DragCopyPrefix;
+            _lastMovePrefix = DragMovePrefix;
+            try
+            {
+                await ElementJavaScript.InvokeVoidAsync("mcpDnd.setLabels", new { copyPrefix = DragCopyPrefix, movePrefix = DragMovePrefix });
+            }
+            catch (Exception ex) when (ex is JSDisconnectedException or TaskCanceledException or ObjectDisposedException) { }
+        }
+    }
+
+    /// <summary>JS bridge callback forwarding global keyboard shortcuts to C# consumers.</summary>
+    [JSInvokable]
+    public Task HandleGlobalKey(string code, string key, bool ctrl, bool shift)
+        => _disposed || !OnGlobalKey.HasDelegate
+            ? Task.CompletedTask
+            : OnGlobalKey.InvokeAsync(new GlobalKeyEvent(code, key, ctrl, shift));
+
+    /// <summary>JS bridge callback forwarding pointer drag initiation payloads to C# consumers.</summary>
+    [JSInvokable]
+    public Task StartPointerDrag(string payloadJson)
+        => _disposed || !OnPointerDragStart.HasDelegate
+            ? Task.CompletedTask
+            : OnPointerDragStart.InvokeAsync(payloadJson);
+
+    public override async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        bool wasBound = _bound;
+        _bound = false;
+        if (wasBound)
+        {
+            if (EnableGlobalKeys)
+            {
+                try { await ElementJavaScript.InvokeVoidAsync("mcpVisualizer.unbindKeys"); }
+                catch (Exception ex) when (ex is JSDisconnectedException or TaskCanceledException or ObjectDisposedException) { }
+            }
+            if (EnablePointerDrag)
+            {
+                try { await ElementJavaScript.InvokeVoidAsync("mcpDnd.dispose"); }
+                catch (Exception ex) when (ex is JSDisconnectedException or TaskCanceledException or ObjectDisposedException) { }
+            }
+        }
+        _dotNetRef?.Dispose();
+        _dotNetRef = null;
+        await base.DisposeAsync();
+    }
+}

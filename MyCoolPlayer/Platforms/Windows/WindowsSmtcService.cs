@@ -16,6 +16,8 @@ internal static class WindowsSmtcService
     const bool IsLogEnabled = true;
     static MediaPlayer? _hostPlayer;
     static SystemMediaTransportControls? _smtc;
+    static InMemoryRandomAccessStream? _thumbnailStream;
+    static long _thumbnailVersion;
     static string _lastTitle = string.Empty;
     static string _lastArtist = string.Empty;
     static int _lastState = -1;
@@ -93,17 +95,22 @@ internal static class WindowsSmtcService
 
     public static async Task UpdateThumbnailAsync(byte[]? imageBytes)
     {
-        if (_smtc is null) return;
+        var smtc = _smtc;
+        if (smtc is null) return;
+        long version = Interlocked.Increment(ref _thumbnailVersion);
+        InMemoryRandomAccessStream? ras = null;
         try
         {
-            var updater = _smtc.DisplayUpdater;
+            var updater = smtc.DisplayUpdater;
             if (imageBytes is null || imageBytes.Length < 64)
             {
                 updater.Thumbnail = null;
                 updater.Update();
+                var prevClear = Interlocked.Exchange(ref _thumbnailStream, null);
+                try { prevClear?.Dispose(); } catch { }
                 return;
             }
-            var ras = new InMemoryRandomAccessStream();
+            ras = new InMemoryRandomAccessStream();
             using (var writer = new DataWriter(ras.GetOutputStreamAt(0)))
             {
                 writer.WriteBytes(imageBytes);
@@ -111,12 +118,21 @@ internal static class WindowsSmtcService
                 await writer.FlushAsync();
                 writer.DetachStream();
             }
+            if (Volatile.Read(ref _thumbnailVersion) != version || _smtc is null)
+            {
+                ras.Dispose();
+                return;
+            }
             ras.Seek(0);
             updater.Thumbnail = RandomAccessStreamReference.CreateFromStream(ras);
             updater.Update();
+            var prev = Interlocked.Exchange(ref _thumbnailStream, ras);
+            ras = null;
+            try { prev?.Dispose(); } catch { }
         }
         catch (Exception ex)
         {
+            try { ras?.Dispose(); } catch { }
             Log($"SMTC thumbnail update failed: {ex.Message}", isRun: IsLogEnabled);
         }
     }
@@ -145,6 +161,7 @@ internal static class WindowsSmtcService
 
     public static void Dispose()
     {
+        Interlocked.Increment(ref _thumbnailVersion);
         if (_smtc is not null)
         {
             try
@@ -158,6 +175,11 @@ internal static class WindowsSmtcService
                 Log($"SMTC dispose failed: {ex.Message}", isRun: IsLogEnabled);
             }
             _smtc = null;
+        }
+        var oldThumb = Interlocked.Exchange(ref _thumbnailStream, null);
+        if (oldThumb is not null)
+        {
+            try { oldThumb.Dispose(); } catch { }
         }
         if (_hostPlayer is not null)
         {

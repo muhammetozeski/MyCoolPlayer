@@ -1,16 +1,17 @@
-using System.Globalization;
 using System.Text.Json;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
-using Microsoft.JSInterop;
+using MyCoolPlayer.MainProject.UI.Components;
 using MyCoolPlayer.MainProject.DataModels;
+using MyCoolPlayer.MainProject.Events;
 using MyCoolPlayer.MainProject.Services.Audio;
+using MyCoolPlayer.MainProject.Services.Audio.Decoders;
 using MyCoolPlayer.MainProject.Services.Identity;
 using MyCoolPlayer.MainProject.Services.Layout;
 using MyCoolPlayer.MainProject.Services.Platform;
 using MyCoolPlayer.MainProject.Services.Playlists;
-using MyCoolPlayer.MainProject.UI.Components;
 using MyCoolPlayer.MainProject.UI.Elements.Core;
+using MyCoolPlayer.MainProject.UI.Elements.Studio;
 using AppSettings = MyCoolPlayer.MainProject.Infrastructure.Settings;
 
 namespace MyCoolPlayer.MainProject.UI.Pages;
@@ -50,6 +51,7 @@ public partial class Home
             new() { Label = label, Shortcut = shortcut, IsDanger = danger, IsChecked = isChecked, IsDisabled = disabled, Action = action };
     }
 
+    /// <summary>Identifier of the modular panel hosted by this window (null defaults to the main Player deck).</summary>
     [Parameter] public string? SinglePanelId { get; set; }
     string ActivePanelId => string.IsNullOrWhiteSpace(SinglePanelId) ? LayoutService.PanelPlayer : SinglePanelId!;
 
@@ -80,9 +82,15 @@ public partial class Home
     string SidecarSearchQuery { get; set; } = string.Empty;
     string NewPlaylistName { get; set; } = string.Empty;
     bool ShowNewPlaylistInput { get; set; }
-    bool IsRepairing { get; set; }
-    bool IsAnalyzingLoudness { get; set; }
-    bool IsAlwaysOnTop { get; set; } = AppSettings.AlwaysOnTop.Value;
+    static volatile bool _isRepairing;
+    static volatile bool _isAnalyzingLoudness;
+    bool IsRepairing { get => _isRepairing; set => _isRepairing = value; }
+    bool IsAnalyzingLoudness { get => _isAnalyzingLoudness; set => _isAnalyzingLoudness = value; }
+    bool IsAlwaysOnTop
+    {
+        get => AppSettings.AlwaysOnTop.Value;
+        set => AppSettings.AlwaysOnTop.Value = value;
+    }
 
     PlaylistDocument? RenamingPlaylist { get; set; }
     string RenamePlaylistValue { get; set; } = string.Empty;
@@ -94,6 +102,7 @@ public partial class Home
     TrackItem? InspectedTrack { get; set; }
     TrackIdentityService.TrackGuidDiagnostics? InspectedGuidDiag { get; set; }
     string? InspectedCoverDataUri { get; set; }
+    string InspectedFileSummary { get; set; } = string.Empty;
     bool CommandPaletteOpen { get; set; }
     string CommandPaletteQuery { get; set; } = string.Empty;
     string NewPresetName { get; set; } = string.Empty;
@@ -111,7 +120,7 @@ public partial class Home
     bool ShowTrackerSamples { get; set; }
     bool IsShellIntegrated { get; set; }
     string CacheSizeLabel { get; set; } = "0 KB";
-    string[] AvailableSoundFonts => Services.Audio.Decoders.MidiSynthStream.GetAvailableSoundFonts();
+    string[] AvailableSoundFonts => MidiSynthStream.GetAvailableSoundFonts();
     List<AudioEngine.AudioDeviceOption> AvailableOutputDevices { get; set; } = [];
 
     sealed record PaletteEntry(string Kind, string Title, string Subtitle, Func<Task> Run, TrackItem? Track = null);
@@ -127,8 +136,16 @@ public partial class Home
     string? ToastMessage { get; set; }
     CancellationTokenSource? _toastCts;
 
-    string SelectedVisualizerMode { get; set; } = AppSettings.VisualizerMode.Value;
-    float VisualizerSensitivity { get; set; } = AppSettings.VisualizerSensitivity.Value;
+    string SelectedVisualizerMode
+    {
+        get => AppSettings.VisualizerMode.Value;
+        set => AppSettings.VisualizerMode.Value = value;
+    }
+    float VisualizerSensitivity
+    {
+        get => AppSettings.VisualizerSensitivity.Value;
+        set => AppSettings.VisualizerSensitivity.Value = value;
+    }
 
     List<TrackItem> FilteredTracks { get; set; } = [];
     List<IndexedTrack> IndexedTracks { get; set; } = [];
@@ -136,8 +153,12 @@ public partial class Home
     TrackerSnapshot? LiveTracker { get; set; }
 
     CancellationTokenSource? _loopCts;
-    DotNetObjectReference<Home>? _dotNetRef;
-    bool _visualizerReady;
+    Task? _loopTask;
+    CoreCanvas? VisualizerCanvas;
+    StudioSearchBox? TracksSearchBox;
+    object VisualizerThemeConfig = new();
+    bool _disposed;
+    int _artExtractVersion;
 
     int SeekSliderValue
     {
@@ -161,7 +182,9 @@ public partial class Home
         LayoutService.LayoutChanged += HandleLayoutChanged;
         WindowHostBridge.OpenWindowsChanged += HandleOpenWindowsChanged;
         LocManager.LanguageChanged += HandleLanguageChanged;
-        Events.MainEvents.OnDataChanged += HandleThemeChanged;
+        MainEvents.OnDataChanged += HandleAppEvent;
+
+        VisualizerThemeConfig = BuildJsTheme();
 
         if (ActivePanelId == LayoutService.PanelPlayer)
         {
@@ -171,6 +194,11 @@ public partial class Home
             WindowHostBridge.ExternalOpenPathsReceived += HandleExternalOpenPaths;
             WindowHostBridge.DebugKeyDispatched += HandleDebugKeyDispatched;
             ProcessStartupCommandLineArgs();
+        }
+
+        if (ActivePanelId == LayoutService.PanelTracker)
+        {
+            LiveTracker = AudioEngine.GetTrackerSnapshot();
         }
 
         if (ActivePanelId == LayoutService.PanelSettings)
@@ -209,55 +237,14 @@ public partial class Home
         }
     }
 
-    bool _lastRenderedShade;
-
-    protected override async Task OnAfterRenderAsync(bool firstRender)
+    protected override Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!firstRender)
+        if (firstRender && ActivePanelId is LayoutService.PanelPlayer or LayoutService.PanelTracker)
         {
-            if (ActivePanelId == LayoutService.PanelPlayer && _lastRenderedShade && !WindowHostBridge.IsPlayerShadeMode)
-            {
-                _lastRenderedShade = false;
-                try
-                {
-                    await JS.InvokeVoidAsync("mcpVisualizer.init", "mcp-visualizer", SelectedVisualizerMode, BuildJsTheme());
-                    _visualizerReady = true;
-                }
-                catch (Exception ex)
-                {
-                    Log($"Visualizer re-init after shade exit failed: {ex.Message}", isRun: IsLogEnabled);
-                }
-            }
-            else if (ActivePanelId == LayoutService.PanelPlayer)
-            {
-                _lastRenderedShade = WindowHostBridge.IsPlayerShadeMode;
-            }
-            return;
+            _loopCts = new CancellationTokenSource();
+            _loopTask = RunRealtimeLoopAsync(_loopCts.Token);
         }
-
-        try
-        {
-            _dotNetRef = DotNetObjectReference.Create(this);
-            await JS.InvokeVoidAsync("mcpDnd.init", _dotNetRef);
-            await JS.InvokeVoidAsync("mcpVisualizer.bindKeys", _dotNetRef);
-
-            if (ActivePanelId == LayoutService.PanelPlayer)
-            {
-                await JS.InvokeVoidAsync("mcpVisualizer.init", "mcp-visualizer", SelectedVisualizerMode, BuildJsTheme());
-                await JS.InvokeVoidAsync("mcpVisualizer.bindSeekHover");
-                _visualizerReady = true;
-            }
-
-            if (ActivePanelId is LayoutService.PanelPlayer or LayoutService.PanelTracker)
-            {
-                _loopCts = new CancellationTokenSource();
-                _ = RunRealtimeLoopAsync(_loopCts.Token);
-            }
-        }
-        catch (Exception ex)
-        {
-            Log($"Home[{ActivePanelId}] OnAfterRenderAsync failed: {ex}", isRun: IsLogEnabled);
-        }
+        return Task.CompletedTask;
     }
 
     async Task RunRealtimeLoopAsync(CancellationToken ct)
@@ -269,16 +256,17 @@ public partial class Home
         {
             while (await timer.WaitForNextTickAsync(ct))
             {
+                if (_disposed) break;
                 tick++;
 
                 if (ActivePanelId == LayoutService.PanelPlayer)
                 {
                     AudioEngine.CheckAbLoopTick();
                     bool shouldDraw = AppSettings.VisualizerFps.Value > 30 || (tick % 2 == 0);
-                    if (_visualizerReady && shouldDraw)
+                    if (shouldDraw && !WindowHostBridge.IsPlayerShadeMode && VisualizerCanvas is { IsReady: true } canvas)
                     {
                         var frame = AudioEngine.Spectrum.CaptureFrame(VisualizerSensitivity, AudioEngine.IsPlaying);
-                        await JS.InvokeVoidAsync("mcpVisualizer.renderFrame", ct, frame);
+                        await canvas.RenderFrameAsync(frame, ct);
                     }
                     if (tick % 8 == 0 && (AudioEngine.IsPlaying || AudioEngine.SleepTimerRemaining is not null))
                     {
@@ -302,17 +290,13 @@ public partial class Home
         {
             // Expected when panel closes or real-time loop is cancelled
         }
-        catch (JSDisconnectedException)
-        {
-            // Expected when WebView2 disconnects during shutdown
-        }
         catch (Exception ex)
         {
             Log($"Home[{ActivePanelId}] realtime loop stopped: {ex.Message}", isRun: IsLogEnabled);
         }
     }
 
-    object BuildJsTheme() => new
+    static object BuildJsTheme() => new
     {
         primary = AppColors.Primary.ToRgbaHex(false),
         secondary = AppColors.PrimaryLight.ToRgbaHex(false),
@@ -369,8 +353,8 @@ public partial class Home
         ShowToast(LayoutService.CloneDragMode ? "Sürükleme modu: Kopyala" : "Sürükleme modu: Taşı");
     }
 
-    [JSInvokable]
-    public void StartPointerDrag(string payloadJson)
+    /// <summary>Starts a cross-window pointer drag initiated by <see cref="CoreSurfaceHost"/>.</summary>
+    void StartPointerDrag(string payloadJson)
     {
         try
         {
@@ -531,8 +515,12 @@ public partial class Home
         int idx = top ? 0 : IndexedTracks.Count - 1;
         var target = IndexedTracks[idx].Track;
         PlaylistService.SetSelectedTrack(target);
-        try { await JS.InvokeAsync<bool>("mcpVisualizer.scrollTracksToIndex", idx); }
-        catch (Exception ex) { Log($"scrollTracksToIndex failed: {ex.Message}", isRun: IsLogEnabled); }
+        try
+        {
+            if (TracksScrollElement is not null)
+                await TracksScrollElement.ScrollToCenterAsync(idx * AppStyles.TrackRowHeightPx);
+        }
+        catch (Exception ex) { Log($"ScrollToCenterAsync failed: {ex.Message}", isRun: IsLogEnabled); }
         ShowToast(top ? $"Liste başı: {target.DisplayTitle}" : $"Liste sonu: {target.DisplayTitle}");
     }
 
@@ -627,15 +615,18 @@ public partial class Home
     void ShowToast(string message)
     {
         ToastMessage = message;
-        _toastCts?.Cancel();
-        var cts = new CancellationTokenSource();
-        _toastCts = cts;
+        var prev = Interlocked.Exchange(ref _toastCts, new CancellationTokenSource());
+        try { prev?.Cancel(); } catch (ObjectDisposedException) { }
+        prev?.Dispose();
+        var cts = _toastCts;
+        if (cts is null || _disposed) return;
         _ = Task.Run(async () =>
         {
             try
             {
                 await Task.Delay(2400, cts.Token);
-                await InvokeAsync(() => { ToastMessage = null; StateHasChanged(); });
+                if (!_disposed)
+                    await InvokeAsync(() => { if (!_disposed) { ToastMessage = null; StateHasChanged(); } });
             }
             catch (OperationCanceledException)
             {
@@ -648,34 +639,50 @@ public partial class Home
         });
     }
 
-    void HandleAudioStateChanged() => _ = InvokeAsync(() => { DisplayPosition = AudioEngine.Position; SyncTaskbarIndicator(); StateHasChanged(); });
-    void HandlePlaylistsChanged() => _ = InvokeAsync(() => { RefreshFilteredTracks(); StateHasChanged(); });
-    void HandleActiveSelectionChanged() => _ = InvokeAsync(() => { RefreshFilteredTracks(); StateHasChanged(); });
-    void HandleLayoutChanged() => _ = InvokeAsync(StateHasChanged);
-    void HandleOpenWindowsChanged() => _ = InvokeAsync(StateHasChanged);
-    void HandleLanguageChanged() => _ = InvokeAsync(StateHasChanged);
-    void HandleThemeChanged(string name, object? _)
+    void SafeUiInvoke(Action action)
     {
-        if (name == "OnThemeChanged")
+        if (_disposed) return;
+        _ = InvokeAsync(() =>
         {
-            _ = InvokeAsync(async () =>
+            if (_disposed) return;
+            try { action(); }
+            catch (Exception ex) { Log($"Home[{ActivePanelId}] UI update failed: {ex.Message}", isRun: IsLogEnabled); }
+        });
+    }
+
+    void HandleAudioStateChanged() => SafeUiInvoke(() => { DisplayPosition = AudioEngine.Position; SyncTaskbarIndicator(); StateHasChanged(); });
+    void HandlePlaylistsChanged() => SafeUiInvoke(() => { RefreshFilteredTracks(); StateHasChanged(); });
+    void HandleActiveSelectionChanged() => SafeUiInvoke(() => { ActiveTrackSortKey = string.Empty; RefreshFilteredTracks(); StateHasChanged(); });
+    void HandleLayoutChanged() => SafeUiInvoke(StateHasChanged);
+    void HandleOpenWindowsChanged() => SafeUiInvoke(StateHasChanged);
+    void HandleLanguageChanged() => SafeUiInvoke(StateHasChanged);
+    void HandleAppEvent(string name, object? _)
+    {
+        if (name is "OnThemeChanged" or "OnVisualizerConfigChanged")
+        {
+            SafeUiInvoke(() =>
             {
-                if (_visualizerReady)
-                    await JS.InvokeVoidAsync("mcpVisualizer.setConfig", SelectedVisualizerMode, BuildJsTheme());
+                VisualizerThemeConfig = BuildJsTheme();
                 StateHasChanged();
             });
         }
+        else if (name == "OnAppStateSynced")
+        {
+            SafeUiInvoke(StateHasChanged);
+        }
     }
 
+    /// <summary>Releases subscriptions, realtime timers, and toast cancellation state when the panel closes.</summary>
     public async ValueTask DisposeAsync()
     {
+        _disposed = true;
         AudioEngine.StateChanged -= HandleAudioStateChanged;
         PlaylistService.PlaylistsChanged -= HandlePlaylistsChanged;
         PlaylistService.ActiveSelectionChanged -= HandleActiveSelectionChanged;
         LayoutService.LayoutChanged -= HandleLayoutChanged;
         WindowHostBridge.OpenWindowsChanged -= HandleOpenWindowsChanged;
         LocManager.LanguageChanged -= HandleLanguageChanged;
-        Events.MainEvents.OnDataChanged -= HandleThemeChanged;
+        MainEvents.OnDataChanged -= HandleAppEvent;
 
         if (ActivePanelId == LayoutService.PanelPlayer)
         {
@@ -687,15 +694,17 @@ public partial class Home
         }
 
         _loopCts?.Cancel();
+        if (_loopTask is not null)
+        {
+            try { await _loopTask; }
+            catch (Exception ex) { Log($"Realtime loop join skipped: {ex.Message}", isRun: IsLogEnabled); }
+        }
         _loopCts?.Dispose();
-        _toastCts?.Cancel();
-        _toastCts?.Dispose();
+        _loopCts = null;
 
-        try { await JS.InvokeVoidAsync("mcpVisualizer.dispose"); }
-        catch (Exception ex) { Log($"mcpVisualizer.dispose skipped: {ex.Message}", isRun: IsLogEnabled); }
-        try { await JS.InvokeVoidAsync("mcpDnd.dispose"); }
-        catch (Exception ex) { Log($"mcpDnd.dispose skipped: {ex.Message}", isRun: IsLogEnabled); }
-        _dotNetRef?.Dispose();
+        var oldToast = Interlocked.Exchange(ref _toastCts, null);
+        try { oldToast?.Cancel(); } catch (ObjectDisposedException) { }
+        oldToast?.Dispose();
     }
     #endregion
 }

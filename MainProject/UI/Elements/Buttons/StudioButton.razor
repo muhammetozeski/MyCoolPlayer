@@ -12,16 +12,19 @@ else
 @code {
     /// <summary>
     /// Desktop studio button built above CoreElement and CoreButtonClasses/CoreButtonCss,
-    /// adding rich mouse interaction (Shift/Alt click, middle-click, context menu, wheel, double-click)
+    /// adding rich mouse interaction (Shift/Alt click, middle-click, context menu, wheel, double-click, hover)
     /// without bloating the general-purpose CoreButton contract.
     /// </summary>
     [Parameter] public RenderFragment? ChildContent { get; set; }
     [Parameter] public EventCallback<MouseEventArgs> OnClick { get; set; }
     [Parameter] public EventCallback<MouseEventArgs> OnDoubleClick { get; set; }
     [Parameter] public EventCallback<MouseEventArgs> OnMouseUp { get; set; }
+    [Parameter] public EventCallback<MouseEventArgs> OnMouseEnter { get; set; }
     [Parameter] public EventCallback<MouseEventArgs> OnContextMenu { get; set; }
     [Parameter] public EventCallback<WheelEventArgs> OnWheel { get; set; }
     [Parameter] public bool StopClickPropagation { get; set; }
+    [Parameter] public bool StopDoubleClickPropagation { get; set; }
+    [Parameter] public bool StopMouseUpPropagation { get; set; }
     [Parameter] public bool StopPointerDownPropagation { get; set; }
     [Parameter] public bool PreventContextMenuDefault { get; set; }
     [Parameter] public bool StopContextMenuPropagation { get; set; }
@@ -34,7 +37,7 @@ else
 
     string CssClass => $"{CoreButtonClasses.Base} {CoreButtonClasses.Appearance(ControlAppearance.Bare)} {CustomClass}";
 
-    RenderFragment Button() => @<button @attributes="HtmlAttributes(AdditionalAttributes)"
+    RenderFragment Button() => @<button @attributes="HtmlAttributes(AdditionalAttributes, stripStyle: true)"
                                         @ref="NativeElement"
                                         type="button"
                                         class="@CssClass"
@@ -43,8 +46,11 @@ else
                                         @onclick:stopPropagation="@StopClickPropagation"
                                         @onclick="OnClick"
                                         @onpointerdown:stopPropagation="@StopPointerDownPropagation"
+                                        @ondblclick:stopPropagation="@StopDoubleClickPropagation"
                                         @ondblclick="OnDoubleClick"
+                                        @onmouseup:stopPropagation="@StopMouseUpPropagation"
                                         @onmouseup="OnMouseUp"
+                                        @onmouseenter="OnMouseEnter"
                                         @oncontextmenu:preventDefault="@PreventContextMenuDefault"
                                         @oncontextmenu:stopPropagation="@StopContextMenuPropagation"
                                         @oncontextmenu="OnContextMenu"

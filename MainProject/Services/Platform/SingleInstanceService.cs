@@ -14,6 +14,7 @@ public static class SingleInstanceService
 {
     const bool IsLogEnabled = true;
     static Mutex? _mutex;
+    static bool _ownsMutex;
     static CancellationTokenSource? _serverCts;
 
     static string BuildScopeId()
@@ -41,14 +42,24 @@ public static class SingleInstanceService
         try
         {
             _mutex = new Mutex(initiallyOwned: true, name: @"Local\" + scope, out createdNew);
+            _ownsMutex = createdNew;
         }
-        catch
+        catch (AbandonedMutexException)
         {
+            _ownsMutex = true;
+            createdNew = true;
+        }
+        catch (Exception ex)
+        {
+            Log($"SingleInstance mutex creation failed ({ex.Message}); continuing as standalone.", isRun: IsLogEnabled);
             return true;
         }
 
         if (!createdNew)
         {
+            _mutex?.Dispose();
+            _mutex = null;
+            _ownsMutex = false;
             try
             {
                 using var client = new NamedPipeClientStream(".", scope, PipeDirection.Out);
@@ -78,35 +89,54 @@ public static class SingleInstanceService
         {
             try
             {
-                using var server = new NamedPipeServerStream(pipeName, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+                using var server = new NamedPipeServerStream(pipeName, PipeDirection.In, 4, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
                 await server.WaitForConnectionAsync(ct).ConfigureAwait(false);
                 using var reader = new StreamReader(server, Encoding.UTF8);
                 string json = await reader.ReadToEndAsync(ct).ConfigureAwait(false);
                 string[] paths = string.IsNullOrWhiteSpace(json)
                     ? []
                     : (JsonSerializer.Deserialize<string[]>(json) ?? []);
-                WindowHostBridge.RaiseExternalOpenPaths(paths);
+                if (paths.Length > 0)
+                    WindowHostBridge.RaiseExternalOpenPaths(paths);
                 WindowHostBridge.BringAllToFront?.Invoke();
             }
             catch (OperationCanceledException)
             {
                 break;
             }
-            catch
+            catch (Exception ex)
             {
-                await Task.Delay(250, ct).ConfigureAwait(false);
+                Log($"SingleInstance pipe server iteration failed: {ex.Message}", isRun: IsLogEnabled);
+                try { await Task.Delay(250, ct).ConfigureAwait(false); }
+                catch (OperationCanceledException) { break; }
             }
         }
     }
 
     public static void Shutdown()
     {
-        try { _serverCts?.Cancel(); }
-        catch (Exception ex) { Log($"SingleInstance cancel failed: {ex.Message}", isRun: IsLogEnabled); }
-        try { _mutex?.ReleaseMutex(); }
-        catch (Exception ex) { Log($"SingleInstance mutex release failed: {ex.Message}", isRun: IsLogEnabled); }
-        try { _mutex?.Dispose(); }
-        catch (Exception ex) { Log($"SingleInstance mutex dispose failed: {ex.Message}", isRun: IsLogEnabled); }
-        _mutex = null;
+        var cts = Interlocked.Exchange(ref _serverCts, null);
+        if (cts is not null)
+        {
+            try { cts.Cancel(); }
+            catch (Exception ex) { Log($"SingleInstance cancel failed: {ex.Message}", isRun: IsLogEnabled); }
+            try { cts.Dispose(); }
+            catch (Exception ex) { Log($"SingleInstance CTS dispose failed: {ex.Message}", isRun: IsLogEnabled); }
+        }
+
+        var mutex = Interlocked.Exchange(ref _mutex, null);
+        bool owned = _ownsMutex;
+        _ownsMutex = false;
+        if (mutex is not null)
+        {
+            if (owned)
+            {
+                try { mutex.ReleaseMutex(); }
+                catch (ApplicationException) { /* Created on another thread; Dispose still releases OS handle cleanly. */ }
+                catch (Exception ex) { Log($"SingleInstance mutex release failed: {ex.Message}", isRun: IsLogEnabled); }
+            }
+            try { mutex.Dispose(); }
+            catch (Exception ex) { Log($"SingleInstance mutex dispose failed: {ex.Message}", isRun: IsLogEnabled); }
+        }
     }
 }

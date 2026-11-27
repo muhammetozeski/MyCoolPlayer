@@ -37,6 +37,7 @@ public static class TrackLoudnessService
                     if (read <= 0) break;
 
                     double blockSq = 0;
+                    int validInBlock = 0;
                     for (int i = 0; i < read; i++)
                     {
                         float s = buf[i];
@@ -44,20 +45,22 @@ public static class TrackLoudnessService
                         float abs = MathF.Abs(s);
                         if (abs > peak) peak = abs;
                         blockSq += s * s;
+                        validInBlock++;
                     }
+                    if (validInBlock == 0) continue;
 
                     allSumSq += blockSq;
-                    double blockRms = Math.Sqrt(blockSq / read);
+                    double blockRms = Math.Sqrt(blockSq / validInBlock);
                     // Gate out silence below ~ -48 dBFS (0.004) so quiet intros/outros don't skew loudness
                     if (blockRms >= 0.004)
                     {
                         gatedSumSq += blockSq;
-                        gatedSamples += read;
+                        gatedSamples += validInBlock;
                     }
-                    totalFloats += read;
+                    totalFloats += validInBlock;
                 }
 
-                if (totalFloats == 0) return null;
+                if (ct.IsCancellationRequested || totalFloats == 0) return null;
                 double rms = gatedSamples > 0
                     ? Math.Sqrt(gatedSumSq / gatedSamples)
                     : Math.Sqrt(allSumSq / totalFloats);

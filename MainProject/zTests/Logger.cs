@@ -40,6 +40,8 @@ public static class Logger
 
     public static readonly ConcurrentQueue<string?> AllLogsUserFriendly = new();
 
+    const int MaxBufferedLogs = 1000;
+
     /// <summary> Assembles every buffered log line (from <see cref="AllLogs"/>) into one string. Used by the DevTools "copy logs" button so logs can be pulled off a device that has no debugger attached. </summary>
     public static string GetAllLogsText()
     {
@@ -49,7 +51,11 @@ public static class Logger
     }
 
     /// <summary> Empties the in-memory log buffer (DevTools), so a fresh capture starts clean. </summary>
-    public static void ClearAllLogs() { while (AllLogs.TryDequeue(out _)) { } }
+    public static void ClearAllLogs()
+    {
+        while (AllLogs.TryDequeue(out _)) { }
+        while (AllLogsUserFriendly.TryDequeue(out _)) { }
+    }
 
     static readonly BlockingCollection<(string Message, ManualResetEventSlim? SyncEvent)> _logQueue = [];
 
@@ -79,8 +85,18 @@ public static class Logger
             {
                 foreach (var (Message, SyncEvent) in _logQueue.GetConsumingEnumerable())
                 {
-                    File.AppendAllText(LogFileName, Message + "\n");
-                    SyncEvent?.Set();
+                    try
+                    {
+                        File.AppendAllText(LogFileName, Message + "\n");
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.WriteLine($"Logger disk write failed: {ex.Message}");
+                    }
+                    finally
+                    {
+                        SyncEvent?.Set();
+                    }
                 }
             })
             { IsBackground = true }.Start();
@@ -162,7 +178,7 @@ public static class Logger
         try
         {
 
-            if (MessageObject is System.Collections.IEnumerable numerable)
+            if (MessageObject is not string && MessageObject is System.Collections.IEnumerable numerable)
             {
                 foreach (var item in numerable)
                 {
@@ -220,7 +236,9 @@ public static class Logger
         }
 
         AllLogs.Enqueue(Message);
+        while (AllLogs.Count > MaxBufferedLogs) AllLogs.TryDequeue(out _);
         AllLogsUserFriendly.Enqueue(returnValue);
+        while (AllLogsUserFriendly.Count > MaxBufferedLogs) AllLogsUserFriendly.TryDequeue(out _);
 
         if (WriteToDisk)
         {

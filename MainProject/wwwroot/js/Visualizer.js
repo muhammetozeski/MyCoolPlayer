@@ -568,17 +568,19 @@ window.mcpVisualizer = (() => {
     function bindKeys(dotNetRef) {
         unbindKeys();
         keyHandler = (e) => {
-            if (e.ctrlKey && !e.altKey && (e.key === "f" || e.key === "F")) {
-                const search = document.querySelector(".mcp-search-input");
-                if (search) {
-                    e.preventDefault();
-                    search.focus();
-                    search.select();
-                    return;
-                }
-            }
             const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : "";
-            if (tag === "input" || tag === "textarea" || tag === "select") return;
+            const inputType = tag === "input" ? (e.target.type || "text").toLowerCase() : "";
+            const isTextEntry = (tag === "input" && inputType !== "range" && inputType !== "checkbox" && inputType !== "radio" && inputType !== "button")
+                || tag === "textarea"
+                || tag === "select"
+                || !!(e.target && e.target.isContentEditable);
+
+            if (e.ctrlKey && !e.altKey && (e.key === "f" || e.key === "F")) {
+                e.preventDefault();
+                dotNetRef.invokeMethodAsync("HandleGlobalKey", "KeyF", e.key, true, e.shiftKey).catch(() => {});
+                return;
+            }
+            if (isTextEntry) return;
             const isDigit = e.key >= "0" && e.key <= "9" && !e.ctrlKey && !e.altKey;
             const isRatingKey = e.ctrlKey && !e.altKey && e.key >= "0" && e.key <= "5";
             const hasTextSel = !!(window.getSelection && window.getSelection().toString());
@@ -592,12 +594,12 @@ window.mcpVisualizer = (() => {
             const isAltMove = e.altKey && !e.ctrlKey && (e.code === "ArrowUp" || e.code === "ArrowDown" || e.code === "ArrowLeft" || e.code === "ArrowRight" || e.code === "Enter" || e.code === "KeyX" || e.code === "KeyT" || e.code === "KeyS" || e.code === "KeyA" || e.code === "KeyO" || e.code === "KeyW" || e.code === "KeyL" || e.code === "KeyF" || e.code === "KeyZ" || e.code === "KeyV" || e.code === "KeyP" || e.code === "KeyN");
             if (isAltMove) {
                 e.preventDefault();
-                dotNetRef.invokeMethodAsync("HandleGlobalKey", "Alt" + e.code, e.key, false, e.shiftKey);
+                dotNetRef.invokeMethodAsync("HandleGlobalKey", "Alt" + e.code, e.key, false, e.shiftKey).catch(() => {});
                 return;
             }
             if (isDigit || isRatingKey || isCtrlShortcut || isAbKey || isNavEnter || isSingleKey || isSpeedKey || e.code === "F1" || e.code === "F2" || e.code === "Space" || e.code === "Delete" || e.code === "Backspace" || e.code === "Escape" || e.code === "Home" || e.code === "End" || e.code === "PageUp" || e.code === "PageDown" || e.code === "ArrowRight" || e.code === "ArrowLeft" || e.code === "ArrowUp" || e.code === "ArrowDown") {
                 e.preventDefault();
-                dotNetRef.invokeMethodAsync("HandleGlobalKey", e.code, e.key, e.ctrlKey, e.shiftKey);
+                dotNetRef.invokeMethodAsync("HandleGlobalKey", e.code, e.key, e.ctrlKey, e.shiftKey).catch(() => {});
             }
         };
         window.addEventListener("keydown", keyHandler);
@@ -610,34 +612,7 @@ window.mcpVisualizer = (() => {
         }
     }
 
-    let seekHoverBound = false;
-    function bindSeekHover() {
-        if (seekHoverBound) return;
-        seekHoverBound = true;
-        document.addEventListener("mousemove", (e) => {
-            const wrap = e.target?.closest?.(".mcp-seek-track-wrap");
-            const tip = document.getElementById("mcp-seek-tip");
-            if (!tip) return;
-            if (!wrap) { tip.style.display = "none"; return; }
-            const dur = parseFloat(wrap.dataset.durationSec || "0");
-            if (!dur || dur <= 0.1) { tip.style.display = "none"; return; }
-            const r = wrap.getBoundingClientRect();
-            const ratio = Math.max(0, Math.min(1, (e.clientX - r.left) / Math.max(1, r.width)));
-            const sec = Math.floor(ratio * dur);
-            const m = Math.floor(sec / 60);
-            const s = sec % 60;
-            tip.textContent = `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-            tip.style.left = `${(ratio * 100).toFixed(2)}%`;
-            tip.style.display = "block";
-        });
-        document.addEventListener("mouseleave", () => {
-            const tip = document.getElementById("mcp-seek-tip");
-            if (tip) tip.style.display = "none";
-        });
-    }
-
     function dispose() {
-        unbindKeys();
         if (resizeObserver) {
             resizeObserver.disconnect();
             resizeObserver = null;
@@ -648,7 +623,7 @@ window.mcpVisualizer = (() => {
         specCtx = null;
     }
 
-    return { init, setConfig, renderFrame, bindKeys, unbindKeys, bindSeekHover, dispose };
+    return { init, setConfig, renderFrame, bindKeys, unbindKeys, dispose };
 })();
 
 // Pointer-driven Cross-Window Drag & Drop (zero HTML5 native drag issues on <button> or WinUI AllowDrop!)
@@ -657,7 +632,16 @@ window.mcpDnd = (() => {
     let bound = false;
     let pending = null;
     let suppressNextClick = false;
+    let suppressTimer = null;
     let ghostEl = null;
+    let copyPrefix = "+ Kopyala: ";
+    let movePrefix = "↳ Taşı: ";
+
+    function setLabels(labels) {
+        if (!labels) return;
+        if (typeof labels.copyPrefix === "string" && labels.copyPrefix.length > 0) copyPrefix = labels.copyPrefix;
+        if (typeof labels.movePrefix === "string" && labels.movePrefix.length > 0) movePrefix = labels.movePrefix;
+    }
 
     function ensureGhost() {
         if (ghostEl && document.body.contains(ghostEl)) return ghostEl;
@@ -709,19 +693,28 @@ window.mcpDnd = (() => {
         pending.started = true;
         suppressNextClick = true;
         pending.el.classList.add("dnd-dragging");
-        ref.invokeMethodAsync("StartPointerDrag", JSON.stringify(pending.payload));
+        ref.invokeMethodAsync("StartPointerDrag", JSON.stringify(pending.payload)).catch(() => {});
     }
 
     function onPointerUp() {
         if (pending && pending.started) {
-            setTimeout(() => { suppressNextClick = false; }, 120);
+            if (suppressTimer) clearTimeout(suppressTimer);
+            suppressTimer = setTimeout(() => { suppressNextClick = false; suppressTimer = null; }, 120);
         }
         pending = null;
+    }
+
+    function onCancelOrBlur() {
+        if (suppressTimer) { clearTimeout(suppressTimer); suppressTimer = null; }
+        suppressNextClick = false;
+        pending = null;
+        clearDrag();
     }
 
     function onClickCapture(e) {
         if (!suppressNextClick) return;
         suppressNextClick = false;
+        if (suppressTimer) { clearTimeout(suppressTimer); suppressTimer = null; }
         e.preventDefault();
         e.stopPropagation();
     }
@@ -730,7 +723,7 @@ window.mcpDnd = (() => {
     function inspectAt(clientX, clientY, payloadKind, isCopy, label) {
         clearDrag();
         const ghost = ensureGhost();
-        ghost.textContent = (isCopy ? "+ Kopyala: " : "↳ Taşı: ") + (label || payloadKind);
+        ghost.textContent = (isCopy ? copyPrefix : movePrefix) + (label || payloadKind);
         ghost.className = isCopy ? "mcp-drag-ghost copy" : "mcp-drag-ghost";
         ghost.style.left = Math.max(4, Math.min(window.innerWidth - 150, clientX + 12)) + "px";
         ghost.style.top = Math.max(4, Math.min(window.innerHeight - 28, clientY + 12)) + "px";
@@ -796,20 +789,36 @@ window.mcpDnd = (() => {
         return JSON.stringify({ targetKind: "", targetId: "", targetIndex: -1 });
     }
 
-    function init(dotNetRef) {
+    function init(dotNetRef, labels) {
         ref = dotNetRef;
+        setLabels(labels);
         if (bound) return;
         bound = true;
         document.addEventListener("pointerdown", onPointerDown, true);
         window.addEventListener("pointermove", onPointerMove, true);
         window.addEventListener("pointerup", onPointerUp, true);
+        window.addEventListener("pointercancel", onCancelOrBlur, true);
+        window.addEventListener("blur", onCancelOrBlur);
         document.addEventListener("click", onClickCapture, true);
     }
 
     function dispose() {
-        clearDrag();
+        onCancelOrBlur();
+        if (bound) {
+            document.removeEventListener("pointerdown", onPointerDown, true);
+            window.removeEventListener("pointermove", onPointerMove, true);
+            window.removeEventListener("pointerup", onPointerUp, true);
+            window.removeEventListener("pointercancel", onCancelOrBlur, true);
+            window.removeEventListener("blur", onCancelOrBlur);
+            document.removeEventListener("click", onClickCapture, true);
+            bound = false;
+        }
+        if (ghostEl && ghostEl.parentNode) {
+            ghostEl.parentNode.removeChild(ghostEl);
+        }
+        ghostEl = null;
         ref = null;
     }
 
-    return { init, dispose, inspectAt, clearDrag };
+    return { init, setLabels, dispose, inspectAt, clearDrag };
 })();

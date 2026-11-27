@@ -15,6 +15,25 @@ public static class LocManager
     public static event Action? LanguageChanged;
     public static string Current { get; private set; } = "tr";
 
+    static readonly Dictionary<string, string> DefaultTurkishValues = CaptureDefaultStrings();
+
+    static Dictionary<string, string> CaptureDefaultStrings()
+    {
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var field in StringFields())
+            map[field.Name] = (string?)field.GetValue(null) ?? string.Empty;
+        return map;
+    }
+
+    static void RestoreDefaultTurkishStrings()
+    {
+        foreach (var field in StringFields())
+        {
+            if (DefaultTurkishValues.TryGetValue(field.Name, out string? value))
+                field.SetValue(null, value);
+        }
+    }
+
     private static string Folder => AppPaths.UserData;
 
     public static (string Code, string Name)[] Available
@@ -143,6 +162,7 @@ public static class LocManager
         {
             if (language == "tr")
             {
+                RestoreDefaultTurkishStrings();
                 var turkishPath = PathFor("tr");
                 if (File.Exists(turkishPath))
                     ReadInto(turkishPath);
@@ -151,9 +171,14 @@ public static class LocManager
             {
                 var path = PathFor(language);
                 if (File.Exists(path))
+                {
                     ReadInto(path);
+                }
                 else
+                {
                     language = "tr";
+                    RestoreDefaultTurkishStrings();
+                }
             }
 
             Current = language;

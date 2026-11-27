@@ -1,0 +1,102 @@
+@namespace MyCoolPlayer.MainProject.UI.Elements.Core
+@using MyCoolPlayer.MainProject.Services.Audio
+@inherits CoreElement
+<canvas id="@CanvasId" class="@CustomClass" @ref="NativeElement"></canvas>
+@code {
+    /// <summary>
+    /// Low-level CoreElement canvas primitive owning browser visualizer canvas initialization,
+    /// configuration updates, 60 FPS frame rendering, and deterministic teardown on unmount/dispose.
+    /// </summary>
+    [Parameter] public string CanvasId { get; set; } = "mcp-visualizer";
+    [Parameter] public string CustomClass { get; set; } = "";
+    [Parameter] public string Mode { get; set; } = "PrecisionBars";
+    [Parameter] public object? ThemeConfig { get; set; }
+
+    bool _initialized;
+    bool _disposed;
+    string? _lastMode;
+    object? _lastTheme;
+
+    /// <summary>Indicates whether the underlying canvas renderer is mounted and initialized.</summary>
+    public bool IsReady => _initialized && !_disposed;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_disposed) return;
+        if (firstRender)
+        {
+            await InitializeAsync();
+            return;
+        }
+
+        if (_initialized && (!string.Equals(_lastMode, Mode, StringComparison.Ordinal) || !ReferenceEquals(_lastTheme, ThemeConfig)))
+        {
+            await UpdateConfigAsync(Mode, ThemeConfig);
+        }
+    }
+
+    async Task InitializeAsync()
+    {
+        if (_disposed) return;
+        try
+        {
+            _lastMode = Mode;
+            _lastTheme = ThemeConfig;
+            await ElementJavaScript.InvokeVoidAsync("mcpVisualizer.init", CanvasId, Mode, ThemeConfig);
+            _initialized = true;
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or TaskCanceledException or ObjectDisposedException)
+        {
+            _initialized = false;
+        }
+        catch (Exception ex)
+        {
+            _initialized = false;
+            Log($"CoreCanvas init failed: {ex.Message}");
+        }
+    }
+
+    /// <summary>Updates the visualizer mode and theme palette on the bound canvas.</summary>
+    public async ValueTask UpdateConfigAsync(string mode, object? themeConfig, CancellationToken token = default)
+    {
+        _lastMode = mode;
+        _lastTheme = themeConfig;
+        if (!_initialized || _disposed) return;
+        try
+        {
+            await ElementJavaScript.InvokeVoidAsync("mcpVisualizer.setConfig", token, mode, themeConfig);
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or TaskCanceledException or ObjectDisposedException) { }
+        catch (Exception ex)
+        {
+            Log($"CoreCanvas setConfig failed: {ex.Message}");
+        }
+    }
+
+    /// <summary>Pushes one captured audio spectrum frame to the bound canvas.</summary>
+    public async ValueTask RenderFrameAsync(VisualizerFrame frame, CancellationToken token = default)
+    {
+        if (!_initialized || _disposed) return;
+        try
+        {
+            await ElementJavaScript.InvokeVoidAsync("mcpVisualizer.renderFrame", token, frame);
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or TaskCanceledException or ObjectDisposedException) { }
+    }
+
+    public override async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        bool wasInit = _initialized;
+        _initialized = false;
+        if (wasInit)
+        {
+            try
+            {
+                await ElementJavaScript.InvokeVoidAsync("mcpVisualizer.dispose");
+            }
+            catch (Exception ex) when (ex is JSDisconnectedException or TaskCanceledException or ObjectDisposedException) { }
+        }
+        await base.DisposeAsync();
+    }
+}

@@ -18,6 +18,7 @@ public sealed class FfmpegPipeStream : IAudioTrackStream
     readonly string _filePath;
     readonly string _ffmpegPath;
     readonly object _ringLock = new();
+    readonly object _pipeLock = new();
     readonly float[] _ring = new float[RingFloatCapacity];
     int _readPos;
     int _writePos;
@@ -25,6 +26,7 @@ public sealed class FfmpegPipeStream : IAudioTrackStream
 
     Process? _process;
     CancellationTokenSource? _pumpCts;
+    int _pipeGeneration;
     volatile bool _eof;
     volatile bool _ended;
     volatile bool _disposed;
@@ -96,9 +98,14 @@ public sealed class FfmpegPipeStream : IAudioTrackStream
                 }
             };
             p.Start();
+            var errDrain = p.StandardError.ReadToEndAsync();
             string output = p.StandardOutput.ReadToEnd().Trim();
-            p.WaitForExit(2000);
-            if (double.TryParse(output, NumberStyles.Float, CultureInfo.InvariantCulture, out double secs) && secs > 0)
+            if (!p.WaitForExit(2000))
+            {
+                try { p.Kill(entireProcessTree: true); } catch (Exception) { }
+            }
+            _ = errDrain;
+            if (double.TryParse(output, NumberStyles.Float, CultureInfo.InvariantCulture, out double secs) && double.IsFinite(secs) && secs > 0)
                 Interlocked.Exchange(ref _durationTicks, TimeSpan.FromSeconds(secs).Ticks);
         }
         catch (Exception ex)
@@ -109,112 +116,121 @@ public sealed class FfmpegPipeStream : IAudioTrackStream
 
     void StartPipe(double seekSeconds)
     {
-        StopPipe();
-        lock (_ringLock)
+        lock (_pipeLock)
         {
-            _readPos = 0;
-            _writePos = 0;
-            _available = 0;
-            _eof = false;
-            _ended = false;
-            _receivedAnySample = false;
-        }
-
-        _seekOffsetSeconds = Math.Max(0, seekSeconds);
-        Interlocked.Exchange(ref _samplesPlayed, 0);
-
-        var psi = new ProcessStartInfo
-        {
-            FileName = _ffmpegPath,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true
-        };
-        psi.ArgumentList.Add("-hide_banner");
-        psi.ArgumentList.Add("-loglevel");
-        psi.ArgumentList.Add("error");
-        if (seekSeconds > 0.01)
-        {
-            psi.ArgumentList.Add("-ss");
-            psi.ArgumentList.Add(seekSeconds.ToString("0.###", CultureInfo.InvariantCulture));
-        }
-        psi.ArgumentList.Add("-i");
-        psi.ArgumentList.Add(_filePath);
-        psi.ArgumentList.Add("-vn");
-        psi.ArgumentList.Add("-f");
-        psi.ArgumentList.Add("f32le");
-        psi.ArgumentList.Add("-acodec");
-        psi.ArgumentList.Add("pcm_f32le");
-        psi.ArgumentList.Add("-ac");
-        psi.ArgumentList.Add("2");
-        psi.ArgumentList.Add("-ar");
-        psi.ArgumentList.Add(AppConstants.MasterSampleRate.ToString(CultureInfo.InvariantCulture));
-        psi.ArgumentList.Add("pipe:1");
-
-        var proc = new Process { StartInfo = psi };
-        proc.Start();
-        _process = proc;
-
-        _ = Task.Run(() =>
-        {
-            try
+            if (_disposed) return;
+            int generation = Interlocked.Increment(ref _pipeGeneration);
+            StopPipeLocked();
+            lock (_ringLock)
             {
-                string err = proc.StandardError.ReadToEnd();
-                if (!string.IsNullOrWhiteSpace(err) && !_disposed)
-                    Log($"FFmpeg stderr for '{Path.GetFileName(_filePath)}': {err.Trim()}", isRun: IsLogEnabled);
+                _readPos = 0;
+                _writePos = 0;
+                _available = 0;
+                _eof = false;
+                _ended = false;
+                _receivedAnySample = false;
+                _seekOffsetSeconds = Math.Max(0, seekSeconds);
+                Interlocked.Exchange(ref _samplesPlayed, 0);
             }
-            catch (Exception ex)
-            {
-                if (!_disposed)
-                    Log($"FFmpeg stderr reader stopped for '{Path.GetFileName(_filePath)}': {ex.Message}", isRun: IsLogEnabled);
-            }
-        });
 
-        var cts = new CancellationTokenSource();
-        _pumpCts = cts;
-        _ = Task.Factory.StartNew(() => PumpLoop(proc, cts.Token), cts.Token, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            var psi = new ProcessStartInfo
+            {
+                FileName = _ffmpegPath,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            psi.ArgumentList.Add("-hide_banner");
+            psi.ArgumentList.Add("-loglevel");
+            psi.ArgumentList.Add("error");
+            if (seekSeconds > 0.01)
+            {
+                psi.ArgumentList.Add("-ss");
+                psi.ArgumentList.Add(seekSeconds.ToString("0.###", CultureInfo.InvariantCulture));
+            }
+            psi.ArgumentList.Add("-i");
+            psi.ArgumentList.Add(_filePath);
+            psi.ArgumentList.Add("-vn");
+            psi.ArgumentList.Add("-f");
+            psi.ArgumentList.Add("f32le");
+            psi.ArgumentList.Add("-acodec");
+            psi.ArgumentList.Add("pcm_f32le");
+            psi.ArgumentList.Add("-ac");
+            psi.ArgumentList.Add("2");
+            psi.ArgumentList.Add("-ar");
+            psi.ArgumentList.Add(AppConstants.MasterSampleRate.ToString(CultureInfo.InvariantCulture));
+            psi.ArgumentList.Add("pipe:1");
+
+            var proc = new Process { StartInfo = psi };
+            proc.Start();
+            _process = proc;
+
+            _ = Task.Run(() =>
+            {
+                try
+                {
+                    string err = proc.StandardError.ReadToEnd();
+                    if (!string.IsNullOrWhiteSpace(err) && !_disposed)
+                        Log($"FFmpeg stderr for '{Path.GetFileName(_filePath)}': {err.Trim()}", isRun: IsLogEnabled);
+                }
+                catch (Exception ex)
+                {
+                    if (!_disposed && generation == Volatile.Read(ref _pipeGeneration))
+                        Log($"FFmpeg stderr reader stopped for '{Path.GetFileName(_filePath)}': {ex.Message}", isRun: IsLogEnabled);
+                }
+            });
+
+            var cts = new CancellationTokenSource();
+            _pumpCts = cts;
+            _ = Task.Factory.StartNew(() => PumpLoop(proc, generation, cts.Token), cts.Token, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        }
     }
 
-    void PumpLoop(Process proc, CancellationToken ct)
+    void PumpLoop(Process proc, int generation, CancellationToken ct)
     {
         byte[] byteBuf = new byte[16384];
         int carry = 0;
-        Stream stdout = proc.StandardOutput.BaseStream;
 
         try
         {
-            while (!ct.IsCancellationRequested)
+            Stream stdout = proc.StandardOutput.BaseStream;
+            while (!ct.IsCancellationRequested && generation == Volatile.Read(ref _pipeGeneration))
             {
                 int bytesRead = stdout.Read(byteBuf, carry, byteBuf.Length - carry);
                 if (bytesRead <= 0) break;
 
                 int totalBytes = carry + bytesRead;
-                int floatCount = totalBytes / 4;
+                // Keep stereo frame alignment (2 floats = 8 bytes per frame) so L/R channels can never swap
+                int floatCount = (totalBytes / 8) * 2;
                 int consumedBytes = floatCount * 4;
                 carry = totalBytes - consumedBytes;
 
                 ReadOnlySpan<float> floats = MemoryMarshal.Cast<byte, float>(byteBuf.AsSpan(0, consumedBytes));
                 int srcOffset = 0;
 
-                while (srcOffset < floatCount && !ct.IsCancellationRequested)
+                while (srcOffset < floatCount && !ct.IsCancellationRequested && generation == Volatile.Read(ref _pipeGeneration))
                 {
                     int written = 0;
                     lock (_ringLock)
                     {
-                        int free = RingFloatCapacity - _available;
+                        if (generation != Volatile.Read(ref _pipeGeneration)) break;
+                        int free = (RingFloatCapacity - _available) & ~1;
                         if (free > 0)
                         {
-                            int toWrite = Math.Min(free, floatCount - srcOffset);
-                            int firstPart = Math.Min(toWrite, RingFloatCapacity - _writePos);
-                            floats.Slice(srcOffset, firstPart).CopyTo(_ring.AsSpan(_writePos, firstPart));
-                            int secondPart = toWrite - firstPart;
-                            if (secondPart > 0)
-                                floats.Slice(srcOffset + firstPart, secondPart).CopyTo(_ring.AsSpan(0, secondPart));
-                            _writePos = (_writePos + toWrite) % RingFloatCapacity;
-                            _available += toWrite;
-                            _receivedAnySample = true;
-                            written = toWrite;
+                            int toWrite = Math.Min(free, floatCount - srcOffset) & ~1;
+                            if (toWrite > 0)
+                            {
+                                int firstPart = Math.Min(toWrite, RingFloatCapacity - _writePos);
+                                floats.Slice(srcOffset, firstPart).CopyTo(_ring.AsSpan(_writePos, firstPart));
+                                int secondPart = toWrite - firstPart;
+                                if (secondPart > 0)
+                                    floats.Slice(srcOffset + firstPart, secondPart).CopyTo(_ring.AsSpan(0, secondPart));
+                                _writePos = (_writePos + toWrite) % RingFloatCapacity;
+                                _available += toWrite;
+                                _receivedAnySample = true;
+                                written = toWrite;
+                            }
                         }
                     }
 
@@ -228,19 +244,23 @@ public sealed class FfmpegPipeStream : IAudioTrackStream
                     Buffer.BlockCopy(byteBuf, consumedBytes, byteBuf, 0, carry);
             }
         }
-        catch (Exception ex) when (!ct.IsCancellationRequested)
+        catch (Exception ex)
         {
-            Log($"FfmpegPipeStream pump error for '{Path.GetFileName(_filePath)}': {ex.Message}", isRun: IsLogEnabled);
+            if (!ct.IsCancellationRequested && !_disposed && generation == Volatile.Read(ref _pipeGeneration))
+                Log($"FfmpegPipeStream pump error for '{Path.GetFileName(_filePath)}': {ex.Message}", isRun: IsLogEnabled);
         }
         finally
         {
-            _eof = true;
+            if (generation == Volatile.Read(ref _pipeGeneration))
+                _eof = true;
         }
     }
 
     public int Read(float[] buffer, int offset, int count)
     {
         if (_disposed || _ended) return 0;
+        count &= ~1;
+        if (count <= 0) return 0;
 
         int filled = 0;
         int waitSpins = 0;
@@ -251,9 +271,10 @@ public sealed class FfmpegPipeStream : IAudioTrackStream
             int chunk = 0;
             lock (_ringLock)
             {
-                if (_available > 0)
+                int availEven = _available & ~1;
+                if (availEven > 0)
                 {
-                    chunk = Math.Min(_available, count - filled);
+                    chunk = Math.Min(availEven, count - filled) & ~1;
                     int firstPart = Math.Min(chunk, RingFloatCapacity - _readPos);
                     Array.Copy(_ring, _readPos, buffer, offset + filled, firstPart);
                     int secondPart = chunk - firstPart;
@@ -301,7 +322,7 @@ public sealed class FfmpegPipeStream : IAudioTrackStream
         StartPipe(target);
     }
 
-    void StopPipe()
+    void StopPipeLocked()
     {
         try { _pumpCts?.Cancel(); }
         catch (Exception ex) { Log($"FFmpeg pump cancel failed: {ex.Message}", isRun: IsLogEnabled); }
@@ -321,8 +342,12 @@ public sealed class FfmpegPipeStream : IAudioTrackStream
 
     public void Dispose()
     {
-        if (_disposed) return;
-        _disposed = true;
-        StopPipe();
+        lock (_pipeLock)
+        {
+            if (_disposed) return;
+            _disposed = true;
+            Interlocked.Increment(ref _pipeGeneration);
+            StopPipeLocked();
+        }
     }
 }

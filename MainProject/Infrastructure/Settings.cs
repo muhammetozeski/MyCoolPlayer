@@ -311,12 +311,12 @@ public static class SettingsManager
             try
             {
                 File.WriteAllText(tempPath, content.ToString(), new UTF8Encoding(false));
-                if (File.Exists(path)) File.Replace(tempPath, path, null);
-                else File.Move(tempPath, path);
+                File.Move(tempPath, path, overwrite: true);
             }
             finally
             {
-                if (File.Exists(tempPath)) File.Delete(tempPath);
+                try { if (File.Exists(tempPath)) File.Delete(tempPath); }
+                catch { /* Best-effort cleanup of temp config file. */ }
             }
         }
         SettingsSaved?.Invoke();

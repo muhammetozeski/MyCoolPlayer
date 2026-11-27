@@ -53,7 +53,7 @@ public static partial class SystemFontService
     [GeneratedRegex(@"\s*\([^)]*\)\s*$", RegexOptions.Compiled)]
     private static partial Regex TrailingFormatTagRegex();
 
-    [GeneratedRegex(@"\s+(Bold|Italic|Oblique|Light|Semilight|Semibold|SemiBold|DemiBold|ExtraLight|ExtraBold|UltraLight|UltraBold|Medium|Regular|Normal|Black|Heavy|Thin|Book|Roman|Narrow|Condensed|Extended|Display|Text|Small|Subhead)(\s+(Bold|Italic|Oblique|Light|Semilight|Semibold|SemiBold|Medium|Regular|Black|Thin|Narrow|Condensed))*$", RegexOptions.Compiled | RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\s+(Bold|Italic|Oblique|Light|Semilight|Semibold|DemiBold|ExtraLight|ExtraBold|UltraLight|UltraBold|Medium|Regular|Normal|Heavy|Thin)(\s+(Bold|Italic|Oblique|Light|Semilight|Semibold|Medium|Regular|Thin))*$", RegexOptions.Compiled | RegexOptions.IgnoreCase)]
     private static partial Regex TrailingStyleSuffixRegex();
 
     /// <summary>Returns installed popular font families in pinned order with their parsed OS/2 and fvar weight metadata.</summary>
@@ -78,17 +78,17 @@ public static partial class SystemFontService
     public static FontFamilyInfo GetFamilyInfo(string? familyName)
     {
         EnsureLoaded();
-        string clean = (familyName ?? "Segoe UI").Trim();
-        if (_byName!.TryGetValue(clean, out var info)) return info;
+        string clean = string.IsNullOrWhiteSpace(familyName) ? "Segoe UI" : familyName.Trim();
+        if (Volatile.Read(ref _byName)!.TryGetValue(clean, out var info)) return info;
         return new FontFamilyInfo(clean, [400], false, 400, 400);
     }
 
     static void EnsureLoaded()
     {
-        if (_byName is not null) return;
+        if (Volatile.Read(ref _byName) is not null) return;
         lock (Sync)
         {
-            if (_byName is not null) return;
+            if (Volatile.Read(ref _byName) is not null) return;
             LoadAllFonts();
         }
     }
@@ -109,17 +109,17 @@ public static partial class SystemFontService
         {
             string sysFontsDir = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
             string userFontsDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "Windows", "Fonts");
-            ReadRegistryFonts(Registry.LocalMachine, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts", sysFontsDir, map);
-            ReadRegistryFonts(Registry.CurrentUser, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts", userFontsDir, map);
+            ReadRegistryFonts(Registry.LocalMachine, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts", sysFontsDir, sysFontsDir, map);
+            ReadRegistryFonts(Registry.CurrentUser, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts", userFontsDir, sysFontsDir, map);
         }
 
         Dictionary<string, FontFamilyInfo> byName = new(StringComparer.OrdinalIgnoreCase);
         foreach (var (name, acc) in map)
         {
-            int[] weights = acc.Weights.Where(w => w is >= 100 and <= 950).OrderBy(w => w).ToArray();
+            int[] weights = acc.Weights.Where(w => w is >= 100 and <= 1000).OrderBy(w => w).ToArray();
             if (weights.Length == 0) weights = [400];
             int minW = acc.IsVariable ? Math.Clamp(acc.VarMin, 100, 900) : weights[0];
-            int maxW = acc.IsVariable ? Math.Clamp(acc.VarMax, minW, 950) : weights[^1];
+            int maxW = acc.IsVariable ? Math.Clamp(acc.VarMax, minW, 1000) : weights[^1];
             byName[name] = new FontFamilyInfo(name, weights, acc.IsVariable, minW, maxW);
         }
 
@@ -144,14 +144,15 @@ public static partial class SystemFontService
             .OrderBy(f => f.Name, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
 
-        _byName = byName;
+        // Publish lists before the volatile _byName sentinel so concurrent readers never observe null lists
         _featuredInfos = featured;
         _otherInfos = others;
+        Volatile.Write(ref _byName, byName);
         Log($"Parsed {byName.Count} installed font families ({featured.Count} featured, {others.Count} system).", isRun: IsLogEnabled);
     }
 
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-    static void ReadRegistryFonts(RegistryKey hive, string subKeyPath, string defaultFontsDir, Dictionary<string, FamilyAccumulator> target)
+    static void ReadRegistryFonts(RegistryKey hive, string subKeyPath, string primaryFontsDir, string fallbackFontsDir, Dictionary<string, FamilyAccumulator> target)
     {
         try
         {
@@ -160,24 +161,44 @@ public static partial class SystemFontService
 
             foreach (string rawName in key.GetValueNames())
             {
-                string family = NormalizeFamilyName(rawName);
-                if (family.Length < 2 || family.StartsWith('@')) continue;
-
-                if (!target.TryGetValue(family, out var acc))
-                {
-                    acc = new FamilyAccumulator();
-                    target[family] = acc;
-                }
-
                 string? fileVal = key.GetValue(rawName)?.ToString();
-                string? fullPath = ResolveFontFilePath(fileVal, defaultFontsDir);
-                bool parsed = false;
+                string? fullPath = ResolveFontFilePath(fileVal, primaryFontsDir, fallbackFontsDir);
+                if (fullPath is null) continue;
 
-                if (fullPath is not null)
-                    parsed = TryInspectFontFile(fullPath, acc);
+                string ext = Path.GetExtension(fullPath).ToLowerInvariant();
+                if (ext is not (".ttf" or ".otf" or ".ttc" or ".otc")) continue;
 
-                if (!parsed)
-                    acc.Weights.Add(InferWeightFromRegistryName(rawName));
+                string[] families = ExtractNormalizedFamilies(rawName);
+                if (families.Length == 0) continue;
+
+                var fileAcc = new FamilyAccumulator();
+                bool parsed = TryInspectFontFile(fullPath, fileAcc);
+                int fallbackWeight = InferWeightFromRegistryName(rawName);
+
+                foreach (string family in families)
+                {
+                    if (family.Length < 2 || family.StartsWith('@')) continue;
+                    if (!target.TryGetValue(family, out var acc))
+                    {
+                        acc = new FamilyAccumulator();
+                        target[family] = acc;
+                    }
+
+                    if (parsed)
+                    {
+                        foreach (int w in fileAcc.Weights) acc.Weights.Add(w);
+                        if (fileAcc.IsVariable)
+                        {
+                            acc.IsVariable = true;
+                            acc.VarMin = Math.Min(acc.VarMin, fileAcc.VarMin);
+                            acc.VarMax = Math.Max(acc.VarMax, fileAcc.VarMax);
+                        }
+                    }
+                    else
+                    {
+                        acc.Weights.Add(fallbackWeight);
+                    }
+                }
             }
         }
         catch (Exception ex)
@@ -186,11 +207,14 @@ public static partial class SystemFontService
         }
     }
 
-    static string? ResolveFontFilePath(string? value, string defaultDir)
+    static string? ResolveFontFilePath(string? value, string primaryDir, string fallbackDir)
     {
         if (string.IsNullOrWhiteSpace(value)) return null;
-        string candidate = Path.IsPathRooted(value) ? value : Path.Combine(defaultDir, value);
-        return File.Exists(candidate) ? candidate : null;
+        if (Path.IsPathRooted(value)) return File.Exists(value) ? value : null;
+        string primary = Path.Combine(primaryDir, value);
+        if (File.Exists(primary)) return primary;
+        string fallback = Path.Combine(fallbackDir, value);
+        return File.Exists(fallback) ? fallback : null;
     }
 
     /// <summary>Parses SFNT OS/2 (usWeightClass) and fvar (wght axis) tables directly from .ttf/.otf/.ttc files.</summary>
@@ -205,7 +229,7 @@ public static partial class SystemFontService
             if (fs.Length < 16) return false;
 
             Span<byte> head = stackalloc byte[12];
-            if (fs.Read(head) < 12) return false;
+            fs.ReadExactly(head);
 
             List<uint> faceOffsets = [];
             if (head[0] == (byte)'t' && head[1] == (byte)'t' && head[2] == (byte)'c' && head[3] == (byte)'f')
@@ -213,7 +237,8 @@ public static partial class SystemFontService
                 uint numFonts = BinaryPrimitives.ReadUInt32BigEndian(head[8..12]);
                 int cap = (int)Math.Min(numFonts, 24);
                 byte[] offBytes = new byte[cap * 4];
-                if (fs.Read(offBytes, 0, offBytes.Length) < offBytes.Length) return false;
+                if (12L + offBytes.Length > fs.Length) return false;
+                fs.ReadExactly(offBytes, 0, offBytes.Length);
                 for (int i = 0; i < cap; i++)
                     faceOffsets.Add(BinaryPrimitives.ReadUInt32BigEndian(offBytes.AsSpan(i * 4, 4)));
             }
@@ -228,15 +253,17 @@ public static partial class SystemFontService
             Span<byte> fvarHead = stackalloc byte[16];
             foreach (uint faceOff in faceOffsets)
             {
-                if (faceOff + 12 > fs.Length) continue;
+                if ((long)faceOff + 12 > fs.Length) continue;
                 fs.Position = faceOff;
-                if (fs.Read(faceHead) < 12) continue;
+                fs.ReadExactly(faceHead);
 
                 ushort numTables = BinaryPrimitives.ReadUInt16BigEndian(faceHead[4..6]);
                 if (numTables == 0 || numTables > 128) continue;
 
-                byte[] dirBuf = new byte[numTables * 16];
-                if (fs.Read(dirBuf, 0, dirBuf.Length) < dirBuf.Length) continue;
+                int dirLen = numTables * 16;
+                if (fs.Position + dirLen > fs.Length) continue;
+                byte[] dirBuf = new byte[dirLen];
+                fs.ReadExactly(dirBuf, 0, dirLen);
 
                 uint os2Offset = 0, os2Len = 0;
                 uint fvarOffset = 0, fvarLen = 0;
@@ -250,49 +277,45 @@ public static partial class SystemFontService
                     else if (tag == "fvar") { fvarOffset = tblOff; fvarLen = tblLen; }
                 }
 
-                if (os2Offset > 0 && os2Len >= 6 && os2Offset + 6 <= fs.Length)
+                if (os2Offset > 0 && os2Len >= 6 && (long)os2Offset + 6 <= fs.Length)
                 {
                     fs.Position = os2Offset;
-                    if (fs.Read(os2) == 6)
+                    fs.ReadExactly(os2);
+                    ushort weight = BinaryPrimitives.ReadUInt16BigEndian(os2[4..6]);
+                    if (weight is >= 100 and <= 1000)
                     {
-                        ushort weight = BinaryPrimitives.ReadUInt16BigEndian(os2[4..6]);
-                        if (weight is >= 100 and <= 950)
-                        {
-                            acc.Weights.Add(weight);
-                            foundAny = true;
-                        }
+                        acc.Weights.Add(weight);
+                        foundAny = true;
                     }
                 }
 
-                if (fvarOffset > 0 && fvarLen >= 16 && fvarOffset + 16 <= fs.Length)
+                if (fvarOffset > 0 && fvarLen >= 16 && (long)fvarOffset + 16 <= fs.Length)
                 {
                     fs.Position = fvarOffset;
-                    if (fs.Read(fvarHead) == 16)
+                    fs.ReadExactly(fvarHead);
+                    ushort axesOff = BinaryPrimitives.ReadUInt16BigEndian(fvarHead[4..6]);
+                    ushort axisCount = BinaryPrimitives.ReadUInt16BigEndian(fvarHead[8..10]);
+                    ushort axisSize = BinaryPrimitives.ReadUInt16BigEndian(fvarHead[10..12]);
+                    if (axisSize >= 16 && axisCount > 0 && axisCount <= 16 && (long)axesOff + (long)axisCount * axisSize <= fvarLen)
                     {
-                        ushort axesOff = BinaryPrimitives.ReadUInt16BigEndian(fvarHead[4..6]);
-                        ushort axisCount = BinaryPrimitives.ReadUInt16BigEndian(fvarHead[8..10]);
-                        ushort axisSize = BinaryPrimitives.ReadUInt16BigEndian(fvarHead[10..12]);
-                        if (axisSize >= 16 && axisCount > 0 && axisCount <= 16)
+                        long axisStart = (long)fvarOffset + axesOff;
+                        byte[] axBuf = new byte[axisSize];
+                        for (int a = 0; a < axisCount; a++)
                         {
-                            long axisStart = fvarOffset + axesOff;
-                            byte[] axBuf = new byte[axisSize];
-                            for (int a = 0; a < axisCount; a++)
+                            long pos = axisStart + (long)a * axisSize;
+                            if (pos + 16 > fs.Length) break;
+                            fs.Position = pos;
+                            fs.ReadExactly(axBuf, 0, 16);
+                            if (axBuf[0] == (byte)'w' && axBuf[1] == (byte)'g' && axBuf[2] == (byte)'h' && axBuf[3] == (byte)'t')
                             {
-                                long pos = axisStart + (long)a * axisSize;
-                                if (pos + 16 > fs.Length) break;
-                                fs.Position = pos;
-                                if (fs.Read(axBuf, 0, 16) < 16) break;
-                                if (axBuf[0] == (byte)'w' && axBuf[1] == (byte)'g' && axBuf[2] == (byte)'h' && axBuf[3] == (byte)'t')
+                                int minVal = (int)Math.Round(BinaryPrimitives.ReadInt32BigEndian(axBuf.AsSpan(4, 4)) / 65536.0);
+                                int maxVal = (int)Math.Round(BinaryPrimitives.ReadInt32BigEndian(axBuf.AsSpan(12, 4)) / 65536.0);
+                                if (maxVal > minVal && minVal >= 50 && maxVal <= 1000)
                                 {
-                                    int minVal = (int)Math.Round(BinaryPrimitives.ReadInt32BigEndian(axBuf.AsSpan(4, 4)) / 65536.0);
-                                    int maxVal = (int)Math.Round(BinaryPrimitives.ReadInt32BigEndian(axBuf.AsSpan(12, 4)) / 65536.0);
-                                    if (maxVal > minVal && minVal >= 50 && maxVal <= 1000)
-                                    {
-                                        acc.IsVariable = true;
-                                        acc.VarMin = Math.Min(acc.VarMin, minVal);
-                                        acc.VarMax = Math.Max(acc.VarMax, maxVal);
-                                        foundAny = true;
-                                    }
+                                    acc.IsVariable = true;
+                                    acc.VarMin = Math.Min(acc.VarMin, minVal);
+                                    acc.VarMax = Math.Max(acc.VarMax, maxVal);
+                                    foundAny = true;
                                 }
                             }
                         }
@@ -324,21 +347,29 @@ public static partial class SystemFontService
         return 400;
     }
 
-    static string NormalizeFamilyName(string rawRegistryName)
+    static string[] ExtractNormalizedFamilies(string rawRegistryName)
     {
-        if (string.IsNullOrWhiteSpace(rawRegistryName)) return string.Empty;
+        if (string.IsNullOrWhiteSpace(rawRegistryName)) return [];
         string clean = TrailingFormatTagRegex().Replace(rawRegistryName.Trim(), string.Empty).Trim();
+        string[] parts = clean.Split('&', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        List<string> results = [];
+        foreach (string part in parts)
+        {
+            string normalized = NormalizeSingleFamily(part);
+            if (normalized.Length >= 2) results.Add(normalized);
+        }
+        return [.. results];
+    }
 
-        int amp = clean.IndexOf('&');
-        if (amp > 0) clean = clean[..amp].Trim();
-
+    static string NormalizeSingleFamily(string name)
+    {
+        string clean = name.Trim();
         for (int i = 0; i < 3; i++)
         {
             string next = TrailingStyleSuffixRegex().Replace(clean, string.Empty).Trim();
             if (next.Length < 2 || next == clean) break;
             clean = next;
         }
-
         return clean;
     }
 }

@@ -165,6 +165,7 @@ namespace MyCoolPlayer.MainProject.Constants.ThemeConstants
             public const int Giant = 48;
             public const int Mega = 64;
             public const string SystemStack = "\"Segoe UI\", \"Segoe UI Emoji\", \"Segoe UI Symbol\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif";
+            public const string MonoStack = "\"Cascadia Mono\", \"Cascadia Code\", Consolas, monospace";
         }
 
         /// <summary> Font weights (the unitless numbers the CSS font-weight property expects). </summary>
@@ -209,9 +210,10 @@ namespace MyCoolPlayer.MainProject.Constants.ThemeConstants
             public const int Sticky = 50;
             public const int Overlay = 100;
             public const int Modal = 1000;
-            public const int Popover = 1500;
             public const int ResizeHandle = 1800;
+            public const int Popover = 1900;
             public const int Toast = 2000;
+            public const int Tooltip = 2200;
             /// <summary> Visual effects (e.g. the profile showcase) sit above everything else so content can never clip them. </summary>
             public const int Effect = 2500;
         }

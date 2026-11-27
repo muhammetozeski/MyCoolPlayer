@@ -59,8 +59,8 @@ public static class AudioEngine
         }
 
         float current = MasterPipe.Volume;
-        _preDimVolume = current < 0.25f ? 0.85f : current;
-        float dimmed = Math.Clamp(current * 0.25f, 0.08f, 0.28f);
+        _preDimVolume = current > 0.01f ? current : 0.85f;
+        float dimmed = Math.Clamp(current * 0.25f, 0.05f, 0.28f);
         MasterPipe.IsMuted = false;
         Settings.IsMuted.Value = false;
         MasterPipe.Volume = dimmed;
@@ -171,7 +171,7 @@ public static class AudioEngine
     {
         int count = SubsongCount;
         if (count <= 1) return false;
-        int next = (CurrentSubsong + delta + count) % count;
+        int next = ((CurrentSubsong + delta) % count + count) % count;
         return SelectSubsong(next);
     }
 
@@ -289,6 +289,8 @@ public static class AudioEngine
         return true;
     }
 
+    static int _initialized;
+
     public static void Initialize()
     {
         MasterPipe.Volume = Math.Clamp(Settings.Volume.Value, 0f, 1.5f);
@@ -301,8 +303,41 @@ public static class AudioEngine
             Settings.EqPreampDb.Value,
             Settings.StereoBalance.Value,
             Settings.StereoWidth.Value);
-        MasterPipe.StreamEnded += OnActiveStreamEnded;
-        MasterPipe.StreamFaulted += OnActiveStreamFaulted;
+        if (Interlocked.Exchange(ref _initialized, 1) == 0)
+        {
+            MasterPipe.StreamEnded += OnActiveStreamEnded;
+            MasterPipe.StreamFaulted += OnActiveStreamFaulted;
+        }
+    }
+
+    public static void Shutdown()
+    {
+        var loadCts = Interlocked.Exchange(ref _loadCts, null);
+        try { loadCts?.Cancel(); } catch { }
+        try { loadCts?.Dispose(); } catch { }
+
+        var waveCts = Interlocked.Exchange(ref _waveCts, null);
+        try { waveCts?.Cancel(); } catch { }
+        try { waveCts?.Dispose(); } catch { }
+
+        IsPlaying = false;
+        IsLoading = false;
+        MasterPipe.SetPlaying(false);
+        MasterPipe.SwapStream(null, playing: false);
+
+        var stream = Interlocked.Exchange(ref _activeStream, null);
+        try { stream?.Dispose(); }
+        catch (Exception ex) { Log($"AudioEngine.Shutdown stream dispose failed: {ex.Message}", isRun: IsLogEnabled); }
+
+        lock (DeviceLock)
+        {
+            if (_outputDevice is not null)
+            {
+                try { _outputDevice.Stop(); } catch { }
+                try { _outputDevice.Dispose(); } catch { }
+                _outputDevice = null;
+            }
+        }
     }
 
     static void EnsureOutputDeviceRunning()
@@ -316,13 +351,13 @@ public static class AudioEngine
                 return;
             }
 
+            WasapiOut? wasapi = null;
+            MMDevice? selected = null;
             try
             {
-                WasapiOut wasapi;
                 string preferredId = Settings.AudioOutputDeviceId.Value;
                 if (!string.IsNullOrWhiteSpace(preferredId) && OperatingSystem.IsWindows())
                 {
-                    MMDevice? selected = null;
                     try
                     {
                         using var enumerator = new MMDeviceEnumerator();
@@ -333,7 +368,12 @@ public static class AudioEngine
                             selected = null;
                         }
                     }
-                    catch { selected = null; }
+                    catch (Exception devEx)
+                    {
+                        Log($"Preferred audio device '{preferredId}' unavailable: {devEx.Message}", isRun: IsLogEnabled);
+                        selected?.Dispose();
+                        selected = null;
+                    }
 
                     wasapi = selected is not null
                         ? new WasapiOut(selected, AudioClientShareMode.Shared, useEventSync: false, latency: 65)
@@ -350,11 +390,22 @@ public static class AudioEngine
             }
             catch (Exception ex)
             {
+                try { wasapi?.Dispose(); } catch { }
+                try { selected?.Dispose(); } catch { }
                 Log($"WASAPI init failed ({ex.Message}); falling back to WaveOutEvent.", isRun: IsLogEnabled);
-                var waveOut = new WaveOutEvent { DesiredLatency = 70, NumberOfBuffers = 3 };
-                waveOut.Init(MasterPipe);
-                waveOut.Play();
-                _outputDevice = waveOut;
+                WaveOutEvent? waveOut = null;
+                try
+                {
+                    waveOut = new WaveOutEvent { DesiredLatency = 70, NumberOfBuffers = 3 };
+                    waveOut.Init(MasterPipe);
+                    waveOut.Play();
+                    _outputDevice = waveOut;
+                }
+                catch
+                {
+                    try { waveOut?.Dispose(); } catch { }
+                    throw;
+                }
             }
         }
     }
@@ -391,9 +442,10 @@ public static class AudioEngine
 
         track.IsMissing = false;
         long gen = Interlocked.Increment(ref _loadGeneration);
-        _loadCts?.Cancel();
-        var cts = new CancellationTokenSource();
-        _loadCts = cts;
+        var prevLoadCts = Interlocked.Exchange(ref _loadCts, new CancellationTokenSource());
+        try { prevLoadCts?.Cancel(); } catch (ObjectDisposedException) { }
+        prevLoadCts?.Dispose();
+        var cts = _loadCts!;
 
         TrackItem? previousTrack = CurrentTrack;
         float crossfadeSec = CrossfadeSeconds;
@@ -436,8 +488,8 @@ public static class AudioEngine
                 return false;
             }
 
-            IAudioTrackStream? previous = MasterPipe.SwapStream(newStream, playing: true, crossfadeSeconds: useCrossfade ? crossfadeSec : 0f);
             _activeStream = newStream;
+            IAudioTrackStream? previous = MasterPipe.SwapStream(newStream, playing: true, crossfadeSeconds: useCrossfade ? crossfadeSec : 0f);
             if (previous is not null)
             {
                 _ = Task.Run(() =>
@@ -456,7 +508,9 @@ public static class AudioEngine
             ActiveComment = newStream.EmbeddedComment;
             ActiveSidecar = TrackSidecarService.TryLoadForTrack(track.FilePath);
             ActiveWaveformBins = WaveformPeakService.TryGetCached(track.FilePath);
-            _waveCts?.Cancel();
+            var prevWaveCts = Interlocked.Exchange(ref _waveCts, null);
+            try { prevWaveCts?.Cancel(); } catch (ObjectDisposedException) { }
+            prevWaveCts?.Dispose();
             if (ActiveWaveformBins is null)
             {
                 var wCts = new CancellationTokenSource();
@@ -464,13 +518,18 @@ public static class AudioEngine
                 string wavePath = track.FilePath;
                 _ = Task.Run(async () =>
                 {
-                    var bins = await WaveformPeakService.ComputeAsync(wavePath, wCts.Token).ConfigureAwait(false);
-                    if (bins is not null && !wCts.IsCancellationRequested &&
-                        string.Equals(CurrentTrack?.FilePath, wavePath, StringComparison.OrdinalIgnoreCase))
+                    try
                     {
-                        ActiveWaveformBins = bins;
-                        NotifyStateChanged();
+                        var bins = await WaveformPeakService.ComputeAsync(wavePath, wCts.Token).ConfigureAwait(false);
+                        if (bins is not null && !wCts.IsCancellationRequested &&
+                            string.Equals(CurrentTrack?.FilePath, wavePath, StringComparison.OrdinalIgnoreCase))
+                        {
+                            ActiveWaveformBins = bins;
+                            NotifyStateChanged();
+                        }
                     }
+                    catch (OperationCanceledException) { }
+                    catch (Exception ex) { Log($"Waveform background task failed: {ex.Message}", isRun: IsLogEnabled); }
                 });
             }
             LoopA = null;
@@ -1234,25 +1293,36 @@ public static class AudioEngine
                 {
                     if (_fadeBuf.Length < floatCount) _fadeBuf = new float[floatCount];
                     int fadeRead = 0;
-                    try { fadeRead = _fadingOut.Read(_fadeBuf, 0, floatCount); } catch { fadeRead = 0; }
-                    if (fadeRead < floatCount) Array.Clear(_fadeBuf, fadeRead, floatCount - fadeRead);
-
-                    int total = Math.Max(1, _crossfadeTotalFrames);
-                    int frames = Math.Max(read, fadeRead) / 2;
-                    for (int f = 0; f < frames; f++)
+                    try { fadeRead = _fadingOut.Read(_fadeBuf, 0, floatCount); }
+                    catch (Exception ex)
                     {
-                        float outGain = _crossfadeRemainingFrames > 0 ? (float)_crossfadeRemainingFrames / total : 0f;
-                        float inGain = 1f - outGain;
-                        if (_crossfadeRemainingFrames > 0) _crossfadeRemainingFrames--;
-                        int idx = f * 2;
-                        float inL = idx < read ? _mixBuf[idx] : 0f;
-                        float inR = idx + 1 < read ? _mixBuf[idx + 1] : 0f;
-                        float outL = float.IsFinite(_fadeBuf[idx]) ? _fadeBuf[idx] : 0f;
-                        float outR = float.IsFinite(_fadeBuf[idx + 1]) ? _fadeBuf[idx + 1] : 0f;
-                        _mixBuf[idx] = inL * inGain + outL * outGain;
-                        _mixBuf[idx + 1] = inR * inGain + outR * outGain;
+                        Log($"Crossfade outgoing read failed: {ex.Message}", isRun: IsLogEnabled);
+                        fadeRead = 0;
                     }
-                    read = Math.Max(read, fadeRead);
+
+                    if (fadeRead > 0)
+                    {
+                        if (fadeRead < floatCount) Array.Clear(_fadeBuf, fadeRead, floatCount - fadeRead);
+
+                        int total = Math.Max(1, _crossfadeTotalFrames);
+                        int frames = Math.Max(read, fadeRead) / 2;
+                        for (int f = 0; f < frames; f++)
+                        {
+                            float outGain = _crossfadeRemainingFrames > 0 ? (float)_crossfadeRemainingFrames / total : 0f;
+                            float inGain = 1f - outGain;
+                            if (_crossfadeRemainingFrames > 0) _crossfadeRemainingFrames--;
+                            int idx = f * 2;
+                            float rawInL = idx < read ? _mixBuf[idx] : 0f;
+                            float rawInR = idx + 1 < read ? _mixBuf[idx + 1] : 0f;
+                            float inL = float.IsFinite(rawInL) ? rawInL : 0f;
+                            float inR = float.IsFinite(rawInR) ? rawInR : 0f;
+                            float outL = float.IsFinite(_fadeBuf[idx]) ? _fadeBuf[idx] : 0f;
+                            float outR = float.IsFinite(_fadeBuf[idx + 1]) ? _fadeBuf[idx + 1] : 0f;
+                            _mixBuf[idx] = inL * inGain + outL * outGain;
+                            _mixBuf[idx + 1] = inR * inGain + outR * outGain;
+                        }
+                        read = Math.Max(read, fadeRead);
+                    }
 
                     if (_crossfadeRemainingFrames <= 0 || fadeRead == 0)
                     {
@@ -1339,8 +1409,14 @@ public static class AudioEngine
                     float r = (i + 1 < read ? _mixBuf[i + 1] : 0f) * g;
                     if (useLimiter)
                     {
-                        if (MathF.Abs(l) > 0.88f) l = MathF.Tanh(l);
-                        if (MathF.Abs(r) > 0.88f) r = MathF.Tanh(r);
+                        const float threshold = 0.88f;
+                        const float knee = 1f - threshold;
+                        float absL = MathF.Abs(l);
+                        if (absL > threshold)
+                            l = MathF.Sign(l) * (threshold + knee * MathF.Tanh((absL - threshold) / knee));
+                        float absR = MathF.Abs(r);
+                        if (absR > threshold)
+                            r = MathF.Sign(r) * (threshold + knee * MathF.Tanh((absR - threshold) / knee));
                     }
                     else
                     {

@@ -1,15 +1,12 @@
 using System.Globalization;
-using System.Text.Json;
-using Microsoft.AspNetCore.Components;
+using System.Text;
 using Microsoft.AspNetCore.Components.Web;
-using Microsoft.JSInterop;
 using MyCoolPlayer.MainProject.DataModels;
 using MyCoolPlayer.MainProject.Services.Audio;
 using MyCoolPlayer.MainProject.Services.Identity;
 using MyCoolPlayer.MainProject.Services.Layout;
 using MyCoolPlayer.MainProject.Services.Platform;
 using MyCoolPlayer.MainProject.Services.Playlists;
-using MyCoolPlayer.MainProject.UI.Components;
 using MyCoolPlayer.MainProject.UI.Elements.Core;
 using AppSettings = MyCoolPlayer.MainProject.Infrastructure.Settings;
 
@@ -848,19 +845,19 @@ public partial class Home
             items.Add(ContextMenuItem.Section("A-B İnce Ayar"));
             if (AudioEngine.LoopA is not null)
             {
-                items.Add(ContextMenuItem.Cmd("A Sınırı -0.5 sn", () => { AudioEngine.NudgeLoopA(-0.5); ShowToast($"A: {TrackItem.FormatTime(AudioEngine.LoopA!.Value)}"); }));
-                items.Add(ContextMenuItem.Cmd("A Sınırı +0.5 sn", () => { AudioEngine.NudgeLoopA(+0.5); ShowToast($"A: {TrackItem.FormatTime(AudioEngine.LoopA!.Value)}"); }));
+                items.Add(ContextMenuItem.Cmd("A Sınırı -0.5 sn", () => { AudioEngine.NudgeLoopA(-0.5); if (AudioEngine.LoopA is { } a) ShowToast($"A: {TrackItem.FormatTime(a)}"); }));
+                items.Add(ContextMenuItem.Cmd("A Sınırı +0.5 sn", () => { AudioEngine.NudgeLoopA(+0.5); if (AudioEngine.LoopA is { } a) ShowToast($"A: {TrackItem.FormatTime(a)}"); }));
             }
             if (AudioEngine.LoopB is not null)
             {
-                items.Add(ContextMenuItem.Cmd("B Sınırı -0.5 sn", () => { AudioEngine.NudgeLoopB(-0.5); ShowToast($"B: {TrackItem.FormatTime(AudioEngine.LoopB!.Value)}"); }));
-                items.Add(ContextMenuItem.Cmd("B Sınırı +0.5 sn", () => { AudioEngine.NudgeLoopB(+0.5); ShowToast($"B: {TrackItem.FormatTime(AudioEngine.LoopB!.Value)}"); }));
+                items.Add(ContextMenuItem.Cmd("B Sınırı -0.5 sn", () => { AudioEngine.NudgeLoopB(-0.5); if (AudioEngine.LoopB is { } b) ShowToast($"B: {TrackItem.FormatTime(b)}"); }));
+                items.Add(ContextMenuItem.Cmd("B Sınırı +0.5 sn", () => { AudioEngine.NudgeLoopB(+0.5); if (AudioEngine.LoopB is { } b) ShowToast($"B: {TrackItem.FormatTime(b)}"); }));
                 if (AudioEngine.LoopA is not null)
                 {
-                    items.Add(ContextMenuItem.Cmd("A-B Aralığını Yarıya İndir (÷2)", () => { AudioEngine.ScaleAbLoop(0.5); ShowToast($"A-B: {TrackItem.FormatTime(AudioEngine.LoopA!.Value)} – {TrackItem.FormatTime(AudioEngine.LoopB!.Value)}"); }));
-                    items.Add(ContextMenuItem.Cmd("A-B Aralığını İki Katına Çıkar (×2)", () => { AudioEngine.ScaleAbLoop(2.0); ShowToast($"A-B: {TrackItem.FormatTime(AudioEngine.LoopA!.Value)} – {TrackItem.FormatTime(AudioEngine.LoopB!.Value)}"); }));
-                    items.Add(ContextMenuItem.Cmd("A-B Penceresini -2 sn Kaydır", () => { AudioEngine.ShiftAbLoop(-2.0); ShowToast($"A-B: {TrackItem.FormatTime(AudioEngine.LoopA!.Value)} – {TrackItem.FormatTime(AudioEngine.LoopB!.Value)}"); }));
-                    items.Add(ContextMenuItem.Cmd("A-B Penceresini +2 sn Kaydır", () => { AudioEngine.ShiftAbLoop(+2.0); ShowToast($"A-B: {TrackItem.FormatTime(AudioEngine.LoopA!.Value)} – {TrackItem.FormatTime(AudioEngine.LoopB!.Value)}"); }));
+                    items.Add(ContextMenuItem.Cmd("A-B Aralığını Yarıya İndir (÷2)", () => { AudioEngine.ScaleAbLoop(0.5); if (AudioEngine.LoopA is { } a && AudioEngine.LoopB is { } b) ShowToast($"A-B: {TrackItem.FormatTime(a)} – {TrackItem.FormatTime(b)}"); }));
+                    items.Add(ContextMenuItem.Cmd("A-B Aralığını İki Katına Çıkar (×2)", () => { AudioEngine.ScaleAbLoop(2.0); if (AudioEngine.LoopA is { } a && AudioEngine.LoopB is { } b) ShowToast($"A-B: {TrackItem.FormatTime(a)} – {TrackItem.FormatTime(b)}"); }));
+                    items.Add(ContextMenuItem.Cmd("A-B Penceresini -2 sn Kaydır", () => { AudioEngine.ShiftAbLoop(-2.0); if (AudioEngine.LoopA is { } a && AudioEngine.LoopB is { } b) ShowToast($"A-B: {TrackItem.FormatTime(a)} – {TrackItem.FormatTime(b)}"); }));
+                    items.Add(ContextMenuItem.Cmd("A-B Penceresini +2 sn Kaydır", () => { AudioEngine.ShiftAbLoop(+2.0); if (AudioEngine.LoopA is { } a && AudioEngine.LoopB is { } b) ShowToast($"A-B: {TrackItem.FormatTime(a)} – {TrackItem.FormatTime(b)}"); }));
                     if (cur is not null)
                         items.Add(ContextMenuItem.Cmd("A-B Aralığını Yer İmi Yap (A & B)", () => SaveAbLoopAsBookmarks(cur)));
                 }
@@ -980,14 +977,34 @@ public partial class Home
         if (ActivePlaylist is { } activePl)
             items.Add(ContextMenuItem.Cmd($"Kuyruğu '{activePl.Name}' İçine Ekle", AddUpNextToActivePlaylist, disabled: AudioEngine.UpNextQueue.Count == 0));
         items.Add(ContextMenuItem.Cmd("Kuyruk Yollarını Kopyala", () => CopyTrackPathsToClipboard(AudioEngine.UpNextQueue.ToList()), disabled: AudioEngine.UpNextQueue.Count == 0));
-        items.Add(ContextMenuItem.Cmd("Sıradakine Geç", () => _ = AudioEngine.NextAsync(), disabled: AudioEngine.UpNextQueue.Count == 0));
+        items.Add(ContextMenuItem.CmdAsync("Sıradakine Geç", AudioEngine.NextAsync, disabled: AudioEngine.UpNextQueue.Count == 0));
         items.Add(ContextMenuItem.Cmd("Kuyruğu Temizle", () => { AudioEngine.ClearUpNext(); ShowToast("Sıradaki kuyruğu temizlendi"); }, danger: true, disabled: AudioEngine.UpNextQueue.Count == 0));
         OpenContextMenu(e, "Sıradaki Çal Kuyruğu", items);
+    }
+
+    static string BuildInspectedFileSummary(TrackItem tr)
+    {
+        try
+        {
+            if (File.Exists(tr.FilePath))
+            {
+                var fi = new FileInfo(tr.FilePath);
+                long len = fi.Length;
+                string br = tr.DurationSeconds > 1 ? $" · {(int)Math.Round(len * 8.0 / tr.DurationSeconds / 1000.0)} kbps" : string.Empty;
+                return $"{FormatFileSize(len)} · {tr.FormattedDuration}{br} · {fi.LastWriteTime:yyyy-MM-dd}";
+            }
+        }
+        catch (Exception ex)
+        {
+            Log($"BuildInspectedFileSummary failed for '{tr.FilePath}': {ex.Message}", isRun: IsLogEnabled);
+        }
+        return $"Eksik · {tr.FormattedDuration}";
     }
 
     void OpenTrackInspector(TrackItem track)
     {
         InspectedTrack = track;
+        InspectedFileSummary = BuildInspectedFileSummary(track);
         InspectedGuidDiag = TrackIdentityService.InspectFileGuidStatus(track.FilePath);
         InspectedCoverDataUri = TrackArtService.ExtractArtDataUri(track.FilePath);
     }
@@ -995,6 +1012,7 @@ public partial class Home
     void CloseTrackInspector()
     {
         InspectedTrack = null;
+        InspectedFileSummary = string.Empty;
         InspectedGuidDiag = null;
         InspectedCoverDataUri = null;
     }
@@ -1025,13 +1043,15 @@ public partial class Home
             string.Equals(AudioEngine.CurrentTrack.FilePath, InspectedTrack.FilePath, StringComparison.OrdinalIgnoreCase);
         string? g = TrackIdentityService.EnsureTrackGuid(InspectedTrack, writeCommentTag: !isPlayingNow);
         InspectedGuidDiag = TrackIdentityService.InspectFileGuidStatus(InspectedTrack.FilePath);
-        ShowToast(!string.IsNullOrEmpty(g) ? $"GUID doğrulandı: ⧇{g[..8]}…" : "GUID damgalanamadı");
+        string shortGuid = !string.IsNullOrEmpty(g) ? (g.Length > 8 ? g[..8] : g) : string.Empty;
+        ShowToast(shortGuid.Length > 0 ? $"GUID doğrulandı: ⧇{shortGuid}…" : "GUID damgalanamadı");
     }
 
     void RefreshInspectedTrackMetadata()
     {
         if (InspectedTrack is not { } tr || !File.Exists(tr.FilePath)) { ShowToast("Dosya diskte bulunamadı"); return; }
         bool updated = PlaylistService.RefreshSingleTrackMetadata(tr);
+        InspectedFileSummary = BuildInspectedFileSummary(tr);
         InspectedGuidDiag = TrackIdentityService.InspectFileGuidStatus(tr.FilePath);
         ShowToast(updated ? "Dosya etiketleri ve süre yenilendi" : "Yeni etiket bilgisi bulunamadı");
         StateHasChanged();
