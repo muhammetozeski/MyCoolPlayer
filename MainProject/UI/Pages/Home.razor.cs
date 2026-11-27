@@ -1098,6 +1098,12 @@ public partial class Home
             }));
         }
         items.Add(ContextMenuItem.Cmd("Çoklu Listedeki Ortak Parçalar", CreateCrossPlaylistDuplicatesFromMenu));
+        items.Add(ContextMenuItem.Cmd("Yalnızca Bu Listedeki Özel Parçalar", () =>
+        {
+            var ex = PlaylistService.CreateExclusiveTracksPlaylist(pl);
+            if (ex is not null) { PlaylistService.SetActivePlaylist(ex); ShowToast($"'{ex.Name}' oluşturuldu ({ex.Tracks.Count} parça)"); }
+            else ShowToast("Yalnızca bu listede olan parça bulunamadı");
+        }, disabled: PlaylistService.Playlists.Count < 2 || pl.Tracks.Count == 0));
         items.Add(ContextMenuItem.Sep());
         items.Add(ContextMenuItem.Section("Playlistleri Sırala"));
         items.Add(ContextMenuItem.Cmd("Kısayol [1–9] Üstte", () => { PlaylistService.SortPlaylists("hotkey"); ShowToast("Playlistler kısayol sırasına dizildi"); }));
@@ -1188,7 +1194,8 @@ public partial class Home
             ContextMenuItem.Cmd("Başa Sar (00:00)", () => AudioEngine.Seek(TimeSpan.Zero), "0", disabled: !AudioEngine.CanSeek),
             ContextMenuItem.Cmd("%25 Konuma Atla", () => { AudioEngine.SeekNormalized(0.25); ShowToast($"Konum: {TrackItem.FormatTime(AudioEngine.Position)} (%25)"); }, disabled: !AudioEngine.CanSeek || AudioEngine.Duration <= TimeSpan.Zero),
             ContextMenuItem.Cmd("%50 Ortaya Atla", () => { AudioEngine.SeekNormalized(0.50); ShowToast($"Konum: {TrackItem.FormatTime(AudioEngine.Position)} (%50)"); }, disabled: !AudioEngine.CanSeek || AudioEngine.Duration <= TimeSpan.Zero),
-            ContextMenuItem.Cmd("%75 Konuma Atla", () => { AudioEngine.SeekNormalized(0.75); ShowToast($"Konum: {TrackItem.FormatTime(AudioEngine.Position)} (%75)"); }, disabled: !AudioEngine.CanSeek || AudioEngine.Duration <= TimeSpan.Zero)
+            ContextMenuItem.Cmd("%75 Konuma Atla", () => { AudioEngine.SeekNormalized(0.75); ShowToast($"Konum: {TrackItem.FormatTime(AudioEngine.Position)} (%75)"); }, disabled: !AudioEngine.CanSeek || AudioEngine.Duration <= TimeSpan.Zero),
+            ContextMenuItem.Cmd("Rastgele Bir Konuma Zıpla (%10–%85)", SeekRandomPosition, disabled: !AudioEngine.CanSeek || AudioEngine.Duration <= TimeSpan.FromSeconds(4))
         ];
 
         if (AudioEngine.LoopA is not null || AudioEngine.LoopB is not null)
@@ -1697,6 +1704,7 @@ public partial class Home
             new("KOMUT", "Her Zaman Üstte Aç / Kapat (Alt+A)", IsAlwaysOnTop ? "Açık" : "Kapalı", () => { ToggleAlwaysOnTop(); return Task.CompletedTask; }),
             new("KOMUT", "Pencere Opaklığını Döngüle (Alt+O)", $"Aktif: %{AppSettings.WindowOpacity.Value} (%100 → %90 → %80)", () => { CycleWindowOpacity(); return Task.CompletedTask; }),
             new("KOMUT", "Rastgele Keşif Çal (R)", "Koleksiyondan rastgele bir parçaya zıpla", PlayRandomDiscoveryAsync),
+            new("KOMUT", "Parça İçinde Rastgele Bir Konuma Zıpla", "Çalan parçanın %10–%85 arasında rastgele bir saniyesine atla", () => { SeekRandomPosition(); return Task.CompletedTask; }),
             new("KOMUT", "Aktif Listeden Rastgele 15 Parçalık Mini Liste", "Aktif playlistten rastgele en fazla 15 parçalık yeni seçki oluştur", () => { if (ActivePlaylist is { } ap && PlaylistService.CreateRandomSamplePlaylist(ap, 15) is { } s) { PlaylistService.SetActivePlaylist(s); ShowToast($"'{s.Name}' oluşturuldu ({s.Tracks.Count} parça)"); } return Task.CompletedTask; }),
             new("KOMUT", "Parça Sonu Sessizliği Atla", AppSettings.SkipSilenceEnabled.Value ? "Açık (kapatmak için seç)" : "Kapalı (açmak için seç)", () => { ToggleSkipSilence(); return Task.CompletedTask; }),
             new("KOMUT", Strings.FindUncategorizedLabel, "Hiçbir playlistte olmayan parçaları topla", FindUncategorizedInFolderAsync),
@@ -3831,6 +3839,14 @@ public partial class Home
         if (AudioEngine.CanSeek) AudioEngine.Seek(TimeSpan.Zero);
         if (!AudioEngine.IsPlaying) TogglePlayPause();
         ShowToast("Baştan başlatıldı (00:00)");
+    }
+
+    void SeekRandomPosition()
+    {
+        if (!AudioEngine.CanSeek || AudioEngine.Duration <= TimeSpan.FromSeconds(4)) return;
+        double ratio = 0.10 + Random.Shared.NextDouble() * 0.75;
+        AudioEngine.SeekNormalized(ratio);
+        ShowToast($"Rastgele konum: {TrackItem.FormatTime(AudioEngine.Position)} (%{(int)Math.Round(ratio * 100)})");
     }
 
     void CreatePlaylistFromHistory()

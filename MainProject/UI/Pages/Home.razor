@@ -1536,8 +1536,12 @@
                                 @if (MathF.Abs(track.GainDb) >= 0.1f)
                                 {
                                     <button type="button" class="mcp-rating-tag clickable"
-                                            title="Parça ses telafisi · Tıkla: İncele · Shift+Tık: Telafili parçaları süz (has:gain)"
+                                            title="Parça ses telafisi · Sol Tık: İncele · Shift+Tık: has:gain süz · Tekerlek: ±0.5 dB · Orta Tık: 0 dB"
                                             @onclick:stopPropagation="true"
+                                            @onwheel="@(e => OnInspectorGainWheel(e, track))"
+                                            @onwheel:preventDefault="true"
+                                            @onwheel:stopPropagation="true"
+                                            @onmouseup="@(e => { if (e.Button == 1) SetTrackGainDb(track, 0f); })"
                                             @onclick="@(e => OnGainBadgeClick(e, track))">@($"{track.GainDb:+0.#;-0.#;0}dB")</button>
                                 }
                                 @if (track.Bookmarks.Count > 0)

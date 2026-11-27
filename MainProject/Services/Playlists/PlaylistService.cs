@@ -1147,6 +1147,28 @@ public static class PlaylistService
         return CreatePlaylistFromTracks("Tüm Koleksiyon (Birleşik)", all);
     }
 
+    /// <summary>Creates a new playlist containing tracks that exist ONLY in <paramref name="source"/> and in no other playlist.</summary>
+    public static PlaylistDocument? CreateExclusiveTracksPlaylist(PlaylistDocument source)
+    {
+        if (source.Tracks.Count == 0 || _playlists.Count < 2) return null;
+        HashSet<string> otherPaths = new(StringComparer.OrdinalIgnoreCase);
+        HashSet<string> otherGuids = new(StringComparer.OrdinalIgnoreCase);
+        foreach (var pl in _playlists)
+        {
+            if (ReferenceEquals(pl, source)) continue;
+            foreach (var t in pl.Tracks)
+            {
+                otherPaths.Add(t.FilePath);
+                if (!string.IsNullOrWhiteSpace(t.TrackGuid)) otherGuids.Add(t.TrackGuid);
+            }
+        }
+        var exclusive = source.Tracks.Where(t =>
+            !otherPaths.Contains(t.FilePath) &&
+            (string.IsNullOrWhiteSpace(t.TrackGuid) || !otherGuids.Contains(t.TrackGuid))).ToList();
+        if (exclusive.Count == 0) return null;
+        return CreatePlaylistFromTracks($"{source.Name} (Yalnızca Burada)", exclusive);
+    }
+
     /// <summary>Removes tracks from <paramref name="target"/> that already exist (by path or GUID) in <paramref name="toExclude"/>.</summary>
     public static int SubtractPlaylist(PlaylistDocument target, PlaylistDocument toExclude)
     {
