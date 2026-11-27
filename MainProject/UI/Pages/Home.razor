@@ -122,10 +122,13 @@
                       @onpointerdown:stopPropagation="true"
                       @ondblclick:stopPropagation="true"
                       @ondblclick="@(() => StartRenamePlaylist(ActivePlaylist))">@ActivePlaylist.Name</span>
-                <button type="button" class="mcp-hdr-pill clickable" title="@BuildFilteredHeaderTooltip()"
+                <button type="button" class="mcp-hdr-pill clickable" title="@($"{BuildFilteredHeaderTooltip()} · Sağ Tık: İstatistik özetini kopyala")"
                         @onpointerdown:stopPropagation="true"
                         @onclick:stopPropagation="true"
-                        @onclick="@(() => OpenPlaylistStatsModal(ActivePlaylist))">@FilteredTracks.Count@(FormatFilteredTotalDuration() is { Length: > 0 } totDur ? $" · {totDur}" : "")</button>
+                        @onclick="@(() => OpenPlaylistStatsModal(ActivePlaylist))"
+                        @oncontextmenu:preventDefault="true"
+                        @oncontextmenu:stopPropagation="true"
+                        @oncontextmenu="@(() => CopyPlaylistStatsSummary(ActivePlaylist))">@FilteredTracks.Count@(FormatFilteredTotalDuration() is { Length: > 0 } totDur ? $" · {totDur}" : "")</button>
                 @if (ActivePlaylist.MissingCount > 0 && !OnlyMissingFilter)
                 {
                     <button type="button" class="mcp-filter-chip" title="Sol Tık: Yalnızca eksik parçaları göster · Sağ Tık: GUID ile onar"
@@ -388,6 +391,8 @@
                     OnClick="@(() => { AudioEngine.EnqueueUpNextRange(spl.Tracks); ClosePlaylistStatsModal(); ShowToast($"'{spl.Name}' ({spl.Tracks.Count} parça) kuyruğa eklendi"); })">Kuyruğa Ekle</CoreButton>
         <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(spl.Tracks.Count == 0)"
                     OnClick="@(() => CopyTrackPathsToClipboard(spl.Tracks))">Yolları Kopyala</CoreButton>
+        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(spl.Tracks.Count == 0)"
+                    OnClick="@(() => CopyPlaylistStatsSummary(spl))">Özeti Kopyala</CoreButton>
         <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn"
                     OnClick="@(() => { WindowHostBridge.CopyTextToClipboard?.Invoke(PlaylistService.FormatPlaylistAsMarkdown(spl)); ShowToast($"'{spl.Name}' Markdown olarak kopyalandı"); })">Markdown Kopyala</CoreButton>
         <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="ClosePlaylistStatsModal">@Strings.Ok</CoreButton>
@@ -1144,6 +1149,7 @@
             <div class="mcp-seek-row"
                  @onwheel="OnSeekWheel"
                  @onwheel:preventDefault="true"
+                 @onmouseup="OnSeekAuxClick"
                  @oncontextmenu:preventDefault="true"
                  @oncontextmenu:stopPropagation="true"
                  @oncontextmenu="OpenSeekContextMenu">

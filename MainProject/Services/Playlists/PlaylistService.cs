@@ -806,6 +806,8 @@ public static class PlaylistService
             "no-artist" => ("Sanatçısız Parçalar", allUnique.Where(t => string.IsNullOrWhiteSpace(t.Artist) && !t.IsMissing).OrderBy(t => t.DisplayTitle).ToList()),
             "all-missing" => ("Tüm Eksik Parçalar", allUnique.Where(t => t.IsMissing).OrderBy(t => t.DisplayTitle).ToList()),
             "unique-only" => ("Yalnızca Tek Listedekiler", allUnique.Where(t => !t.IsMissing && plCount.GetValueOrDefault(!string.IsNullOrWhiteSpace(t.TrackGuid) ? t.TrackGuid : t.FilePath) == 1).OrderBy(t => t.DisplayTitle).ToList()),
+            "high-gain" => ("Yüksek Telafililer (≥3 dB)", allUnique.Where(t => MathF.Abs(t.GainDb) >= 3.0f && !t.IsMissing).OrderByDescending(t => MathF.Abs(t.GainDb)).ToList()),
+            "console-chip" => ("Konsol & Chiptune Seçkisi", allUnique.Where(t => t.Category == AudioFormatCategory.Console && !t.IsMissing).OrderBy(t => t.DisplayTitle).ToList()),
             _ => ("Akıllı Seçki", [])
         };
 
@@ -2030,6 +2032,38 @@ public static class PlaylistService
         };
         File.WriteAllText(targetPath, System.Text.Json.JsonSerializer.Serialize(payload, opts), new UTF8Encoding(false));
         return playlist.Tracks.Count;
+    }
+
+    /// <summary>Formats a concise plain-text statistics report for clipboard sharing.</summary>
+    public static string FormatPlaylistStatsSummary(PlaylistDocument playlist)
+    {
+        int total = playlist.Tracks.Count;
+        int missing = playlist.MissingCount;
+        int existing = Math.Max(0, total - missing);
+        int guidCount = playlist.Tracks.Count(t => !string.IsNullOrWhiteSpace(t.TrackGuid));
+        int rated = playlist.Tracks.Count(t => t.Rating > 0);
+        int totalPlays = playlist.Tracks.Sum(t => t.PlayCount);
+        double totalSec = playlist.Tracks.Where(t => t.DurationSeconds > 0).Sum(t => t.DurationSeconds);
+        TimeSpan ts = TimeSpan.FromSeconds(totalSec);
+        string dur = ts.TotalHours >= 1 ? ts.ToString(@"hh\:mm\:ss") : ts.ToString(@"mm\:ss");
+        int guidPct = total > 0 ? (int)Math.Round(guidCount * 100.0 / total) : 0;
+
+        var sb = new StringBuilder();
+        sb.AppendLine($"Playlist: {playlist.Name}");
+        sb.AppendLine($"Parça: {total} (Mevcut: {existing}, Eksik: {missing}) · Toplam Süre: {dur}");
+        sb.AppendLine($"GUID Damgalı: {guidCount}/{total} (%{guidPct}) · Toplam Çalma: {totalPlays} · Puanlı: {rated}");
+        var fmts = playlist.Tracks
+            .GroupBy(t => t.FormatBadge, StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(g => g.Count())
+            .Take(5)
+            .Select(g => $"{g.Key} ({g.Count()})")
+            .ToList();
+        if (fmts.Count > 0)
+            sb.AppendLine($"Formatlar: {string.Join(", ", fmts)}");
+        var topPlayed = playlist.Tracks.Where(t => t.PlayCount > 0).OrderByDescending(t => t.PlayCount).Take(3).ToList();
+        if (topPlayed.Count > 0)
+            sb.AppendLine($"En Çok Dinlenenler: {string.Join(" | ", topPlayed.Select(t => $"{t.DisplayTitle} ({t.PlayCount}×)"))}");
+        return sb.ToString().TrimEnd();
     }
 
     public static string FormatPlaylistAsMarkdown(PlaylistDocument playlist)

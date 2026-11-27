@@ -1061,6 +1061,8 @@ public partial class Home
         items.Add(ContextMenuItem.Cmd("Sanatçısız Parçalar", () => CreateSmartPlaylistFromMenu("no-artist")));
         items.Add(ContextMenuItem.Cmd("Yalnızca Tek Listedekiler", () => CreateSmartPlaylistFromMenu("unique-only")));
         items.Add(ContextMenuItem.Cmd("Tüm Eksik Parçalar", () => CreateSmartPlaylistFromMenu("all-missing")));
+        items.Add(ContextMenuItem.Cmd("Yüksek Telafililer (≥3 dB)", () => CreateSmartPlaylistFromMenu("high-gain")));
+        items.Add(ContextMenuItem.Cmd("Konsol & Chiptune Seçkisi", () => CreateSmartPlaylistFromMenu("console-chip")));
         if (pl.Tracks.Select(t => t.Category).Distinct().Count() >= 2)
         {
             items.Add(ContextMenuItem.Cmd("Kategorilere Göre Alt-Listelere Böl", () =>
@@ -1726,6 +1728,9 @@ public partial class Home
             new("KOMUT", "Sanatçısız Parçalar", "Sanatçı etiketi boş olan parçaları düzenleme listesinde topla", () => { CreateSmartPlaylistFromMenu("no-artist"); return Task.CompletedTask; }),
             new("KOMUT", "Yalnızca Tek Listedekiler", "Sadece tek bir playlistte bulunan benzersiz parçaları topla", () => { CreateSmartPlaylistFromMenu("unique-only"); return Task.CompletedTask; }),
             new("KOMUT", "Tüm Eksik Parçalar", "Tüm playlistlerdeki diskte bulunamayan parçaları onarım listesinde topla", () => { CreateSmartPlaylistFromMenu("all-missing"); return Task.CompletedTask; }),
+            new("KOMUT", "Yüksek Telafililer (≥3 dB)", "Mutlak ses telafisi 3 dB ve üzeri olan parçaları topla", () => { CreateSmartPlaylistFromMenu("high-gain"); return Task.CompletedTask; }),
+            new("KOMUT", "Konsol & Chiptune Seçkisi", "Tüm SPC/NSF/GBS/VGM/SID konsol müziklerini topla", () => { CreateSmartPlaylistFromMenu("console-chip"); return Task.CompletedTask; }),
+            new("KOMUT", "Aktif Playlist İstatistik Özetini Kopyala", "Parça, süre, GUID kapsamı, format dağılımı ve top-3 özetini panoya al", () => { if (ActivePlaylist is { } ap) CopyPlaylistStatsSummary(ap); return Task.CompletedTask; }),
             new("KOMUT", "EQ Ayarını Panoya Kopyala", "10-band EQ, Preamp, Denge ve Genişliği MCP-EQ olarak kopyala", () => { CopyEqToClipboard(); return Task.CompletedTask; }),
             new("KOMUT", "Panodan EQ Yapıştır", "Panodaki MCP-EQ:... ayarını canlı uygula", PasteEqFromClipboardAsync),
             new("KOMUT", "EQ Otomatik Headroom (Clipping Önle)", "En yüksek EQ bandına göre Preamp'ı otomatik dengele", () => { ApplyEqAutoHeadroom(); return Task.CompletedTask; }),
@@ -2543,6 +2548,28 @@ public partial class Home
         double step = e.ShiftKey ? 1.0 : 5.0;
         double deltaSec = e.DeltaY < 0 ? step : -step;
         AudioEngine.Seek(AudioEngine.Position + TimeSpan.FromSeconds(deltaSec));
+    }
+
+    void OnSeekAuxClick(MouseEventArgs e)
+    {
+        if (e.Button != 1 || !AudioEngine.CanSeek || AudioEngine.Duration <= TimeSpan.Zero) return;
+        if (e.ShiftKey)
+        {
+            AudioEngine.Seek(TimeSpan.FromSeconds(AudioEngine.Duration.TotalSeconds * 0.5));
+            ShowToast("Parça ortasına (%50) atlandı");
+        }
+        else
+        {
+            AudioEngine.Seek(TimeSpan.Zero);
+            ShowToast("Başa sarıldı (00:00)");
+        }
+    }
+
+    void CopyPlaylistStatsSummary(PlaylistDocument? pl)
+    {
+        if (pl is null) return;
+        WindowHostBridge.CopyTextToClipboard?.Invoke(PlaylistService.FormatPlaylistStatsSummary(pl));
+        ShowToast($"'{pl.Name}' istatistik özeti panoya kopyalandı");
     }
 
     async Task CycleNextVisualizerModeAsync()
