@@ -28,16 +28,12 @@ public partial class Home
     const bool IsLogEnabled = true;
     const string WindowDialogPanelClass = "WindowDialogPanel";
     const string WindowDialogScrollClass = "WindowDialogScroll";
-    const string ChipLabCanvasToolbarClass = "ChipLabCanvasToolbar";
-    const string ChipLabModeGroupClass = "ChipLabModeGroup";
-    const string ChipLabModeButtonClass = "ChipLabModeButton";
-    const string ChipLabVariantButtonClass = "ChipLabVariantButton";
-    const string ChipLabModeButtonActiveClass = "ChipLabModeButtonActive";
-    const string ChipLabCanvasHintClass = "ChipLabCanvasHint";
-    const string ChipLabCanvasStageClass = "ChipLabCanvasStage";
-    const string ChipLabCanvasElementClass = "ChipLabCanvasElement";
+    const string PlayerPassportGroupClass = "PlayerPassportGroup";
+    const string PlayerPassportPillClass = "PlayerPassportPill";
+    const string PlayerChipBadgeClass = "PlayerChipBadge";
     const int ScopeSampleWindow = 512;
     readonly record struct IndexedTrack(int Index, TrackItem Track);
+    sealed record PlayerPassportState(string? PassportLabel, string? ChipBadgeLabel);
 
     sealed class ContextMenuState
     {
@@ -86,18 +82,11 @@ public partial class Home
         ("corrscope", static () => Strings.VizCorrscope)
     ];
 
-    static readonly (string Id, Func<string> Label)[] ChipLabCanvasModes =
-    [
-        ("phase-attractor", static () => Strings.VizPhaseAttractor),
-        ("polar-wave", static () => Strings.VizPolarWave),
-        ("corrscope", static () => Strings.VizCorrscope)
-    ];
-
     static readonly (string Id, Func<string> Label)[] ChipLabPhaseVariants =
     [
-        ("delay", static () => Strings.VizPhaseModeDelay),
-        ("derivative", static () => Strings.VizPhaseModeDerivative),
-        ("stereo-xy", static () => Strings.VizPhaseModeStereoXy)
+        (StudioMathCanvas.VariantDelay, static () => Strings.VizPhaseModeDelay),
+        (StudioMathCanvas.VariantDerivative, static () => Strings.VizPhaseModeDerivative),
+        (StudioMathCanvas.VariantStereoXy, static () => Strings.VizPhaseModeStereoXy)
     ];
 
     PlaylistDocument? ActivePlaylist => PlaylistService.ActivePlaylist ?? PlaylistService.Playlists.FirstOrDefault();
@@ -176,24 +165,27 @@ public partial class Home
     CancellationTokenSource? _loopCts;
     Task? _loopTask;
     CoreCanvas? VisualizerCanvas;
-    CoreCanvas? ChipLabCanvas;
+    ChipLabPanel? _chipLabPanel;
     StudioSearchBox? TracksSearchBox;
     object VisualizerThemeConfig = new();
     bool _disposed;
     int _artExtractVersion;
 
     CulturePanelViewModel? CurrentCultureModel { get; set; }
+    PlayerPassportState? CurrentPlayerPassport { get; set; }
     LoopPolicyConfig CurrentLoopPolicy { get; set; } = AudioEngine.BuildLoopPolicyFromSettings();
     AudioEngine.LoopPolicyStateSnapshot? CurrentLoopState { get; set; }
     string _cultureModelCacheKey = string.Empty;
+    string _playerPassportCacheKey = string.Empty;
 
     IReadOnlyList<HardwareOptionSpec> LiveHardwareOptions { get; set; } = [];
+    IReadOnlyList<HardwarePresetSpec> _chipLabPresets = [];
     IReadOnlyList<ChipChannelInfo> LiveChipChannels { get; set; } = [];
     int LiveActiveVoiceCount { get; set; }
     MathWaveTelemetrySnapshot? LiveMathTelemetry { get; set; }
-    string SelectedChipLabCanvasMode { get; set; } = "phase-attractor";
-    string SelectedChipLabPhaseVariant { get; set; } = "delay";
-    string PlayerPhaseVariant { get; set; } = "delay";
+    string SelectedChipLabCanvasMode { get; set; } = StudioMathCanvas.ModePhaseAttractor;
+    string SelectedChipLabPhaseVariant { get; set; } = StudioMathCanvas.VariantDelay;
+    string PlayerPhaseVariant { get; set; } = StudioMathCanvas.VariantDelay;
     string _chipLabOptionsCacheKey = string.Empty;
     bool _playerHadPerChannelScope;
     bool _chipLabHadPerChannelScope;
@@ -236,6 +228,7 @@ public partial class Home
             DialogWindowState.ToastRequested += HandleToastRequested;
             ProcessStartupCommandLineArgs();
             CurrentLoopState = AudioEngine.GetLoopPolicyState();
+            RefreshPlayerPassportState(forceRebuild: true);
         }
 
         if (ActivePanelId == LayoutService.PanelTracker)
@@ -341,15 +334,15 @@ public partial class Home
                     bool shouldDraw = AppSettings.VisualizerFps.Value > 30 || (tick % 2 == 0);
                     if (shouldDraw && !WindowHostBridge.IsPlayerShadeMode && VisualizerCanvas is { IsReady: true } canvas)
                     {
-                        if (string.Equals(SelectedVisualizerMode, "corrscope", StringComparison.OrdinalIgnoreCase))
+                        if (string.Equals(SelectedVisualizerMode, StudioMathCanvas.ModeCorrscope, StringComparison.OrdinalIgnoreCase))
                         {
-                            await PushCorrscopeOrMasterFrameAsync(canvas, isChipLab: false, ct);
+                            await PushCorrscopeOrMasterFrameAsync(canvas.RenderChannelScopeAsync, canvas.RenderFrameAsync, isChipLab: false, ct);
                         }
                         else
                         {
                             _playerHadPerChannelScope = false;
-                            bool includeStereo = string.Equals(SelectedVisualizerMode, "phase-attractor", StringComparison.OrdinalIgnoreCase)
-                                && string.Equals(PlayerPhaseVariant, "stereo-xy", StringComparison.OrdinalIgnoreCase);
+                            bool includeStereo = string.Equals(SelectedVisualizerMode, StudioMathCanvas.ModePhaseAttractor, StringComparison.OrdinalIgnoreCase)
+                                && string.Equals(PlayerPhaseVariant, StudioMathCanvas.VariantStereoXy, StringComparison.OrdinalIgnoreCase);
                             var frame = AudioEngine.Spectrum.CaptureFrame(VisualizerSensitivity, AudioEngine.IsPlaying, includeStereoPhase: includeStereo);
                             await canvas.RenderFrameAsync(frame, ct);
                         }
@@ -367,17 +360,17 @@ public partial class Home
                     if (tick % 2 == 0)
                         RefreshChipLabState();
 
-                    if (ChipLabCanvas is { IsReady: true } labCanvas)
+                    if (_chipLabPanel?.MathCanvas is { IsReady: true } labCanvas)
                     {
-                        if (string.Equals(SelectedChipLabCanvasMode, "corrscope", StringComparison.OrdinalIgnoreCase))
+                        if (string.Equals(SelectedChipLabCanvasMode, StudioMathCanvas.ModeCorrscope, StringComparison.OrdinalIgnoreCase))
                         {
-                            await PushCorrscopeOrMasterFrameAsync(labCanvas, isChipLab: true, ct);
+                            await PushCorrscopeOrMasterFrameAsync(labCanvas.RenderChannelScopeAsync, labCanvas.RenderFrameAsync, isChipLab: true, ct);
                         }
                         else
                         {
                             _chipLabHadPerChannelScope = false;
-                            bool includeStereo = string.Equals(SelectedChipLabCanvasMode, "phase-attractor", StringComparison.OrdinalIgnoreCase)
-                                && string.Equals(SelectedChipLabPhaseVariant, "stereo-xy", StringComparison.OrdinalIgnoreCase);
+                            bool includeStereo = string.Equals(SelectedChipLabCanvasMode, StudioMathCanvas.ModePhaseAttractor, StringComparison.OrdinalIgnoreCase)
+                                && string.Equals(SelectedChipLabPhaseVariant, StudioMathCanvas.VariantStereoXy, StringComparison.OrdinalIgnoreCase);
                             var frame = AudioEngine.Spectrum.CaptureFrame(VisualizerSensitivity, AudioEngine.IsPlaying, includeStereoPhase: includeStereo);
                             await labCanvas.RenderFrameAsync(frame, ct);
                         }
@@ -509,6 +502,7 @@ public partial class Home
     };
 
     static bool IsWindowOpen(string panelId) => WindowHostBridge.IsPanelWindowOpen?.Invoke(panelId) ?? false;
+    static void OpenPanel(string panelId) => WindowHostBridge.OpenPanelWindow?.Invoke(panelId);
     void ToggleWindow(string panelId) => WindowHostBridge.TogglePanelWindow?.Invoke(panelId);
     static void ToggleEphemeralWindow(string panelId, Action openAction)
     {
@@ -909,11 +903,18 @@ public partial class Home
     {
         DisplayPosition = AudioEngine.Position;
         if (ActivePanelId == LayoutService.PanelPlayer)
+        {
             CurrentLoopState = AudioEngine.GetLoopPolicyState();
+            RefreshPlayerPassportState(forceRebuild: false);
+        }
         else if (ActivePanelId == LayoutService.PanelCulture)
+        {
             RefreshCultureState(forceRebuild: false);
+        }
         else if (ActivePanelId == LayoutService.PanelChipLab)
+        {
             RefreshChipLabState(forceOptions: true);
+        }
         SyncTaskbarIndicator();
         StateHasChanged();
     });
@@ -923,8 +924,12 @@ public partial class Home
     void HandleOpenWindowsChanged() => SafeUiInvoke(StateHasChanged);
     void HandleLanguageChanged() => SafeUiInvoke(() =>
     {
-        if (ActivePanelId == LayoutService.PanelCulture)
+        if (ActivePanelId == LayoutService.PanelPlayer)
+            RefreshPlayerPassportState(forceRebuild: true);
+        else if (ActivePanelId == LayoutService.PanelCulture)
             RefreshCultureState(forceRebuild: true);
+        else if (ActivePanelId == LayoutService.PanelChipLab)
+            RefreshChipLabState(forceOptions: true);
         StateHasChanged();
     });
     void HandleAppEvent(string name, object? _)
@@ -934,6 +939,8 @@ public partial class Home
             SafeUiInvoke(() =>
             {
                 VisualizerThemeConfig = BuildJsTheme();
+                if (ActivePanelId == LayoutService.PanelChipLab && _chipLabPanel?.MathCanvas is { IsReady: true } labCanvas)
+                    _ = labCanvas.SetConfigAsync(SelectedChipLabCanvasMode, VisualizerThemeConfig, default, SelectedChipLabPhaseVariant);
                 StateHasChanged();
             });
         }
@@ -943,7 +950,9 @@ public partial class Home
             {
                 CurrentLoopPolicy = AudioEngine.BuildLoopPolicyFromSettings();
                 CurrentLoopState = AudioEngine.GetLoopPolicyState();
-                if (ActivePanelId == LayoutService.PanelCulture)
+                if (ActivePanelId == LayoutService.PanelPlayer)
+                    RefreshPlayerPassportState(forceRebuild: false);
+                else if (ActivePanelId == LayoutService.PanelCulture)
                     RefreshCultureState(forceRebuild: false);
                 StateHasChanged();
             });

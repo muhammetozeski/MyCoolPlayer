@@ -1039,10 +1039,119 @@ public partial class Home
     #endregion
 
     #region Culture, Loop Policy & Chip/Math Wave Lab
+    const double PassportCompressionRatioThreshold = 1.05;
+    const int DefaultPcmBytesPerSecond = 48000 * 2 * 2;
+
+    /// <summary>Refreshes the cached Player Format Passport pill and Chip Lab badge without redundant per-frame lookups.</summary>
+    /// <param name="forceRebuild">True to bypass the track/decoder cache key and rebuild immediately.</param>
+    void RefreshPlayerPassportState(bool forceRebuild = false)
+    {
+        TrackItem? cur = AudioEngine.CurrentTrack;
+        string cacheKey = $"{cur?.FilePath ?? string.Empty}|{AudioEngine.CurrentSubsong}|{AudioEngine.ActiveDecoderName}|{AudioEngine.IsLoading}|{LocManager.Current}|{(int)AudioEngine.Duration.TotalSeconds}";
+        if (!forceRebuild && string.Equals(_playerPassportCacheKey, cacheKey, StringComparison.Ordinal))
+            return;
+
+        _playerPassportCacheKey = cacheKey;
+        if (cur is null)
+        {
+            CurrentPlayerPassport = null;
+            return;
+        }
+
+        RichCultureSnapshot? live = AudioEngine.GetRichCultureMetadata();
+        string ext = cur.Extension ?? string.Empty;
+        FormatCultureEntry? encyclopedia = !string.IsNullOrWhiteSpace(live?.FormatKey)
+            ? FormatCultureCatalog.GetByFormatKey(live.FormatKey) ?? FormatCultureCatalog.GetByExtension(ext)
+            : FormatCultureCatalog.GetByExtension(ext);
+
+        string? passportLabel = null;
+        if (encyclopedia is not null || live is not null)
+        {
+            string formatLabel = !string.IsNullOrWhiteSpace(cur.FormatBadge)
+                ? cur.FormatBadge.Trim().ToUpperInvariant()
+                : (!string.IsNullOrWhiteSpace(live?.FormatKey)
+                    ? live.FormatKey.Trim().ToUpperInvariant()
+                    : (encyclopedia?.FormatKey.ToUpperInvariant() ?? string.Empty));
+            string eraYear = ExtractCompactEraYear(encyclopedia?.EraYear);
+            CompressionMiracleSummary? compression = BuildQuickCompressionSummary(cur, live, AudioEngine.Duration);
+            string ratioPart = compression is { Ratio: >= PassportCompressionRatioThreshold }
+                ? FormatCompactCompressionRatio(compression.Ratio)
+                : string.Empty;
+
+            List<string> parts = [];
+            if (!string.IsNullOrEmpty(formatLabel)) parts.Add(formatLabel);
+            if (!string.IsNullOrEmpty(eraYear)) parts.Add(eraYear);
+            if (!string.IsNullOrEmpty(ratioPart)) parts.Add(ratioPart);
+            if (parts.Count > 0)
+                passportLabel = string.Join(" · ", parts);
+        }
+
+        int chipChannelCount = AudioEngine.GetChipChannels().Count;
+        int hardwareOptionCount = AudioEngine.GetHardwareOptions().Count;
+        bool hasMathTelemetry = AudioEngine.GetMathWaveTelemetry() is not null;
+        string? chipBadgeLabel = null;
+        if (chipChannelCount > 0 || hardwareOptionCount > 0 || hasMathTelemetry)
+        {
+            int activeChannels = chipChannelCount > 0 ? chipChannelCount : AudioEngine.ActiveChipVoiceCount;
+            chipBadgeLabel = activeChannels > 0 ? $"{activeChannels} CH" : "LAB";
+        }
+
+        CurrentPlayerPassport = passportLabel is not null || chipBadgeLabel is not null
+            ? new PlayerPassportState(passportLabel, chipBadgeLabel)
+            : null;
+    }
+
+    /// <summary>Computes a compression ratio summary for the active track without reading sibling NFO files.</summary>
+    /// <param name="track">Active track item.</param>
+    /// <param name="liveMetadata">Optional live metadata snapshot from the active decoder.</param>
+    /// <param name="duration">Reported track duration.</param>
+    /// <returns>Computed compression summary, or null when file size cannot be determined.</returns>
+    static CompressionMiracleSummary? BuildQuickCompressionSummary(TrackItem track, RichCultureSnapshot? liveMetadata, TimeSpan duration)
+    {
+        if (liveMetadata?.Compression is { } liveStats)
+            return FormatCultureCatalog.BuildCompressionMiracle(liveStats);
+
+        long fileBytes = liveMetadata is { OriginalFileBytes: > 0 }
+            ? liveMetadata.OriginalFileBytes
+            : TrackSearchService.TryGetFileSize(track);
+        if (fileBytes <= 0)
+            return null;
+
+        int pcmRate = liveMetadata is { DecodedPcmBytesPerSecond: > 0 }
+            ? liveMetadata.DecodedPcmBytesPerSecond
+            : DefaultPcmBytesPerSecond;
+        return FormatCultureCatalog.BuildCompressionMiracle(new CompressionStats(fileBytes, fileBytes, duration, pcmRate));
+    }
+
+    /// <summary>Trims parenthetical notes from a format era string so the compact Player passport pill stays crisp.</summary>
+    /// <param name="eraYear">Raw encyclopedia era string (for example <c>1995 (Chip: 1985)</c>).</param>
+    /// <returns>Compact era text or empty string.</returns>
+    static string ExtractCompactEraYear(string? eraYear)
+    {
+        if (string.IsNullOrWhiteSpace(eraYear))
+            return string.Empty;
+
+        string trimmed = eraYear.Trim();
+        int parenIndex = trimmed.IndexOf(" (", StringComparison.Ordinal);
+        return parenIndex > 0 ? trimmed[..parenIndex].TrimEnd() : trimmed;
+    }
+
+    /// <summary>Formats a compression ratio into a compact badge string such as <c>613×</c> or <c>12.5×</c>.</summary>
+    /// <param name="ratio">Compression ratio greater than or equal to 1.05.</param>
+    /// <returns>Formatted ratio string with multiplication sign.</returns>
+    static string FormatCompactCompressionRatio(double ratio)
+        => ratio >= 100.0
+            ? $"{Math.Round(ratio).ToString("0", CultureInfo.InvariantCulture)}×"
+            : $"{ratio.ToString("0.#", CultureInfo.InvariantCulture)}×";
+
+    /// <summary>Returns true when the active studio equalizer output is stereo rather than collapsed to mono.</summary>
+    /// <returns>True for stereo output; false for mono.</returns>
+    static bool IsCurrentAudioStereo() => AudioEngine.Equalizer.StereoWidth > 0.01f;
+
     void RefreshCultureState(bool forceRebuild)
     {
         TrackItem? cur = AudioEngine.CurrentTrack;
-        string cacheKey = $"{cur?.FilePath ?? string.Empty}|{AudioEngine.CurrentSubsong}|{AudioEngine.ActiveDecoderName}|{LocManager.Current}";
+        string cacheKey = $"{cur?.FilePath ?? string.Empty}|{AudioEngine.CurrentSubsong}|{AudioEngine.ActiveDecoderName}|{AudioEngine.IsLoading}|{LocManager.Current}|{(int)AudioEngine.Duration.TotalSeconds}";
         CurrentLoopPolicy = AudioEngine.BuildLoopPolicyFromSettings();
         CurrentLoopState = AudioEngine.GetLoopPolicyState();
 
@@ -1063,11 +1172,12 @@ public partial class Home
     void RefreshChipLabState(bool forceOptions = false)
     {
         TrackItem? cur = AudioEngine.CurrentTrack;
-        string optionsKey = $"{cur?.FilePath ?? string.Empty}|{AudioEngine.CurrentSubsong}|{AudioEngine.ActiveDecoderName}";
+        string optionsKey = $"{cur?.FilePath ?? string.Empty}|{AudioEngine.CurrentSubsong}|{AudioEngine.ActiveDecoderName}|{AudioEngine.IsLoading}|{LocManager.Current}";
         if (forceOptions || !string.Equals(_chipLabOptionsCacheKey, optionsKey, StringComparison.Ordinal))
         {
             _chipLabOptionsCacheKey = optionsKey;
             LiveHardwareOptions = AudioEngine.GetHardwareOptions();
+            _chipLabPresets = AudioEngine.GetHardwarePresets();
         }
 
         LiveChipChannels = AudioEngine.GetChipChannels();
@@ -1079,10 +1189,19 @@ public partial class Home
     {
         if (AudioEngine.CurrentTrack is { Extension.Length: > 0 } cur)
             return cur.Extension.TrimStart('.').ToLowerInvariant();
-        return string.Empty;
+        return AudioEngine.GetRichCultureMetadata()?.FormatKey?.Trim().TrimStart('.').ToLowerInvariant() ?? string.Empty;
     }
 
-    async Task PushCorrscopeOrMasterFrameAsync(CoreCanvas canvas, bool isChipLab, CancellationToken ct)
+    /// <summary>Pushes isolated per-channel Corrscope waveforms when supported, or falls back to the master spectrum frame.</summary>
+    /// <param name="renderChannelScopeAsync">Delegate submitting a multi-channel Corrscope payload.</param>
+    /// <param name="renderFrameAsync">Delegate submitting a master spectrum/phase frame.</param>
+    /// <param name="isChipLab">True when rendering for the Chip Lab canvas; false for the Player deck.</param>
+    /// <param name="ct">Cancellation token for the realtime loop.</param>
+    async Task PushCorrscopeOrMasterFrameAsync(
+        Func<object, CancellationToken, ValueTask> renderChannelScopeAsync,
+        Func<VisualizerFrame, CancellationToken, ValueTask> renderFrameAsync,
+        bool isChipLab,
+        CancellationToken ct)
     {
         bool hadPerChannel = isChipLab ? _chipLabHadPerChannelScope : _playerHadPerChannelScope;
         if (AudioEngine.SupportsPerChannelScope)
@@ -1117,7 +1236,7 @@ public partial class Home
                 if (isChipLab) _chipLabHadPerChannelScope = true;
                 else _playerHadPerChannelScope = true;
 
-                await canvas.RenderChannelScopeAsync(new
+                await renderChannelScopeAsync(new
                 {
                     triggerMode = "rising-zero",
                     channels = payloadChannels
@@ -1131,7 +1250,7 @@ public partial class Home
             if (isChipLab) _chipLabHadPerChannelScope = false;
             else _playerHadPerChannelScope = false;
 
-            await canvas.RenderChannelScopeAsync(new
+            await renderChannelScopeAsync(new
             {
                 triggerMode = "rising-zero",
                 channels = Array.Empty<object>()
@@ -1139,7 +1258,7 @@ public partial class Home
         }
 
         var fallbackFrame = AudioEngine.Spectrum.CaptureFrame(VisualizerSensitivity, AudioEngine.IsPlaying);
-        await canvas.RenderFrameAsync(fallbackFrame, ct);
+        await renderFrameAsync(fallbackFrame, ct);
     }
 
     void HandleLoopPolicyChanged(LoopPolicyConfig next)
@@ -1181,6 +1300,19 @@ public partial class Home
             RefreshChipLabState(forceOptions: true);
             StateHasChanged();
         }
+    }
+
+    /// <summary>Applies a one-click era or acoustic hardware preset and refreshes options, presets, and telemetry.</summary>
+    /// <param name="presetId">Stable preset identifier from <see cref="HardwarePresetSpec.Id"/>.</param>
+    /// <returns>Completed task once Chip Lab state is synchronized.</returns>
+    Task HandleHardwarePresetAppliedAsync(string presetId)
+    {
+        if (AudioEngine.ApplyHardwarePreset(presetId))
+        {
+            RefreshChipLabState(forceOptions: true);
+            StateHasChanged();
+        }
+        return Task.CompletedTask;
     }
 
     void HandleChipChannelMuteChanged((int ChannelIndex, bool Muted) change)
@@ -1242,15 +1374,23 @@ public partial class Home
         return Task.CompletedTask;
     }
 
-    void SelectChipLabCanvasMode(string modeId)
+    /// <summary>Updates the active Chip Lab mathematical visualizer mode and pushes the config to <see cref="ChipLabPanel.MathCanvas"/>.</summary>
+    /// <param name="modeId">Selected visualizer mode identifier.</param>
+    async Task HandleChipLabCanvasModeChangedAsync(string modeId)
     {
         SelectedChipLabCanvasMode = modeId;
+        if (_chipLabPanel?.MathCanvas is { IsReady: true } labCanvas)
+            await labCanvas.SetConfigAsync(SelectedChipLabCanvasMode, VisualizerThemeConfig, default, SelectedChipLabPhaseVariant);
         StateHasChanged();
     }
 
-    void SelectChipLabPhaseVariant(string variantId)
+    /// <summary>Updates the active Chip Lab phase projection variant and pushes the config to <see cref="ChipLabPanel.MathCanvas"/>.</summary>
+    /// <param name="variantId">Selected phase-attractor projection variant identifier.</param>
+    async Task HandleChipLabPhaseVariantChangedAsync(string variantId)
     {
         SelectedChipLabPhaseVariant = variantId;
+        if (_chipLabPanel?.MathCanvas is { IsReady: true } labCanvas)
+            await labCanvas.SetConfigAsync(SelectedChipLabCanvasMode, VisualizerThemeConfig, default, SelectedChipLabPhaseVariant);
         StateHasChanged();
     }
 

@@ -522,6 +522,27 @@
                                           OnMouseUp="@(e => OnGuidChipAuxClick(e, curTrack))"
                                           OnContextMenu="@(_ => { WindowHostBridge.CopyTextToClipboard?.Invoke(fullGuid); ShowToast($"GUID kopyalandı: {fullGuid}"); })" PreventContextMenuDefault="true" StopContextMenuPropagation="true">⧇@shortGuid</StudioButton>
                         }
+                        @if (CurrentPlayerPassport is { } passport)
+                        {
+                            <div class="@PlayerPassportGroupClass">
+                                @if (!string.IsNullOrEmpty(passport.PassportLabel))
+                                {
+                                    <CoreTooltip Text="@Strings.PlayerPassportTooltip" Flat="true" ShowOnFocus="false">
+                                        <StudioButton CustomClass="@PlayerPassportPillClass"
+                                                      aria-label="@Strings.PlayerPassportTooltip"
+                                                      OnClick="@(_ => OpenPanel(LayoutService.PanelCulture))">@passport.PassportLabel</StudioButton>
+                                    </CoreTooltip>
+                                }
+                                @if (!string.IsNullOrEmpty(passport.ChipBadgeLabel))
+                                {
+                                    <CoreTooltip Text="@Strings.PanelChipLabTitle" Flat="true" ShowOnFocus="false">
+                                        <StudioButton CustomClass="@PlayerChipBadgeClass"
+                                                      aria-label="@Strings.PanelChipLabTitle"
+                                                      OnClick="@(_ => OpenPanel(LayoutService.PanelChipLab))">@passport.ChipBadgeLabel</StudioButton>
+                                    </CoreTooltip>
+                                }
+                            </div>
+                        }
                         @if (AudioEngine.ActiveSidecar is { } sc)
                         {
                             <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-status-pill sidecar"
@@ -2301,56 +2322,28 @@
 
     RenderFragment RenderChipLabBody() => __builder =>
     {
-        <ChipLabPanel TrackTitle="@(AudioEngine.CurrentTrack?.DisplayTitle ?? string.Empty)"
+        <ChipLabPanel @ref="_chipLabPanel"
+                      TrackTitle="@(AudioEngine.CurrentTrack?.DisplayTitle ?? string.Empty)"
                       FormatKey="@ResolveCurrentFormatKey()"
                       HardwareOptions="@LiveHardwareOptions"
-                      Channels="@LiveChipChannels"
+                      HardwarePresets="@_chipLabPresets"
+                      Channels="@(LiveChipChannels.Count > 0 ? LiveChipChannels : null)"
                       ActiveVoiceCount="@LiveActiveVoiceCount"
                       Telemetry="@LiveMathTelemetry"
+                      CanvasId="chiplab-canvas"
+                      CanvasMode="@SelectedChipLabCanvasMode"
+                      CanvasPhaseVariant="@SelectedChipLabPhaseVariant"
+                      CanvasThemeConfig="@VisualizerThemeConfig"
+                      IsStereo="@IsCurrentAudioStereo()"
                       OnHardwareOptionChanged="HandleHardwareOptionChanged"
+                      OnHardwarePresetApplied="HandleHardwarePresetAppliedAsync"
                       OnChannelMuteChanged="HandleChipChannelMuteChanged"
                       OnChannelSoloToggled="HandleChipChannelSoloToggled"
                       OnInvertMutes="HandleChipInvertMutes"
                       OnResetMutes="HandleChipResetMutes"
-                      OnOpenCulture="@(() => WindowHostBridge.OpenPanelWindow?.Invoke(LayoutService.PanelCulture))">
-            <CanvasSlot>
-                <div class="@ChipLabCanvasToolbarClass">
-                    <div class="@ChipLabModeGroupClass">
-                        @foreach (var mode in ChipLabCanvasModes)
-                        {
-                            string modeId = mode.Id;
-                            <StudioButton @key="modeId"
-                                          CustomClass="@($"{ChipLabModeButtonClass} {(SelectedChipLabCanvasMode == modeId ? ChipLabModeButtonActiveClass : string.Empty)}")"
-                                          OnClick="@(() => SelectChipLabCanvasMode(modeId))">@mode.Label()</StudioButton>
-                        }
-                    </div>
-                    @if (SelectedChipLabCanvasMode == "phase-attractor")
-                    {
-                        <div class="@ChipLabModeGroupClass">
-                            @foreach (var variant in ChipLabPhaseVariants)
-                            {
-                                string variantId = variant.Id;
-                                <StudioButton @key="variantId"
-                                              CustomClass="@($"{ChipLabVariantButtonClass} {(SelectedChipLabPhaseVariant == variantId ? ChipLabModeButtonActiveClass : string.Empty)}")"
-                                              OnClick="@(() => SelectChipLabPhaseVariant(variantId))">@variant.Label()</StudioButton>
-                            }
-                        </div>
-                    }
-                    else if (SelectedChipLabCanvasMode == "corrscope")
-                    {
-                        <span class="@ChipLabCanvasHintClass">@Strings.VizCorrscopeHint</span>
-                    }
-                </div>
-                <div class="@ChipLabCanvasStageClass">
-                    <CoreCanvas @ref="ChipLabCanvas"
-                                CanvasId="chiplab-canvas"
-                                CustomClass="@ChipLabCanvasElementClass"
-                                Mode="@SelectedChipLabCanvasMode"
-                                PhaseVariant="@SelectedChipLabPhaseVariant"
-                                ThemeConfig="@VisualizerThemeConfig"
-                                OnChannelAction="HandleCanvasChannelActionAsync" />
-                </div>
-            </CanvasSlot>
-        </ChipLabPanel>
+                      OnOpenCulture="@(() => OpenPanel(LayoutService.PanelCulture))"
+                      OnCanvasModeChanged="HandleChipLabCanvasModeChangedAsync"
+                      OnCanvasPhaseVariantChanged="HandleChipLabPhaseVariantChangedAsync"
+                      OnCanvasChannelAction="HandleCanvasChannelActionAsync" />
     };
 }
