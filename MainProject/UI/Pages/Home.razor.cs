@@ -1004,6 +1004,7 @@ public partial class Home
         items.Add(ContextMenuItem.CmdAsync(".pls Olarak Dışa Aktar", () => ExportPlaylistPlsAsync(pl)));
         items.Add(ContextMenuItem.CmdAsync(".dpl (PotPlayer) Olarak Dışa Aktar", () => ExportPlaylistDplAsync(pl)));
         items.Add(ContextMenuItem.Cmd("Metin Listesi Olarak Kopyala", () => { WindowHostBridge.CopyTextToClipboard?.Invoke(PlaylistService.FormatPlaylistAsText(pl)); ShowToast($"'{pl.Name}' panoya kopyalandı"); }));
+        items.Add(ContextMenuItem.Cmd("M3U8 Olarak Panoya Kopyala", () => { WindowHostBridge.CopyTextToClipboard?.Invoke(PlaylistService.FormatPlaylistAsM3u8(pl)); ShowToast($"'{pl.Name}' M3U8 olarak panoya kopyalandı"); }));
         items.Add(ContextMenuItem.Cmd("Markdown Tablosu Olarak Kopyala", () => { WindowHostBridge.CopyTextToClipboard?.Invoke(PlaylistService.FormatPlaylistAsMarkdown(pl)); ShowToast($"'{pl.Name}' Markdown olarak kopyalandı"); }));
         items.Add(ContextMenuItem.CmdAsync("CSV Tablosu Olarak Dışa Aktar (.csv)...", () => ExportPlaylistCsvAsync(pl)));
         if (pl.MissingCount > 0)
@@ -1598,7 +1599,7 @@ public partial class Home
             }
         }
 
-        // Tracks across playlists (up to 14 matches for instant responsiveness)
+        // Tracks across playlists (up to 14 matches; supports all smart operators like fmt:, cat:, r>=4, #tag)
         int trackHits = 0;
         HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
         foreach (var pl in PlaylistService.Playlists)
@@ -1607,11 +1608,14 @@ public partial class Home
             {
                 if (trackHits >= 14) break;
                 if (!seen.Add(t.FilePath)) continue;
-                if (Matches(t.DisplayTitle, $"{t.Artist} {t.FormatBadge} {t.FolderName} {t.Note}"))
+                if (q.Length == 0 || MatchesTrackSearchQuery(t, q))
                 {
                     var track = t;
                     var parentPl = pl;
-                    results.Add(new(t.FormatBadge, t.DisplayTitle, $"{pl.Name} · {t.FolderName}", () => AudioEngine.PlayFromListAsync(parentPl.Tracks, track), track));
+                    string durPart = t.DurationSeconds > 0 ? $" · {t.FormattedDuration}" : string.Empty;
+                    string ratePart = t.Rating > 0 ? $" · ★{t.Rating}" : string.Empty;
+                    string folderPart = !string.IsNullOrWhiteSpace(t.FolderName) ? $" · {t.FolderName}" : string.Empty;
+                    results.Add(new(t.FormatBadge, t.DisplayTitle, $"{pl.Name}{durPart}{ratePart}{folderPart}", () => AudioEngine.PlayFromListAsync(parentPl.Tracks, track), track));
                     trackHits++;
                 }
             }
@@ -4392,7 +4396,13 @@ public partial class Home
                     if (shift) UpNextModalOpen = !UpNextModalOpen;
                     else EnqueueSelectedToUpNext();
                 }
-                else if (key is "s" or "S") { ToggleShuffle(); ShowToast(AudioEngine.Shuffle ? "Karıştır: Açık" : "Karıştır: Kapalı"); }
+                else if (key is "s" or "S")
+                {
+                    if (shift) TogglePlayerShadeMode();
+                    else { ToggleShuffle(); ShowToast(AudioEngine.Shuffle ? "Karıştır: Açık" : "Karıştır: Kapalı"); }
+                }
+                else if (key is "t" or "T") ToggleWindow(LayoutService.PanelTracker);
+                else if (key is "x" or "X") ToggleWindow(LayoutService.PanelEq);
                 else if (key is "l" or "L") { CycleRepeat(); ShowToast(AudioEngine.Repeat switch { RepeatMode.All => Strings.RepeatAll, RepeatMode.One => Strings.RepeatOne, _ => Strings.RepeatOff }); }
                 else if (key is "i" or "I")
                 {

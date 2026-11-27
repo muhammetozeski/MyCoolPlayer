@@ -1826,12 +1826,9 @@ public static class PlaylistService
         File.Move(temp, playlist.FilePath, overwrite: true);
     }
 
-    /// <summary>Exports any playlist to UTF-8 M3U8 with portable relative paths when possible.</summary>
-    public static void ExportM3u8(PlaylistDocument playlist, string targetPath)
+    /// <summary>Formats a playlist as standard UTF-8 #EXTM3U text for file export or clipboard sharing.</summary>
+    public static string FormatPlaylistAsM3u8(PlaylistDocument playlist)
     {
-        string? dir = Path.GetDirectoryName(Path.GetFullPath(targetPath));
-        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-
         var sb = new StringBuilder();
         sb.AppendLine("#EXTM3U");
         foreach (var t in playlist.Tracks)
@@ -1841,7 +1838,15 @@ public static class PlaylistService
             sb.AppendLine($"#EXTINF:{secs},{label}");
             sb.AppendLine(t.FilePath);
         }
-        File.WriteAllText(targetPath, sb.ToString(), new UTF8Encoding(false));
+        return sb.ToString();
+    }
+
+    /// <summary>Exports any playlist to UTF-8 M3U8.</summary>
+    public static void ExportM3u8(PlaylistDocument playlist, string targetPath)
+    {
+        string? dir = Path.GetDirectoryName(Path.GetFullPath(targetPath));
+        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+        File.WriteAllText(targetPath, FormatPlaylistAsM3u8(playlist), new UTF8Encoding(false));
     }
 
     /// <summary>Repairs missing tracks inside a single playlist using GUID lookup across known search folders.</summary>
