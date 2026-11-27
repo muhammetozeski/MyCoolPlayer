@@ -2,32 +2,71 @@ using System.Numerics;
 
 namespace MyCoolPlayer.MainProject.Services.Audio;
 
-/// <summary>Snapshot of high-sensitivity real-time spectrum, peak hold, waveform, and stereo VU levels.</summary>
+/// <summary>Snapshot of high-sensitivity real-time spectrum, peak hold, waveform, phase samples, and stereo VU levels.</summary>
 public sealed class VisualizerFrame
 {
+    /// <summary>Normalized logarithmic spectrum band magnitudes in <c>0..1</c>.</summary>
     public required float[] Bands { get; init; }
+
+    /// <summary>Peak-hold spectrum values matching <see cref="Bands"/>.</summary>
     public required float[] Peaks { get; init; }
+
+    /// <summary>Downsampled mono oscilloscope waveform points.</summary>
     public required float[] Waveform { get; init; }
+
+    /// <summary>Downsampled left-channel waveform points.</summary>
     public float[]? LeftWave { get; init; }
+
+    /// <summary>Downsampled right-channel waveform points.</summary>
     public float[]? RightWave { get; init; }
+
+    /// <summary>Optional high-resolution zero-crossing-aligned mono PCM samples for Phase Attractor and Polar Wave views.</summary>
+    public float[]? PhaseSamples { get; init; }
+
+    /// <summary>Optional high-resolution left-channel PCM samples aligned for Stereo XY phase projection.</summary>
+    public float[]? PhaseLeftSamples { get; init; }
+
+    /// <summary>Optional high-resolution right-channel PCM samples aligned for Stereo XY phase projection.</summary>
+    public float[]? PhaseRightSamples { get; init; }
+
+    /// <summary>Normalized left-channel RMS level in <c>0..1</c>.</summary>
     public float LeftRms { get; init; }
+
+    /// <summary>Normalized right-channel RMS level in <c>0..1</c>.</summary>
     public float RightRms { get; init; }
+
+    /// <summary>Smoothed stereo phase correlation coefficient in <c>-1..+1</c>.</summary>
     public float PhaseCorrelation { get; init; }
+
+    /// <summary>Smoothed sub-bass beat energy in <c>0..1</c>.</summary>
     public float BeatEnergy { get; init; }
+
+    /// <summary>True when live audio samples are actively flowing through the analyzer.</summary>
     public bool IsActive { get; init; }
 }
 
 /// <summary>
-/// High-sensitivity real-time FFT spectrum &amp; oscilloscope analyzer.
+/// High-sensitivity real-time FFT spectrum, oscilloscope, and mathematical phase-space analyzer.
 /// Taps live 48kHz stereo float PCM with zero heap allocations on the audio callback thread.
 /// </summary>
 public sealed class SpectrumAnalyzer
 {
+    /// <summary>Number of logarithmic frequency bands computed per frame.</summary>
     public const int BandCount = 64;
+
+    /// <summary>Number of downsampled waveform points exposed for standard oscilloscope views.</summary>
     public const int WaveformPoints = 128;
+
+    /// <summary>Number of contiguous high-resolution PCM samples exposed per frame for phase attractors and polar orbits.</summary>
+    public const int PhaseSamplePoints = 512;
+
+    /// <summary>Minimum ring-buffer capacity retained for lock-free high-resolution phase-space reads.</summary>
+    public const int MinPhaseRingCapacity = 2048;
 
     readonly int _fftSize;
     readonly int _fftBits;
+    readonly int _ringSize;
+    readonly int _ringMask;
     readonly float[] _ringMono;
     readonly float[] _ringLeft;
     readonly float[] _ringRight;
@@ -42,6 +81,10 @@ public sealed class SpectrumAnalyzer
     readonly float[] _outWave = new float[WaveformPoints];
     readonly float[] _outLeft = new float[WaveformPoints];
     readonly float[] _outRight = new float[WaveformPoints];
+    readonly float[] _outPhaseMono = new float[PhaseSamplePoints];
+    readonly float[] _outPhaseLeft = new float[PhaseSamplePoints];
+    readonly float[] _outPhaseRight = new float[PhaseSamplePoints];
+    readonly float[] _scratchPhaseWindow = new float[PhaseSamplePoints * 2];
     float _phaseCorrSmooth;
     readonly int[] _bandBinStart = new int[BandCount];
     readonly int[] _bandBinEnd = new int[BandCount];
@@ -53,13 +96,18 @@ public sealed class SpectrumAnalyzer
     float _rmsRight;
     float _beatSmooth;
 
+    /// <summary>Initializes the FFT spectrum and phase-space ring analyzer.</summary>
+    /// <param name="fftSize">Power-of-two FFT window size in samples.</param>
+    /// <param name="sampleRate">Audio stream sample rate in hertz.</param>
     public SpectrumAnalyzer(int fftSize = AppConstants.VisualizerFftSize, int sampleRate = AppConstants.MasterSampleRate)
     {
         _fftSize = fftSize;
         _fftBits = (int)Math.Log2(fftSize);
-        _ringMono = new float[fftSize];
-        _ringLeft = new float[fftSize];
-        _ringRight = new float[fftSize];
+        _ringSize = (int)BitOperations.RoundUpToPowerOf2((uint)Math.Max(fftSize, MinPhaseRingCapacity));
+        _ringMask = _ringSize - 1;
+        _ringMono = new float[_ringSize];
+        _ringLeft = new float[_ringSize];
+        _ringRight = new float[_ringSize];
         _window = new float[fftSize];
         _real = new double[fftSize];
         _imag = new double[fftSize];
@@ -88,11 +136,16 @@ public sealed class SpectrumAnalyzer
         }
     }
 
-    /// <summary>Called directly from the audio callback thread. Strictly allocation-free.</summary>
+    #region Audio Callback Ingestion & Lock-Free Phase Reads
+
+    /// <summary>Ingests interleaved stereo PCM samples directly from the audio callback thread with zero allocations.</summary>
+    /// <param name="buffer">Interleaved stereo sample buffer.</param>
+    /// <param name="offset">Starting element index inside <paramref name="buffer"/>.</param>
+    /// <param name="count">Number of interleaved float elements to read.</param>
     public void PushInterleavedStereo(float[] buffer, int offset, int count)
     {
-        int mask = _fftSize - 1;
-        int wi = _writeIndex;
+        int mask = _ringMask;
+        int wi = Volatile.Read(ref _writeIndex);
         float sumL = 0f, sumR = 0f;
         int frames = count / 2;
 
@@ -108,7 +161,7 @@ public sealed class SpectrumAnalyzer
             sumR += r * r;
         }
 
-        _writeIndex = wi;
+        Volatile.Write(ref _writeIndex, wi);
         if (frames > 0)
         {
             float instL = MathF.Sqrt(sumL / frames);
@@ -119,7 +172,108 @@ public sealed class SpectrumAnalyzer
         Interlocked.Add(ref _samplesSinceRead, frames);
     }
 
-    /// <summary>Zeroes the live buffers cleanly on stop/pause decay.</summary>
+    /// <summary>
+    /// Copies the most recent chronological mono, left, and right PCM samples into caller-owned spans
+    /// without mutating or allocating ring state. Empty destination spans are skipped cleanly.
+    /// </summary>
+    /// <param name="monoDst">Optional destination span for recent mono PCM samples.</param>
+    /// <param name="leftDst">Optional destination span for recent left-channel PCM samples.</param>
+    /// <param name="rightDst">Optional destination span for recent right-channel PCM samples.</param>
+    /// <returns>Number of samples copied into the primary populated span.</returns>
+    public int CopyPhaseAttractorSamples(Span<float> monoDst, Span<float> leftDst, Span<float> rightDst)
+    {
+        int snapshotIdx = Volatile.Read(ref _writeIndex);
+        int mask = _ringMask;
+        int copied = 0;
+
+        if (!monoDst.IsEmpty)
+        {
+            int count = Math.Min(monoDst.Length, _ringSize);
+            int start = (snapshotIdx - count) & mask;
+            for (int i = 0; i < count; i++)
+                monoDst[i] = _ringMono[(start + i) & mask];
+            copied = count;
+        }
+
+        if (!leftDst.IsEmpty)
+        {
+            int count = Math.Min(leftDst.Length, _ringSize);
+            int start = (snapshotIdx - count) & mask;
+            for (int i = 0; i < count; i++)
+                leftDst[i] = _ringLeft[(start + i) & mask];
+            if (copied == 0) copied = count;
+        }
+
+        if (!rightDst.IsEmpty)
+        {
+            int count = Math.Min(rightDst.Length, _ringSize);
+            int start = (snapshotIdx - count) & mask;
+            for (int i = 0; i < count; i++)
+                rightDst[i] = _ringRight[(start + i) & mask];
+            if (copied == 0) copied = count;
+        }
+
+        return copied;
+    }
+
+    /// <summary>
+    /// Locates the freshest hysteresis-armed rising-edge zero crossing inside <paramref name="samples"/>
+    /// that leaves at least <paramref name="windowLength"/> samples for stable oscilloscope rendering.
+    /// </summary>
+    /// <param name="samples">Chronological mono PCM sample span.</param>
+    /// <param name="windowLength">Required sample count starting at the returned trigger index.</param>
+    /// <returns>Zero-based trigger offset in <c>0..(samples.Length - windowLength)</c>, or <c>0</c> if no edge is found.</returns>
+    public static int FindRisingZeroCrossing(ReadOnlySpan<float> samples, int windowLength)
+    {
+        if (samples.IsEmpty || windowLength <= 0 || samples.Length <= windowLength)
+            return 0;
+
+        int maxStart = samples.Length - windowLength;
+        float peak = 0f;
+        double sum = 0.0;
+        for (int i = 0; i <= maxStart; i++)
+        {
+            float sample = samples[i];
+            float abs = MathF.Abs(sample);
+            if (abs > peak) peak = abs;
+            sum += sample;
+        }
+
+        if (peak < 1e-5f)
+            return 0;
+
+        float hysteresis = MathF.Max(0.004f, peak * 0.06f);
+        bool armed = false;
+        int bestIndex = -1;
+
+        for (int i = 0; i <= maxStart; i++)
+        {
+            float current = samples[i];
+            if (current <= -hysteresis)
+            {
+                armed = true;
+            }
+            else if (armed && i > 0 && samples[i - 1] <= 0f && current > 0f)
+            {
+                bestIndex = i;
+                armed = false;
+            }
+        }
+
+        if (bestIndex >= 0)
+            return bestIndex;
+
+        float mean = (float)(sum / (maxStart + 1));
+        for (int i = maxStart; i >= 1; i--)
+        {
+            if (samples[i - 1] <= mean && samples[i] > mean)
+                return i;
+        }
+
+        return 0;
+    }
+
+    /// <summary>Zeroes the live ring buffers cleanly on stop or track reset.</summary>
     public void Clear()
     {
         Array.Clear(_ringMono);
@@ -130,11 +284,19 @@ public sealed class SpectrumAnalyzer
         Interlocked.Exchange(ref _samplesSinceRead, 0);
     }
 
+    #endregion
+
+    #region Frame Capture & FFT
+
     /// <summary>Computes the next ultra-sensitive visualizer frame for the 60fps canvas renderer.</summary>
-    public VisualizerFrame CaptureFrame(float sensitivity = 1.65f, bool isPlaying = true)
+    /// <param name="sensitivity">Perceptual gain multiplier applied to spectrum bands and VU meters.</param>
+    /// <param name="isPlaying">True while audio playback is active; false triggers smooth visual falloff.</param>
+    /// <param name="includeStereoPhase">True to populate high-resolution 512-sample <see cref="VisualizerFrame.PhaseLeftSamples"/> and <see cref="VisualizerFrame.PhaseRightSamples"/>.</param>
+    /// <returns>Reusable snapshot carrying bands, peaks, waveforms, phase samples, and stereo energy.</returns>
+    public VisualizerFrame CaptureFrame(float sensitivity = 1.65f, bool isPlaying = true, bool includeStereoPhase = false)
     {
-        int mask = _fftSize - 1;
-        int snapshotIdx = _writeIndex;
+        int mask = _ringMask;
+        int snapshotIdx = Volatile.Read(ref _writeIndex);
         int newSamples = Interlocked.Exchange(ref _samplesSinceRead, 0);
 
         if (!isPlaying && newSamples == 0)
@@ -153,6 +315,15 @@ public sealed class SpectrumAnalyzer
                 _outLeft[i] *= 0.72f;
                 _outRight[i] *= 0.72f;
             }
+            for (int i = 0; i < PhaseSamplePoints; i++)
+            {
+                _outPhaseMono[i] *= 0.72f;
+                if (includeStereoPhase)
+                {
+                    _outPhaseLeft[i] *= 0.72f;
+                    _outPhaseRight[i] *= 0.72f;
+                }
+            }
             _rmsLeft *= 0.78f;
             _rmsRight *= 0.78f;
             _beatSmooth *= 0.80f;
@@ -165,6 +336,9 @@ public sealed class SpectrumAnalyzer
                 Waveform = _outWave,
                 LeftWave = _outLeft,
                 RightWave = _outRight,
+                PhaseSamples = _outPhaseMono,
+                PhaseLeftSamples = includeStereoPhase ? _outPhaseLeft : null,
+                PhaseRightSamples = includeStereoPhase ? _outPhaseRight : null,
                 LeftRms = _rmsLeft,
                 RightRms = _rmsRight,
                 PhaseCorrelation = _phaseCorrSmooth,
@@ -174,15 +348,16 @@ public sealed class SpectrumAnalyzer
         }
 
         // Copy circular buffer in chronological order with Hann window
+        int fftStart = (snapshotIdx - _fftSize) & mask;
         for (int i = 0; i < _fftSize; i++)
         {
-            float sample = _ringMono[(snapshotIdx + i) & mask];
+            float sample = _ringMono[(fftStart + i) & mask];
             _real[i] = sample * _window[i];
             _imag[i] = 0.0;
         }
 
         // Capture live mono + L/R waveform (last 512 samples downsampled to 128 crisp points) & stereo phase correlation
-        int waveSpan = Math.Min(512, _fftSize);
+        int waveSpan = Math.Min(512, _ringSize);
         int waveStart = (snapshotIdx - waveSpan) & mask;
         float waveGain = MathF.Min(sensitivity, 2.5f);
         double dotLR = 0.0, energyL = 0.0, energyR = 0.0;
@@ -201,6 +376,25 @@ public sealed class SpectrumAnalyzer
         double denom = Math.Sqrt(energyL * energyR);
         float instCorr = denom > 1e-8 ? (float)Math.Clamp(dotLR / denom, -1.0, 1.0) : 0f;
         _phaseCorrSmooth = _phaseCorrSmooth * 0.75f + instCorr * 0.25f;
+
+        // Capture unclipped high-resolution zero-crossing-aligned 512-sample slice for mathematical phase/polar views
+        int phaseSearchLen = Math.Min(_scratchPhaseWindow.Length, _ringSize);
+        int phaseSearchStart = (snapshotIdx - phaseSearchLen) & mask;
+        for (int i = 0; i < phaseSearchLen; i++)
+            _scratchPhaseWindow[i] = _ringMono[(phaseSearchStart + i) & mask];
+
+        int triggerOffset = FindRisingZeroCrossing(_scratchPhaseWindow.AsSpan(0, phaseSearchLen), PhaseSamplePoints);
+        int phaseAlignedStart = (phaseSearchStart + triggerOffset) & mask;
+        for (int i = 0; i < PhaseSamplePoints; i++)
+        {
+            int idx = (phaseAlignedStart + i) & mask;
+            _outPhaseMono[i] = Math.Clamp(_ringMono[idx], -1f, 1f);
+            if (includeStereoPhase)
+            {
+                _outPhaseLeft[i] = Math.Clamp(_ringLeft[idx], -1f, 1f);
+                _outPhaseRight[i] = Math.Clamp(_ringRight[idx], -1f, 1f);
+            }
+        }
 
         ComputeFft(_real, _imag, _fftSize, _fftBits);
 
@@ -266,6 +460,9 @@ public sealed class SpectrumAnalyzer
             Waveform = _outWave,
             LeftWave = _outLeft,
             RightWave = _outRight,
+            PhaseSamples = _outPhaseMono,
+            PhaseLeftSamples = includeStereoPhase ? _outPhaseLeft : null,
+            PhaseRightSamples = includeStereoPhase ? _outPhaseRight : null,
             LeftRms = Math.Clamp(_rmsLeft * 2.2f * sensitivity, 0f, 1f),
             RightRms = Math.Clamp(_rmsRight * 2.2f * sensitivity, 0f, 1f),
             PhaseCorrelation = _phaseCorrSmooth,
@@ -328,4 +525,6 @@ public sealed class SpectrumAnalyzer
         }
         return reversed;
     }
+
+    #endregion
 }
