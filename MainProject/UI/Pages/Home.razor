@@ -89,6 +89,7 @@
     else
     {
     <header class="mcp-hdr"
+            @onwheel="OnHeaderWheel"
             @oncontextmenu:preventDefault="true"
             @oncontextmenu:stopPropagation="true"
             @oncontextmenu="@(e => OpenHeaderContextMenu(e))">
@@ -561,7 +562,8 @@
                 {
                     <img class="mcp-insp-cover" src="@InspectedCoverDataUri" alt="" />
                 }
-                <h3>@tr.DisplayTitle</h3>
+                <h3 class="clickable" title="Sol Tık: Parça adını kopyala · Shift+Tık: Tam teknik özeti kopyala"
+                    @onclick="@(e => OnInspectorTitleClick(e, tr))">@tr.DisplayTitle</h3>
             </div>
             <div class="mcp-insp-head-acts">
                 @if (FilteredTracks.Count > 1)

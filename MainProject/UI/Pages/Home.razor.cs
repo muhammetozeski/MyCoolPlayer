@@ -3020,6 +3020,8 @@ public partial class Home
             ContextMenuItem.Cmd("Yüksek puanlılar (r>=4)", () => AppendSearchOperator("r>=4"), "r>="),
             ContextMenuItem.Cmd("Uzun parçalar (dur>3m)", () => AppendSearchOperator("dur>3m"), "dur>"),
             ContextMenuItem.Cmd("Kısa parçalar (dur<2m)", () => AppendSearchOperator("dur<2m"), "dur<"),
+            ContextMenuItem.Cmd("Küçük dosyalar (size<200kb)", () => AppendSearchOperator("size<200kb"), "size<"),
+            ContextMenuItem.Cmd("Büyük dosyalar (size>5mb)", () => AppendSearchOperator("size>5mb"), "size>"),
             ContextMenuItem.Cmd("Sık dinlenenler (pc>=3)", () => AppendSearchOperator("pc>=3"), "pc>="),
             ContextMenuItem.Cmd("Hiç dinlenmemişler (unplayed)", () => AppendSearchOperator("unplayed"), "pc:0"),
             ContextMenuItem.Sep(),
@@ -4346,6 +4348,20 @@ public partial class Home
             return t.DurationSeconds > 0 && t.DurationSeconds <= maxDur;
         if (tok.StartsWith("dur<", StringComparison.OrdinalIgnoreCase) && TryParseDurationSeconds(tok[4..], out double ltDur))
             return t.DurationSeconds > 0 && t.DurationSeconds < ltDur;
+        if (tok.StartsWith("size>=", StringComparison.OrdinalIgnoreCase) && TryParseByteSize(tok[6..], out long minBytes))
+            return TryGetTrackFileSize(t) >= minBytes;
+        if (tok.StartsWith("size>", StringComparison.OrdinalIgnoreCase) && TryParseByteSize(tok[5..], out long gtBytes))
+            return TryGetTrackFileSize(t) > gtBytes;
+        if (tok.StartsWith("size<=", StringComparison.OrdinalIgnoreCase) && TryParseByteSize(tok[6..], out long maxBytes))
+        {
+            long sz = TryGetTrackFileSize(t);
+            return sz >= 0 && sz <= maxBytes;
+        }
+        if (tok.StartsWith("size<", StringComparison.OrdinalIgnoreCase) && TryParseByteSize(tok[5..], out long ltBytes))
+        {
+            long sz = TryGetTrackFileSize(t);
+            return sz >= 0 && sz < ltBytes;
+        }
         if (tok.Equals("has:bm", StringComparison.OrdinalIgnoreCase))
             return t.Bookmarks.Count > 0;
         if (tok.Equals("has:note", StringComparison.OrdinalIgnoreCase))
@@ -4366,6 +4382,60 @@ public partial class Home
                (t.Note?.Contains(tok, StringComparison.OrdinalIgnoreCase) ?? false) ||
                t.FileName.Contains(tok, StringComparison.OrdinalIgnoreCase) ||
                t.FolderName.Contains(tok, StringComparison.OrdinalIgnoreCase);
+    }
+
+    static long TryGetTrackFileSize(TrackItem t)
+    {
+        if (t.IsMissing || string.IsNullOrWhiteSpace(t.FilePath)) return -1;
+        try { return File.Exists(t.FilePath) ? new FileInfo(t.FilePath).Length : -1; }
+        catch { return -1; }
+    }
+
+    static bool TryParseByteSize(string raw, out long bytes)
+    {
+        bytes = 0;
+        if (string.IsNullOrWhiteSpace(raw)) return false;
+        string s = raw.Trim().ToLowerInvariant();
+        double mult = 1;
+        if (s.EndsWith("gb")) { mult = 1024d * 1024 * 1024; s = s[..^2]; }
+        else if (s.EndsWith("mb")) { mult = 1024d * 1024; s = s[..^2]; }
+        else if (s.EndsWith("kb")) { mult = 1024d; s = s[..^2]; }
+        else if (s.EndsWith('g')) { mult = 1024d * 1024 * 1024; s = s[..^1]; }
+        else if (s.EndsWith('m')) { mult = 1024d * 1024; s = s[..^1]; }
+        else if (s.EndsWith('k')) { mult = 1024d; s = s[..^1]; }
+        else if (s.EndsWith('b')) { s = s[..^1]; }
+        if (double.TryParse(s, CultureInfo.InvariantCulture, out double val) && val >= 0)
+        {
+            bytes = (long)Math.Round(val * mult);
+            return true;
+        }
+        return false;
+    }
+
+    void OnHeaderWheel(WheelEventArgs e)
+    {
+        if (!e.AltKey) return;
+        int delta = e.DeltaY < 0 ? 5 : -5;
+        int next = Math.Clamp(AppSettings.WindowOpacity.Value + delta, 70, 100);
+        if (next != AppSettings.WindowOpacity.Value)
+            SetWindowOpacity(next);
+    }
+
+    void OnInspectorTitleClick(MouseEventArgs e, TrackItem tr)
+    {
+        if (e.ShiftKey)
+        {
+            long sz = TryGetTrackFileSize(tr);
+            string szStr = sz >= 0 ? FormatFileSize(sz) : "Eksik";
+            string brStr = sz >= 0 && tr.DurationSeconds > 1 ? $" · {(int)Math.Round(sz * 8.0 / tr.DurationSeconds / 1000.0)} kbps" : "";
+            string guidStr = !string.IsNullOrEmpty(tr.TrackGuid) ? $" · {TrackIdentityService.FormatDelimitedGuid(tr.TrackGuid)}" : "";
+            string artistStr = !string.IsNullOrWhiteSpace(tr.Artist) ? $" — {tr.Artist}" : "";
+            string summary = $"{tr.DisplayTitle}{artistStr} [{tr.FormatBadge} · {tr.FormattedDuration} · {szStr}{brStr}{guidStr}] — {tr.FilePath}";
+            WindowHostBridge.CopyTextToClipboard?.Invoke(summary);
+            ShowToast("Teknik özet panoya kopyalandı");
+            return;
+        }
+        CopyTrackNamesToClipboard([tr]);
     }
 
     static bool TryParseDurationSeconds(string raw, out double seconds)
