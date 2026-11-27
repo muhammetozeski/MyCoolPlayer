@@ -115,7 +115,7 @@
                       @onpointerdown:stopPropagation="true"
                       @ondblclick:stopPropagation="true"
                       @ondblclick="@(() => StartRenamePlaylist(ActivePlaylist))">@ActivePlaylist.Name</span>
-                <button type="button" class="mcp-hdr-pill clickable" title="Tıkla: Playlist İstatistikleri &amp; Dağılım"
+                <button type="button" class="mcp-hdr-pill clickable" title="@BuildFilteredHeaderTooltip()"
                         @onpointerdown:stopPropagation="true"
                         @onclick:stopPropagation="true"
                         @onclick="@(() => OpenPlaylistStatsModal(ActivePlaylist))">@FilteredTracks.Count@(FormatFilteredTotalDuration() is { Length: > 0 } totDur ? $" · {totDur}" : "")</button>
@@ -1837,6 +1837,24 @@
                                             CustomClass="@($"mcp-vmode {(AppSettings.WindowOpacity.Value == pct ? "on" : "")}")"
                                             OnClick="@(() => SetWindowOpacity(pct))">@($"{pct}%")</CoreButton>
                             }
+                        </div>
+                    </div>
+
+                    <div class="mcp-set-sec">
+                        <div class="mcp-set-title">Görselleştirici &amp; Dalga Formu</div>
+                        <div class="mcp-set-row">
+                            <CoreButton Appearance="ControlAppearance.Bare"
+                                        CustomClass="@($"mcp-vmode {(AppSettings.VisualizerFps.Value <= 30 ? "on" : "")}")"
+                                        OnClick="@(() => SetVisualizerFps(30))">30 FPS</CoreButton>
+                            <CoreButton Appearance="ControlAppearance.Bare"
+                                        CustomClass="@($"mcp-vmode {(AppSettings.VisualizerFps.Value > 30 ? "on" : "")}")"
+                                        OnClick="@(() => SetVisualizerFps(60))">60 FPS</CoreButton>
+                            <CoreButton Appearance="ControlAppearance.Bare"
+                                        CustomClass="@($"mcp-vmode {(AppSettings.VisualizerPeakHold.Value ? "on" : "")}")"
+                                        OnClick="ToggleVisualizerPeakHoldAsync">Peak-Hold</CoreButton>
+                            <CoreButton Appearance="ControlAppearance.Bare"
+                                        CustomClass="@($"mcp-vmode {(AppSettings.ShowSeekWaveform.Value ? "on" : "")}")"
+                                        OnClick="ToggleSeekWaveform">Dalga Formu</CoreButton>
                         </div>
                     </div>
                 }

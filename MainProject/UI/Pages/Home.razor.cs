@@ -1155,7 +1155,10 @@ public partial class Home
             ContextMenuItem.Cmd("Hızlı 5 sn A-B Döngüsü", () => { AudioEngine.SetQuickAbLoop(5); ShowToast(AudioEngine.LoopA is { } a && AudioEngine.LoopB is { } b ? $"A-B: {TrackItem.FormatTime(a)} – {TrackItem.FormatTime(b)}" : "A-B kurulamadı"); }, disabled: !AudioEngine.CanSeek || AudioEngine.Duration <= TimeSpan.FromSeconds(1)),
             ContextMenuItem.Cmd("Hızlı 10 sn A-B Döngüsü", () => { AudioEngine.SetQuickAbLoop(10); ShowToast(AudioEngine.LoopA is { } a && AudioEngine.LoopB is { } b ? $"A-B: {TrackItem.FormatTime(a)} – {TrackItem.FormatTime(b)}" : "A-B kurulamadı"); }, disabled: !AudioEngine.CanSeek || AudioEngine.Duration <= TimeSpan.FromSeconds(1)),
             ContextMenuItem.CmdAsync("A-B Aralığını .wav Klip Kaydet...", () => ExportTrackToWavAsync(cur, AudioEngine.LoopA, AudioEngine.LoopB), disabled: cur is null || AudioEngine.LoopA is null || AudioEngine.LoopB is null),
-            ContextMenuItem.Cmd("Başa Sar (00:00)", () => AudioEngine.Seek(TimeSpan.Zero), disabled: !AudioEngine.CanSeek)
+            ContextMenuItem.Cmd("Başa Sar (00:00)", () => AudioEngine.Seek(TimeSpan.Zero), "0", disabled: !AudioEngine.CanSeek),
+            ContextMenuItem.Cmd("%25 Konuma Atla", () => { AudioEngine.SeekNormalized(0.25); ShowToast($"Konum: {TrackItem.FormatTime(AudioEngine.Position)} (%25)"); }, disabled: !AudioEngine.CanSeek || AudioEngine.Duration <= TimeSpan.Zero),
+            ContextMenuItem.Cmd("%50 Ortaya Atla", () => { AudioEngine.SeekNormalized(0.50); ShowToast($"Konum: {TrackItem.FormatTime(AudioEngine.Position)} (%50)"); }, disabled: !AudioEngine.CanSeek || AudioEngine.Duration <= TimeSpan.Zero),
+            ContextMenuItem.Cmd("%75 Konuma Atla", () => { AudioEngine.SeekNormalized(0.75); ShowToast($"Konum: {TrackItem.FormatTime(AudioEngine.Position)} (%75)"); }, disabled: !AudioEngine.CanSeek || AudioEngine.Duration <= TimeSpan.Zero)
         ];
 
         if (AudioEngine.LoopA is not null || AudioEngine.LoopB is not null)
@@ -4911,6 +4914,21 @@ public partial class Home
             if (t.DurationSeconds > 0) totalSec += t.DurationSeconds;
         }
         return totalSec >= 1.0 ? TrackItem.FormatTime(TimeSpan.FromSeconds(totalSec)) : string.Empty;
+    }
+
+    string BuildFilteredHeaderTooltip()
+    {
+        int cnt = FilteredTracks.Count;
+        int guidCnt = 0, ratedCnt = 0;
+        foreach (var t in FilteredTracks)
+        {
+            if (!string.IsNullOrWhiteSpace(t.TrackGuid)) guidCnt++;
+            if (t.Rating >= 4) ratedCnt++;
+        }
+        string dur = FormatFilteredTotalDuration();
+        string durPart = string.IsNullOrEmpty(dur) ? string.Empty : $" · {dur}";
+        string ratePart = ratedCnt > 0 ? $" · ★4+: {ratedCnt}" : string.Empty;
+        return $"Tıkla: Playlist İstatistikleri & Dağılım ({cnt} parça{durPart} · {guidCnt} GUID{ratePart})";
     }
 
     static string FormatUpNextTotalDuration()
