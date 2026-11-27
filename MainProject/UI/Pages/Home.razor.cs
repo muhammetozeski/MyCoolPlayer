@@ -954,6 +954,7 @@ public partial class Home
             }, disabled: pl.Tracks.Count < 2),
             ContextMenuItem.Cmd("Yeniden Adlandır...", () => StartRenamePlaylist(pl)),
             ContextMenuItem.Cmd("Playlisti Klonla", () => { var dup = PlaylistService.DuplicatePlaylist(pl); PlaylistService.SetActivePlaylist(dup); ShowToast($"'{dup.Name}' klonlandı"); }),
+            ContextMenuItem.Cmd("Yalnızca Mevcut Parçaları Klonla", () => { var clean = PlaylistService.CloneExistingTracksOnly(pl); if (clean is not null) { PlaylistService.SetActivePlaylist(clean); ShowToast($"'{clean.Name}' oluşturuldu ({clean.Tracks.Count} parça)"); } else ShowToast("Mevcut parça bulunamadı"); }, disabled: pl.MissingCount == 0),
             ContextMenuItem.Cmd("Kısayol Tuşu Değiştir (1–9)", () => CycleHotkeySlot(pl), pl.HotkeySlot.HasValue ? $"[{pl.HotkeySlot}]" : "Yok"),
             ContextMenuItem.Cmd("Kısayol Tuşunu Kaldır", () => PlaylistService.SetHotkeySlot(pl, null), disabled: !pl.HotkeySlot.HasValue),
             ContextMenuItem.Cmd("↑ Playlisti Yukarı Taşı", () => PlaylistService.MovePlaylist(pl, -1), disabled: PlaylistService.Playlists.Count < 2),
@@ -1648,6 +1649,10 @@ public partial class Home
             new("KOMUT", "Aktif Playlist Ses Seviyesini Dengele (-14 dBFS)", "Tüm parçaların RMS/Tepe sesini ölçüp GainDb uygula", () => AnalyzePlaylistLoudnessFromMenuAsync(ActivePlaylist)),
             new("KOMUT", "Klasördeki Playlistleri Toplu İçe Aktar...", "Klasördeki tüm .dpl / .m3u8 / .pls / .mcppl listelerini aktar", ImportPlaylistsFromFolderAsync),
             new("KOMUT", "Tüm Playlistleri .m3u8 Klasörüne Aktar...", "Tüm playlistleri standart .m3u8 olarak tek klasöre dışa aktar", ExportAllPlaylistsM3u8Async),
+            new("KOMUT", "Tüm Playlistleri .mcppl Klasörüne Yedekle...", "Tüm playlistleri GUID, puan, yer imi ve notlarla kayıpsız .mcppl aktar", ExportAllPlaylistsMcpplAsync),
+            new("KOMUT", "Stüdyo DIM %25 Aç / Kapat (Shift+M)", AudioEngine.IsDimmed ? "DIM aktif (eski sese dön)" : "Sesi geçici %25 kısık moda al", () => { ToggleDim(); return Task.CompletedTask; }),
+            new("KOMUT", "Sonraki EQ Ön Ayarına Geç (Alt+X)", $"Aktif: {AudioEngine.Equalizer.ActivePreset}", () => { CycleEqPreset(1); return Task.CompletedTask; }),
+            new("KOMUT", "Oynatma Hızını 1.00x Sıfırla (Backspace)", $"Aktif hız: {AudioEngine.PlaybackSpeed:0.##}x", () => { SetPlaybackSpeed(1.0f); return Task.CompletedTask; }),
             new("KOMUT", "Rastgele Keşif Çal (R)", "Koleksiyondan rastgele bir parçaya zıpla", PlayRandomDiscoveryAsync),
             new("KOMUT", "Aktif Listeden Rastgele 15 Parçalık Mini Liste", "Aktif playlistten rastgele en fazla 15 parçalık yeni seçki oluştur", () => { if (ActivePlaylist is { } ap && PlaylistService.CreateRandomSamplePlaylist(ap, 15) is { } s) { PlaylistService.SetActivePlaylist(s); ShowToast($"'{s.Name}' oluşturuldu ({s.Tracks.Count} parça)"); } return Task.CompletedTask; }),
             new("KOMUT", "Parça Sonu Sessizliği Atla", AppSettings.SkipSilenceEnabled.Value ? "Açık (kapatmak için seç)" : "Kapalı (açmak için seç)", () => { ToggleSkipSilence(); return Task.CompletedTask; }),
@@ -2009,6 +2014,8 @@ public partial class Home
         "repeat" => AudioEngine.Repeat != RepeatMode.Off,
         "ab-loop" => AudioEngine.LoopA is not null,
         "mute" => AudioEngine.IsMuted,
+        "dim" => AudioEngine.IsDimmed,
+        "eq-cycle" => AudioEngine.Equalizer.Enabled && !AudioEngine.Equalizer.Bypassed,
         "toggle-playlists" => IsWindowOpen(LayoutService.PanelPlaylists),
         "toggle-tracks" => IsWindowOpen(LayoutService.PanelTracks),
         "toggle-tracker" => IsWindowOpen(LayoutService.PanelTracker),
@@ -2061,6 +2068,8 @@ public partial class Home
         "library-stats" => RunAction(OpenLibraryOverviewModal),
         "ab-wav" => ExportTrackToWavAsync(AudioEngine.CurrentTrack, AudioEngine.LoopA, AudioEngine.LoopB),
         "random-active" => PlayRandomInActivePlaylistAsync(),
+        "dim" => RunAction(ToggleDim),
+        "eq-cycle" => RunAction(() => CycleEqPreset(1)),
         "reverse-pl" => RunAction(() => { if (ActivePlaylist is { } ap) { PlaylistService.SortTracks(ap, "reverse"); ShowToast($"'{ap.Name}' sırası tersine çevrildi (Ctrl+Z)"); } }),
         _ => Task.CompletedTask
     };
@@ -4199,6 +4208,16 @@ public partial class Home
         if (string.IsNullOrWhiteSpace(folder)) return;
         var (exported, tracks) = PlaylistService.ExportAllPlaylistsAsM3u8(folder);
         ShowToast($"{exported} playlist ({tracks} parça) .m3u8 olarak aktarıldı");
+        WindowHostBridge.OpenInExplorer?.Invoke(folder);
+    }
+
+    async Task ExportAllPlaylistsMcpplAsync()
+    {
+        if (WindowHostBridge.PickFolderAsync is null) return;
+        string? folder = await WindowHostBridge.PickFolderAsync();
+        if (string.IsNullOrWhiteSpace(folder)) return;
+        var (exported, tracks) = PlaylistService.ExportAllPlaylistsAsMcppl(folder);
+        ShowToast($"{exported} playlist ({tracks} parça) .mcppl olarak yedeklendi");
         WindowHostBridge.OpenInExplorer?.Invoke(folder);
     }
 

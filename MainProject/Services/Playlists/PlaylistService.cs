@@ -1057,6 +1057,32 @@ public static class PlaylistService
         return copy;
     }
 
+    /// <summary>Creates a new playlist containing only existing (non-missing) tracks without altering the original.</summary>
+    public static PlaylistDocument? CloneExistingTracksOnly(PlaylistDocument source)
+    {
+        var existing = source.Tracks.Where(t => !t.IsMissing && File.Exists(t.FilePath)).ToList();
+        if (existing.Count == 0) return null;
+        var copy = CreatePlaylist(EnsureUniquePlaylistName($"{source.Name} (Mevcut)"));
+        copy.Tracks = [.. existing.Select(t =>
+        {
+            var cloned = TrackItem.FromFilePath(t.FilePath);
+            cloned.Title = t.Title;
+            cloned.Artist = t.Artist;
+            cloned.DurationSeconds = t.DurationSeconds;
+            cloned.TrackGuid = t.TrackGuid;
+            cloned.Rating = t.Rating;
+            cloned.GainDb = t.GainDb;
+            cloned.Note = t.Note;
+            cloned.PlayCount = t.PlayCount;
+            cloned.Bookmarks = [.. t.Bookmarks.Select(b => new TrackCueBookmark { Seconds = b.Seconds, Label = b.Label })];
+            cloned.IsMissing = false;
+            return cloned;
+        })];
+        SavePlaylist(copy);
+        NotifyChanged();
+        return copy;
+    }
+
     public static PlaylistDocument CreatePlaylistFromTracks(string name, IEnumerable<TrackItem> tracks)
     {
         var created = CreatePlaylist(EnsureUniquePlaylistName(name));
@@ -1710,6 +1736,28 @@ public static class PlaylistService
             while (!usedNames.Add(candidate)) candidate = $"{baseName}_{n++}";
             string target = Path.Combine(folderPath, candidate + ".m3u8");
             ExportM3u8(pl, target);
+            count++;
+            tracks += pl.Tracks.Count;
+        }
+        return (count, tracks);
+    }
+
+    /// <summary>Exports every playlist into a target folder using lossless JSONL .mcppl format (GUID, ratings, gain, bookmarks, notes).</summary>
+    public static (int ExportedCount, int TotalTracks) ExportAllPlaylistsAsMcppl(string folderPath)
+    {
+        if (string.IsNullOrWhiteSpace(folderPath)) return (0, 0);
+        Directory.CreateDirectory(folderPath);
+        int count = 0, tracks = 0;
+        HashSet<string> usedNames = new(StringComparer.OrdinalIgnoreCase);
+        foreach (var pl in _playlists)
+        {
+            string safe = SanitizeFileName(pl.Name);
+            string baseName = string.IsNullOrWhiteSpace(safe) ? "Playlist" : safe;
+            string candidate = baseName;
+            int n = 2;
+            while (!usedNames.Add(candidate)) candidate = $"{baseName}_{n++}";
+            string target = Path.Combine(folderPath, candidate + ".mcppl");
+            ExportMcppl(pl, target);
             count++;
             tracks += pl.Tracks.Count;
         }

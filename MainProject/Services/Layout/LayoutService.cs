@@ -99,7 +99,9 @@ public static class LayoutService
         ["library-stats"] = new("library-stats", "Kütüphane Özeti", "Library Overview"),
         ["reverse-pl"] = new("reverse-pl", "Sırayı Ters Çevir", "Reverse Order"),
         ["ab-wav"] = new("ab-wav", "A-B .wav", "Export A-B .wav", ShowText: true),
-        ["random-active"] = new("random-active", "Listeden Rastgele", "Random in List")
+        ["random-active"] = new("random-active", "Listeden Rastgele", "Random in List"),
+        ["dim"] = new("dim", "DIM %25", "Studio DIM", ShowText: true),
+        ["eq-cycle"] = new("eq-cycle", "EQ Ön Ayar", "Cycle EQ", ShowText: true)
     };
 
     static WorkspaceLayoutConfig _config = BuildDefaultConfig(120, 80, 1600, 900);
