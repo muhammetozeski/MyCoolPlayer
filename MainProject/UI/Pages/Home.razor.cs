@@ -816,6 +816,7 @@ public partial class Home
         [
             ContextMenuItem.CmdAsync("Baştan Oynat", () => PlayPlaylistFromStartAsync(pl)),
             ContextMenuItem.Cmd("İstatistikler...", () => OpenPlaylistStatsModal(pl)),
+            ContextMenuItem.Cmd($"Tüm Parçaları Kuyruğa Ekle ({pl.Tracks.Count})", () => { AudioEngine.EnqueueUpNextRange(pl.Tracks); ShowToast($"'{pl.Name}' ({pl.Tracks.Count} parça) kuyruğa eklendi"); }, disabled: pl.Tracks.Count == 0),
             ContextMenuItem.Cmd("Yeniden Adlandır...", () => StartRenamePlaylist(pl)),
             ContextMenuItem.Cmd("Playlisti Klonla", () => { var dup = PlaylistService.DuplicatePlaylist(pl); PlaylistService.SetActivePlaylist(dup); ShowToast($"'{dup.Name}' klonlandı"); }),
             ContextMenuItem.Cmd("Kısayol Tuşu Değiştir (1–9)", () => CycleHotkeySlot(pl), pl.HotkeySlot.HasValue ? $"[{pl.HotkeySlot}]" : "Yok"),
@@ -1025,6 +1026,7 @@ public partial class Home
         items.Add(ContextMenuItem.Sep());
         items.Add(ContextMenuItem.Cmd("Kuyruk Yöneticisini Aç...", () => UpNextModalOpen = true));
         items.Add(ContextMenuItem.Cmd("Kuyruğu Karıştır", () => { AudioEngine.ShuffleUpNext(); ShowToast("Sıradaki kuyruğu karıştırıldı"); }, disabled: AudioEngine.UpNextQueue.Count < 2));
+        items.Add(ContextMenuItem.Cmd("Yinelenenleri Temizle", () => { int rem = AudioEngine.DeduplicateUpNext(); ShowToast(rem > 0 ? $"{rem} yinelenen kuyruktan çıkarıldı" : "Kuyrukta yinelenen yok"); }, disabled: AudioEngine.UpNextQueue.Count < 2));
         items.Add(ContextMenuItem.Cmd("Kuyruktan Yeni Playlist Oluştur", CreatePlaylistFromUpNextQueue, disabled: AudioEngine.UpNextQueue.Count == 0));
         items.Add(ContextMenuItem.Cmd("Sıradakine Geç", () => _ = AudioEngine.NextAsync(), disabled: AudioEngine.UpNextQueue.Count == 0));
         items.Add(ContextMenuItem.Cmd("Kuyruğu Temizle", () => { AudioEngine.ClearUpNext(); ShowToast("Sıradaki kuyruğu temizlendi"); }, danger: true, disabled: AudioEngine.UpNextQueue.Count == 0));

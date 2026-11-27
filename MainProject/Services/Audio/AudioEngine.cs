@@ -671,6 +671,25 @@ public static class AudioEngine
         NotifyStateChanged();
     }
 
+    public static int DeduplicateUpNext()
+    {
+        if (_upNext.Count < 2) return 0;
+        HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+        int removed = 0;
+        for (int i = 0; i < _upNext.Count;)
+        {
+            string key = !string.IsNullOrWhiteSpace(_upNext[i].TrackGuid) ? _upNext[i].TrackGuid! : _upNext[i].FilePath;
+            if (!seen.Add(key))
+            {
+                _upNext.RemoveAt(i);
+                removed++;
+            }
+            else i++;
+        }
+        if (removed > 0) NotifyStateChanged();
+        return removed;
+    }
+
     public static void ClearHistory()
     {
         if (_history.Count == 0 && _historyEntries.Count == 0) return;
