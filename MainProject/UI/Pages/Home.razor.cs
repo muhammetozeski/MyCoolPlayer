@@ -1555,6 +1555,9 @@ public partial class Home
         "named-bookmark" => RunAction(OpenNamedBookmarkDialog),
         "analyze-loudness" => AnalyzePlaylistLoudnessFromMenuAsync(ActivePlaylist),
         "library-stats" => RunAction(OpenLibraryOverviewModal),
+        "ab-wav" => ExportTrackToWavAsync(AudioEngine.CurrentTrack, AudioEngine.LoopA, AudioEngine.LoopB),
+        "random-active" => PlayRandomInActivePlaylistAsync(),
+        "reverse-pl" => RunAction(() => { if (ActivePlaylist is { } ap) { PlaylistService.SortTracks(ap, "reverse"); ShowToast($"'{ap.Name}' sırası tersine çevrildi (Ctrl+Z)"); } }),
         _ => Task.CompletedTask
     };
 
@@ -2471,6 +2474,30 @@ public partial class Home
         if (target == idx) return;
         PlaylistService.MoveTrack(ActivePlaylist, idx, target);
         ShowToast(delta < 0 ? $"Yukarı taşındı (#{target + 1})" : $"Aşağı taşındı (#{target + 1})");
+    }
+
+    Task OnTrackRowDblClickAsync(MouseEventArgs e, TrackItem track)
+    {
+        if (e.ShiftKey)
+        {
+            AudioEngine.PlayNextInQueue(track);
+            ShowToast($"Hemen sonraki: {track.DisplayTitle}");
+            return Task.CompletedTask;
+        }
+        return PlayTrackFromActivePlaylistAsync(track);
+    }
+
+    async Task PlayRandomInActivePlaylistAsync()
+    {
+        var pool = FilteredTracks.Where(t => !t.IsMissing).ToList();
+        if (pool.Count == 0 && ActivePlaylist is not null)
+            pool = ActivePlaylist.Tracks.Where(t => !t.IsMissing).ToList();
+        if (pool.Count == 0) { ShowToast("Aktif listede çalınabilir parça yok"); return; }
+        if (pool.Count > 1 && AudioEngine.CurrentTrack is { } cur)
+            pool.RemoveAll(t => string.Equals(t.FilePath, cur.FilePath, StringComparison.OrdinalIgnoreCase));
+        var pick = pool[Random.Shared.Next(pool.Count)];
+        await PlayTrackFromActivePlaylistAsync(pick);
+        ShowToast($"Listeden rastgele: {pick.DisplayTitle}");
     }
 
     void OnPlaylistSearchKeyDown(KeyboardEventArgs e)
@@ -3406,7 +3433,11 @@ public partial class Home
                     else AddCurrentTrackBookmark();
                 }
                 else if (key is "g" or "G") await ScrollToPlayingTrackAsync();
-                else if (key is "r" or "R") await PlayRandomDiscoveryAsync();
+                else if (key is "r" or "R")
+                {
+                    if (shift) await PlayRandomInActivePlaylistAsync();
+                    else await PlayRandomDiscoveryAsync();
+                }
                 else if (key is "j" or "J") await StepSelectedTrackAsync(+1);
                 else if (key is "k" or "K") await StepSelectedTrackAsync(-1);
                 else if (key is "q" or "Q")

@@ -96,7 +96,10 @@ public static class LayoutService
         ["queue-mgr"] = new("queue-mgr", "Kuyruk", "Up Next Queue", ShowText: true),
         ["named-bookmark"] = new("named-bookmark", "İsimli Yer İmi", "Named Bookmark"),
         ["analyze-loudness"] = new("analyze-loudness", "Ses Dengele", "Level Loudness", ShowText: true),
-        ["library-stats"] = new("library-stats", "Kütüphane Özeti", "Library Overview")
+        ["library-stats"] = new("library-stats", "Kütüphane Özeti", "Library Overview"),
+        ["reverse-pl"] = new("reverse-pl", "Sırayı Ters Çevir", "Reverse Order"),
+        ["ab-wav"] = new("ab-wav", "A-B .wav", "Export A-B .wav", ShowText: true),
+        ["random-active"] = new("random-active", "Listeden Rastgele", "Random in List")
     };
 
     static WorkspaceLayoutConfig _config = BuildDefaultConfig(120, 80, 1600, 900);

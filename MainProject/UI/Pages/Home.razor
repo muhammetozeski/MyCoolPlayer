@@ -1197,7 +1197,7 @@
                              data-dnd-path="@track.FilePath"
                              data-dnd-label="@(isSelected && PlaylistService.SelectedTracks.Count > 1 ? $"{PlaylistService.SelectedTracks.Count} parça" : track.DisplayTitle)"
                              @onclick="@(e => OnTrackRowClick(e, track))"
-                             @ondblclick="@(() => PlayTrackFromActivePlaylistAsync(track))"
+                             @ondblclick="@(e => OnTrackRowDblClickAsync(e, track))"
                              @onmouseup="@(e => OnTrackRowAuxClick(e, track))"
                              @oncontextmenu:preventDefault="true"
                              @oncontextmenu:stopPropagation="true"

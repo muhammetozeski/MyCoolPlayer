@@ -97,6 +97,9 @@ public static class AppIcons
         "named-bookmark" => Bookmark(13),
         "analyze-loudness" => Equalizer(13),
         "library-stats" => Info(13),
+        "ab-wav" => Music(13),
+        "random-active" => Shuffle(13),
+        "reverse-pl" => Repeat(13),
         _ => Bolt(13)
     };
 }
