@@ -32,6 +32,14 @@
     <EmbeddedResource Include="Localization\lang.en.xml"
                       LogicalName="MyCoolPlayer.MainProject.Localization.lang.en.xml"
                       WithCulture="false" />
+    <None Remove="Localization\CultureData\culture.tr.json" />
+    <EmbeddedResource Include="Localization\CultureData\culture.tr.json"
+                      LogicalName="MyCoolPlayer.MainProject.Localization.CultureData.culture.tr.json"
+                      WithCulture="false" />
+    <None Remove="Localization\CultureData\culture.en.json" />
+    <EmbeddedResource Include="Localization\CultureData\culture.en.json"
+                      LogicalName="MyCoolPlayer.MainProject.Localization.CultureData.culture.en.json"
+                      WithCulture="false" />
   </ItemGroup>
 
   <ItemGroup>
