@@ -127,7 +127,7 @@
                             <div class="@($"{CulturePanelClasses.Card} {CulturePanelClasses.CardAccent}")">
                                 <div class="@CulturePanelClasses.CardHeader">
                                     <span class="@CulturePanelClasses.CardTitle">@Strings.CultureCompressionMiracleTitle</span>
-                                    <span class="@CulturePanelClasses.MiracleRatioBadge">@FormatRatio(comp.Ratio)</span>
+                                    <span class="@CulturePanelClasses.MiracleRatioBadge">@FormatCultureCatalog.FormatRatioBadge(comp.Ratio)</span>
                                 </div>
                                 <div class="@CulturePanelClasses.MiracleFlow">
                                     <span class="@CulturePanelClasses.MiracleSize">@comp.HumanOriginalSize</span>
@@ -156,7 +156,9 @@
                                 <div class="@CulturePanelClasses.CardHeader">
                                     <div class="@CulturePanelClasses.MetaRow">
                                         <span class="@CulturePanelClasses.CardTitle">@Strings.CultureDemosceneSpotlightTitle</span>
-                                        <span class="@CulturePanelClasses.SpotlightMeta">@spotlight.SourceLabel</span>
+                                        <CoreTooltip Text="@spotlight.SourceLabel" Flat="true">
+                                            <span class="@CulturePanelClasses.SpotlightMeta">@spotlight.SourceLabel</span>
+                                        </CoreTooltip>
                                         @if (spotlight.TotalNonEmptyLines > spotlight.PreviewLines.Count)
                                         {
                                             <span class="@CulturePanelClasses.CardSubtitle">@($"{spotlight.PreviewLines.Count}/{spotlight.TotalNonEmptyLines}")</span>

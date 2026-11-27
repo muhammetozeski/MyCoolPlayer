@@ -203,7 +203,8 @@ public static class Strings
     public static string ChipLabSoloShort = "S";
     public static string ChipLabInvertMutes = "Tersine Çevir";
     public static string ChipLabResetMutes = "Sıfırla";
-    public static string ChipLabActiveVoicesFormat = "Aktif Ses: {0}";
+    public static string ChipLabActiveVoicesFormat = "{0} Ses";
+    public static string ChipLabCultureShort = "Kültür";
     public static string ChipLabTelemetryMatrixTitle = "Canlı Telemetri Matrisi";
     public static string ChipLabNoTelemetryHint = "Çalan dekoder bu parça için canlı donanım veya dalga telemetrisi sunmuyor.";
     public static string ChipLabNoHardwareOptionsHint = "Bu format için ayarlanabilir donanım seçeneği yok.";
@@ -219,12 +220,15 @@ public static class Strings
     public static string ChipLabPianoRollTitle = "128-Nota Piyano Rulosu";
     public static string ChipLabEnvelopeTitle = "Donanım Zarfı";
 
-    public static string VizPhaseAttractor = "Faz Portresi";
-    public static string VizPolarWave = "Polar Dalga";
-    public static string VizCorrscope = "Kanal Osiloskopu";
+    public static string VizPhaseAttractor = "Faz Port.";
+    public static string VizPolarWave = "Polar";
+    public static string VizCorrscope = "K-Scope";
     public static string VizPhaseModeDelay = "Gecikmeli (x, x-τ)";
     public static string VizPhaseModeDerivative = "Türev (x, x')";
     public static string VizPhaseModeStereoXy = "Stereo XY (L, R)";
+    public static string VizPhaseModeDelayShort = "x, x-τ";
+    public static string VizPhaseModeDerivativeShort = "x, x'";
+    public static string VizPhaseModeStereoXyShort = "L / R";
     public static string VizCorrscopeHint = "Sol Tık: Sustur · Sağ Tık: Solo";
 
     public static string CultureFloppyScaleFormat = "1,44 MB'lık 1994 disketine ~{0} adet sığar — sıkıştırılmamış PCM WAV'a kıyasla {1}× daha küçük.";

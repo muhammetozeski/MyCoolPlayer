@@ -112,6 +112,19 @@ public static class FormatCultureCatalog
     public static IReadOnlyList<FormatCultureEntry> GetAllEntries(string? languageCode = null) =>
         GetStore(languageCode).Entries;
 
+    /// <summary>Formats a compression ratio multiplier using locale-appropriate thousand and decimal separators.</summary>
+    /// <param name="ratio">Compression multiplier.</param>
+    /// <param name="languageCode">Optional language override (<c>tr</c> or <c>en</c>); defaults to <see cref="LocManager.Current"/>.</param>
+    /// <returns>Formatted ratio badge ending with <c>×</c> (for example <c>6.590×</c> in Turkish or <c>6,590×</c> in English).</returns>
+    public static string FormatRatioBadge(double ratio, string? languageCode = null)
+    {
+        if (!double.IsFinite(ratio) || ratio <= 0.0)
+            return "1×";
+
+        CultureInfo culture = CreateCulture(ResolveLanguageCode(languageCode));
+        return $"{FormatRatio(ratio, culture)}×";
+    }
+
     /// <summary>
     /// Computes a safe, human-readable comparison between an encoded file size and its estimated uncompressed PCM footprint,
     /// handling infinite-loop or unknown durations without dividing by zero.

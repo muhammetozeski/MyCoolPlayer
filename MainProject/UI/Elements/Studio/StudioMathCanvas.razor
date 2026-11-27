@@ -20,7 +20,7 @@
 
     string guideText = ResolveGeometryGuide(activeMode, activeVariant);
     string axisTag = ResolveAxisTag(activeMode, activeVariant);
-    (string formatCueBadge, string? formatLensText) = ResolveFormatFamilyCue(FormatKey);
+    string formatCueBadge = ResolveFormatFamilyCue(FormatKey, HasFormantSpeech);
     string channelCueBadge = ActiveChannelCount > 0
         ? $"{ActiveChannelCount} CH"
         : (IsStereo ? "2 CH" : "1 CH");
@@ -48,15 +48,16 @@
             @if (isPhaseAttractor)
             {
                 <div class="@StudioMathCanvasClasses.VariantGroup">
-                    @foreach ((string id, Func<string> label) in PhaseVariants)
+                    @foreach ((string id, Func<string> shortLabel, Func<string> fullLabel) in PhaseVariants)
                     {
                         string variantId = id;
                         bool isActive = string.Equals(activeVariant, variantId, StringComparison.OrdinalIgnoreCase);
-                        <StudioButton @key="variantId"
-                                      CustomClass="@($"{StudioMathCanvasClasses.VariantButton} {(isActive ? StudioMathCanvasClasses.VariantButtonActive : string.Empty)}".Trim())"
-                                      OnClick="@(() => HandleVariantSelectedAsync(variantId))">
-                            @label()
-                        </StudioButton>
+                        <CoreTooltip @key="variantId" Text="@fullLabel()" Flat="true">
+                            <StudioButton CustomClass="@($"{StudioMathCanvasClasses.VariantButton} {(isActive ? StudioMathCanvasClasses.VariantButtonActive : string.Empty)}".Trim())"
+                                          OnClick="@(() => HandleVariantSelectedAsync(variantId))">
+                                @shortLabel()
+                            </StudioButton>
+                        </CoreTooltip>
                     }
                 </div>
             }
@@ -89,13 +90,6 @@
                 <CoreTooltip Text="@guideText" Flat="true">
                     <div class="@StudioMathCanvasClasses.DecoderGuideText">@guideText</div>
                 </CoreTooltip>
-
-                @if (!string.IsNullOrWhiteSpace(formatLensText))
-                {
-                    <CoreTooltip Text="@formatLensText" Flat="true">
-                        <div class="@StudioMathCanvasClasses.DecoderLensText">@formatLensText</div>
-                    </CoreTooltip>
-                }
 
                 <div class="@StudioMathCanvasClasses.DecoderCueRow">
                     <span class="@StudioMathCanvasClasses.CueBadgeCyan">@formatCueBadge</span>
@@ -133,11 +127,11 @@
         (ModeCorrscope, static () => Strings.VizCorrscope)
     ];
 
-    static readonly (string Id, Func<string> Label)[] PhaseVariants =
+    static readonly (string Id, Func<string> ShortLabel, Func<string> FullLabel)[] PhaseVariants =
     [
-        (VariantDelay, static () => Strings.VizPhaseModeDelay),
-        (VariantDerivative, static () => Strings.VizPhaseModeDerivative),
-        (VariantStereoXy, static () => Strings.VizPhaseModeStereoXy)
+        (VariantDelay, static () => Strings.VizPhaseModeDelayShort, static () => Strings.VizPhaseModeDelay),
+        (VariantDerivative, static () => Strings.VizPhaseModeDerivativeShort, static () => Strings.VizPhaseModeDerivative),
+        (VariantStereoXy, static () => Strings.VizPhaseModeStereoXyShort, static () => Strings.VizPhaseModeStereoXy)
     ];
 
     CoreCanvas? _canvas;
@@ -156,6 +150,9 @@
 
     /// <summary>Canonical lowercase format key of the playing track used to tailor live geometry cues.</summary>
     [Parameter] public string FormatKey { get; set; } = string.Empty;
+
+    /// <summary>True when live telemetry actively includes a vocal formant speech block (such as V2M Ronan).</summary>
+    [Parameter] public bool HasFormantSpeech { get; set; }
 
     /// <summary>Number of active chip or polyphonic channels shown as a live cue badge.</summary>
     [Parameter] public int ActiveChannelCount { get; set; }
@@ -263,32 +260,32 @@
         };
     }
 
-    /// <summary>Maps a canonical format key to a concise wave-geometry family cue badge and optional localized lens caption.</summary>
-    static (string BadgeLabel, string? LensText) ResolveFormatFamilyCue(string? formatKey)
+    /// <summary>Maps a canonical format key and live formant telemetry presence to an honest wave-geometry family cue badge.</summary>
+    static string ResolveFormatFamilyCue(string? formatKey, bool hasFormantSpeech)
     {
         string key = (formatKey ?? string.Empty).Trim().TrimStart('.').ToLowerInvariant();
         if (key.Length == 0)
-            return ("PCM Wave", null);
+            return "PCM Wave";
 
         string upper = key.ToUpperInvariant();
         return key switch
         {
-            "sid" or "psid" or "rsid" => ("SID · PWM / Filter", Strings.ChipLabCaptionFilter),
+            "sid" or "psid" or "rsid" => "SID · PWM / Filter",
             "opl" or "dro" or "imf" or "rad" or "hsc" or "amd" or "lds" or "sa2" or "a2m" or "laa" or "cmf" or "rol" or "adl" or "d00" or "adlib" or "ksm" or "fmx"
-                => ($"{upper} · FM Lissajous", Strings.ChipLabCaptionFmOp),
+                => $"{upper} · FM Lissajous",
             "ahx" or "hvl" or "fc13" or "fc14" or "bp" or "bp2" or "bp3"
-                => ($"{upper} · Wavetable", Strings.ChipLabCaptionWavetable),
-            "v2m" => ("V2M · Synth / Formant", Strings.ChipLabCaptionFormant),
+                => $"{upper} · Wavetable",
+            "v2m" => hasFormantSpeech ? "V2M · Ronan Speech" : "V2M · 64K Synth",
             "ym" or "ay" or "sc68" or "sndh" or "sap" or "kss"
-                => ($"{upper} · PSG / Env", Strings.ChipLabCaptionEnvelope),
+                => $"{upper} · PSG / Env",
             "nsf" or "nsfe" or "gbs" or "hes" or "vgm" or "vgz" or "gym"
-                => ($"{upper} · Pulse Corners", null),
-            "spc" => ("SPC · BRR / Echo", null),
-            "c2" or "codec2" => ("Codec2 · Vocoder F0", Strings.ChipLabCaptionBitstream),
-            "mid" or "midi" or "rmi" or "kar" => ("MIDI · 16-CH", Strings.ChipLabCaptionPianoRoll),
+                => $"{upper} · Pulse Corners",
+            "spc" => "SPC · BRR / Echo",
+            "c2" or "codec2" => "Codec2 · Vocoder F0",
+            "mid" or "midi" or "rmi" or "kar" => "MIDI · 16-CH",
             "xm" or "it" or "mod" or "s3m" or "mo3" or "mtm" or "umx" or "med" or "okt" or "669" or "stm" or "far" or "ult" or "ptm" or "amf" or "dbm" or "dmf" or "dsm" or "gdm" or "j2b" or "mdl" or "psm" or "plm"
-                => ($"{upper} · Tracker PCM", null),
-            _ => ($"{upper} · PCM Wave", null)
+                => $"{upper} · Tracker PCM",
+            _ => $"{upper} · PCM Wave"
         };
     }
 

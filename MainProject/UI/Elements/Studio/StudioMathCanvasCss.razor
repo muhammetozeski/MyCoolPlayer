@@ -48,19 +48,27 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
-        flex-wrap: wrap;
-        gap: @(AppMeasures.Space.Px4)px @(AppMeasures.Space.Px6)px;
-        min-height: @(AppMeasures.Size.Px32)px;
-        padding: @(AppMeasures.Space.Px4)px @(AppMeasures.Space.Px8)px;
+        flex-wrap: nowrap;
+        gap: @(AppMeasures.Space.Px6)px;
+        min-height: @(AppMeasures.Size.Px28)px;
+        padding: @(AppMeasures.Space.Px4)px @(AppMeasures.Space.Px6)px;
         background: @surfNormal;
         border-bottom: @(AppMeasures.Border.Thin)px solid @borderDef;
+        overflow-x: auto;
+        overflow-y: hidden;
+        scrollbar-width: none;
+    }
+
+    .@(StudioMathCanvasClasses.Toolbar)::-webkit-scrollbar {
+        display: none;
     }
 
     .@(StudioMathCanvasClasses.ModeGroup),
     .@(StudioMathCanvasClasses.VariantGroup) {
         display: inline-flex;
         align-items: center;
-        flex-wrap: wrap;
+        flex-wrap: nowrap;
+        flex-shrink: 0;
         gap: @(AppMeasures.Space.Px4)px;
         min-width: 0;
     }
@@ -104,6 +112,10 @@
         font-size: @Fs(AppMeasures.Font.XSmall);
         color: @textMuted;
         white-space: nowrap;
+        min-width: 0;
+        flex-shrink: 1;
+        overflow: hidden;
+        text-overflow: ellipsis;
     }
 
     .@(StudioMathCanvasClasses.Stage) {
@@ -201,18 +213,9 @@
         line-height: @AppMeasures.LineHeight.Snug;
         color: @textSecondary;
         display: -webkit-box;
-        -webkit-line-clamp: 3;
+        -webkit-line-clamp: 4;
         -webkit-box-orient: vertical;
         overflow: hidden;
-    }
-
-    .@(StudioMathCanvasClasses.DecoderLensText) {
-        font-size: @Fs(AppMeasures.Font.XSmall);
-        line-height: @AppMeasures.LineHeight.Tight;
-        color: @textMuted;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
     }
 
     .@(StudioMathCanvasClasses.DecoderCueRow) {

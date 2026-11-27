@@ -191,8 +191,10 @@
     }
 
     .@(CulturePanelClasses.MetaBadge) {
-        display: inline-flex;
-        align-items: center;
+        display: inline-block;
+        max-width: @(AppMeasures.Size.Px200)px;
+        min-width: 0;
+        flex: 0 1 auto;
         padding: @(AppMeasures.Space.Px2)px @(AppMeasures.Space.Px6)px;
         border-radius: @(AppMeasures.Radius.Px4)px;
         background: @surfDark;
@@ -201,6 +203,9 @@
         font-size: @Fs(AppMeasures.Font.XSmall);
         font-weight: @Fw(AppMeasures.Weight.Medium);
         line-height: @AppMeasures.LineHeight.Tight;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
     }
 
     .@(CulturePanelClasses.TabBar) {
@@ -309,6 +314,24 @@
 
     .@(CulturePanelClasses.CardSpotlight) {
         border-left: @(AppMeasures.Border.Thick)px solid @amber;
+    }
+
+    .@(CulturePanelClasses.CardSpotlight) .@(CulturePanelClasses.CardHeader) {
+        flex-wrap: nowrap;
+        min-width: 0;
+    }
+
+    .@(CulturePanelClasses.CardSpotlight) .@(CulturePanelClasses.MetaRow) {
+        flex-wrap: nowrap;
+        flex: 1 1 auto;
+        min-width: 0;
+        overflow: hidden;
+    }
+
+    .@(CulturePanelClasses.CardSpotlight) .@(CulturePanelClasses.CardTitle),
+    .@(CulturePanelClasses.CardSpotlight) .@(CulturePanelClasses.CardSubtitle) {
+        flex-shrink: 0;
+        white-space: nowrap;
     }
 
     .@(CulturePanelClasses.CardWarning) {
@@ -428,8 +451,10 @@
     }
 
     .@(CulturePanelClasses.SpotlightMeta) {
-        display: inline-flex;
-        align-items: center;
+        display: inline-block;
+        max-width: @(AppMeasures.Size.Px180)px;
+        min-width: 0;
+        flex: 0 1 auto;
         padding: @(AppMeasures.Space.Px2)px @(AppMeasures.Space.Px6)px;
         border-radius: @(AppMeasures.Radius.Px4)px;
         background: @amberTint;
@@ -438,6 +463,9 @@
         font-size: @Fs(AppMeasures.Font.XSmall);
         font-weight: @Fw(AppMeasures.Weight.Semibold);
         line-height: @AppMeasures.LineHeight.Tight;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
     }
 
     .@(CulturePanelClasses.SpotlightActionButton) {
@@ -676,7 +704,20 @@
         align-items: center;
         justify-content: space-between;
         gap: @(AppMeasures.Space.Px8)px;
-        flex-wrap: wrap;
+        flex-wrap: nowrap;
+        min-width: 0;
+    }
+
+    .@(CulturePanelClasses.PreToolbar) .@(CulturePanelClasses.MetaRow) {
+        flex-wrap: nowrap;
+        flex: 1 1 auto;
+        min-width: 0;
+        overflow: hidden;
+    }
+
+    .@(CulturePanelClasses.PreToolbar) .@(CulturePanelClasses.CardTitle) {
+        flex-shrink: 0;
+        white-space: nowrap;
     }
 
     .@(CulturePanelClasses.PreScroll) {

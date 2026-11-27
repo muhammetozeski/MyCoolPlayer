@@ -96,9 +96,9 @@
             <div class="@ChipLabPanelClasses.BlockCaption">@caption</div>
 
             <svg class="@ChipLabPanelClasses.SvgFrame" viewBox="0 0 256 76" preserveAspectRatio="none">
-                <line x1="0" y1="38" x2="256" y2="38" stroke="@gridColor" stroke-width="1" stroke-dasharray="3 3" />
+                <line x1="0" y1="38" x2="256" y2="38" stroke="@gridColor" stroke-width="1" stroke-dasharray="3 3" vector-effect="non-scaling-stroke" />
                 <polygon points="@areaPoints" fill="@fillColor" />
-                <polyline points="@linePoints" fill="none" stroke="@strokeColor" stroke-width="1.8" stroke-linejoin="round" />
+                <polyline points="@linePoints" fill="none" stroke="@strokeColor" stroke-width="1.8" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
             </svg>
 
             @if (wav.PListRows.Count > 0)
@@ -455,10 +455,10 @@
             <div class="@ChipLabPanelClasses.BlockCaption">@caption</div>
 
             <svg class="@ChipLabPanelClasses.SvgFrame" viewBox="0 0 240 60" preserveAspectRatio="none">
-                <line x1="0" y1="54" x2="240" y2="54" stroke="@gridColor" stroke-width="1" />
-                <line x1="@Fmt(cutoffX)" y1="4" x2="@Fmt(cutoffX)" y2="54" stroke="@cutoffColor" stroke-width="1" stroke-dasharray="3 2" />
+                <line x1="0" y1="54" x2="240" y2="54" stroke="@gridColor" stroke-width="1" vector-effect="non-scaling-stroke" />
+                <line x1="@Fmt(cutoffX)" y1="4" x2="@Fmt(cutoffX)" y2="54" stroke="@cutoffColor" stroke-width="1" stroke-dasharray="3 2" vector-effect="non-scaling-stroke" />
                 <polygon points="@areaPoints" fill="@fillColor" />
-                <polyline points="@curvePoints" fill="none" stroke="@strokeColor" stroke-width="1.8" stroke-linejoin="round" />
+                <polyline points="@curvePoints" fill="none" stroke="@strokeColor" stroke-width="1.8" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
             </svg>
 
             <div class="@ChipLabPanelClasses.MeterGrid">
@@ -529,27 +529,45 @@
     static (string LinePoints, string AreaPoints) BuildWavetableSvgPoints(sbyte[]? samples)
     {
         double midY = WaveSvgHeight * 0.5;
+        double minX = 2.0;
+        double maxX = WaveSvgWidth - 2.0;
         if (samples is null || samples.Length == 0)
         {
-            string flat = $"2,{Fmt(midY)} 254,{Fmt(midY)}";
+            string flat = $"{Fmt(minX)},{Fmt(midY)} {Fmt(maxX)},{Fmt(midY)}";
             return (flat, flat);
         }
 
         int count = samples.Length;
-        double spanX = WaveSvgWidth - 4.0;
+        double spanX = maxX - minX;
         double ampY = (WaveSvgHeight * 0.5) - 6.0;
-        StringBuilder line = new(count * 12);
 
-        for (int i = 0; i < count; i++)
+        if (count == 1)
         {
-            double x = count == 1 ? WaveSvgWidth * 0.5 : 2.0 + ((i * spanX) / (count - 1));
-            double y = midY - ((samples[i] / 128.0) * ampY);
+            double singleY = midY - (Math.Clamp(samples[0] / 128.0, -1.0, 1.0) * ampY);
+            string level = $"{Fmt(minX)},{Fmt(singleY)} {Fmt(maxX)},{Fmt(singleY)}";
+            string singleArea = $"{Fmt(minX)},{Fmt(midY)} {level} {Fmt(maxX)},{Fmt(midY)}";
+            return (level, singleArea);
+        }
+
+        // Short single-cycle wavetables (4..32 bytes such as AHX/HVL) close their periodic cycle back to sample[0]
+        // so 4-byte triangles/squares span the full viewBox width symmetrically around the centered baseline.
+        bool closeCycle = count <= 32;
+        int pointCount = closeCycle ? count + 1 : count;
+        double divisor = pointCount - 1;
+        StringBuilder line = new(pointCount * 12);
+
+        for (int i = 0; i < pointCount; i++)
+        {
+            sbyte sample = samples[i % count];
+            double x = minX + ((i * spanX) / divisor);
+            double norm = Math.Clamp(sample / 128.0, -1.0, 1.0);
+            double y = Math.Clamp(midY - (norm * ampY), 4.0, WaveSvgHeight - 4.0);
             if (i > 0) line.Append(' ');
             line.Append(Fmt(x)).Append(',').Append(Fmt(y));
         }
 
         string lineText = line.ToString();
-        string areaText = $"2,{Fmt(midY)} {lineText} {Fmt(WaveSvgWidth - 2.0)},{Fmt(midY)}";
+        string areaText = $"{Fmt(minX)},{Fmt(midY)} {lineText} {Fmt(maxX)},{Fmt(midY)}";
         return (lineText, areaText);
     }
 
@@ -617,11 +635,11 @@
         return Math.Clamp((db + 60.0) / 60.0, 0.04, 1.0);
     }
 
-    /// <summary>Returns true when a wavetable voice actively uses pulse-width modulation rather than a fixed-duty waveform.</summary>
+    /// <summary>Returns true when a wavetable voice reports a valid non-negative duty cycle and its waveform implies PWM.</summary>
     static bool ShouldShowPwmBadge(string? waveformLabel, float pwmDuty)
     {
-        if (float.IsFinite(pwmDuty) && Math.Abs(pwmDuty - 0.5f) > 0.001f)
-            return true;
+        if (!float.IsFinite(pwmDuty) || pwmDuty < 0f)
+            return false;
         if (string.IsNullOrWhiteSpace(waveformLabel))
             return false;
         return waveformLabel.Contains("pulse", StringComparison.OrdinalIgnoreCase)

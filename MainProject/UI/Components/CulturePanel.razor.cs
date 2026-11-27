@@ -388,18 +388,6 @@ public partial class CulturePanel : ThemeComponent
         return 10.0;
     }
 
-    /// <summary>Formats a compression ratio into a compact human-readable multiplier label.</summary>
-    /// <param name="ratio">Compression multiplier.</param>
-    /// <returns>Formatted ratio string ending with <c>×</c>.</returns>
-    static string FormatRatio(double ratio)
-    {
-        if (!double.IsFinite(ratio) || ratio <= 0.0)
-            return "1×";
-        return ratio >= 100.0
-            ? $"{Math.Round(ratio).ToString("0", CultureInfo.InvariantCulture)}×"
-            : $"{ratio.ToString("0.#", CultureInfo.InvariantCulture)}×";
-    }
-
     /// <summary>Resolves the active loop status badge text from live playback state.</summary>
     /// <param name="loopStatusBadge">Optional live badge text supplied by the stream.</param>
     /// <param name="naturallyLoops">True when the current track loops structurally.</param>

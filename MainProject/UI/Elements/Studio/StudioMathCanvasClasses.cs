@@ -25,7 +25,6 @@ public static class StudioMathCanvasClasses
     public const string DecoderTitle = "StudioMathCanvasDecoderTitle";
     public const string DecoderAxisBadge = "StudioMathCanvasDecoderAxisBadge";
     public const string DecoderGuideText = "StudioMathCanvasDecoderGuideText";
-    public const string DecoderLensText = "StudioMathCanvasDecoderLensText";
     public const string DecoderCueRow = "StudioMathCanvasDecoderCueRow";
     public const string CueBadgeCyan = "StudioMathCanvasCueCyan";
     public const string CueBadgeEmerald = "StudioMathCanvasCueEmerald";
