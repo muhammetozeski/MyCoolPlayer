@@ -1,0 +1,473 @@
+@namespace MyCoolPlayer.MainProject.UI.Components
+@inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
+@using System.Globalization
+@using MyCoolPlayer.MainProject.Localization
+@using MyCoolPlayer.MainProject.Services.Audio
+@using MyCoolPlayer.MainProject.Services.Audio.Capabilities
+@using MyCoolPlayer.MainProject.UI.Elements.Buttons
+@using MyCoolPlayer.MainProject.UI.Elements.Core
+
+<TrackerPanelCss />
+
+<div class="@TrackerPanelClasses.Root"
+     @oncontextmenu:preventDefault="true"
+     @oncontextmenu:stopPropagation="true"
+     @oncontextmenu="OnContextMenu">
+    @if (RichSnapshot is { } rich)
+    {
+        IReadOnlyList<float> levels = rich.ChannelLevels;
+        IReadOnlyList<bool> muted = rich.ChannelMuted;
+        int channelCount = Math.Max(rich.ChannelCount, levels.Count);
+        bool anyMuted = muted.Any(static m => m);
+        bool showDualFx = ShouldShowDualFxColumn(rich);
+        bool showVolume = ShouldShowVolumeColumn(rich);
+        int activeNnaVoices = ActiveNnaVoices;
+        IReadOnlyList<TrackerInstrumentInfo> instruments = ResolveInstruments();
+        string comments = ResolveEmbeddedComments();
+        bool hasInstruments = instruments.Count > 0;
+        bool hasComments = !string.IsNullOrWhiteSpace(comments);
+
+        <div class="@TrackerPanelClasses.TopBar">
+            <div class="@TrackerPanelClasses.TopGroup">
+                <StudioButton CustomClass="@TrackerPanelClasses.TypeButton"
+                              data-tooltip="@(!string.IsNullOrWhiteSpace(rich.OriginalType) ? $"{rich.TrackerType} · {rich.OriginalType}" : rich.TrackerType)"
+                              OnClick="@(_ => OnCopyTechSummary.InvokeAsync())">@rich.TrackerType</StudioButton>
+
+                @if (!string.IsNullOrWhiteSpace(rich.OriginalType))
+                {
+                    <span class="@TrackerPanelClasses.OriginBadge">@rich.OriginalType</span>
+                }
+
+                <span class="@TrackerPanelClasses.OrderControl"
+                      @onwheel="HandleOrderWheelAsync"
+                      @onwheel:preventDefault="true">
+                    <StudioButton CustomClass="@TrackerPanelClasses.OrderStepButton"
+                                  Disabled="@(rich.TotalOrders <= 1)"
+                                  aria-label="ORD -1"
+                                  data-tooltip="ORD -1"
+                                  OnClick="@(_ => OnStepOrder.InvokeAsync(-1))">‹</StudioButton>
+                    <StudioButton CustomClass="@TrackerPanelClasses.OrderJumpButton"
+                                  data-tooltip="ORD · 00"
+                                  OnClick="OnOpenOrderPicker"
+                                  OnContextMenu="@(_ => OnJumpOrder.InvokeAsync(0))"
+                                  PreventContextMenuDefault="true"
+                                  StopContextMenuPropagation="true">ORD @rich.CurrentOrder.ToString("D2", CultureInfo.InvariantCulture)/@rich.TotalOrders.ToString("D2", CultureInfo.InvariantCulture)</StudioButton>
+                    <StudioButton CustomClass="@TrackerPanelClasses.OrderStepButton"
+                                  Disabled="@(rich.TotalOrders <= 1)"
+                                  aria-label="ORD +1"
+                                  data-tooltip="ORD +1"
+                                  OnClick="@(_ => OnStepOrder.InvokeAsync(1))">›</StudioButton>
+                </span>
+
+                <span class="@TrackerPanelClasses.StatChip">PAT @rich.CurrentPattern.ToString("D2", CultureInfo.InvariantCulture)</span>
+                <span class="@TrackerPanelClasses.StatChip">ROW @rich.CurrentRow.ToString("D2", CultureInfo.InvariantCulture)/@rich.PatternRows</span>
+                <span class="@TrackerPanelClasses.StatChip">@($"{rich.Bpm.ToString("F0", CultureInfo.InvariantCulture)}") BPM</span>
+                <span class="@TrackerPanelClasses.StatChip">SPD @rich.Speed</span>
+                <span class="@TrackerPanelClasses.StatChip">@channelCount CH</span>
+
+                @if (activeNnaVoices > 0)
+                {
+                    <CoreTooltip Text="@($"NNA +{activeNnaVoices} · {rich.ActivePlayingVoices}/{channelCount} CH")" Flat="true" ShowOnFocus="false">
+                        <span class="@TrackerPanelClasses.NnaBadge">NNA +@activeNnaVoices</span>
+                    </CoreTooltip>
+                }
+                else if (rich.ActivePlayingVoices > 0)
+                {
+                    <CoreTooltip Text="@($"{rich.ActivePlayingVoices}/{channelCount} CH")" Flat="true" ShowOnFocus="false">
+                        <span class="@TrackerPanelClasses.VoiceBadge">@rich.ActivePlayingVoices VOX</span>
+                    </CoreTooltip>
+                }
+            </div>
+
+            <div class="@TrackerPanelClasses.TopActions">
+                <StudioButton CustomClass="@($"{TrackerPanelClasses.ControlPill} {(Math.Abs(rich.TempoFactor - 1.0) > FactorHighlightThreshold ? TrackerPanelClasses.ControlPillActive : string.Empty)}".Trim())"
+                              data-tooltip="TMP ±0.05x · 1.0x"
+                              OnClick="@(_ => OnCycleTempo.InvokeAsync())"
+                              OnWheel="HandleTempoWheelAsync"
+                              PreventWheelDefault="true"
+                              OnContextMenu="@(_ => OnResetTempo.InvokeAsync())"
+                              PreventContextMenuDefault="true"
+                              StopContextMenuPropagation="true">TMP @($"{rich.TempoFactor.ToString("0.##", CultureInfo.InvariantCulture)}x")</StudioButton>
+
+                <StudioButton CustomClass="@($"{TrackerPanelClasses.ControlPill} {(Math.Abs(rich.PitchFactor - 1.0) > FactorHighlightThreshold ? TrackerPanelClasses.ControlPillActive : string.Empty)}".Trim())"
+                              data-tooltip="PCH ±0.05x · 1.0x"
+                              OnClick="@(_ => OnCyclePitch.InvokeAsync())"
+                              OnWheel="HandlePitchWheelAsync"
+                              PreventWheelDefault="true"
+                              OnContextMenu="@(_ => OnResetPitch.InvokeAsync())"
+                              PreventContextMenuDefault="true"
+                              StopContextMenuPropagation="true">PCH @($"{rich.PitchFactor.ToString("0.##", CultureInfo.InvariantCulture)}x")</StudioButton>
+
+                <StudioButton CustomClass="@($"{TrackerPanelClasses.ControlPill} {(InterpolationTaps != DefaultInterpolationTaps ? TrackerPanelClasses.ControlPillActive : string.Empty)}".Trim())"
+                              data-tooltip="RAW / LIN / SINC"
+                              OnClick="@(_ => OnCycleInterp.InvokeAsync(1))"
+                              OnWheel="HandleInterpWheelAsync"
+                              PreventWheelDefault="true"
+                              OnContextMenu="@(_ => OnResetInterp.InvokeAsync())"
+                              PreventContextMenuDefault="true"
+                              StopContextMenuPropagation="true">@FormatInterpolation(InterpolationTaps)</StudioButton>
+
+                @if (anyMuted)
+                {
+                    <StudioButton CustomClass="@TrackerPanelClasses.UnmuteButton"
+                                  data-tooltip="@($"{Strings.UnmuteAllChannels} / {Strings.ChipLabInvertMutes}")"
+                                  OnClick="@(_ => OnResetMutes.InvokeAsync())"
+                                  OnContextMenu="@(_ => OnInvertMutes.InvokeAsync())"
+                                  PreventContextMenuDefault="true"
+                                  StopContextMenuPropagation="true">@Strings.UnmuteAllChannels</StudioButton>
+                }
+            </div>
+        </div>
+
+        <div class="@TrackerPanelClasses.VuStrip">
+            @for (int ch = 0; ch < channelCount; ch++)
+            {
+                int chIdx = ch;
+                bool isMuted = ch < muted.Count && muted[ch];
+                float level = ch < levels.Count ? levels[ch] : 0f;
+                int pct = FormatVuPercent(level, isMuted);
+                string vuClass = $"{TrackerPanelClasses.VuButton} {(isMuted ? TrackerPanelClasses.VuButtonMuted : string.Empty)}".Trim();
+
+                <StudioButton @key="@($"vu-{chIdx}")"
+                              CustomClass="@vuClass"
+                              data-tooltip="@($"C{chIdx + 1} · {Strings.ChipLabMuteShort} / {Strings.ChipLabSoloShort}")"
+                              OnClick="@(e => HandleChannelClickAsync(e, chIdx))"
+                              OnMouseUp="@(e => HandleChannelAuxClickAsync(e, chIdx))"
+                              OnDoubleClick="@(_ => OnToggleSolo.InvokeAsync(chIdx))"
+                              OnContextMenu="@(_ => OnToggleSolo.InvokeAsync(chIdx))"
+                              PreventContextMenuDefault="true"
+                              StopContextMenuPropagation="true">
+                    <span class="@TrackerPanelClasses.VuLabel">@(isMuted ? $"M{chIdx + 1}" : $"C{chIdx + 1}")</span>
+                    <div class="@TrackerPanelClasses.VuTrack">
+                        <div class="@TrackerPanelClasses.VuFill" style="@($"width:{pct}%;")"></div>
+                    </div>
+                </StudioButton>
+            }
+        </div>
+
+        <div class="@TrackerPanelClasses.MatrixScroll" @ondblclick="@(() => OnCopyPattern.InvokeAsync())">
+            <div class="@TrackerPanelClasses.MatrixInner">
+                <div class="@TrackerPanelClasses.MatrixHeader">
+                    <span class="@TrackerPanelClasses.MatrixHeaderCorner">ROW</span>
+                    @for (int ch = 0; ch < channelCount; ch++)
+                    {
+                        int chIdx = ch;
+                        bool isMuted = ch < muted.Count && muted[ch];
+                        float level = ch < levels.Count ? levels[ch] : 0f;
+                        string headerClass = ResolveHeaderChannelClass(showDualFx, showVolume, isMuted, level);
+
+                        <StudioButton @key="@($"hdr-{chIdx}")"
+                                      CustomClass="@headerClass"
+                                      data-tooltip="@($"C{chIdx + 1:D2} · {Strings.ChipLabMuteShort} / {Strings.ChipLabSoloShort}")"
+                                      StopDoubleClickPropagation="true"
+                                      OnClick="@(e => HandleChannelClickAsync(e, chIdx))"
+                                      OnMouseUp="@(e => HandleChannelAuxClickAsync(e, chIdx))"
+                                      OnDoubleClick="@(_ => OnToggleSolo.InvokeAsync(chIdx))"
+                                      OnContextMenu="@(_ => OnToggleSolo.InvokeAsync(chIdx))"
+                                      PreventContextMenuDefault="true"
+                                      StopContextMenuPropagation="true">
+                            <span>@(isMuted ? $"M{chIdx + 1:D2}" : $"C{chIdx + 1:D2}")</span>
+                            @if (showDualFx)
+                            {
+                                <span class="@TrackerPanelClasses.CellDim">FX2</span>
+                            }
+                        </StudioButton>
+                    }
+                </div>
+
+                @foreach (TrackerRichRow row in rich.VisibleRows)
+                {
+                    <div @key="row.RowNumber" class="@ResolveRowClass(row.RowNumber, row.IsCurrent, rich.RowsPerBeat, rich.RowsPerMeasure)">
+                        <span class="@TrackerPanelClasses.RowNumber">@row.RowNumber.ToString("X2", CultureInfo.InvariantCulture)</span>
+                        @for (int ch = 0; ch < row.Cells.Count; ch++)
+                        {
+                            TrackerRichCell cell = row.Cells[ch];
+                            bool isMuted = ch < muted.Count && muted[ch];
+                            (string fxCmd, string fxParam) = SplitEffectParts(cell.Effect);
+                            string fxCmdClass = ResolveFxCommandClass(cell, fxCmd);
+                            string fxParamClass = ResolveFxParamClass(cell, fxParam);
+                            string fx2Class = ResolveFx2Class(cell);
+
+                            <span class="@ResolveCellWidthClass(showDualFx, showVolume, isMuted)">
+                                <span class="@ResolveNoteClass(cell)">@cell.Note</span>
+                                <span class="@ResolveInstClass(cell)">@cell.Instrument</span>
+                                @if (showVolume)
+                                {
+                                    <span class="@ResolveVolClass(cell)">@cell.Volume</span>
+                                }
+                                @if (fxParam.Length > 0)
+                                {
+                                    <span><span class="@fxCmdClass">@fxCmd</span><span class="@fxParamClass">@fxParam</span></span>
+                                }
+                                else
+                                {
+                                    <span class="@fxCmdClass">@fxCmd</span>
+                                }
+                                @if (showDualFx)
+                                {
+                                    <span class="@fx2Class">@(!string.IsNullOrEmpty(cell.Fx2) ? cell.Fx2 : "...")</span>
+                                }
+                            </span>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+
+        @if (hasInstruments || hasComments)
+        {
+            @RenderBottomDrawer(instruments, comments, hasInstruments, hasComments)
+        }
+    }
+    else if (Snapshot is { } legacy)
+    {
+        IReadOnlyList<TrackerRowView> legacyRows = ResolveLegacyRows(legacy);
+        bool anyMuted = legacy.ChannelMuted is not null && legacy.ChannelMuted.Any(static m => m);
+        IReadOnlyList<TrackerInstrumentInfo> instruments = ResolveInstruments();
+        string comments = ResolveEmbeddedComments();
+        bool hasInstruments = instruments.Count > 0;
+        bool hasComments = !string.IsNullOrWhiteSpace(comments);
+
+        <div class="@TrackerPanelClasses.TopBar">
+            <div class="@TrackerPanelClasses.TopGroup">
+                <StudioButton CustomClass="@TrackerPanelClasses.TypeButton"
+                              data-tooltip="@legacy.TrackerType"
+                              OnClick="@(_ => OnCopyTechSummary.InvokeAsync())">@legacy.TrackerType</StudioButton>
+
+                <span class="@TrackerPanelClasses.OrderControl"
+                      @onwheel="HandleOrderWheelAsync"
+                      @onwheel:preventDefault="true">
+                    <StudioButton CustomClass="@TrackerPanelClasses.OrderStepButton"
+                                  Disabled="@(legacy.TotalOrders <= 1)"
+                                  aria-label="ORD -1"
+                                  data-tooltip="ORD -1"
+                                  OnClick="@(_ => OnStepOrder.InvokeAsync(-1))">‹</StudioButton>
+                    <StudioButton CustomClass="@TrackerPanelClasses.OrderJumpButton"
+                                  data-tooltip="ORD · 00"
+                                  OnClick="OnOpenOrderPicker"
+                                  OnContextMenu="@(_ => OnJumpOrder.InvokeAsync(0))"
+                                  PreventContextMenuDefault="true"
+                                  StopContextMenuPropagation="true">ORD @legacy.CurrentOrder.ToString("D2", CultureInfo.InvariantCulture)/@legacy.TotalOrders.ToString("D2", CultureInfo.InvariantCulture)</StudioButton>
+                    <StudioButton CustomClass="@TrackerPanelClasses.OrderStepButton"
+                                  Disabled="@(legacy.TotalOrders <= 1)"
+                                  aria-label="ORD +1"
+                                  data-tooltip="ORD +1"
+                                  OnClick="@(_ => OnStepOrder.InvokeAsync(1))">›</StudioButton>
+                </span>
+
+                <span class="@TrackerPanelClasses.StatChip">PAT @legacy.CurrentPattern.ToString("D2", CultureInfo.InvariantCulture)</span>
+                <span class="@TrackerPanelClasses.StatChip">ROW @legacy.CurrentRow.ToString("D2", CultureInfo.InvariantCulture)/@legacy.PatternRows</span>
+                <span class="@TrackerPanelClasses.StatChip">@($"{legacy.Bpm.ToString("F0", CultureInfo.InvariantCulture)}") BPM</span>
+                <span class="@TrackerPanelClasses.StatChip">SPD @legacy.Speed</span>
+                <span class="@TrackerPanelClasses.StatChip">@legacy.ChannelCount CH</span>
+            </div>
+
+            <div class="@TrackerPanelClasses.TopActions">
+                <StudioButton CustomClass="@($"{TrackerPanelClasses.ControlPill} {(Math.Abs(legacy.TempoFactor - 1.0) > FactorHighlightThreshold ? TrackerPanelClasses.ControlPillActive : string.Empty)}".Trim())"
+                              data-tooltip="TMP ±0.05x · 1.0x"
+                              OnClick="@(_ => OnCycleTempo.InvokeAsync())"
+                              OnWheel="HandleTempoWheelAsync"
+                              PreventWheelDefault="true"
+                              OnContextMenu="@(_ => OnResetTempo.InvokeAsync())"
+                              PreventContextMenuDefault="true"
+                              StopContextMenuPropagation="true">TMP @($"{legacy.TempoFactor.ToString("0.##", CultureInfo.InvariantCulture)}x")</StudioButton>
+
+                <StudioButton CustomClass="@($"{TrackerPanelClasses.ControlPill} {(Math.Abs(legacy.PitchFactor - 1.0) > FactorHighlightThreshold ? TrackerPanelClasses.ControlPillActive : string.Empty)}".Trim())"
+                              data-tooltip="PCH ±0.05x · 1.0x"
+                              OnClick="@(_ => OnCyclePitch.InvokeAsync())"
+                              OnWheel="HandlePitchWheelAsync"
+                              PreventWheelDefault="true"
+                              OnContextMenu="@(_ => OnResetPitch.InvokeAsync())"
+                              PreventContextMenuDefault="true"
+                              StopContextMenuPropagation="true">PCH @($"{legacy.PitchFactor.ToString("0.##", CultureInfo.InvariantCulture)}x")</StudioButton>
+
+                <StudioButton CustomClass="@($"{TrackerPanelClasses.ControlPill} {(InterpolationTaps != DefaultInterpolationTaps ? TrackerPanelClasses.ControlPillActive : string.Empty)}".Trim())"
+                              data-tooltip="RAW / LIN / SINC"
+                              OnClick="@(_ => OnCycleInterp.InvokeAsync(1))"
+                              OnWheel="HandleInterpWheelAsync"
+                              PreventWheelDefault="true"
+                              OnContextMenu="@(_ => OnResetInterp.InvokeAsync())"
+                              PreventContextMenuDefault="true"
+                              StopContextMenuPropagation="true">@FormatInterpolation(InterpolationTaps)</StudioButton>
+
+                @if (anyMuted)
+                {
+                    <StudioButton CustomClass="@TrackerPanelClasses.UnmuteButton"
+                                  data-tooltip="@($"{Strings.UnmuteAllChannels} / {Strings.ChipLabInvertMutes}")"
+                                  OnClick="@(_ => OnResetMutes.InvokeAsync())"
+                                  OnContextMenu="@(_ => OnInvertMutes.InvokeAsync())"
+                                  PreventContextMenuDefault="true"
+                                  StopContextMenuPropagation="true">@Strings.UnmuteAllChannels</StudioButton>
+                }
+            </div>
+        </div>
+
+        <div class="@TrackerPanelClasses.VuStrip">
+            @for (int ch = 0; ch < legacy.ChannelLevels.Length; ch++)
+            {
+                int chIdx = ch;
+                bool isMuted = legacy.ChannelMuted is not null && ch < legacy.ChannelMuted.Length && legacy.ChannelMuted[ch];
+                int pct = FormatVuPercent(legacy.ChannelLevels[ch], isMuted);
+                string vuClass = $"{TrackerPanelClasses.VuButton} {(isMuted ? TrackerPanelClasses.VuButtonMuted : string.Empty)}".Trim();
+
+                <StudioButton @key="@($"lvu-{chIdx}")"
+                              CustomClass="@vuClass"
+                              data-tooltip="@($"C{chIdx + 1} · {Strings.ChipLabMuteShort} / {Strings.ChipLabSoloShort}")"
+                              OnClick="@(e => HandleChannelClickAsync(e, chIdx))"
+                              OnMouseUp="@(e => HandleChannelAuxClickAsync(e, chIdx))"
+                              OnDoubleClick="@(_ => OnToggleSolo.InvokeAsync(chIdx))"
+                              OnContextMenu="@(_ => OnToggleSolo.InvokeAsync(chIdx))"
+                              PreventContextMenuDefault="true"
+                              StopContextMenuPropagation="true">
+                    <span class="@TrackerPanelClasses.VuLabel">@(isMuted ? $"M{chIdx + 1}" : $"C{chIdx + 1}")</span>
+                    <div class="@TrackerPanelClasses.VuTrack">
+                        <div class="@TrackerPanelClasses.VuFill" style="@($"width:{pct}%;")"></div>
+                    </div>
+                </StudioButton>
+            }
+        </div>
+
+        <div class="@TrackerPanelClasses.MatrixScroll" @ondblclick="@(() => OnCopyPattern.InvokeAsync())">
+            <div class="@TrackerPanelClasses.MatrixInner">
+                @foreach (TrackerRowView row in legacyRows)
+                {
+                    <div @key="row.RowNumber" class="@ResolveRowClass(row.RowNumber, row.IsCurrent, 4, 16)">
+                        <span class="@TrackerPanelClasses.RowNumber">@row.RowNumber.ToString("X2", CultureInfo.InvariantCulture)</span>
+                        @for (int ch = 0; ch < row.Cells.Length; ch++)
+                        {
+                            (string note, string inst, string fx) = SplitLegacyCell(row.Cells[ch]);
+                            bool isMuted = legacy.ChannelMuted is not null && ch < legacy.ChannelMuted.Length && legacy.ChannelMuted[ch];
+
+                            <span class="@ResolveCellWidthClass(showDualFx: false, showVolume: false, muted: isMuted)">
+                                <span class="@(IsDotToken(note) ? TrackerPanelClasses.CellDim : (IsNoteOffToken(note) ? TrackerPanelClasses.CellNoteOff : TrackerPanelClasses.CellNote))">@note</span>
+                                <span class="@(IsDotToken(inst) ? TrackerPanelClasses.CellDim : TrackerPanelClasses.CellInst)">@inst</span>
+                                <span class="@(IsDotToken(fx) ? TrackerPanelClasses.CellDim : TrackerPanelClasses.CellFx)">@fx</span>
+                            </span>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+
+        @if (hasInstruments || hasComments)
+        {
+            @RenderBottomDrawer(instruments, comments, hasInstruments, hasComments)
+        }
+    }
+    else
+    {
+        <div class="@TrackerPanelClasses.EmptyState">
+            <div class="@TrackerPanelClasses.EmptyIcon">@AppIcons.Tracker(22)</div>
+            <div class="@TrackerPanelClasses.EmptyHint">@Strings.TrackerEmptyHint</div>
+        </div>
+    }
+</div>
+
+@code {
+    /// <summary>Renders the collapsible interactive instrument/sample strip and embedded message drawer.</summary>
+    /// <param name="instruments">Unified instrument or sample descriptors for the loaded module.</param>
+    /// <param name="comments">Embedded tracker comments or greetings text.</param>
+    /// <param name="hasInstruments">True when at least one instrument or sample is available.</param>
+    /// <param name="hasComments">True when embedded comments text is non-empty.</param>
+    /// <returns>A render fragment containing the drawer markup.</returns>
+    RenderFragment RenderBottomDrawer(
+        IReadOnlyList<TrackerInstrumentInfo> instruments,
+        string comments,
+        bool hasInstruments,
+        bool hasComments) => __builder =>
+    {
+        int mutedInstCount = CountMutedInstruments(instruments);
+        string hwHint = ResolveCommonHardwareHint(instruments);
+
+        <div class="@TrackerPanelClasses.Drawer">
+            <div class="@TrackerPanelClasses.DrawerHeader">
+                <div class="@TrackerPanelClasses.DrawerTabs">
+                    @if (hasInstruments)
+                    {
+                        bool insActive = !drawerCollapsed && activeDrawer == DrawerTab.Instruments;
+                        <StudioButton CustomClass="@($"{TrackerPanelClasses.DrawerTab} {(insActive ? TrackerPanelClasses.DrawerTabActive : string.Empty)}".Trim())"
+                                      OnClick="@(_ => SelectDrawerTabAsync(DrawerTab.Instruments))">INS @instruments.Count</StudioButton>
+                    }
+                    @if (hasComments)
+                    {
+                        bool msgActive = !drawerCollapsed && activeDrawer == DrawerTab.Notes;
+                        <StudioButton CustomClass="@($"{TrackerPanelClasses.DrawerTab} {(msgActive ? TrackerPanelClasses.DrawerTabActive : string.Empty)}".Trim())"
+                                      OnClick="@(_ => SelectDrawerTabAsync(DrawerTab.Notes))">MSG</StudioButton>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(hwHint) && activeDrawer == DrawerTab.Instruments)
+                    {
+                        <span class="@TrackerPanelClasses.DrawerHintBadge">@hwHint</span>
+                    }
+                    @if (mutedInstCount > 0)
+                    {
+                        <span class="@TrackerPanelClasses.DrawerMuteBadge">@($"{mutedInstCount} {Strings.ChipLabMuteShort}")</span>
+                    }
+                </div>
+
+                <div class="@TrackerPanelClasses.DrawerActions">
+                    <StudioButton CustomClass="@TrackerPanelClasses.DrawerActionButton"
+                                  aria-label="Copy"
+                                  data-tooltip="Copy"
+                                  OnClick="@(_ => HandleCopyActiveDrawerAsync())">@AppIcons.Copy(10)</StudioButton>
+                    <StudioButton CustomClass="@TrackerPanelClasses.DrawerActionButton"
+                                  aria-label="@(drawerCollapsed ? "Expand" : "Collapse")"
+                                  OnClick="@(_ => ToggleDrawerCollapsed())">@(drawerCollapsed ? "▴" : "▾")</StudioButton>
+                </div>
+            </div>
+
+            @if (!drawerCollapsed)
+            {
+                if (activeDrawer == DrawerTab.Instruments && hasInstruments)
+                {
+                    <div class="@TrackerPanelClasses.InstrumentGrid">
+                        @foreach (TrackerInstrumentInfo inst in instruments)
+                        {
+                            int instIdx = inst.Index;
+                            bool nextMuted = !inst.Muted;
+                            bool hasName = !string.IsNullOrWhiteSpace(inst.Name);
+                            string cardClass = $"{TrackerPanelClasses.InstrumentCard} {(inst.Muted ? TrackerPanelClasses.InstrumentCardMuted : string.Empty)}".Trim();
+
+                            <div @key="@($"inst-{instIdx}")" class="@cardClass">
+                                <span class="@TrackerPanelClasses.InstrumentIndex">@((instIdx + 1).ToString("D2", CultureInfo.InvariantCulture))</span>
+                                @if (hasName)
+                                {
+                                    <CoreTooltip Text="@inst.Name" Flat="true" ShowOnFocus="false">
+                                        <span class="@TrackerPanelClasses.InstrumentName">@inst.Name</span>
+                                    </CoreTooltip>
+                                }
+                                else
+                                {
+                                    <span class="@($"{TrackerPanelClasses.InstrumentName} {TrackerPanelClasses.InstrumentNameEmpty}")">—</span>
+                                }
+
+                                @if (SupportsAudition || SupportsInstrumentMute)
+                                {
+                                    <div class="@TrackerPanelClasses.InstrumentButtons">
+                                        @if (SupportsAudition)
+                                        {
+                                            <StudioButton CustomClass="@TrackerPanelClasses.AuditionButton"
+                                                          aria-label="@($"Audition {instIdx + 1:D2}")"
+                                                          data-tooltip="@($"{instIdx + 1:D2} · ♪ C-5")"
+                                                          OnClick="@(_ => OnAuditionInstrument.InvokeAsync((instIdx, DefaultAuditionMidiNote)))">♪</StudioButton>
+                                        }
+                                        @if (SupportsInstrumentMute)
+                                        {
+                                            <StudioButton CustomClass="@($"{TrackerPanelClasses.InstMuteButton} {(inst.Muted ? TrackerPanelClasses.InstMuteButtonActive : string.Empty)}".Trim())"
+                                                          aria-label="@($"Mute {instIdx + 1:D2}")"
+                                                          data-tooltip="@($"{instIdx + 1:D2} · {Strings.ChipLabMuteShort}")"
+                                                          OnClick="@(_ => OnToggleInstrumentMute.InvokeAsync((instIdx, nextMuted)))">@Strings.ChipLabMuteShort</StudioButton>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+                }
+                else if (hasComments)
+                {
+                    <pre class="@TrackerPanelClasses.NotesPre" @onclick="@(() => OnCopyNotes.InvokeAsync(comments))">@comments</pre>
+                }
+            }
+        </div>
+    };
+}

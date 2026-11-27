@@ -924,127 +924,34 @@
 
     RenderFragment RenderTrackerBody() => __builder =>
     {
-        <div class="mcp-tracker"
-             @oncontextmenu:preventDefault="true"
-             @oncontextmenu:stopPropagation="true"
-             @oncontextmenu="OpenTrackerContextMenu">
-            @if (LiveTracker is { } trk)
-            {
-                <div class="mcp-trk-top">
-                    <CoreTooltip Text="Tıkla: Tracker teknik özetini panoya kopyala" Flat="true" ShowOnFocus="false">
-                        <span class="mcp-trk-type clickable" @onclick="@(() => CopyTrackerTechSummary(trk))">@trk.TrackerType</span>
-                    </CoreTooltip>
-                    <CoreTooltip Text="Pattern Sırası (ORD) · Fare Tekerleği: Önceki/Sonraki" Flat="true" ShowOnFocus="false">
-                        <span class="mcp-trk-ord-ctl"
-                              @onwheel="OnTrackerOrderWheel"
-                              @onwheel:preventDefault="true">
-                            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-trk-ord-step" title="Önceki Pattern (ORD)" aria-label="Önceki Pattern" OnClick="@(() => StepTrackerOrder(-1))">‹</CoreButton>
-                            <StudioButton CustomClass="mcp-trk-ord-jump" title="Sol Tık: Order seç · Sağ Tık: ORD 00 başa sar"
-                                          OnClick="OpenTrackerOrderPickerMenu"
-                                          OnContextMenu="@(_ => { if (AudioEngine.JumpTrackerOrder(0)) { LiveTracker = AudioEngine.GetTrackerSnapshot(); ShowToast("Pattern başa sarıldı: ORD 00"); } })" PreventContextMenuDefault="true" StopContextMenuPropagation="true">ORD @trk.CurrentOrder.ToString("D2")/@trk.TotalOrders.ToString("D2")</StudioButton>
-                            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-trk-ord-step" title="Sonraki Pattern (ORD)" aria-label="Sonraki Pattern" OnClick="@(() => StepTrackerOrder(+1))">›</CoreButton>
-                        </span>
-                    </CoreTooltip>
-                    <span>PAT @trk.CurrentPattern.ToString("D2")</span>
-                    <span>ROW @trk.CurrentRow.ToString("D2")/@trk.PatternRows</span>
-                    <span>@($"{trk.Bpm:F0}") BPM</span>
-                    <span>SPD @trk.Speed</span>
-                    <span>@trk.ChannelCount CH</span>
-                    <StudioButton CustomClass="@($"mcp-trk-pill {(Math.Abs(trk.TempoFactor - 1.0) > 0.02 ? "on" : "")}")"
-                                  title="Tracker Tempo · Sol Tık: Döngü · Tekerlek: ±0.05x · Sağ Tık: 1.0x"
-                                  OnClick="@(_ => CycleTrackerTempo())"
-                                  OnWheel="OnTrackerTempoWheel" PreventWheelDefault="true"
-                                  OnContextMenu="@(_ => SetTrackerTempo(1.0))" PreventContextMenuDefault="true" StopContextMenuPropagation="true">TMP @($"{trk.TempoFactor:0.##}x")</StudioButton>
-                    <StudioButton CustomClass="@($"mcp-trk-pill {(Math.Abs(trk.PitchFactor - 1.0) > 0.02 ? "on" : "")}")"
-                                  title="Tracker Pitch · Sol Tık: Döngü · Tekerlek: ±0.05x · Sağ Tık: 1.0x"
-                                  OnClick="@(_ => CycleTrackerPitch())"
-                                  OnWheel="OnTrackerPitchWheel" PreventWheelDefault="true"
-                                  OnContextMenu="@(_ => SetTrackerPitch(1.0))" PreventContextMenuDefault="true" StopContextMenuPropagation="true">PCH @($"{trk.PitchFactor:0.##}x")</StudioButton>
-                    <StudioButton CustomClass="@($"mcp-trk-pill {(AppSettings.TrackerInterpolation.Value != 8 ? "on" : "")}")"
-                                  title="OpenMPT Örnekleme Filtresi · Sol Tık / Tekerlek: RAW / LIN / SINC · Sağ Tık: SINC"
-                                  OnClick="@(_ => CycleTrackerInterpolation())"
-                                  OnWheel="OnTrackerInterpWheel" PreventWheelDefault="true"
-                                  OnContextMenu="@(_ => SetTrackerInterpolation(8))" PreventContextMenuDefault="true" StopContextMenuPropagation="true">@FormatTrackerInterp(AppSettings.TrackerInterpolation.Value)</StudioButton>
-                    @if (!string.IsNullOrWhiteSpace(trk.EmbeddedComments) && trk.SampleNames is { Length: > 0 })
-                    {
-                        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"mcp-trk-pill {(ShowTrackerSamples ? "on" : "")}")"
-                                    title="Gömülü Yorumlar (MSG) ile Sample Adları (SMP) arasında geçiş yap"
-                                    OnClick="@(() => { ShowTrackerSamples = !ShowTrackerSamples; })">@(ShowTrackerSamples ? "SMP" : "MSG")</CoreButton>
-                    }
-                    @if (trk.ChannelMuted is not null && trk.ChannelMuted.Any(m => m))
-                    {
-                        <StudioButton CustomClass="mcp-trk-unmute"
-                                      title="Sol Tık: Tümünü Aç · Sağ Tık: Susturmaları Tersine Çevir (Invert)"
-                                      OnClick="@(_ => UnmuteAllTrackerChannels())"
-                                      OnContextMenu="@(_ => InvertTrackerChannelMutes())" PreventContextMenuDefault="true" StopContextMenuPropagation="true">@Strings.UnmuteAllChannels</StudioButton>
-                    }
-                </div>
-
-                <div class="mcp-trk-vus">
-                    @for (int ch = 0; ch < trk.ChannelLevels.Length; ch++)
-                    {
-                        int chIdx = ch;
-                        int pct = (int)Math.Clamp(trk.ChannelLevels[ch] * 100f, 0f, 100f);
-                        bool isMuted = trk.ChannelMuted is not null && ch < trk.ChannelMuted.Length && trk.ChannelMuted[ch];
-                        <StudioButton CustomClass="@($"mcp-ch-vu {(isMuted ? "muted" : "")}")"
-                                      title="@($"C{ch + 1} · Sol Tık: Sustur · Orta/Çift/Sağ Tık: Solo · Ctrl+Tık: Tersine Çevir · Shift+Tık: Tümünü Aç")"
-                                      OnClick="@(e => OnTrackerChannelVuClick(e, chIdx))"
-                                      OnMouseUp="@(e => { if (e.Button == 1) SoloTrackerChannel(chIdx); })"
-                                      OnDoubleClick="@(_ => SoloTrackerChannel(chIdx))"
-                                      OnContextMenu="@(_ => SoloTrackerChannel(chIdx))" PreventContextMenuDefault="true" StopContextMenuPropagation="true">
-                            <span class="mcp-ch-lbl">@(isMuted ? $"M{ch + 1}" : $"C{ch + 1}")</span>
-                            <div class="mcp-ch-bar"><div class="mcp-ch-fill" style="width:@(isMuted ? 0 : pct)%;"></div></div>
-                        </StudioButton>
-                    }
-                </div>
-
-                <CoreTooltip Text="Çift Tık: Görünen pattern satırlarını ASCII olarak panoya kopyala" Flat="true" ShowOnFocus="false">
-                    <div class="mcp-trk-matrix" @ondblclick="@(() => CopyTrackerPatternAscii(trk))">
-                        @foreach (var r in (trk.VisibleRows ?? []))
-                        {
-                            <div class="mcp-trk-row @(r.IsCurrent ? "cur" : "")">
-                                <span class="mcp-rnum">@r.RowNumber.ToString("X2")</span>
-                                @foreach (string cell in r.Cells)
-                                {
-                                    var tok = SplitTrackerCell(cell);
-                                    <span class="mcp-rcell">
-                                        <span class="@(IsDotToken(tok.Note) ? "mcp-td" : "mcp-tn")">@tok.Note</span>
-                                        <span class="@(IsDotToken(tok.Inst) ? "mcp-td" : "mcp-ti")">@tok.Inst</span>
-                                        <span class="@(IsDotToken(tok.Fx) ? "mcp-td" : "mcp-te")">@tok.Fx</span>
-                                    </span>
-                                }
-                            </div>
-                        }
-                    </div>
-                </CoreTooltip>
-
-                @if (ShowTrackerSamples && trk.SampleNames is { Length: > 0 })
-                {
-                    <CoreTooltip Text="Tıkla: Sample listesini panoya kopyala" Flat="true" ShowOnFocus="false">
-                        <pre class="mcp-trk-notes clickable" @onclick="@(() => CopyTrackerNotes(string.Join("\n", trk.SampleNames)))">@string.Join("\n", trk.SampleNames)</pre>
-                    </CoreTooltip>
-                }
-                else if (!string.IsNullOrWhiteSpace(trk.EmbeddedComments))
-                {
-                    <CoreTooltip Text="Tıkla: Tracker notlarını panoya kopyala" Flat="true" ShowOnFocus="false">
-                        <pre class="mcp-trk-notes clickable" @onclick="@(() => CopyTrackerNotes(trk.EmbeddedComments))">@trk.EmbeddedComments</pre>
-                    </CoreTooltip>
-                }
-                else if (trk.SampleNames is { Length: > 0 })
-                {
-                    <CoreTooltip Text="Tıkla: Sample listesini panoya kopyala" Flat="true" ShowOnFocus="false">
-                        <pre class="mcp-trk-notes clickable" @onclick="@(() => CopyTrackerNotes(string.Join("\n", trk.SampleNames)))">@string.Join("\n", trk.SampleNames)</pre>
-                    </CoreTooltip>
-                }
-            }
-            else
-            {
-                <div class="mcp-empty">
-                    <div class="mcp-empty-ico">@AppIcons.Tracker(22)</div>
-                    <div>@Strings.TrackerEmptyHint</div>
-                </div>
-            }
-        </div>
+        <TrackerPanel RichSnapshot="@LiveRichTracker"
+                      Snapshot="@LiveTracker"
+                      InterpolationTaps="@AppSettings.TrackerInterpolation.Value"
+                      ShowSamples="@ShowTrackerSamples"
+                      ShowSamplesChanged="HandleTrackerShowSamplesChanged"
+                      SupportsInstrumentMute="@AudioEngine.SupportsInstrumentMute"
+                      SupportsAudition="@AudioEngine.SupportsAudition"
+                      OnContextMenu="OpenTrackerContextMenu"
+                      OnCopyTechSummary="HandleTrackerCopyTechSummary"
+                      OnCopyPattern="HandleTrackerCopyPattern"
+                      OnCopyNotes="CopyTrackerNotes"
+                      OnStepOrder="HandleTrackerStepOrder"
+                      OnOpenOrderPicker="OpenTrackerOrderPickerMenu"
+                      OnJumpOrder="HandleTrackerJumpOrder"
+                      OnToggleMute="HandleTrackerToggleMute"
+                      OnToggleSolo="HandleTrackerToggleSolo"
+                      OnInvertMutes="HandleTrackerInvertMutes"
+                      OnResetMutes="HandleTrackerResetMutes"
+                      OnCycleTempo="HandleTrackerCycleTempo"
+                      OnStepTempo="HandleTrackerStepTempo"
+                      OnResetTempo="HandleTrackerResetTempo"
+                      OnCyclePitch="HandleTrackerCyclePitch"
+                      OnStepPitch="HandleTrackerStepPitch"
+                      OnResetPitch="HandleTrackerResetPitch"
+                      OnCycleInterp="HandleTrackerCycleInterp"
+                      OnResetInterp="HandleTrackerResetInterp"
+                      OnToggleInstrumentMute="HandleTrackerToggleInstrumentMute"
+                      OnAuditionInstrument="HandleTrackerAuditionInstrument" />
     };
 
     RenderFragment RenderEqBody() => __builder =>

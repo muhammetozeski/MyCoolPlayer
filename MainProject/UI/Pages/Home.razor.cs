@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
@@ -161,6 +162,7 @@ public partial class Home
     List<IndexedTrack> IndexedTracks { get; set; } = [];
     TimeSpan DisplayPosition { get; set; }
     TrackerSnapshot? LiveTracker { get; set; }
+    TrackerRichSnapshot? LiveRichTracker { get; set; }
 
     CancellationTokenSource? _loopCts;
     Task? _loopTask;
@@ -233,7 +235,7 @@ public partial class Home
 
         if (ActivePanelId == LayoutService.PanelTracker)
         {
-            LiveTracker = AudioEngine.GetTrackerSnapshot();
+            RefreshTrackerSnapshots();
         }
 
         if (ActivePanelId == LayoutService.PanelCulture)
@@ -400,10 +402,12 @@ public partial class Home
                 }
                 else if (ActivePanelId == LayoutService.PanelTracker)
                 {
-                    var snap = AudioEngine.GetTrackerSnapshot();
-                    if (snap is not null || LiveTracker is not null)
+                    TrackerSnapshot? snap = AudioEngine.GetTrackerSnapshot();
+                    TrackerRichSnapshot? rich = AudioEngine.GetRichTrackerSnapshot();
+                    if (snap is not null || rich is not null || LiveTracker is not null || LiveRichTracker is not null)
                     {
                         LiveTracker = snap;
+                        LiveRichTracker = rich;
                         await InvokeAsync(StateHasChanged);
                     }
                 }
@@ -915,9 +919,202 @@ public partial class Home
         {
             RefreshChipLabState(forceOptions: true);
         }
+        else if (ActivePanelId == LayoutService.PanelTracker)
+        {
+            RefreshTrackerSnapshots();
+        }
         SyncTaskbarIndicator();
         StateHasChanged();
     });
+
+    #region Tracker Panel Bridge
+
+    /// <summary>Refreshes both the legacy <see cref="LiveTracker"/> and rich <see cref="LiveRichTracker"/> snapshots together.</summary>
+    void RefreshTrackerSnapshots()
+    {
+        LiveTracker = AudioEngine.GetTrackerSnapshot();
+        LiveRichTracker = AudioEngine.GetRichTrackerSnapshot();
+    }
+
+    /// <summary>Synchronizes the tracker sample/instrument drawer flag with the tracker context menu state.</summary>
+    /// <param name="showSamples">True when the instrument/sample drawer is active.</param>
+    void HandleTrackerShowSamplesChanged(bool showSamples) => ShowTrackerSamples = showSamples;
+
+    /// <summary>Copies the active tracker's concise technical summary to the clipboard.</summary>
+    void HandleTrackerCopyTechSummary()
+    {
+        if (LiveTracker is { } trk)
+        {
+            CopyTrackerTechSummary(trk);
+            return;
+        }
+
+        if (LiveRichTracker is { } rich)
+        {
+            string title = AudioEngine.CurrentTrack?.DisplayTitle ?? rich.SongTitle;
+            string summary = $"{title} [{rich.TrackerType} · ORD {rich.CurrentOrder:D2}/{rich.TotalOrders:D2} · PAT {rich.CurrentPattern:D2} · {rich.Bpm:F0} BPM · SPD {rich.Speed} · {rich.ChannelCount} CH · {FormatTrackerInterp(AppSettings.TrackerInterpolation.Value)}]";
+            WindowHostBridge.CopyTextToClipboard?.Invoke(summary);
+            ShowToast("Tracker teknik özeti panoya kopyalandı");
+        }
+    }
+
+    /// <summary>Copies the visible pattern rows as ASCII, preserving all uncapped channels when <see cref="LiveRichTracker"/> is active.</summary>
+    void HandleTrackerCopyPattern()
+    {
+        if (LiveRichTracker is { VisibleRows.Count: > 0 } rich)
+        {
+            string title = AudioEngine.CurrentTrack?.DisplayTitle ?? rich.SongTitle;
+            StringBuilder sb = new();
+            sb.AppendLine($"{title} | {rich.TrackerType} | ORD {rich.CurrentOrder:D2}/{rich.TotalOrders:D2} PAT {rich.CurrentPattern:D2} | {rich.Bpm:F0} BPM SPD {rich.Speed} | {rich.ChannelCount} CH");
+            foreach (TrackerRichRow row in rich.VisibleRows)
+            {
+                sb.Append(row.IsCurrent ? '>' : ' ').Append(row.RowNumber.ToString("X2", CultureInfo.InvariantCulture));
+                foreach (TrackerRichCell cell in row.Cells)
+                {
+                    sb.Append(" | ").Append(cell.Note).Append(' ').Append(cell.Instrument);
+                    if (!string.IsNullOrEmpty(cell.Volume) && cell.Volume != "..")
+                        sb.Append(' ').Append(cell.Volume);
+                    sb.Append(' ').Append(cell.Effect);
+                    if (!string.IsNullOrEmpty(cell.Fx2))
+                        sb.Append(' ').Append(cell.Fx2);
+                }
+                sb.AppendLine();
+            }
+            WindowHostBridge.CopyTextToClipboard?.Invoke(sb.ToString().TrimEnd());
+            ShowToast($"Pattern matrisi kopyalandı ({rich.VisibleRows.Count} satır)");
+            return;
+        }
+
+        CopyTrackerPatternAscii(LiveTracker);
+    }
+
+    /// <summary>Steps the tracker sequence order and synchronizes both snapshots.</summary>
+    /// <param name="delta">Signed order offset.</param>
+    void HandleTrackerStepOrder(int delta)
+    {
+        StepTrackerOrder(delta);
+        LiveRichTracker = AudioEngine.GetRichTrackerSnapshot();
+    }
+
+    /// <summary>Jumps directly to a zero-based sequence order and refreshes both tracker snapshots.</summary>
+    /// <param name="order">Zero-based target order index.</param>
+    void HandleTrackerJumpOrder(int order)
+    {
+        if (AudioEngine.JumpTrackerOrder(order))
+        {
+            RefreshTrackerSnapshots();
+            ShowToast(order == 0 ? "Pattern başa sarıldı: ORD 00" : $"Pattern atlandı: ORD {order:D2}");
+            StateHasChanged();
+        }
+    }
+
+    /// <summary>Toggles mute on a tracker channel and synchronizes both snapshots.</summary>
+    /// <param name="channelIndex">Zero-based channel index.</param>
+    void HandleTrackerToggleMute(int channelIndex)
+    {
+        ToggleTrackerChannelMute(channelIndex);
+        LiveRichTracker = AudioEngine.GetRichTrackerSnapshot();
+    }
+
+    /// <summary>Solos a tracker channel and synchronizes both snapshots.</summary>
+    /// <param name="channelIndex">Zero-based channel index.</param>
+    void HandleTrackerToggleSolo(int channelIndex)
+    {
+        SoloTrackerChannel(channelIndex);
+        LiveRichTracker = AudioEngine.GetRichTrackerSnapshot();
+    }
+
+    /// <summary>Inverts all tracker channel mutes and synchronizes both snapshots.</summary>
+    void HandleTrackerInvertMutes()
+    {
+        InvertTrackerChannelMutes();
+        LiveRichTracker = AudioEngine.GetRichTrackerSnapshot();
+    }
+
+    /// <summary>Unmutes all tracker channels and synchronizes both snapshots.</summary>
+    void HandleTrackerResetMutes()
+    {
+        UnmuteAllTrackerChannels();
+        LiveRichTracker = AudioEngine.GetRichTrackerSnapshot();
+    }
+
+    /// <summary>Cycles tracker tempo presets and synchronizes both snapshots.</summary>
+    void HandleTrackerCycleTempo()
+    {
+        CycleTrackerTempo();
+        LiveRichTracker = AudioEngine.GetRichTrackerSnapshot();
+    }
+
+    /// <summary>Steps the tracker tempo multiplier by a signed delta and refreshes snapshots.</summary>
+    /// <param name="delta">Signed tempo multiplier delta.</param>
+    void HandleTrackerStepTempo(double delta)
+    {
+        double cur = LiveRichTracker?.TempoFactor ?? LiveTracker?.TempoFactor ?? 1.0;
+        double next = Math.Round(Math.Clamp(cur + delta, 0.5, 2.0), 2);
+        SetTrackerTempo(next);
+        LiveRichTracker = AudioEngine.GetRichTrackerSnapshot();
+    }
+
+    /// <summary>Resets tracker tempo to 1.0x and synchronizes both snapshots.</summary>
+    void HandleTrackerResetTempo()
+    {
+        SetTrackerTempo(1.0);
+        LiveRichTracker = AudioEngine.GetRichTrackerSnapshot();
+    }
+
+    /// <summary>Cycles tracker pitch presets and synchronizes both snapshots.</summary>
+    void HandleTrackerCyclePitch()
+    {
+        CycleTrackerPitch();
+        LiveRichTracker = AudioEngine.GetRichTrackerSnapshot();
+    }
+
+    /// <summary>Steps the tracker pitch multiplier by a signed delta and refreshes snapshots.</summary>
+    /// <param name="delta">Signed pitch multiplier delta.</param>
+    void HandleTrackerStepPitch(double delta)
+    {
+        double cur = LiveRichTracker?.PitchFactor ?? LiveTracker?.PitchFactor ?? 1.0;
+        double next = Math.Round(Math.Clamp(cur + delta, 0.5, 2.0), 2);
+        SetTrackerPitch(next);
+        LiveRichTracker = AudioEngine.GetRichTrackerSnapshot();
+    }
+
+    /// <summary>Resets tracker pitch to 1.0x and synchronizes both snapshots.</summary>
+    void HandleTrackerResetPitch()
+    {
+        SetTrackerPitch(1.0);
+        LiveRichTracker = AudioEngine.GetRichTrackerSnapshot();
+    }
+
+    /// <summary>Cycles OpenMPT interpolation taps in the requested signed direction.</summary>
+    /// <param name="delta">Signed cycle step (+1 or -1).</param>
+    void HandleTrackerCycleInterp(int delta)
+    {
+        int cur = AppSettings.TrackerInterpolation.Value;
+        int idx = Array.IndexOf(TrackerInterpCycle, cur);
+        if (idx < 0) idx = 0;
+        int nextIdx = (idx + (delta >= 0 ? 1 : -1) + TrackerInterpCycle.Length) % TrackerInterpCycle.Length;
+        SetTrackerInterpolation(TrackerInterpCycle[nextIdx]);
+    }
+
+    /// <summary>Resets OpenMPT interpolation taps to the default 8-tap SINC filter.</summary>
+    void HandleTrackerResetInterp() => SetTrackerInterpolation(8);
+
+    /// <summary>Mutes or unmutes an individual tracker instrument via <see cref="AudioEngine.SetInstrumentMute"/>.</summary>
+    /// <param name="args">Zero-based instrument index and requested mute state.</param>
+    void HandleTrackerToggleInstrumentMute((int InstrumentIndex, bool Muted) args)
+    {
+        AudioEngine.SetInstrumentMute(args.InstrumentIndex, args.Muted);
+        RefreshTrackerSnapshots();
+        StateHasChanged();
+    }
+
+    /// <summary>Triggers a live audition note on a tracker instrument via <see cref="AudioEngine.PlayAuditionNote"/>.</summary>
+    /// <param name="args">Zero-based instrument index and MIDI note number.</param>
+    static void HandleTrackerAuditionInstrument((int InstrumentIndex, int MidiNote) args)
+        => AudioEngine.PlayAuditionNote(args.InstrumentIndex, args.MidiNote);
+
+    #endregion
     void HandlePlaylistsChanged() => SafeUiInvoke(() => { RefreshFilteredTracks(); StateHasChanged(); });
     void HandleActiveSelectionChanged() => SafeUiInvoke(() => { ActiveTrackSortKey = string.Empty; RefreshFilteredTracks(); StateHasChanged(); });
     void HandleLayoutChanged() => SafeUiInvoke(StateHasChanged);

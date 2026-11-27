@@ -268,26 +268,27 @@
 
     .mcp-now-row {
         min-height: 20px; flex-shrink: 0;
-        display: flex; align-items: center; justify-content: space-between; gap: 10px;
+        display: flex; align-items: center; justify-content: space-between; gap: 8px;
         overflow: hidden;
     }
     .mcp-now-info {
-        flex: 1; min-width: 0;
-        display: flex; align-items: center; gap: 7px; overflow: hidden;
+        flex: 1 1 210px; min-width: 210px;
+        display: flex; align-items: center; gap: 6px; overflow: hidden;
     }
-    .mcp-now-title { font-size: @Fs(12.5); font-weight: @Fw(700); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .mcp-now-title { flex: 0 1 auto; min-width: 0; font-size: @Fs(12.5); font-weight: @Fw(700); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .mcp-now-title.muted { color: @textMuted; font-weight: @Fw(500); }
     .mcp-now-artist { font-size: @Fs(11.5); color: @primaryLight; white-space: nowrap; flex-shrink: 0; }
-    .mcp-now-meta { font-size: @Fs(10.5); color: @textMuted; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .mcp-now-meta { flex: 1 3 48px; min-width: 0; font-size: @Fs(10.5); color: @textMuted; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-    .mcp-vmodes { display: flex; align-items: center; gap: 3px; flex-shrink: 1; min-width: 0; max-width: 68%; overflow-x: auto; scrollbar-width: none; }
+    .mcp-vmodes { display: flex; align-items: center; gap: 2px; flex: 0 1 auto; min-width: 0; max-width: 60%; overflow-x: auto; scrollbar-width: none; }
     .mcp-vmodes::-webkit-scrollbar { display: none; }
     .mcp-vmode {
-        min-height: 20px; padding: 1px 7px; flex-shrink: 0;
+        min-height: 20px; padding: 1px 6px; flex-shrink: 0;
         border-radius: 4px; border: 1px solid @borderDef;
         background: @surfDark; color: @textMuted;
         font-size: @Fs(10); font-weight: @Fw(600); cursor: pointer; white-space: nowrap;
     }
+    .mcp-now-row .mcp-vmode { padding: 1px 5px; font-size: @Fs(9.5); }
     .mcp-vmode:hover { color: @textPrimary; background: @surfNormal; }
     .mcp-vmode.on { background: @surfTint; border-color: @primary; color: @primaryLight; }
 
@@ -448,8 +449,8 @@
         padding: 0 5px; cursor: pointer; font-family: inherit; line-height: 1.4;
     }
     .mcp-note-tag:hover { border-color: @primary; background: @surfTint; color: @textOnFill; }
-    .mcp-now-title.clickable, .mcp-shade-title.clickable, .mcp-insp-head h3.clickable, .mcp-trk-type.clickable, .mcp-trk-notes.clickable { cursor: pointer; }
-    .mcp-now-title.clickable:hover, .mcp-shade-title.clickable:hover, .mcp-insp-head h3.clickable:hover, .mcp-trk-type.clickable:hover { color: @primaryLight; }
+    .mcp-now-title.clickable, .mcp-shade-title.clickable, .mcp-insp-head h3.clickable { cursor: pointer; }
+    .mcp-now-title.clickable:hover, .mcp-shade-title.clickable:hover, .mcp-insp-head h3.clickable:hover { color: @primaryLight; }
     .mcp-fmt-tag.clickable { cursor: pointer; font-family: inherit; border: none; outline: none; padding: 1px 5px; }
     .mcp-fmt-tag.clickable:hover { filter: brightness(1.22); }
     .mcp-stat-pill.jump {
@@ -471,20 +472,6 @@
         border-radius: 3px; padding: 2px 6px; white-space: nowrap; flex-shrink: 0;
     }
     .mcp-sc-item span { color: @textSecondary; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .mcp-trk-unmute {
-        margin-left: auto; min-height: 18px; padding: 1px 7px; border-radius: 3px;
-        border: 1px solid @accent; background: @surfDark; color: @accent;
-        font-size: @Fs(10); font-weight: @Fw(700); cursor: pointer;
-    }
-    .mcp-trk-unmute:hover { background: @accent; color: @textOnBright; }
-    .mcp-ch-vu {
-        display: flex; align-items: center; gap: 4px;
-        border: 1px solid transparent; background: transparent; padding: 1px 3px;
-        border-radius: 3px; cursor: pointer; color: inherit; font-family: inherit;
-    }
-    .mcp-ch-vu:hover { background: @surfNormal; border-color: @borderDef; }
-    .mcp-ch-vu.muted { opacity: 0.45; }
-    .mcp-ch-vu.muted .mcp-ch-lbl { color: @error; font-weight: @Fw(800); }
 
     /* Compact 22px Sortable Track Column Header */
     .mcp-tcol-hdr {
@@ -797,32 +784,7 @@
     .mcp-empty-ico { opacity: 0.45; }
     .mcp-empty-acts { display: flex; gap: 8px; }
 
-    /* ==================== KEYGEN TRACKER ==================== */
-    .mcp-tracker {
-        flex: 1; min-height: 0;
-        padding: 8px; display: flex; flex-direction: column; gap: 6px;
-        font-family: @((MarkupString)AppMeasures.Font.MonoStack); font-size: @Fs(11);
-        background: @bgDeep;
-    }
-    .mcp-trk-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: @primaryLight; }
-    .mcp-trk-type { color: @accent; font-weight: @Fw(700); }
-    .mcp-trk-ord-ctl {
-        display: inline-flex; align-items: center; gap: 3px;
-        background: @surfDark; border: 1px solid @borderDef; border-radius: 3px; padding: 0 3px;
-    }
-    .mcp-trk-ord-step, .mcp-trk-ord-jump {
-        border: none; background: transparent; color: @accent; font-weight: @Fw(800);
-        cursor: pointer; padding: 0 3px; line-height: 1; font-size: @Fs(13);
-    }
-    .mcp-trk-ord-step:hover, .mcp-trk-ord-jump:hover { color: @textOnFill; }
-    .mcp-trk-ord-jump { font-size: @Fs(10); font-weight: @Fw(700); color: @textPrimary; font-family: inherit; }
-    .mcp-trk-pill {
-        min-height: 18px; padding: 1px 6px; border-radius: 3px;
-        border: 1px solid @borderDef; background: @surfDark; color: @textSecondary;
-        font-family: inherit; font-size: @Fs(10); font-weight: @Fw(700); cursor: pointer;
-    }
-    .mcp-trk-pill:hover { border-color: @primary; color: @textPrimary; }
-    .mcp-trk-pill.on { border-color: @accent; color: @accent; background: @surfTint; }
+    /* ==================== SIDECAR NFO / LYRICS ==================== */
     .mcp-status-pill.sidecar {
         border-color: @success; color: @successSoft; background: @successTint14;
         cursor: pointer;
@@ -847,24 +809,6 @@
     .mcp-lrc-row:hover { background: @surfNormal; color: @textPrimary; }
     .mcp-lrc-row.cur { background: @surfTint; color: @primaryLight; font-weight: @Fw(700); }
     .mcp-lrc-ts { font-family: @((MarkupString)AppMeasures.Font.MonoStack); font-size: @Fs(10); color: @accent; min-width: 38px; }
-    .mcp-trk-vus { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 5px; }
-    .mcp-ch-lbl { font-size: @Fs(9.5); color: @textMuted; width: 18px; }
-    .mcp-ch-bar { flex: 1; height: 5px; background: @surfNormal; border-radius: 2px; overflow: hidden; }
-    .mcp-ch-fill { height: 100%; background: @primary; transition: width 0.06s linear; }
-    .mcp-trk-matrix { flex: 1; min-height: 0; overflow: auto; border: 1px solid @borderDef; border-radius: 4px; background: @surfDark; padding: 4px; }
-    .mcp-trk-row { display: flex; gap: 5px; padding: 1px 4px; white-space: nowrap; color: @textMuted; font-size: @Fs(10.5); }
-    .mcp-trk-row.cur { background: @surfTint; color: @textPrimary; font-weight: @Fw(700); border-radius: 2px; }
-    .mcp-rnum { color: @accent; width: 18px; flex-shrink: 0; }
-    .mcp-rcell { min-width: 82px; display: inline-flex; gap: 3px; }
-    .mcp-tn { color: @primaryLight; font-weight: @Fw(700); }
-    .mcp-ti { color: @accent; }
-    .mcp-te { color: @successSoft; }
-    .mcp-td { color: @textMuted; opacity: 0.55; }
-    .mcp-trk-notes {
-        margin: 0; padding: 6px 8px; max-height: 76px; overflow-y: auto;
-        background: @surfDark; border: 1px solid @borderDef; border-radius: 4px;
-        color: @textSecondary; font-size: @Fs(10.5); white-space: pre-wrap;
-    }
 
     /* ==================== 10-BAND EQ (Custom Studio Faders) ==================== */
     .mcp-eq { flex: 1; min-height: 0; padding: 6px 9px; display: flex; flex-direction: column; gap: 4px; }
