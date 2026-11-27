@@ -186,6 +186,21 @@ namespace MyCoolPlayer.MainProject.Constants.ThemeConstants
         /// <inheritdoc cref="AppTheme.CategoryLossless"/>
         public static Color CategoryLossless => ThemeManager.Current.CategoryLossless;
 
+        /// <inheritdoc cref="AppTheme.TelemetryCyan"/>
+        public static Color TelemetryCyan => ThemeManager.Current.TelemetryCyan;
+
+        /// <inheritdoc cref="AppTheme.TelemetryAmber"/>
+        public static Color TelemetryAmber => ThemeManager.Current.TelemetryAmber;
+
+        /// <inheritdoc cref="AppTheme.TelemetryEmerald"/>
+        public static Color TelemetryEmerald => ThemeManager.Current.TelemetryEmerald;
+
+        /// <inheritdoc cref="AppTheme.TelemetryMagenta"/>
+        public static Color TelemetryMagenta => ThemeManager.Current.TelemetryMagenta;
+
+        /// <inheritdoc cref="AppTheme.TelemetryDim"/>
+        public static Color TelemetryDim => ThemeManager.Current.TelemetryDim;
+
 
 
 

@@ -53,6 +53,8 @@ public static class LayoutService
     public const string PanelTracks = "tracks";
     public const string PanelTracker = "tracker";
     public const string PanelEq = "eq";
+    public const string PanelCulture = "culture";
+    public const string PanelChipLab = "chiplab";
     public const string PanelSettings = "settings";
     public const string PanelLibraryStats = "library-stats";
     public const string PanelPlaylistStats = "playlist-stats";
@@ -63,6 +65,40 @@ public static class LayoutService
     public const string PanelShortcuts = "shortcuts";
     public const string PanelSidecar = "sidecar";
     public const string PanelDialog = "dialog";
+
+    /// <summary>Ordered list of persistent modular workspace panel identifiers restored across sessions.</summary>
+    public static readonly IReadOnlyList<string> PersistentPanels =
+    [
+        PanelPlayer,
+        PanelPlaylists,
+        PanelTracks,
+        PanelTracker,
+        PanelEq,
+        PanelCulture,
+        PanelChipLab
+    ];
+
+    /// <summary>Complete list of all registered persistent and ephemeral desktop panel identifiers.</summary>
+    public static readonly IReadOnlyList<string> AllPanels =
+    [
+        PanelPlayer,
+        PanelPlaylists,
+        PanelTracks,
+        PanelTracker,
+        PanelEq,
+        PanelCulture,
+        PanelChipLab,
+        PanelSettings,
+        PanelLibraryStats,
+        PanelPlaylistStats,
+        PanelHistory,
+        PanelQueue,
+        PanelInspector,
+        PanelPalette,
+        PanelShortcuts,
+        PanelSidecar,
+        PanelDialog
+    ];
 
     /// <summary>Returns true for auxiliary tool and dialog windows whose open state is not auto-restored at startup.</summary>
     /// <param name="panelId">Panel window identifier.</param>
@@ -92,6 +128,8 @@ public static class LayoutService
         PanelTracks => (664, 440),
         PanelTracker => (860, 400),
         PanelEq => (630, 300),
+        PanelCulture => (560, 680),
+        PanelChipLab => (640, 560),
         PanelSettings => (500, 660),
         PanelLibraryStats => (580, 520),
         PanelPlaylistStats => (540, 450),
@@ -130,6 +168,8 @@ public static class LayoutService
         ["toggle-tracks"] = new("toggle-tracks", "Parçalar", "Tracks"),
         ["toggle-tracker"] = new("toggle-tracker", "Keygen Tracker", "Keygen Tracker"),
         ["toggle-eq"] = new("toggle-eq", "10-Band EQ", "10-Band EQ"),
+        ["toggle-culture"] = new("toggle-culture", "Format & Kültür", "Format & Culture"),
+        ["toggle-chiplab"] = new("toggle-chiplab", "Çip & Dalga Lab", "Chip & Math Lab"),
         ["always-top"] = new("always-top", "Üstte Tut", "Always on Top"),
         ["settings"] = new("settings", "Ayarlar", "Settings"),
         ["shade-mode"] = new("shade-mode", "Kompakt Şerit", "Shade Mode"),
@@ -217,7 +257,10 @@ public static class LayoutService
         var found = _config.Panels.FirstOrDefault(p => p.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
         if (found is not null) return found;
         var (w, h) = GetDefaultPanelSize(id);
-        var created = new PanelBoxLayout { Id = id, X = 180, Y = 140, Width = w, Height = h, Visible = !IsEphemeralPanel(id) };
+        bool defaultVisible = id.Equals(PanelPlayer, StringComparison.OrdinalIgnoreCase)
+            || id.Equals(PanelPlaylists, StringComparison.OrdinalIgnoreCase)
+            || id.Equals(PanelTracks, StringComparison.OrdinalIgnoreCase);
+        var created = new PanelBoxLayout { Id = id, X = 180, Y = 140, Width = w, Height = h, Visible = defaultVisible };
         _config.Panels.Add(created);
         return created;
     }
@@ -430,6 +473,10 @@ public static class LayoutService
         int trkH = 400;
         int eqW = 630;
         int eqH = 300;
+        int culW = Math.Clamp(workW - 60, 260, 560);
+        int culH = Math.Clamp(workH - 60, 260, 680);
+        int labW = Math.Clamp(workW - 60, 260, 640);
+        int labH = Math.Clamp(workH - 60, 260, 560);
         int setW = 500;
         int setH = 660;
 
@@ -443,6 +490,8 @@ public static class LayoutService
                 new() { Id = PanelTracks, X = originX + plW + gap, Y = lowerY, Width = tracksW, Height = lowerH, Visible = true },
                 new() { Id = PanelTracker, X = originX + 36, Y = lowerY + 24, Width = trkW, Height = trkH, Visible = false },
                 new() { Id = PanelEq, X = originX + deckW - eqW - 12, Y = originY + 34, Width = eqW, Height = eqH, Visible = false },
+                new() { Id = PanelCulture, X = originX + Math.Max(0, deckW - culW), Y = originY + 28, Width = culW, Height = culH, Visible = false },
+                new() { Id = PanelChipLab, X = originX + 24, Y = originY + 48, Width = labW, Height = labH, Visible = false },
                 new() { Id = PanelSettings, X = workX + (workW - setW) / 2, Y = workY + (workH - setH) / 2, Width = setW, Height = setH, Visible = false }
             ],
             Zones = BuildDefaultZones()

@@ -140,6 +140,23 @@ namespace MyCoolPlayer.MainProject.Constants.ThemeConstants
         /// <summary> Lossless studio category highlight (.flac, .wav, .ape, .wv). </summary>
         public Color CategoryLossless { get; init; } = Color.FromRgba("#6EE7B7");
 
+        // Telemetry & Culture Lab semantic accents (overridable per palette).
+
+        /// <summary> Cyan telemetry accent for wave traces, pitch/voicing fields, and active badges. </summary>
+        public Color TelemetryCyan { get; init; } = Color.FromRgba("#38BDF8");
+
+        /// <summary> Amber telemetry accent for energy, filter cutoff, FM operators, and compression callouts. </summary>
+        public Color TelemetryAmber { get; init; } = Color.FromRgba("#F59E0B");
+
+        /// <summary> Emerald telemetry accent for voiced/active states, wavetables, and live channel meters. </summary>
+        public Color TelemetryEmerald { get; init; } = Color.FromRgba("#34D399");
+
+        /// <summary> Magenta telemetry accent for formants, secondary harmonics, and phase attractors. </summary>
+        public Color TelemetryMagenta { get; init; } = Color.FromRgba("#E879F9");
+
+        /// <summary> Muted telemetry accent for inactive register cells, grid guides, and spare bits. </summary>
+        public Color TelemetryDim { get; init; } = Color.FromRgba("#64748B");
+
 // Composite assets — gradient lists and backdrop stops.
 
         /// <summary> Optional named-surface gradient pairs for custom cards and palette tooling. </summary>

@@ -72,6 +72,21 @@ public static class Settings
     public static readonly Setting<string> UiFontFamily = new("Segoe UI");
     public static readonly Setting<float> UiFontSizePx = new(12f);
     public static readonly Setting<int> UiFontWeightOffset = new(0);
+
+    /// <summary>Smart loop termination mode for naturally looping tracks: 0=PlayOnce, 1=SmartFadeOut, 2=Infinite.</summary>
+    public static readonly Setting<int> LoopPolicyMode = new(1);
+
+    /// <summary>Target number of full loops before smart fade-out (valid range: 1..16).</summary>
+    public static readonly Setting<int> LoopTargetCount = new(2);
+
+    /// <summary>Maximum playback duration ceiling in minutes before smart fade-out (valid range: 1..30).</summary>
+    public static readonly Setting<int> LoopMaxMinutes = new(3);
+
+    /// <summary>Smart fade-out tail duration in seconds (valid range: 1..15).</summary>
+    public static readonly Setting<int> LoopFadeSeconds = new(4);
+
+    /// <summary>When true, format-embedded fade durations (such as SPC or NSFE) take precedence over <see cref="LoopFadeSeconds"/>.</summary>
+    public static readonly Setting<bool> LoopPreferEmbeddedFade = new(true);
 }
 
 public interface ISetting

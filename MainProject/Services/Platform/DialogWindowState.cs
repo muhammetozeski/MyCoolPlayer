@@ -105,6 +105,12 @@ public static class DialogWindowState
     /// <summary>Opens the Sidecar NFO/LRC/TXT viewer window.</summary>
     public static void OpenSidecar() => BumpAndOpen(LayoutService.PanelSidecar);
 
+    /// <summary>Opens or brings forward the persistent Format &amp; Culture panel window.</summary>
+    public static void OpenCulture() => BumpAndOpen(LayoutService.PanelCulture);
+
+    /// <summary>Opens or brings forward the persistent Chip &amp; Math Lab panel window.</summary>
+    public static void OpenChipLab() => BumpAndOpen(LayoutService.PanelChipLab);
+
     /// <summary>Opens the compact dialog window for missing-track GUID repair.</summary>
     /// <param name="missing">Missing track requiring location or repair.</param>
     public static void OpenMissingTrackDialog(TrackItem missing)

@@ -48,6 +48,12 @@ namespace MyCoolPlayer.MainProject.Constants.ThemeConstants
             ErrorDark = Color.FromRgba("#B91C1C"),
             Warning = Color.FromRgba("#EAB308"),
 
+            TelemetryCyan = Color.FromRgba("#38BDF8"),
+            TelemetryAmber = Color.FromRgba("#F59E0B"),
+            TelemetryEmerald = Color.FromRgba("#34D399"),
+            TelemetryMagenta = Color.FromRgba("#E879F9"),
+            TelemetryDim = Color.FromRgba("#64748B"),
+
             AuroraStops = []
         };
 
@@ -89,6 +95,12 @@ namespace MyCoolPlayer.MainProject.Constants.ThemeConstants
             Error = Color.FromRgba("#F87171"),
             ErrorDark = Color.FromRgba("#DC2626"),
             Warning = Color.FromRgba("#FACC15"),
+
+            TelemetryCyan = Color.FromRgba("#2DD4BF"),
+            TelemetryAmber = Color.FromRgba("#FACC15"),
+            TelemetryEmerald = Color.FromRgba("#4ADE80"),
+            TelemetryMagenta = Color.FromRgba("#C084FC"),
+            TelemetryDim = Color.FromRgba("#4B6652"),
 
             AuroraStops = []
         };
@@ -132,6 +144,12 @@ namespace MyCoolPlayer.MainProject.Constants.ThemeConstants
             ErrorDark = Color.FromRgba("#B91C1C"),
             Warning = Color.FromRgba("#F59E0B"),
 
+            TelemetryCyan = Color.FromRgba("#22D3EE"),
+            TelemetryAmber = Color.FromRgba("#FBBF24"),
+            TelemetryEmerald = Color.FromRgba("#10B981"),
+            TelemetryMagenta = Color.FromRgba("#F472B6"),
+            TelemetryDim = Color.FromRgba("#78716C"),
+
             AuroraStops = []
         };
 
@@ -173,6 +191,12 @@ namespace MyCoolPlayer.MainProject.Constants.ThemeConstants
             Error = Color.FromRgba("#EF4444"),
             ErrorDark = Color.FromRgba("#B91C1C"),
             Warning = Color.FromRgba("#EAB308"),
+
+            TelemetryCyan = Color.FromRgba("#38BDF8"),
+            TelemetryAmber = Color.FromRgba("#FBBF24"),
+            TelemetryEmerald = Color.FromRgba("#4ADE80"),
+            TelemetryMagenta = Color.FromRgba("#D946EF"),
+            TelemetryDim = Color.FromRgba("#71717A"),
 
             AuroraStops = []
         };
