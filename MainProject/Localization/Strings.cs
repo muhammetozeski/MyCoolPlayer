@@ -79,9 +79,9 @@ public static class Strings
     public static string PanelTrackerTitle = "KEYGEN TRACKER";
     public static string PanelEqTitle = "10-BAND EQUALIZER";
     public static string PanelSettingsTitle = "AYARLAR";
-    public static string TabAppearanceSpeed = "Görünüm & Hız";
-    public static string TabAudioMidiGuid = "Ses, MIDI & GUID";
-    public static string TabWindowsProfiles = "Pencere & Profiller";
+    public static string TabAppearanceSpeed = "Görünüm";
+    public static string TabAudioMidiGuid = "Ses & GUID";
+    public static string TabWindowsProfiles = "Pencereler";
     public static string PlaybackSpeedLabel = "Oynatma Hızı";
     public static string AudioEngineSessionTitle = "Ses Motoru & Oturum";
     public static string SoftLimiterLabel = "Soft Limiter (yüksek EQ / %150 seste kırpılma koruması)";

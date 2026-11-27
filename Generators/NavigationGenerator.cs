@@ -37,17 +37,31 @@ public class NavigationGenerator : IIncrementalGenerator
     static Dictionary<string, string> ParseTuple(PropertyDeclarationSyntax propertyDeclaration)
     {
         Dictionary<string, string> extractedData = [];
+        ExpressionSyntax? expr = propertyDeclaration.ExpressionBody?.Expression;
 
-        if (propertyDeclaration.ExpressionBody?.Expression is not TupleExpressionSyntax tuple)
+        if (expr is TupleExpressionSyntax tuple)
         {
+            foreach (ArgumentSyntax argument in tuple.Arguments)
+            {
+                if (argument is { NameColon: not null, Expression: LiteralExpressionSyntax literal })
+                {
+                    extractedData[argument.NameColon.Name.Identifier.Text] = literal.Token.ValueText;
+                }
+            }
             return extractedData;
         }
 
-        foreach (ArgumentSyntax argument in tuple.Arguments)
+        if (expr is CollectionExpressionSyntax collection)
         {
-            if (argument is { NameColon: not null, Expression: LiteralExpressionSyntax literal })
+            foreach (CollectionElementSyntax element in collection.Elements)
             {
-                extractedData[argument.NameColon.Name.Identifier.Text] = literal.Token.ValueText;
+                if (element is ExpressionElementSyntax { Expression: TupleExpressionSyntax pair } &&
+                    pair.Arguments.Count == 2 &&
+                    pair.Arguments[0].Expression is LiteralExpressionSyntax nameLit &&
+                    pair.Arguments[1].Expression is LiteralExpressionSyntax iconLit)
+                {
+                    extractedData[nameLit.Token.ValueText] = iconLit.Token.ValueText;
+                }
             }
         }
 

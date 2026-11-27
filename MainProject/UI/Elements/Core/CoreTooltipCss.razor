@@ -8,13 +8,15 @@
     border:@(AppMeasures.Border.Thin)px solid @AppColors.ControlBorder.ToRgbaHex(true);
     border-radius:@(AppMeasures.Radius.Small)px; background:@AppColors.TooltipBackground.ToRgbaHex(true);
     color:@AppColors.TextPrimary.ToRgbaHex(true); box-shadow:@AppStyles.ShadowMedium;
-    font:@(AppMeasures.Font.Small)px/1.5 @AppMeasures.Font.SystemStack;
+    font-family: @((MarkupString)AppStyles.BuildUiFontFamily());
+    font-size: @AppStyles.ScaleFontSize(AppMeasures.Font.Small);
+    line-height: 1.5;
     white-space:normal; overflow-wrap:break-word; text-align:start; user-select:text;
 }
 
 
 
-.core-tooltip-panel strong { display:block; margin:0 0 @(AppMeasures.Space.Px8)px; font-size:@(AppMeasures.Font.Normal)px; font-weight:@AppMeasures.Weight.Medium; }
+.core-tooltip-panel strong { display:block; margin:0 0 @(AppMeasures.Space.Px8)px; font-size:@AppStyles.ScaleFontSize(AppMeasures.Font.Normal); font-weight:@AppStyles.ResolveFontWeight(AppMeasures.Weight.Medium); }
 .core-tooltip-panel p { margin:@(AppMeasures.Space.Px8)px 0 0; }
 .core-tooltip-panel.detector-benchmark-tooltip { max-width:min(@(AppMeasures.Tooltip.TableWidth)px, calc(100vw - @(AppMeasures.Tooltip.ViewportInset)px)); max-height:min(@(AppMeasures.Tooltip.MaximumHeight)px,calc(100vh - @(AppMeasures.Tooltip.ViewportInset)px));padding:@(AppMeasures.Space.Px8)px; }
 .core-tooltip-panel.is-positioned{animation-name:core-tooltip-appear;animation-timing-function:ease-in-out;animation-fill-mode:both}

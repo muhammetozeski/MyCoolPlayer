@@ -71,7 +71,7 @@ public static class Settings
     public static readonly Setting<float> CrossfadeSeconds = new(0f);
     public static readonly Setting<string> UiFontFamily = new("Segoe UI");
     public static readonly Setting<float> UiFontSizePx = new(12f);
-    public static readonly Setting<float> UiFontWeightOffset = new(0f);
+    public static readonly Setting<int> UiFontWeightOffset = new(0);
 }
 
 public interface ISetting

@@ -1,10 +1,8 @@
-using System.Runtime.CompilerServices;
-
 /// <summary>
-/// Holds navigation data for the source generator. 
-/// The C# compiler strictly prevents duplicate tuple element names (CS8306).
+/// Holds active navigation pages for the NavigationGenerator source generator.
+/// Keep this strictly synchronized with actual @page Razor pages in MainProject/UI/Pages.
 /// </summary>
 static class NavigationData
 {
-    static ITuple Pages => (Home: "⌂", Settings: "⚙");
+    static (string Name, string Icon)[] Pages => [("Home", "⌂")];
 }

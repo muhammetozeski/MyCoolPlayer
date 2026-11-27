@@ -412,7 +412,7 @@
 
     /* Playlist Rows */
     .mcp-pl-row {
-        height: 30px;
+        height: @(AppStyles.PlaylistRowHeightPx)px;
         display: flex; align-items: center; gap: 7px;
         padding: 0 6px;
         border-radius: 4px;
@@ -520,7 +520,7 @@
 
     /* Compact 30px Track Rows */
     .mcp-trow {
-        height: 30px;
+        height: @(AppStyles.TrackRowHeightPx)px;
         display: grid;
         grid-template-columns: 22px minmax(0, 1fr) 105px 40px 44px 66px;
         align-items: center;
@@ -1083,14 +1083,23 @@
         border-top: 1px solid @borderDef;
         color: @textMuted;
     }
-    .mcp-font-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+    .mcp-font-grid { display: flex; flex-direction: column; gap: 3px; }
     .mcp-font-item {
-        height: 26px; padding: 0 8px; border-radius: 4px;
+        min-height: 26px; padding: 3px 8px; border-radius: 4px;
         border: 1px solid @borderDef; background: @surfSubtle; color: @textPrimary;
         font-size: @Fs(12); font-weight: @Fw(500); text-align: left; cursor: pointer;
-        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        display: flex; align-items: center; justify-content: space-between; gap: 8px;
     }
+    .mcp-font-name { min-width: 0; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .mcp-font-wbadge {
+        flex-shrink: 0; font-size: @Fs(9.5); font-weight: @Fw(600);
+        color: @textMuted; background: @bgDeep; border: 1px solid @borderDef;
+        border-radius: 3px; padding: 1px 5px; font-family: "Segoe UI", sans-serif;
+    }
+    .mcp-font-wbadge.head { margin-left: 4px; color: @primaryLight; }
+    .mcp-font-wchips { display: flex; flex-wrap: wrap; gap: 4px; flex: 1; }
     .mcp-font-item.featured { border-color: @borderTop; background: @surfNormal; }
     .mcp-font-item:hover { border-color: @primaryLight; background: @surfTint; }
     .mcp-font-item.active { border-color: @primary; background: @surfTint; color: @primaryLight; font-weight: @Fw(700); }
+    .mcp-font-item.active .mcp-font-wbadge { border-color: @primary; color: @primaryLight; }
 </style>

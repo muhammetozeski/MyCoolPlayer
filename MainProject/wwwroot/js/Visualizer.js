@@ -639,7 +639,9 @@ window.mcpVisualizer = (() => {
     function scrollTracksToIndex(rowIndex) {
         const scroller = document.querySelector(".mcp-tracks-scroll");
         if (!scroller || rowIndex < 0) return false;
-        const targetTop = Math.max(0, rowIndex * 30 - scroller.clientHeight * 0.42);
+        const sampleRow = scroller.querySelector(".mcp-trow");
+        const rowH = sampleRow ? sampleRow.offsetHeight : 30;
+        const targetTop = Math.max(0, rowIndex * rowH - scroller.clientHeight * 0.42);
         scroller.scrollTo({ top: targetTop, behavior: "smooth" });
         return true;
     }

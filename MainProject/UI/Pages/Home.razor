@@ -1460,7 +1460,7 @@
                 }
                 else
                 {
-                    <Virtualize Items="@IndexedTracks" Context="row" ItemSize="30" OverscanCount="12">
+                    <Virtualize Items="@IndexedTracks" Context="row" ItemSize="@AppStyles.TrackRowHeightPx" OverscanCount="12">
                         @{
                             var track = row.Track;
                             bool isCurrent = AudioEngine.CurrentTrack is not null &&
@@ -2039,12 +2039,14 @@
                     var featuredFonts = GetFilteredFeaturedFonts();
                     var systemFonts = GetFilteredSystemFonts();
                     string activeFont = AppSettings.UiFontFamily.Value;
+                    var activeInfo = SystemFontService.GetFamilyInfo(activeFont);
                     float curSize = Math.Clamp(AppSettings.UiFontSizePx.Value, AppStyles.MinFontSizePx, AppStyles.MaxFontSizePx);
-                    float curWeightOff = Math.Clamp(AppSettings.UiFontWeightOffset.Value, AppStyles.MinFontWeightOffset, AppStyles.MaxFontWeightOffset);
+                    int curWeightOff = Math.Clamp(AppSettings.UiFontWeightOffset.Value, AppStyles.MinFontWeightOffset, AppStyles.MaxFontWeightOffset);
+                    int effectiveBaseWeight = AppStyles.ResolveFontWeight(400);
 
                     <div class="mcp-set-sec">
                         <div class="mcp-font-head">
-                            <span class="mcp-set-title">@Strings.FontFamilyLabel: @activeFont</span>
+                            <span class="mcp-set-title">@Strings.FontFamilyLabel: @activeFont <span class="mcp-font-wbadge head">@activeInfo.WeightBadge</span></span>
                             <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-vmode" OnClick="ResetAllTypography">@Strings.ResetTypography</CoreButton>
                         </div>
                         <div class="mcp-font-preview">
@@ -2064,17 +2066,46 @@
                                         title="Çift Tık: 12 px varsayılana sıfırla"
                                         CustomClass="mcp-slider mcp-seek-slider" />
                         </div>
-                        <div class="mcp-set-row mcp-font-slider-row">
-                            <span class="mcp-set-lbl">@Strings.FontWeightOffsetLabel (@($"{curWeightOff:+0;-0;0}"))</span>
-                            <CoreSlider Min="@AppStyles.MinFontWeightOffset.ToString(System.Globalization.CultureInfo.InvariantCulture)"
-                                        Max="@AppStyles.MaxFontWeightOffset.ToString(System.Globalization.CultureInfo.InvariantCulture)"
-                                        Step="25"
-                                        Value="@curWeightOff.ToString(System.Globalization.CultureInfo.InvariantCulture)"
-                                        OnInput="OnUiFontWeightInput"
-                                        OnDoubleClick="ResetUiFontWeight"
-                                        title="Mevcut kalınlığa +/- ekler (200–850 sınır) · Çift Tık: 0"
-                                        CustomClass="mcp-slider mcp-seek-slider" />
-                        </div>
+
+                        @if (activeInfo.IsVariable)
+                        {
+                            <div class="mcp-set-row mcp-font-slider-row">
+                                <span class="mcp-set-lbl">@Strings.FontWeightOffsetLabel (@($"{curWeightOff:+0;-0;0}"))</span>
+                                <CoreSlider Min="@AppStyles.MinFontWeightOffset.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                            Max="@AppStyles.MaxFontWeightOffset.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                            Step="25"
+                                            Value="@curWeightOff.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                            OnInput="OnUiFontWeightInput"
+                                            OnDoubleClick="ResetUiFontWeight"
+                                            title="Değişken font: her metnin doğal kalınlığına +/- ekler (200–850 sınır) · Çift Tık: 0"
+                                            CustomClass="mcp-slider mcp-seek-slider" />
+                            </div>
+                        }
+                        else if (activeInfo.AvailableWeights.Length > 1)
+                        {
+                            <div class="mcp-set-row mcp-font-slider-row">
+                                <span class="mcp-set-lbl">@Strings.FontWeightOffsetLabel (@($"{curWeightOff:+0;-0;0}"))</span>
+                                <div class="mcp-font-wchips">
+                                    @foreach (int w in activeInfo.AvailableWeights)
+                                    {
+                                        int targetW = w;
+                                        int targetOff = Math.Clamp(targetW - 400, AppStyles.MinFontWeightOffset, AppStyles.MaxFontWeightOffset);
+                                        bool isCur = effectiveBaseWeight == Math.Clamp(targetW, AppStyles.MinEffectiveFontWeight, AppStyles.MaxEffectiveFontWeight);
+                                        <CoreButton Appearance="ControlAppearance.Bare"
+                                                    CustomClass="@($"mcp-vmode {(isCur ? "on" : "")}")"
+                                                    title="@($"Temel kalınlık: {targetW} (ofset {targetOff:+0;-0;0})")"
+                                                    OnClick="@(() => SetUiFontWeightOffset(targetOff))">@targetW</CoreButton>
+                                    }
+                                </div>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="mcp-set-row mcp-font-slider-row">
+                                <span class="mcp-set-lbl">@Strings.FontWeightOffsetLabel</span>
+                                <span class="mcp-muted">@activeInfo.WeightBadge (tek ağırlık)</span>
+                            </div>
+                        }
                     </div>
 
                     <div class="mcp-set-sec mcp-font-picker-sec">
@@ -2095,15 +2126,16 @@
                             {
                                 <div class="mcp-font-group">@Strings.FeaturedFontsLabel</div>
                                 <div class="mcp-font-grid">
-                                    @foreach (string fn in featuredFonts)
+                                    @foreach (var fi in featuredFonts)
                                     {
-                                        string captured = fn;
-                                        bool isSel = string.Equals(activeFont, captured, StringComparison.OrdinalIgnoreCase);
+                                        var captured = fi;
+                                        bool isSel = string.Equals(activeFont, captured.Name, StringComparison.OrdinalIgnoreCase);
                                         <button type="button"
                                                 class="mcp-font-item featured @(isSel ? "active" : "")"
-                                                style="font-family:@AppStyles.BuildUiFontFamily(captured);"
-                                                @onclick="@(() => SelectUiFontFamily(captured))">
-                                            @captured
+                                                title="@($"{captured.Name} · {captured.WeightBadge}")"
+                                                @onclick="@(() => SelectUiFontFamily(captured.Name))">
+                                            <span class="mcp-font-name" style="font-family:@AppStyles.BuildUiFontFamily(captured.Name);">@captured.Name</span>
+                                            <span class="mcp-font-wbadge">@captured.WeightBadge</span>
                                         </button>
                                     }
                                 </div>
@@ -2113,15 +2145,16 @@
                             {
                                 <div class="mcp-font-group sep">@Strings.SystemFontsLabel (@systemFonts.Count)</div>
                                 <div class="mcp-font-grid">
-                                    @foreach (string fn in systemFonts)
+                                    @foreach (var fi in systemFonts)
                                     {
-                                        string captured = fn;
-                                        bool isSel = string.Equals(activeFont, captured, StringComparison.OrdinalIgnoreCase);
+                                        var captured = fi;
+                                        bool isSel = string.Equals(activeFont, captured.Name, StringComparison.OrdinalIgnoreCase);
                                         <button type="button"
                                                 class="mcp-font-item @(isSel ? "active" : "")"
-                                                style="font-family:@AppStyles.BuildUiFontFamily(captured);"
-                                                @onclick="@(() => SelectUiFontFamily(captured))">
-                                            @captured
+                                                title="@($"{captured.Name} · {captured.WeightBadge}")"
+                                                @onclick="@(() => SelectUiFontFamily(captured.Name))">
+                                            <span class="mcp-font-name" style="font-family:@AppStyles.BuildUiFontFamily(captured.Name);">@captured.Name</span>
+                                            <span class="mcp-font-wbadge">@captured.WeightBadge</span>
                                         </button>
                                     }
                                 </div>

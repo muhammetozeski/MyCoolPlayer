@@ -91,14 +91,22 @@ namespace MyCoolPlayer.MainProject.Constants.ThemeConstants
         public const float MinFontSizePx = 9.5f;
         public const float MaxFontSizePx = 18.0f;
         public const float DefaultFontSizePx = 12.0f;
-        public const float MinFontWeightOffset = -250f;
-        public const float MaxFontWeightOffset = 300f;
+        public const int MinFontWeightOffset = -250;
+        public const int MaxFontWeightOffset = 300;
         public const int MinEffectiveFontWeight = 200;
         public const int MaxEffectiveFontWeight = 850;
 
         /// <summary>Scale multiplier derived from the persisted UI base font size relative to the 12px default.</summary>
         public static float UiFontScale =>
             Math.Clamp(Settings.UiFontSizePx.Value, MinFontSizePx, MaxFontSizePx) / DefaultFontSizePx;
+
+        /// <summary>Proportional height of each virtualized track row so larger fonts never clip vertically.</summary>
+        public static int TrackRowHeightPx =>
+            (int)Math.Clamp(MathF.Round(30f * UiFontScale), 26f, 44f);
+
+        /// <summary>Proportional height of each playlist sidebar row so larger fonts stay readable.</summary>
+        public static int PlaylistRowHeightPx =>
+            (int)Math.Clamp(MathF.Round(28f * UiFontScale), 24f, 42f);
 
         /// <summary>Scales a base CSS pixel size proportionally to the user's chosen UI font size.</summary>
         public static string ScaleFontSize(double basePx)
@@ -108,13 +116,13 @@ namespace MyCoolPlayer.MainProject.Constants.ThemeConstants
         }
 
         /// <summary>
-        /// Applies the user's float font-weight offset (positive or negative) onto any element's natural weight,
+        /// Applies the user's integer font-weight offset (positive or negative) onto any element's natural weight,
         /// clamped to a readable floor (200) and a sane upper ceiling (850).
         /// </summary>
         public static int ResolveFontWeight(int baseWeight)
         {
-            float offset = Math.Clamp(Settings.UiFontWeightOffset.Value, MinFontWeightOffset, MaxFontWeightOffset);
-            return (int)Math.Clamp(MathF.Round(baseWeight + offset), MinEffectiveFontWeight, MaxEffectiveFontWeight);
+            int offset = Math.Clamp(Settings.UiFontWeightOffset.Value, MinFontWeightOffset, MaxFontWeightOffset);
+            return Math.Clamp(baseWeight + offset, MinEffectiveFontWeight, MaxEffectiveFontWeight);
         }
 
         /// <summary>Builds the active CSS font-family stack for the whole application or a preview entry.</summary>
@@ -124,12 +132,7 @@ namespace MyCoolPlayer.MainProject.Constants.ThemeConstants
             if (string.IsNullOrEmpty(raw)) raw = "Segoe UI";
             string safe = raw.Replace("\"", string.Empty).Replace(";", string.Empty);
 
-            // Windows installs Comic Sans under "Comic Sans MS"; alias "Comic Sans" so both render authentically
-            string comicFallback = string.Equals(safe, "Comic Sans", StringComparison.OrdinalIgnoreCase)
-                ? "\"Comic Sans MS\", "
-                : string.Empty;
-
-            return $"\"{safe}\", {comicFallback}\"Segoe UI\", \"Segoe UI Emoji\", \"Segoe UI Symbol\", -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif";
+            return $"\"{safe}\", \"Segoe UI\", \"Segoe UI Emoji\", \"Segoe UI Symbol\", -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif";
         }
     }
 }

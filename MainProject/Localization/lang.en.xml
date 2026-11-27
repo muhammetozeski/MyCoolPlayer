@@ -75,9 +75,9 @@
   <s name="PanelTrackerTitle">KEYGEN TRACKER</s>
   <s name="PanelEqTitle">10-BAND EQUALIZER</s>
   <s name="PanelSettingsTitle">SETTINGS</s>
-  <s name="TabAppearanceSpeed">Appearance &amp; Speed</s>
-  <s name="TabAudioMidiGuid">Audio, MIDI &amp; GUID</s>
-  <s name="TabWindowsProfiles">Windows &amp; Profiles</s>
+  <s name="TabAppearanceSpeed">Appearance</s>
+  <s name="TabAudioMidiGuid">Audio &amp; GUID</s>
+  <s name="TabWindowsProfiles">Windows</s>
   <s name="PlaybackSpeedLabel">Playback Speed</s>
   <s name="AudioEngineSessionTitle">Audio Engine &amp; Session</s>
   <s name="SoftLimiterLabel">Soft Limiter (prevent clipping on high EQ / 150% volume)</s>

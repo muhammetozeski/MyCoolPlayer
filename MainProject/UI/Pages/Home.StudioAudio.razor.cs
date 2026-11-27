@@ -927,30 +927,38 @@ public partial class Home
 
     string FontSearchQuery = string.Empty;
 
-    List<string> GetFilteredFeaturedFonts()
+    List<FontFamilyInfo> GetFilteredFeaturedFonts()
     {
         string q = FontSearchQuery.Trim();
+        var all = SystemFontService.GetFeaturedFonts();
         return string.IsNullOrEmpty(q)
-            ? [.. SystemFontService.FeaturedFonts]
-            : SystemFontService.FeaturedFonts.Where(f => f.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
+            ? [.. all]
+            : all.Where(f => f.Name.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
     }
 
-    List<string> GetFilteredSystemFonts()
+    List<FontFamilyInfo> GetFilteredSystemFonts()
     {
         string q = FontSearchQuery.Trim();
         var all = SystemFontService.GetOtherSystemFonts();
         return string.IsNullOrEmpty(q)
             ? [.. all]
-            : all.Where(f => f.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
+            : all.Where(f => f.Name.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
     }
 
     void SelectUiFontFamily(string family)
     {
         if (string.IsNullOrWhiteSpace(family)) return;
-        AppSettings.UiFontFamily.Value = family.Trim();
+        string clean = family.Trim();
+        AppSettings.UiFontFamily.Value = clean;
+
+        // Clamp/snap current weight offset if the newly selected non-variable font doesn't span that far
+        var info = SystemFontService.GetFamilyInfo(clean);
+        if (!info.IsVariable && info.AvailableWeights.Length <= 1)
+            AppSettings.UiFontWeightOffset.Value = 0;
+
         ApplicationServices.SaveSettings();
         Events.MainEvents.Trigger("OnThemeChanged");
-        ShowToast($"{Strings.FontFamilyLabel}: {AppSettings.UiFontFamily.Value}");
+        ShowToast($"{Strings.FontFamilyLabel}: {AppSettings.UiFontFamily.Value} ({info.WeightBadge})");
     }
 
     void OnUiFontSizeInput(ChangeEventArgs e)
@@ -973,17 +981,22 @@ public partial class Home
 
     void OnUiFontWeightInput(ChangeEventArgs e)
     {
-        if (float.TryParse(e.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out float offset))
+        if (int.TryParse(e.Value?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int offset))
         {
-            AppSettings.UiFontWeightOffset.Value = Math.Clamp(offset, AppStyles.MinFontWeightOffset, AppStyles.MaxFontWeightOffset);
-            ApplicationServices.SaveSettings();
-            Events.MainEvents.Trigger("OnThemeChanged");
+            SetUiFontWeightOffset(offset);
         }
+    }
+
+    void SetUiFontWeightOffset(int offset)
+    {
+        AppSettings.UiFontWeightOffset.Value = Math.Clamp(offset, AppStyles.MinFontWeightOffset, AppStyles.MaxFontWeightOffset);
+        ApplicationServices.SaveSettings();
+        Events.MainEvents.Trigger("OnThemeChanged");
     }
 
     void ResetUiFontWeight()
     {
-        AppSettings.UiFontWeightOffset.Value = 0f;
+        AppSettings.UiFontWeightOffset.Value = 0;
         ApplicationServices.SaveSettings();
         Events.MainEvents.Trigger("OnThemeChanged");
         ShowToast($"{Strings.FontWeightOffsetLabel}: 0");
@@ -993,7 +1006,7 @@ public partial class Home
     {
         AppSettings.UiFontFamily.Value = "Segoe UI";
         AppSettings.UiFontSizePx.Value = AppStyles.DefaultFontSizePx;
-        AppSettings.UiFontWeightOffset.Value = 0f;
+        AppSettings.UiFontWeightOffset.Value = 0;
         FontSearchQuery = string.Empty;
         ApplicationServices.SaveSettings();
         Events.MainEvents.Trigger("OnThemeChanged");

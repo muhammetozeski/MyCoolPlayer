@@ -18,3 +18,9 @@ Projeyi devralırken [Walkthrough rehberini](Walkthrough/Walkthrough-Rehberi.md)
 - Render paired `NameCss.razor` components explicitly. Do not replace them with `.razor.css`.
 - Run `pwsh -File scripts/Inspect-Architecture.ps1` after changing root/style/identity wiring.
 - Windows target is active; Android target framework stays commented out in `MyCoolPlayer/MyCoolPlayer.csproj` for later activation.
+
+## Çalışma Bütünlüğü
+
+- Bir sayfa, bileşen, font, paket veya özellik kaldırıldığında yalnızca tek bir dosyaya dokunup bırakma; `NavigationData.cs`, eşlikçi `Css.razor`, `MauiProgram.cs`, `.csproj`, yerelleştirme ve stil/düzen etkilerinin tamamını aynı iş içinde eksiksiz tamamla.
+- Kullanıcı genel bir düzenleme/iyileştirme emri verdiğinde her küçük alt detay için tekrar onay bekleyip durma; gereken tüm proje içi düzenlemeleri bütüncül olarak tamamla ve doğrula. (Fiziksel silme onayı kuralı saklıdır; silme onayı alınmadan çıkarılacak dosyalar `NewTemp` ile taşınır.)
+- Teknik olarak mantıksız, tekrarlı veya etkisiz bir gereksinim fark edildiğinde sessizce arka planda maskelemek yerine baştan açıkça belirt.
