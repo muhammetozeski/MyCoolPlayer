@@ -85,6 +85,28 @@ public sealed class EqualizerDsp
         }
     }
 
+    /// <summary>Cycles through built-in and saved custom EQ presets live, enabling EQ and clearing A/B bypass.</summary>
+    public string CyclePreset(int step = 1)
+    {
+        List<string> names = [.. Presets.Keys];
+        foreach (var custom in _customPresets)
+        {
+            if (!names.Contains(custom.Name, StringComparer.OrdinalIgnoreCase))
+                names.Add(custom.Name);
+        }
+        if (names.Count == 0) return ActivePreset;
+        int cur = names.FindIndex(n => string.Equals(n, ActivePreset, StringComparison.OrdinalIgnoreCase));
+        int nextIdx = cur < 0
+            ? (step >= 0 ? 0 : names.Count - 1)
+            : (cur + step % names.Count + names.Count) % names.Count;
+        string target = names[nextIdx];
+        ApplyPreset(target);
+        Enabled = true;
+        Bypassed = false;
+        SaveToSettings();
+        return target;
+    }
+
     public bool SaveCustomPreset(string name)
     {
         string clean = (name ?? string.Empty).Trim();

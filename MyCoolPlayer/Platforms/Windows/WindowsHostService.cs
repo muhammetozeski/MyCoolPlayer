@@ -1124,7 +1124,13 @@ internal static class WindowsHostService
                         string raw = await content.GetTextAsync();
                         foreach (string line in raw.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
                         {
-                            string cleaned = line.Trim().Trim('"', '\'');
+                            string cleaned = line.Trim();
+                            if (cleaned.Length == 0 || cleaned.StartsWith('#')) continue;
+                            int dplIdx = cleaned.IndexOf("*file*", StringComparison.OrdinalIgnoreCase);
+                            if (dplIdx >= 0) cleaned = cleaned[(dplIdx + 6)..].Trim();
+                            cleaned = cleaned.Trim('"', '\'');
+                            if (cleaned.StartsWith("file://", StringComparison.OrdinalIgnoreCase) && Uri.TryCreate(cleaned, UriKind.Absolute, out var uri) && uri.IsFile)
+                                cleaned = uri.LocalPath;
                             if (cleaned.Length >= 3 && (File.Exists(cleaned) || Directory.Exists(cleaned)))
                                 paths.Add(cleaned);
                         }

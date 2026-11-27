@@ -1085,6 +1085,7 @@ public partial class Home
         items.Add(ContextMenuItem.CmdAsync(".dpl (PotPlayer) Olarak Dışa Aktar", () => ExportPlaylistDplAsync(pl)));
         items.Add(ContextMenuItem.Cmd("Metin Listesi Olarak Kopyala", () => { WindowHostBridge.CopyTextToClipboard?.Invoke(PlaylistService.FormatPlaylistAsText(pl)); ShowToast($"'{pl.Name}' panoya kopyalandı"); }));
         items.Add(ContextMenuItem.Cmd("M3U8 Olarak Panoya Kopyala", () => { WindowHostBridge.CopyTextToClipboard?.Invoke(PlaylistService.FormatPlaylistAsM3u8(pl)); ShowToast($"'{pl.Name}' M3U8 olarak panoya kopyalandı"); }));
+        items.Add(ContextMenuItem.Cmd("Tüm Parça Yollarını Kopyala", () => CopyTrackPathsToClipboard(pl.Tracks), disabled: pl.Tracks.Count == 0));
         items.Add(ContextMenuItem.Cmd("Markdown Tablosu Olarak Kopyala", () => { WindowHostBridge.CopyTextToClipboard?.Invoke(PlaylistService.FormatPlaylistAsMarkdown(pl)); ShowToast($"'{pl.Name}' Markdown olarak kopyalandı"); }));
         items.Add(ContextMenuItem.CmdAsync("CSV Tablosu Olarak Dışa Aktar (.csv)...", () => ExportPlaylistCsvAsync(pl)));
         if (pl.MissingCount > 0)
@@ -2317,6 +2318,11 @@ public partial class Home
 
     void OnVolumePctClick(MouseEventArgs e)
     {
+        if (e.AltKey)
+        {
+            ToggleDim();
+            return;
+        }
         if (e.ShiftKey)
         {
             AudioEngine.Volume = MathF.Abs(AudioEngine.Volume - 1.25f) < 0.02f ? 1.0f : 1.25f;
@@ -2325,6 +2331,20 @@ public partial class Home
             return;
         }
         ResetVolumeQuick();
+    }
+
+    void ToggleDim()
+    {
+        bool dimmed = AudioEngine.ToggleDim();
+        ApplicationServices.SaveSettings();
+        int pct = (int)Math.Round(AudioEngine.Volume * 100);
+        ShowToast(dimmed ? $"DIM Açık (Ses: %{pct})" : $"DIM Kapalı (Ses: %{pct})");
+    }
+
+    void CycleEqPreset(int step = 1)
+    {
+        string preset = AudioEngine.Equalizer.CyclePreset(step);
+        ShowToast($"EQ Ön Ayarı: {preset}");
     }
 
     void ResetVolumeQuick()
@@ -2356,6 +2376,7 @@ public partial class Home
             ContextMenuItem.Cmd("%125 (Preamp Boost)", () => SetVol(1.25f), isChecked: !AudioEngine.IsMuted && Math.Abs(curPct - 125) <= 1),
             ContextMenuItem.Cmd("%150 (Maks Boost)", () => SetVol(1.50f), isChecked: !AudioEngine.IsMuted && Math.Abs(curPct - 150) <= 1),
             ContextMenuItem.Sep(),
+            ContextMenuItem.Cmd(AudioEngine.IsDimmed ? "DIM Kapat (Eski Sese Dön)" : "DIM Aç (Stüdyo %25 Kıs)", ToggleDim, "Shift+M", isChecked: AudioEngine.IsDimmed),
             ContextMenuItem.Cmd(AudioEngine.IsMuted ? "Sesi Aç (Unmute)" : "Sesi Kapat (Mute)", ToggleMute, "M", isChecked: AudioEngine.IsMuted)
         ];
         OpenContextMenu(e, "Ses Seviyesi", items);
@@ -4819,12 +4840,19 @@ public partial class Home
                 if ((SelectedTrack ?? AudioEngine.CurrentTrack) is { } altInsp)
                     OpenTrackInspector(altInsp);
                 break;
+            case "AltKeyX":
+                CycleEqPreset(shift ? -1 : 1);
+                break;
             case "Escape":
                 HandleEscapeKey();
                 break;
             default:
                 if (key == "0" && !ctrl) { if (AudioEngine.CanSeek) { AudioEngine.Seek(TimeSpan.Zero); ShowToast("Başa sarıldı (00:00)"); } }
-                else if (key is "m" or "M") ToggleMute();
+                else if (key is "m" or "M")
+                {
+                    if (shift) ToggleDim();
+                    else ToggleMute();
+                }
                 else if (key is "v" or "V")
                 {
                     int curIdx = Array.FindIndex(VisualizerModes, m => string.Equals(m.Id, SelectedVisualizerMode, StringComparison.OrdinalIgnoreCase));

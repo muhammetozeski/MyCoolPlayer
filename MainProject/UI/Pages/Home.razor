@@ -1239,8 +1239,8 @@
                            @oninput="OnVolumeInput"
                            class="mcp-slider mcp-vol-slider" />
                     <button type="button"
-                            class="mcp-vol-pct @(AudioEngine.IsMuted ? "muted" : (AudioEngine.Volume > 1.005f ? "boost" : ""))"
-                            title="Sol Tık: %100 / %85 sıfırla · Shift+Tık: %125 Preamp Boost / %100 · Sağ Tık: Hızlı seviyeler"
+                            class="mcp-vol-pct @((AudioEngine.IsMuted || AudioEngine.IsDimmed) ? "muted" : (AudioEngine.Volume > 1.005f ? "boost" : ""))"
+                            title="@(AudioEngine.IsDimmed ? "DIM Aktif (Alt+Tık / Shift+M: Eski Sese Dön) · Sağ Tık: Hızlı seviyeler" : "Sol Tık: %100 / %85 sıfırla · Shift+Tık: %125 Preamp Boost · Alt+Tık: DIM (%25) · Sağ Tık: Hızlı seviyeler")"
                             @onclick="OnVolumePctClick">@($"{(int)Math.Round(AudioEngine.Volume * 100)}%")</button>
                 </div>
             </div>

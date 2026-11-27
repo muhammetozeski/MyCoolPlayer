@@ -41,6 +41,33 @@ public static class AudioEngine
     static readonly Random Rng = new();
     static DateTimeOffset? _sleepDeadlineUtc;
     static bool _stopAfterCurrentTrack;
+    static float? _preDimVolume;
+
+    public static bool IsDimmed => _preDimVolume.HasValue;
+
+    /// <summary>Studio monitor DIM toggle: drops output to ~25% without muting, then restores exact prior volume.</summary>
+    public static bool ToggleDim()
+    {
+        if (_preDimVolume is { } saved)
+        {
+            _preDimVolume = null;
+            float restored = Math.Clamp(saved, 0.05f, 1.5f);
+            MasterPipe.Volume = restored;
+            Settings.Volume.Value = restored;
+            NotifyStateChanged();
+            return false;
+        }
+
+        float current = MasterPipe.Volume;
+        _preDimVolume = current < 0.25f ? 0.85f : current;
+        float dimmed = Math.Clamp(current * 0.25f, 0.08f, 0.28f);
+        MasterPipe.IsMuted = false;
+        Settings.IsMuted.Value = false;
+        MasterPipe.Volume = dimmed;
+        Settings.Volume.Value = dimmed;
+        NotifyStateChanged();
+        return true;
+    }
 
     public static SpectrumAnalyzer Spectrum { get; } = new();
     public static EqualizerDsp Equalizer { get; } = new();
@@ -84,6 +111,7 @@ public static class AudioEngine
         get => MasterPipe.Volume;
         set
         {
+            _preDimVolume = null;
             float clamped = Math.Clamp(value, 0f, 1.5f);
             MasterPipe.Volume = clamped;
             Settings.Volume.Value = clamped;
