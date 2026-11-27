@@ -953,6 +953,11 @@ public partial class Home
             ContextMenuItem.Cmd("İstatistikler...", () => OpenPlaylistStatsModal(pl)),
             ContextMenuItem.Cmd($"Tüm Parçaları Kuyruğa Ekle ({pl.Tracks.Count})", () => { AudioEngine.EnqueueUpNextRange(pl.Tracks); ShowToast($"'{pl.Name}' ({pl.Tracks.Count} parça) kuyruğa eklendi"); }, disabled: pl.Tracks.Count == 0),
             ContextMenuItem.Cmd("Rastgele 10 Parça Kuyruğa Ekle", () => EnqueueRandomFromPlaylist(pl, 10), disabled: pl.Tracks.Count == 0),
+            ContextMenuItem.Cmd("Rastgele 15 Parçalık Mini Liste Oluştur", () =>
+            {
+                var sample = PlaylistService.CreateRandomSamplePlaylist(pl, 15);
+                if (sample is not null) { PlaylistService.SetActivePlaylist(sample); ShowToast($"'{sample.Name}' oluşturuldu ({sample.Tracks.Count} parça)"); }
+            }, disabled: pl.Tracks.Count < 2),
             ContextMenuItem.Cmd("Yeniden Adlandır...", () => StartRenamePlaylist(pl)),
             ContextMenuItem.Cmd("Playlisti Klonla", () => { var dup = PlaylistService.DuplicatePlaylist(pl); PlaylistService.SetActivePlaylist(dup); ShowToast($"'{dup.Name}' klonlandı"); }),
             ContextMenuItem.Cmd("Kısayol Tuşu Değiştir (1–9)", () => CycleHotkeySlot(pl), pl.HotkeySlot.HasValue ? $"[{pl.HotkeySlot}]" : "Yok"),
@@ -1643,6 +1648,7 @@ public partial class Home
             new("KOMUT", "Klasördeki Playlistleri Toplu İçe Aktar...", "Klasördeki tüm .dpl / .m3u8 / .pls / .mcppl listelerini aktar", ImportPlaylistsFromFolderAsync),
             new("KOMUT", "Tüm Playlistleri .m3u8 Klasörüne Aktar...", "Tüm playlistleri standart .m3u8 olarak tek klasöre dışa aktar", ExportAllPlaylistsM3u8Async),
             new("KOMUT", "Rastgele Keşif Çal (R)", "Koleksiyondan rastgele bir parçaya zıpla", PlayRandomDiscoveryAsync),
+            new("KOMUT", "Aktif Listeden Rastgele 15 Parçalık Mini Liste", "Aktif playlistten rastgele en fazla 15 parçalık yeni seçki oluştur", () => { if (ActivePlaylist is { } ap && PlaylistService.CreateRandomSamplePlaylist(ap, 15) is { } s) { PlaylistService.SetActivePlaylist(s); ShowToast($"'{s.Name}' oluşturuldu ({s.Tracks.Count} parça)"); } return Task.CompletedTask; }),
             new("KOMUT", "Parça Sonu Sessizliği Atla", AppSettings.SkipSilenceEnabled.Value ? "Açık (kapatmak için seç)" : "Kapalı (açmak için seç)", () => { ToggleSkipSilence(); return Task.CompletedTask; }),
             new("KOMUT", Strings.FindUncategorizedLabel, "Hiçbir playlistte olmayan parçaları topla", FindUncategorizedInFolderAsync),
             new("KOMUT", "Çoklu Listedeki Ortak Parçalar", "2+ playlistte birden bulunan parçaları inceleme listesinde topla", () => { CreateCrossPlaylistDuplicatesFromMenu(); return Task.CompletedTask; }),
@@ -3329,8 +3335,14 @@ public partial class Home
     void OnTrackRowAuxClick(MouseEventArgs e, TrackItem track)
     {
         if (e.Button != 1) return;
+        if (e.ShiftKey)
+        {
+            AudioEngine.EnqueueUpNext(track);
+            ShowToast($"Kuyruğun sonuna eklendi: {track.DisplayTitle}");
+            return;
+        }
         AudioEngine.PlayNextInQueue(track);
-        ShowToast($"Sonraki: {track.DisplayTitle}");
+        ShowToast($"Hemen sonraki: {track.DisplayTitle}");
     }
 
     void OnPlaylistSlotWheel(WheelEventArgs e, PlaylistDocument pl)

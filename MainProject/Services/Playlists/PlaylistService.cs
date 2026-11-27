@@ -788,6 +788,17 @@ public static class PlaylistService
         return CreatePlaylistFromTracks(picked.Name, picked.Tracks);
     }
 
+    /// <summary>Creates a new non-destructive playlist containing up to <paramref name="maxCount"/> random tracks from <paramref name="source"/>.</summary>
+    public static PlaylistDocument? CreateRandomSamplePlaylist(PlaylistDocument source, int maxCount = 15)
+    {
+        var pool = source.Tracks.Where(t => !t.IsMissing).ToList();
+        if (pool.Count == 0) pool = [.. source.Tracks];
+        if (pool.Count == 0) return null;
+        var shuffled = ShuffleList(pool);
+        int take = Math.Min(Math.Max(1, maxCount), shuffled.Count);
+        return CreatePlaylistFromTracks($"{source.Name} · Rastgele {take}", shuffled.Take(take));
+    }
+
     public static List<PlaylistDocument> SplitPlaylistByCategory(PlaylistDocument source)
     {
         var groups = source.Tracks.GroupBy(t => t.Category).Where(g => g.Any()).ToList();

@@ -1892,6 +1892,10 @@
                             <span>@Strings.AutoNormalizeLabel</span>
                         </label>
                         <label class="mcp-chk">
+                            <input type="checkbox" checked="@AppSettings.SkipSilenceEnabled.Value" @onchange="@(e => { AppSettings.SkipSilenceEnabled.Value = (bool)(e.Value ?? false); ApplicationServices.SaveSettings(); ShowToast(AppSettings.SkipSilenceEnabled.Value ? "Sessizlik atlama: Açık" : "Sessizlik atlama: Kapalı"); })" />
+                            <span>Parça sonu sessizliği atla (ölü sessizlikte sonrakine geç)</span>
+                        </label>
+                        <label class="mcp-chk">
                             <input type="checkbox" checked="@AppSettings.EnableGlobalMediaKeys.Value" @onchange="@(e => ToggleGlobalMediaKeys((bool)(e.Value ?? true)))" />
                             <span>@Strings.GlobalMediaKeysLabel</span>
                         </label>
