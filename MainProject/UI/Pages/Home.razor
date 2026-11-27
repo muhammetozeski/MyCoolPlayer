@@ -851,7 +851,9 @@
                  @oncontextmenu:preventDefault="true"
                  @oncontextmenu:stopPropagation="true"
                  @oncontextmenu="OpenSeekContextMenu">
-                <span class="mcp-time">@TrackItem.FormatTime(DisplayPosition)</span>
+                <button type="button" class="mcp-time mcp-time-btn"
+                        title="Sol Tık: Zaman damgasını panoya kopyala · Shift+Tık: Bu ana yer imi ekle"
+                        @onclick="OnLeftTimeClick">@TrackItem.FormatTime(DisplayPosition)</button>
                 <div class="mcp-seek-track-wrap" data-duration-sec="@AudioEngine.Duration.TotalSeconds.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)">
                     <div id="mcp-seek-tip" class="mcp-seek-tip">00:00</div>
                     @if (AppSettings.ShowSeekWaveform.Value && AudioEngine.ActiveWaveformBins is { Length: > 0 } wfBins)
@@ -1418,7 +1420,7 @@
                     int bandIdx = b;
                     float gain = AudioEngine.Equalizer.GetGain(bandIdx);
                     <div class="mcp-eq-col">
-                        <span class="mcp-eq-db">@($"{gain:+0.#;-0.#;0}")</span>
+                        <button type="button" class="mcp-eq-db clickable" title="Tıkla: 0 dB sıfırla" @onclick="@(() => ResetEqBand(bandIdx))">@($"{gain:+0.#;-0.#;0}")</button>
                         <input type="range" min="-12" max="12" step="0.5"
                                value="@gain.ToString(System.Globalization.CultureInfo.InvariantCulture)"
                                @oninput="@(e => OnEqBandInput(bandIdx, e))"
@@ -1439,7 +1441,7 @@
                            @ondblclick="@(() => ResetEqPreamp())"
                            title="Çift Tık: 0 dB"
                            class="mcp-slider mcp-eq-mini" />
-                    <span class="mcp-eq-ctl-val">@($"{AudioEngine.Equalizer.PreampDb:+0.#;-0.#;0} dB")</span>
+                    <button type="button" class="mcp-eq-ctl-val clickable" title="Tıkla: 0 dB sıfırla" @onclick="ResetEqPreamp">@($"{AudioEngine.Equalizer.PreampDb:+0.#;-0.#;0} dB")</button>
                 </div>
                 <div class="mcp-eq-ctl">
                     <span class="mcp-eq-ctl-lbl">@Strings.BalanceLabel</span>
@@ -1449,7 +1451,7 @@
                            @ondblclick="@(() => ResetStereoBalance())"
                            title="Çift Tık: Merkez (C)"
                            class="mcp-slider mcp-eq-mini" />
-                    <span class="mcp-eq-ctl-val">@FormatStereoBalance(AudioEngine.Equalizer.Balance)</span>
+                    <button type="button" class="mcp-eq-ctl-val clickable" title="Tıkla: Merkez (C) sıfırla" @onclick="ResetStereoBalance">@FormatStereoBalance(AudioEngine.Equalizer.Balance)</button>
                 </div>
                 <div class="mcp-eq-width">
                     @foreach (var sw in StereoWidthPresets)

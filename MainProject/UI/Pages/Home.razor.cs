@@ -3092,6 +3092,20 @@ public partial class Home
         ApplicationServices.SaveSettings();
     }
 
+    void OnLeftTimeClick(MouseEventArgs e)
+    {
+        if (AudioEngine.CurrentTrack is not { } cur) return;
+        if (e.ShiftKey)
+        {
+            AddCurrentTrackBookmark();
+            return;
+        }
+        string ts = TrackItem.FormatTime(DisplayPosition);
+        string text = $"{cur.DisplayTitle} @ {ts}";
+        WindowHostBridge.CopyTextToClipboard?.Invoke(text);
+        ShowToast($"Zaman damgası kopyalandı: {ts}");
+    }
+
     string FormatRightDurationText()
     {
         var dur = AudioEngine.Duration;
@@ -3224,8 +3238,14 @@ public partial class Home
                     if (n > 0) ShowToast($"{n} parça kaldırıldı (Ctrl+Z)");
                 }
                 break;
-            case "ArrowRight": AudioEngine.Seek(AudioEngine.Position + TimeSpan.FromSeconds(shift ? 30 : 5)); break;
-            case "ArrowLeft": AudioEngine.Seek(AudioEngine.Position - TimeSpan.FromSeconds(shift ? 30 : 5)); break;
+            case "ArrowRight":
+                if (InspectedTrack is not null) StepInspectedTrack(+1);
+                else AudioEngine.Seek(AudioEngine.Position + TimeSpan.FromSeconds(shift ? 30 : 5));
+                break;
+            case "ArrowLeft":
+                if (InspectedTrack is not null) StepInspectedTrack(-1);
+                else AudioEngine.Seek(AudioEngine.Position - TimeSpan.FromSeconds(shift ? 30 : 5));
+                break;
             case "ArrowUp":
                 if (shift)
                 {
