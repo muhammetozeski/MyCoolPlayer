@@ -34,6 +34,16 @@ public sealed class ElementHandle(IJSRuntime javascript,Func<ElementReference> c
         try{await (await BindAsync(token)).InvokeVoidAsync("position",token,x,y,mode==ElementPositionMode.Fixed?"fixed":"absolute");}
         finally{Gate.Release();}
     }
+    /// <summary>Smoothly scrolls this element vertically so the given content offset lands near the upper-middle viewport.</summary>
+    /// <param name="targetY">Vertical offset in CSS pixels inside the scrollable container.</param>
+    /// <param name="token">Cancellation token bounding both lock acquisition and JS invocation.</param>
+    public async ValueTask ScrollToCenterAsync(double targetY,CancellationToken token=default)
+    {
+        if(!double.IsFinite(targetY)||targetY<0)throw new ArgumentOutOfRangeException(nameof(targetY));
+        await Gate.WaitAsync(token);
+        try{await (await BindAsync(token)).InvokeVoidAsync("scrollCenter",token,targetY).AsTask().WaitAsync(token);}
+        finally{Gate.Release();}
+    }
     async ValueTask<IJSObjectReference> BindAsync(CancellationToken token)
     {
         ObjectDisposedException.ThrowIf(Disposed,this);

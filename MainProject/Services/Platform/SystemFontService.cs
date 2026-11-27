@@ -56,18 +56,25 @@ public static partial class SystemFontService
     [GeneratedRegex(@"\s+(Bold|Italic|Oblique|Light|Semilight|Semibold|SemiBold|DemiBold|ExtraLight|ExtraBold|UltraLight|UltraBold|Medium|Regular|Normal|Black|Heavy|Thin|Book|Roman|Narrow|Condensed|Extended|Display|Text|Small|Subhead)(\s+(Bold|Italic|Oblique|Light|Semilight|Semibold|SemiBold|Medium|Regular|Black|Thin|Narrow|Condensed))*$", RegexOptions.Compiled | RegexOptions.IgnoreCase)]
     private static partial Regex TrailingStyleSuffixRegex();
 
+    /// <summary>Returns installed popular font families in pinned order with their parsed OS/2 and fvar weight metadata.</summary>
+    /// <returns>Read-only list of installed featured font family records.</returns>
     public static IReadOnlyList<FontFamilyInfo> GetFeaturedFonts()
     {
         EnsureLoaded();
         return _featuredInfos!;
     }
 
+    /// <summary>Returns all installed system font families outside the featured list, sorted alphabetically.</summary>
+    /// <returns>Read-only list of non-featured installed font family records.</returns>
     public static IReadOnlyList<FontFamilyInfo> GetOtherSystemFonts()
     {
         EnsureLoaded();
         return _otherInfos!;
     }
 
+    /// <summary>Looks up parsed weight capabilities for a given font family name, falling back to single-weight 400 if uninstalled.</summary>
+    /// <param name="familyName">CSS font family name; defaults to Segoe UI when null or blank.</param>
+    /// <returns>Matching <see cref="FontFamilyInfo"/> from installed font files or a 400-only fallback record.</returns>
     public static FontFamilyInfo GetFamilyInfo(string? familyName)
     {
         EnsureLoaded();

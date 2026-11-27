@@ -16,6 +16,7 @@ Projeyi devralırken [Walkthrough rehberini](Walkthrough/Walkthrough-Rehberi.md)
 - Follow `Routes → MainLayout/MainLayoutCss → PageBase-backed pages → existing Elements/Components/Panels`.
 - Keep colors in `AppTheme`/`AppThemes` via `AppColors`, measures in `AppMeasures`, and common effects in `AppStyles`.
 - Render paired `NameCss.razor` components explicitly. Do not replace them with `.razor.css`.
+- Keep all DOM/JS interop strictly inside the low-level `CoreElement` (`ElementHandle`) layer. Pages and higher-level components must not call `IJSRuntime` directly when a `CoreElement` capability can own the DOM interaction (such as scrolling, measuring, or focusing).
 - Run `pwsh -File scripts/Inspect-Architecture.ps1` after changing root/style/identity wiring.
 - Windows target is active; Android target framework stays commented out in `MyCoolPlayer/MyCoolPlayer.csproj` for later activation.
 

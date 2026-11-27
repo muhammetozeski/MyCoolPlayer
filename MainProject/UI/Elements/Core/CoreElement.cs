@@ -43,5 +43,9 @@ public class CoreElement:ThemeComponent,IAsyncDisposable
     }
     protected string WithPosition(string? style)=>$"{style};{PositionStyle}";
     public ValueTask FocusAsync(bool preventScroll=true)=>NativeElement.FocusAsync(preventScroll);
+    /// <summary>Smoothly scrolls the bound native element so <paramref name="targetY"/> sits near the upper-middle of its viewport.</summary>
+    /// <param name="targetY">Vertical content offset in CSS pixels computed on the C# side.</param>
+    /// <param name="token">Optional cancellation token.</param>
+    public ValueTask ScrollToCenterAsync(double targetY,CancellationToken token=default)=>DomElement.ScrollToCenterAsync(targetY,token);
     public virtual async ValueTask DisposeAsync(){if(Handle is not null)await Handle.DisposeAsync();}
 }

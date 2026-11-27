@@ -1131,7 +1131,7 @@
                 <button type="button" class="mcp-time mcp-time-btn"
                         title="Sol Tık: Zaman damgasını panoya kopyala · Shift+Tık: Bu ana yer imi ekle"
                         @onclick="OnLeftTimeClick">@TrackItem.FormatTime(DisplayPosition)</button>
-                <div class="mcp-seek-track-wrap" data-duration-sec="@AudioEngine.Duration.TotalSeconds.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)">
+                <div class="mcp-seek-track-wrap" data-duration-sec="@AudioEngine.Duration.TotalSeconds.ToString("F2", CultureInfo.InvariantCulture)">
                     <div id="mcp-seek-tip" class="mcp-seek-tip">00:00</div>
                     @if (AppSettings.ShowSeekWaveform.Value && AudioEngine.ActiveWaveformBins is { Length: > 0 } wfBins)
                     {
@@ -1153,18 +1153,18 @@
                         double bPct = AudioEngine.LoopB is { } loopB
                             ? Math.Clamp(loopB.TotalSeconds / AudioEngine.Duration.TotalSeconds * 100.0, aPct, 100)
                             : Math.Min(100, aPct + 1.2);
-                        <div class="mcp-ab-band" style="left:@(aPct.ToString("F2", System.Globalization.CultureInfo.InvariantCulture))%;width:@(Math.Max(0.8, bPct - aPct).ToString("F2", System.Globalization.CultureInfo.InvariantCulture))%;"></div>
+                        <div class="mcp-ab-band" style="left:@(aPct.ToString("F2", CultureInfo.InvariantCulture))%;width:@(Math.Max(0.8, bPct - aPct).ToString("F2", CultureInfo.InvariantCulture))%;"></div>
                     }
                     @{
                         bool hasSeekWave = AppSettings.ShowSeekWaveform.Value && AudioEngine.ActiveWaveformBins is { Length: > 0 };
                     }
                     <CoreSlider Min="0" Max="1000" Step="1"
-                                Value="@SeekSliderValue.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                Value="@SeekSliderValue.ToString(CultureInfo.InvariantCulture)"
                                 OnPointerDown="OnSeekPointerDown"
                                 OnInput="OnSeekInput"
                                 title="Tıkla/Sürükle: Sar · Shift+Tık: A–B döngüsü koy · Alt+Tık: Bu ana yer imi (⚑) ekle"
                                 Disabled="@(!AudioEngine.CanSeek || AudioEngine.Duration <= TimeSpan.Zero)"
-                                CustomClass="@($"mcp-slider mcp-seek-slider {(hasSeekWave ? "has-wave" : "")}")" />
+                                CustomClass="@($"{CoreSliderClasses.Flex} {CoreSliderClasses.Overlay}{(hasSeekWave ? " " + CoreSliderClasses.TransparentTrack : "")}")" />
                     @if (AudioEngine.CurrentTrack is { Bookmarks.Count: > 0 } curBm && AudioEngine.Duration.TotalSeconds > 0.5)
                     {
                         @foreach (var bm in curBm.Bookmarks)
@@ -1173,7 +1173,7 @@
                             double pct = Math.Clamp(bm.Seconds / AudioEngine.Duration.TotalSeconds * 100.0, 0, 100);
                             double sec = bm.Seconds;
                             <StudioButton CustomClass="mcp-cue-mark"
-                                          Style="@($"left:{pct.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)}%;")"
+                                          Style="@($"left:{pct.ToString("F2", CultureInfo.InvariantCulture)}%;")"
                                           title="@($"Yer İmi: {bm.Label} (Sol Tık: Atla · Sağ Tık: A–B & Menü)")"
                                           StopClickPropagation="true"
                                           OnClick="@(_ => AudioEngine.Seek(TimeSpan.FromSeconds(sec)))"
@@ -1275,11 +1275,11 @@
                         @AppIcons.ForAction("mute", false, AudioEngine.IsMuted, AudioEngine.Volume)
                     </CoreButton>
                     <CoreSlider Min="0" Max="150" Step="1"
-                                Value="@(((int)Math.Round(AudioEngine.Volume * 100)).ToString(System.Globalization.CultureInfo.InvariantCulture))"
+                                Value="@(((int)Math.Round(AudioEngine.Volume * 100)).ToString(CultureInfo.InvariantCulture))"
                                 OnInput="OnVolumeInput"
                                 OnDoubleClick="ResetVolumeQuick"
                                 title="Çift Tık: %100 / %85 sıfırla"
-                                CustomClass="mcp-slider mcp-vol-slider" />
+                                CustomClass="mcp-vol-slider" />
                     <StudioButton CustomClass="@($"mcp-vol-pct {((AudioEngine.IsMuted || AudioEngine.IsDimmed) ? "muted" : (AudioEngine.Volume > 1.005f ? "boost" : ""))}")"
                                   title="@(AudioEngine.IsDimmed ? "DIM Aktif (Alt+Tık / Shift+M: Eski Sese Dön) · Sağ Tık: Hızlı seviyeler" : "Sol Tık: %100 / %85 sıfırla · Shift+Tık: %125 Preamp Boost · Alt+Tık: DIM (%25) · Sağ Tık: Hızlı seviyeler")"
                                   OnClick="OnVolumePctClick">@($"{(int)Math.Round(AudioEngine.Volume * 100)}%")</StudioButton>
@@ -1438,9 +1438,10 @@
                 </div>
             }
 
-            <div class="mcp-scroll mcp-tracks-scroll"
-                 @oncontextmenu:preventDefault="true"
-                 @oncontextmenu="@(e => OpenTracksEmptyContextMenu(e))">
+            <CoreScrollContainer @ref="TracksScrollElement"
+                                 CustomClass="mcp-scroll mcp-tracks-scroll"
+                                 PreventContextMenuDefault="true"
+                                 OnContextMenu="@(e => OpenTracksEmptyContextMenu(e))">
                 @if (ActivePlaylist is null || IndexedTracks.Count == 0)
                 {
                     bool filteredEmpty = ActivePlaylist is { Tracks.Count: > 0 } && (HasActiveTrackFilter || !string.IsNullOrWhiteSpace(SearchQuery));
@@ -1562,7 +1563,7 @@
                         </div>
                     </Virtualize>
                 }
-            </div>
+            </CoreScrollContainer>
         </div>
     };
 
@@ -1760,11 +1761,10 @@
                          @onwheel:preventDefault="true">
                         <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-eq-db clickable" title="Tıkla: 0 dB sıfırla · Tekerlek: ±0.5 dB" OnClick="@(() => ResetEqBand(bandIdx))">@($"{gain:+0.#;-0.#;0}")</CoreButton>
                         <CoreSlider Vertical="true" Min="-12" Max="12" Step="0.5"
-                                    Value="@gain.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                    Value="@gain.ToString(CultureInfo.InvariantCulture)"
                                     OnInput="@(e => OnEqBandInput(bandIdx, e))"
                                     OnDoubleClick="@(() => ResetEqBand(bandIdx))"
-                                    title="Çift Tık: 0 dB · Tekerlek: ±0.5 dB"
-                                    CustomClass="mcp-eq-slider" />
+                                    title="Çift Tık: 0 dB · Tekerlek: ±0.5 dB" />
                         <span class="mcp-eq-hz">@EqualizerDsp.BandLabels[bandIdx]</span>
                     </div>
                 }
@@ -1774,11 +1774,11 @@
                 <div class="mcp-eq-ctl" @onwheel="OnEqPreampWheel" @onwheel:preventDefault="true">
                     <span class="mcp-eq-ctl-lbl">@Strings.PreampLabel</span>
                     <CoreSlider Min="-6" Max="6" Step="0.5"
-                                Value="@AudioEngine.Equalizer.PreampDb.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                Value="@AudioEngine.Equalizer.PreampDb.ToString(CultureInfo.InvariantCulture)"
                                 OnInput="OnEqPreampInput"
                                 OnDoubleClick="@(() => ResetEqPreamp())"
                                 title="Çift Tık: 0 dB · Tekerlek: ±0.5 dB"
-                                CustomClass="mcp-slider mcp-eq-mini" />
+                                CustomClass="mcp-eq-mini" />
                     <StudioButton CustomClass="mcp-eq-ctl-val clickable"
                                   title="Sol Tık: 0 dB sıfırla · Sağ Tık: Otomatik Headroom (clipping önle) · Tekerlek: ±0.5 dB"
                                   OnClick="@(_ => ResetEqPreamp())"
@@ -1787,11 +1787,11 @@
                 <div class="mcp-eq-ctl" @onwheel="OnStereoBalanceWheel" @onwheel:preventDefault="true">
                     <span class="mcp-eq-ctl-lbl">@Strings.BalanceLabel</span>
                     <CoreSlider Min="-1" Max="1" Step="0.05"
-                                Value="@AudioEngine.Equalizer.Balance.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                Value="@AudioEngine.Equalizer.Balance.ToString(CultureInfo.InvariantCulture)"
                                 OnInput="OnStereoBalanceInput"
                                 OnDoubleClick="@(() => ResetStereoBalance())"
                                 title="Çift Tık: Merkez (C) · Tekerlek: ±5%"
-                                CustomClass="mcp-slider mcp-eq-mini" />
+                                CustomClass="mcp-eq-mini" />
                     <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-eq-ctl-val clickable" title="Tıkla: Merkez (C) sıfırla · Tekerlek: ±5%" OnClick="ResetStereoBalance">@FormatStereoBalance(AudioEngine.Equalizer.Balance)</CoreButton>
                 </div>
                 <div class="mcp-eq-width"
@@ -1862,11 +1862,11 @@
                         <div class="mcp-set-row">
                             <span class="mcp-set-lbl">@Strings.Sensitivity</span>
                             <CoreSlider Min="0.5" Max="3.5" Step="0.05"
-                                        Value="@VisualizerSensitivity.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                        Value="@VisualizerSensitivity.ToString(CultureInfo.InvariantCulture)"
                                         OnInput="OnSensitivityInput"
                                         OnDoubleClick="ResetVisualizerSensitivity"
                                         title="Çift Tık: 1.65x varsayılana sıfırla"
-                                        CustomClass="mcp-slider mcp-flex-slider" />
+                                        CustomClass="@CoreSliderClasses.Flex" />
                         </div>
                     </div>
 
@@ -1944,35 +1944,35 @@
 
                     <div class="mcp-set-sec">
                         <div class="mcp-set-title">@Strings.AudioEngineSessionTitle</div>
-                        <CoreCheckBox CustomClass="mcp-chk" Label="@Strings.SoftLimiterLabel"
+                        <CoreCheckBox Label="@Strings.SoftLimiterLabel"
                                       Checked="@AppSettings.SoftLimiterEnabled.Value"
                                       CheckedChanged="@(v => { AppSettings.SoftLimiterEnabled.Value = v; ApplicationServices.SaveSettings(); })" />
-                        <CoreCheckBox CustomClass="mcp-chk" Label="@Strings.AutoNormalizeLabel"
+                        <CoreCheckBox Label="@Strings.AutoNormalizeLabel"
                                       Checked="@AppSettings.AutoNormalizeLoudness.Value"
                                       CheckedChanged="@(v => { AppSettings.AutoNormalizeLoudness.Value = v; ApplicationServices.SaveSettings(); ShowToast(v ? "Otomatik ses dengeleme açık" : "Otomatik ses dengeleme kapalı"); })" />
-                        <CoreCheckBox CustomClass="mcp-chk" Label="@Strings.SkipSilenceLabel"
+                        <CoreCheckBox Label="@Strings.SkipSilenceLabel"
                                       Checked="@AppSettings.SkipSilenceEnabled.Value"
                                       CheckedChanged="@(v => { AppSettings.SkipSilenceEnabled.Value = v; ApplicationServices.SaveSettings(); ShowToast(v ? "Sessizlik atlama: Açık" : "Sessizlik atlama: Kapalı"); })" />
-                        <CoreCheckBox CustomClass="mcp-chk" Label="@Strings.GlobalMediaKeysLabel"
+                        <CoreCheckBox Label="@Strings.GlobalMediaKeysLabel"
                                       Checked="@AppSettings.EnableGlobalMediaKeys.Value"
                                       CheckedChanged="@(v => ToggleGlobalMediaKeys(v))" />
-                        <CoreCheckBox CustomClass="mcp-chk" Label="@Strings.ResumeSessionLabel"
+                        <CoreCheckBox Label="@Strings.ResumeSessionLabel"
                                       Checked="@AppSettings.ResumeLastSession.Value"
                                       CheckedChanged="@(v => { AppSettings.ResumeLastSession.Value = v; ApplicationServices.SaveSettings(); })" />
                     </div>
 
                     <div class="mcp-set-sec">
                         <div class="mcp-set-title">@Strings.GuidIdentityTitle</div>
-                        <CoreCheckBox CustomClass="mcp-chk" Label="@Strings.AutoStampGuidLabel"
+                        <CoreCheckBox Label="@Strings.AutoStampGuidLabel"
                                       Checked="@AppSettings.AutoStampGuid.Value"
                                       CheckedChanged="@(v => { AppSettings.AutoStampGuid.Value = v; ApplicationServices.SaveSettings(); })" />
-                        <CoreCheckBox CustomClass="mcp-chk" Label="@Strings.WriteGuidToCommentLabel"
+                        <CoreCheckBox Label="@Strings.WriteGuidToCommentLabel"
                                       Checked="@AppSettings.WriteGuidToComment.Value"
                                       CheckedChanged="@(v => { AppSettings.WriteGuidToComment.Value = v; ApplicationServices.SaveSettings(); })" />
-                        <CoreCheckBox CustomClass="mcp-chk" Label="@Strings.WriteGuidToAdsLabel"
+                        <CoreCheckBox Label="@Strings.WriteGuidToAdsLabel"
                                       Checked="@AppSettings.WriteGuidToNtfsAds.Value"
                                       CheckedChanged="@(v => { AppSettings.WriteGuidToNtfsAds.Value = v; ApplicationServices.SaveSettings(); })" />
-                        <CoreCheckBox CustomClass="mcp-chk" Label="@Strings.EnableLoggingLabel"
+                        <CoreCheckBox Label="@Strings.EnableLoggingLabel"
                                       Checked="@AppSettings.EnableLogging.Value"
                                       CheckedChanged="@(v => { AppSettings.EnableLogging.Value = v; ApplicationServices.SaveSettings(); })" />
                     </div>
@@ -2006,10 +2006,10 @@
 
                     <div class="mcp-set-sec">
                         <div class="mcp-set-title">@Strings.WindowsToolbarsTitle</div>
-                        <CoreCheckBox CustomClass="mcp-chk" Label="@Strings.AlwaysOnTopAllLabel"
+                        <CoreCheckBox Label="@Strings.AlwaysOnTopAllLabel"
                                       Checked="@IsAlwaysOnTop"
                                       CheckedChanged="@(_ => ToggleAlwaysOnTop())" />
-                        <CoreCheckBox CustomClass="mcp-chk" Label="@Strings.MinimizeToTrayLabel"
+                        <CoreCheckBox Label="@Strings.MinimizeToTrayLabel"
                                       Checked="@AppSettings.MinimizeToTray.Value"
                                       CheckedChanged="@(v => ToggleMinimizeToTray(v))" />
                         <div class="mcp-set-row">
@@ -2060,14 +2060,14 @@
                     <div class="mcp-set-sec">
                         <div class="mcp-set-row mcp-font-slider-row">
                             <span class="mcp-set-lbl">@Strings.FontSizeLabel (@($"{curSize:0.#} px"))</span>
-                            <CoreSlider Min="@AppStyles.MinFontSizePx.ToString(System.Globalization.CultureInfo.InvariantCulture)"
-                                        Max="@AppStyles.MaxFontSizePx.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                            <CoreSlider Min="@AppStyles.MinFontSizePx.ToString(CultureInfo.InvariantCulture)"
+                                        Max="@AppStyles.MaxFontSizePx.ToString(CultureInfo.InvariantCulture)"
                                         Step="0.5"
-                                        Value="@curSize.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                        Value="@curSize.ToString(CultureInfo.InvariantCulture)"
                                         OnInput="OnUiFontSizeInput"
                                         OnDoubleClick="ResetUiFontSize"
                                         title="@Strings.FontSizeResetHint"
-                                        CustomClass="mcp-slider mcp-flex-slider" />
+                                        CustomClass="@CoreSliderClasses.Flex" />
                         </div>
 
                         @{
@@ -2084,14 +2084,14 @@
                             int clampedVarOff = Math.Clamp(curWeightOff, varMinOff, varMaxOff);
                             <div class="mcp-set-row mcp-font-slider-row">
                                 <span class="mcp-set-lbl">@Strings.FontWeightOffsetLabel (@($"{clampedVarOff:+0;-0;0}"))</span>
-                                <CoreSlider Min="@varMinOff.ToString(System.Globalization.CultureInfo.InvariantCulture)"
-                                            Max="@varMaxOff.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                <CoreSlider Min="@varMinOff.ToString(CultureInfo.InvariantCulture)"
+                                            Max="@varMaxOff.ToString(CultureInfo.InvariantCulture)"
                                             Step="25"
-                                            Value="@clampedVarOff.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                            Value="@clampedVarOff.ToString(CultureInfo.InvariantCulture)"
                                             OnInput="OnUiFontWeightInput"
                                             OnDoubleClick="ResetUiFontWeight"
                                             title="@Strings.FontWeightVarHint"
-                                            CustomClass="mcp-slider mcp-flex-slider" />
+                                            CustomClass="@CoreSliderClasses.Flex" />
                             </div>
                         }
                         else if (usableWeights.Length > 1)

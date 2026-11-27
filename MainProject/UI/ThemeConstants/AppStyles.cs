@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace MyCoolPlayer.MainProject.Constants.ThemeConstants
 {
     /// <summary> Density levels for <see cref="AppStyles.BuildAcrylicStyle"/>: each maps to one of the Surface* tokens. </summary>
@@ -15,7 +17,7 @@ namespace MyCoolPlayer.MainProject.Constants.ThemeConstants
     {
         /// <summary> Builds a CSS shadow string (x/y offset, blur radius, color, opacity); shared by both box-shadow and text-shadow. </summary>
         public static string GetShadow(int x, int y, int blur, Color color, float opacity)
-            => $"{x}px {y}px {blur}px rgba({(int)(color.Red * 255)}, {(int)(color.Green * 255)}, {(int)(color.Blue * 255)}, {opacity.ToString(System.Globalization.CultureInfo.InvariantCulture)})";
+            => $"{x}px {y}px {blur}px rgba({(int)(color.Red * 255)}, {(int)(color.Green * 255)}, {(int)(color.Blue * 255)}, {opacity.ToString(CultureInfo.InvariantCulture)})";
 
         public static string ShadowSoft => GetShadow(0, 4, 12, Colors.Black, 0.05f);
         public static string ShadowMedium => GetShadow(0, 10, 25, Colors.Black, 0.15f);
@@ -112,7 +114,7 @@ namespace MyCoolPlayer.MainProject.Constants.ThemeConstants
         public static string ScaleFontSize(double basePx)
         {
             double scaled = Math.Clamp(basePx * UiFontScale, 8.5, 28.0);
-            return $"{scaled.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}px";
+            return $"{scaled.ToString("0.##", CultureInfo.InvariantCulture)}px";
         }
 
         /// <summary>

@@ -73,15 +73,15 @@
     }
 
     /* 8-Direction Delta Resize Handles (Zero Win32 Border) */
-    .mcp-edge { position: fixed; z-index: 9000; touch-action: none; }
+    .mcp-edge { position: fixed; z-index: @AppMeasures.ZLayer.ResizeHandle; touch-action: none; }
     .mcp-edge-n { top: 0; left: 6px; right: 6px; height: 4px; cursor: ns-resize; }
     .mcp-edge-s { bottom: 0; left: 6px; right: 6px; height: 5px; cursor: ns-resize; }
     .mcp-edge-w { left: 0; top: 6px; bottom: 6px; width: 4px; cursor: ew-resize; }
     .mcp-edge-e { right: 0; top: 6px; bottom: 6px; width: 5px; cursor: ew-resize; }
-    .mcp-edge-nw { top: 0; left: 0; width: 7px; height: 7px; cursor: nwse-resize; z-index: 9001; }
-    .mcp-edge-ne { top: 0; right: 0; width: 7px; height: 7px; cursor: nesw-resize; z-index: 9001; }
-    .mcp-edge-sw { bottom: 0; left: 0; width: 7px; height: 7px; cursor: nesw-resize; z-index: 9001; }
-    .mcp-edge-se { bottom: 0; right: 0; width: 9px; height: 9px; cursor: nwse-resize; z-index: 9001; }
+    .mcp-edge-nw { top: 0; left: 0; width: 7px; height: 7px; cursor: nwse-resize; z-index: @(AppMeasures.ZLayer.ResizeHandle + 1); }
+    .mcp-edge-ne { top: 0; right: 0; width: 7px; height: 7px; cursor: nesw-resize; z-index: @(AppMeasures.ZLayer.ResizeHandle + 1); }
+    .mcp-edge-sw { bottom: 0; left: 0; width: 7px; height: 7px; cursor: nesw-resize; z-index: @(AppMeasures.ZLayer.ResizeHandle + 1); }
+    .mcp-edge-se { bottom: 0; right: 0; width: 9px; height: 9px; cursor: nwse-resize; z-index: @(AppMeasures.ZLayer.ResizeHandle + 1); }
 
     /* Clean 28px Window Header Bar */
     .mcp-hdr {
@@ -215,7 +215,7 @@
 
     .mcp-drag-ghost {
         position: fixed;
-        z-index: 9999;
+        z-index: @AppMeasures.ZLayer.Effect;
         pointer-events: none;
         padding: 3px 9px;
         border-radius: 4px;
@@ -243,36 +243,11 @@
         background: @accentTint07;
     }
     .dnd-dragging { opacity: 0.42; }
-    .dnd-before { box-shadow: inset 2px 0 0 0 @primary !important; }
-    .dnd-after { box-shadow: inset -2px 0 0 0 @primary !important; }
-    .mcp-trow.dnd-before { box-shadow: inset 0 2px 0 0 @primary !important; }
-    .mcp-trow.dnd-after { box-shadow: inset 0 -2px 0 0 @primary !important; }
-    .dnd-over { outline: 1px dashed @primary !important; background: @surfTint !important; }
-
-    /* Custom Studio Sliders (Replaces clunky default browser sliders) */
-    .mcp-slider {
-        -webkit-appearance: none;
-        appearance: none;
-        height: 4px;
-        border-radius: 2px;
-        background: @surfStrong;
-        outline: none;
-        cursor: pointer;
-        margin: 0;
-    }
-    .mcp-slider::-webkit-slider-thumb {
-        -webkit-appearance: none;
-        appearance: none;
-        width: 11px;
-        height: 11px;
-        border-radius: 50%;
-        background: @primary;
-        border: 1.5px solid @textOnFill;
-        cursor: pointer;
-        transition: transform 0.08s;
-    }
-    .mcp-slider::-webkit-slider-thumb:hover { transform: scale(1.18); }
-    .mcp-slider:disabled { opacity: 0.35; cursor: default; }
+    .mcp-win .dnd-before { box-shadow: inset 2px 0 0 0 @primary; }
+    .mcp-win .dnd-after { box-shadow: inset -2px 0 0 0 @primary; }
+    .mcp-win .mcp-trow.dnd-before { box-shadow: inset 0 2px 0 0 @primary; }
+    .mcp-win .mcp-trow.dnd-after { box-shadow: inset 0 -2px 0 0 @primary; }
+    .mcp-win .dnd-over { outline: 1px dashed @primary; background: @surfTint; }
 
     /* ==================== PLAYER BODY ==================== */
     .mcp-player {
@@ -322,8 +297,6 @@
     }
 
     .mcp-seek-row { height: 18px; flex-shrink: 0; display: flex; align-items: center; gap: 8px; }
-    .mcp-seek-slider { flex: 1; }
-    .mcp-flex-slider { flex: 1; }
     .mcp-time { font-size: @Fs(10.5); font-variant-numeric: tabular-nums; color: @textSecondary; min-width: 38px; text-align: center; }
     .mcp-time-btn { border: none; background: transparent; padding: 0; cursor: pointer; font-family: inherit; }
     .mcp-time-btn:hover { color: @primaryLight; }
@@ -590,15 +563,13 @@
         background: @textMuted;
     }
     .mcp-wf-bar.played { background: @primaryLight; }
-    .mcp-seek-slider { position: relative; z-index: 2; }
-    .mcp-seek-slider.has-wave { background: transparent !important; }
     .mcp-seek-tip {
         display: none;
         position: absolute; bottom: 16px; transform: translateX(-50%);
         padding: 1px 6px; border-radius: 3px;
         background: @surfDark; border: 1px solid @primary; color: @textPrimary;
         font-family: Consolas, monospace; font-size: @Fs(10); font-weight: @Fw(700);
-        pointer-events: none; z-index: 20; white-space: nowrap;
+        pointer-events: none; z-index: @AppMeasures.ZLayer.Dropdown; white-space: nowrap;
         box-shadow: @shadowTip;
     }
     .mcp-ab-band {
@@ -622,22 +593,8 @@
     }
     .mcp-status-pill.queue:hover { background: @accent; color: @textOnBright; }
 
-    .mcp-dialog-wide {
-        width: min(980px, calc(100vw - 24px)) !important;
-        max-width: min(980px, calc(100vw - 24px)) !important;
-        max-height: calc(100vh - 14px);
-        overflow-y: auto;
-        padding: 8px 12px;
-    }
-    .mcp-palette-dlg {
-        width: min(560px, calc(100vw - 24px)) !important;
-        max-width: min(560px, calc(100vw - 24px)) !important;
-        max-height: calc(100vh - 18px);
-        padding: 8px;
-        display: flex; flex-direction: column; gap: 6px;
-    }
     .mcp-pal-head { flex-shrink: 0; width: 100%; }
-    .mcp-pal-head > *, .mcp-pal-head input { width: 100% !important; box-sizing: border-box; }
+    .mcp-pal-head > *, .mcp-pal-head input { width: 100%; box-sizing: border-box; }
     .mcp-settings-shell { display: flex; flex-direction: column; height: 100%; overflow: hidden; }
     .mcp-set-tabs {
         display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -923,28 +880,6 @@
     .mcp-eq-col { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 1px; }
     .mcp-eq-db { font-size: @Fs(9.5); color: @primaryLight; font-variant-numeric: tabular-nums; line-height: 1.1; }
     .mcp-eq-hz { font-size: @Fs(9.5); color: @textMuted; line-height: 1.1; }
-    .mcp-eq-slider {
-        -webkit-appearance: none;
-        appearance: none;
-        writing-mode: vertical-lr;
-        direction: rtl;
-        height: 58px;
-        width: 4px;
-        border-radius: 2px;
-        background: @surfStrong;
-        outline: none;
-        cursor: pointer;
-    }
-    .mcp-eq-slider::-webkit-slider-thumb {
-        -webkit-appearance: none;
-        appearance: none;
-        width: 14px;
-        height: 8px;
-        border-radius: 2px;
-        background: @primary;
-        border: 1px solid @textOnFill;
-        cursor: ns-resize;
-    }
     .mcp-eq-foot {
         display: flex; align-items: center; gap: 10px;
         padding-top: 6px; border-top: 1px solid @borderDef; flex-shrink: 0;
@@ -980,8 +915,6 @@
     .mcp-theme-card:hover { background: @surfNormal; color: @textPrimary; }
     .mcp-theme-card.active { border-color: @primary; background: @surfTint; color: @textPrimary; font-weight: @Fw(600); }
     .mcp-swatch { width: 11px; height: 11px; border-radius: 3px; flex-shrink: 0; }
-    .mcp-chk { display: flex; align-items: center; gap: 7px; font-size: @Fs(11.5); color: @textPrimary; cursor: pointer; }
-    .mcp-chk input { accent-color: @primary; cursor: pointer; }
 
     /* ==================== SMART STUDIO CONTEXT MENU (CorePopup) ==================== */
     .mcp-ctx-menu {
@@ -1041,10 +974,10 @@
         position: fixed; right: 10px; bottom: 10px;
         padding: 5px 11px; border-radius: 4px;
         background: @surfDark; border: 1px solid @primary; color: @textPrimary;
-        font-size: @Fs(11); font-weight: @Fw(600); z-index: 9600; pointer-events: none;
+        font-size: @Fs(11); font-weight: @Fw(600); z-index: @AppMeasures.ZLayer.Toast; pointer-events: none;
     }
     .mcp-overlay {
-        position: fixed; inset: 0; z-index: 9700;
+        position: fixed; inset: 0; z-index: @AppMeasures.ZLayer.Modal;
         background: @overlayScrim;
         display: flex; align-items: center; justify-content: center; padding: 12px;
     }
@@ -1053,6 +986,20 @@
         padding: 14px; border-radius: 6px;
         background: @surfDark; border: 1px solid @borderTop;
         display: flex; flex-direction: column; gap: 9px;
+    }
+    .mcp-dialog.mcp-dialog-wide {
+        width: min(980px, calc(100vw - 24px));
+        max-width: min(980px, calc(100vw - 24px));
+        max-height: calc(100vh - 14px);
+        overflow-y: auto;
+        padding: 8px 12px;
+    }
+    .mcp-dialog.mcp-palette-dlg {
+        width: min(560px, calc(100vw - 24px));
+        max-width: min(560px, calc(100vw - 24px));
+        max-height: calc(100vh - 18px);
+        padding: 8px;
+        display: flex; flex-direction: column; gap: 6px;
     }
     .mcp-dialog h3 { margin: 0; font-size: @Fs(13.5); }
     .mcp-dialog-sub { font-size: @Fs(12); font-weight: @Fw(600); color: @primaryLight; }
@@ -1070,7 +1017,7 @@
         white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
     .mcp-font-picker-sec { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; overflow: hidden; }
-    .mcp-font-search { min-height: 24px !important; height: auto !important; font-size: @Fs(11) !important; }
+    .mcp-raw-input.mcp-font-search { min-height: 24px; height: auto; font-size: @Fs(11); }
     .mcp-font-list {
         flex: 1; min-height: 110px; overflow-y: auto;
         display: flex; flex-direction: column; gap: 5px;

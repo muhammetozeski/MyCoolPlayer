@@ -210,6 +210,7 @@ namespace MyCoolPlayer.MainProject.Constants.ThemeConstants
             public const int Overlay = 100;
             public const int Modal = 1000;
             public const int Popover = 1500;
+            public const int ResizeHandle = 1800;
             public const int Toast = 2000;
             /// <summary> Visual effects (e.g. the profile showcase) sit above everything else so content can never clip them. </summary>
             public const int Effect = 2500;

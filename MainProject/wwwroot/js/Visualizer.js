@@ -636,16 +636,6 @@ window.mcpVisualizer = (() => {
         });
     }
 
-    function scrollTracksToIndex(rowIndex) {
-        const scroller = document.querySelector(".mcp-tracks-scroll");
-        if (!scroller || rowIndex < 0) return false;
-        const sampleRow = scroller.querySelector(".mcp-trow");
-        const rowH = sampleRow ? sampleRow.offsetHeight : 30;
-        const targetTop = Math.max(0, rowIndex * rowH - scroller.clientHeight * 0.42);
-        scroller.scrollTo({ top: targetTop, behavior: "smooth" });
-        return true;
-    }
-
     function dispose() {
         unbindKeys();
         if (resizeObserver) {
@@ -658,7 +648,7 @@ window.mcpVisualizer = (() => {
         specCtx = null;
     }
 
-    return { init, setConfig, renderFrame, bindKeys, unbindKeys, bindSeekHover, scrollTracksToIndex, dispose };
+    return { init, setConfig, renderFrame, bindKeys, unbindKeys, bindSeekHover, dispose };
 })();
 
 // Pointer-driven Cross-Window Drag & Drop (zero HTML5 native drag issues on <button> or WinUI AllowDrop!)

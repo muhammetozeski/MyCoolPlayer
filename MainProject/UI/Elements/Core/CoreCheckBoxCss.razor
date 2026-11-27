@@ -1,5 +1,5 @@
 <style>
-    :where(.core-checkbox) {
+    :where(.@(CoreCheckBoxClasses.Root)) {
         display: flex;
         align-items: center;
         gap: 7px;
@@ -7,7 +7,7 @@
         color: @AppColors.TextPrimary.ToRgbaHex(true);
         cursor: pointer;
     }
-    :where(.core-checkbox) input {
+    :where(.@(CoreCheckBoxClasses.Root)) input {
         accent-color: @AppColors.Primary.ToRgbaHex(true);
         cursor: pointer;
     }

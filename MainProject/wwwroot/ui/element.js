@@ -6,7 +6,11 @@ export function bind(element) {
             const r = element.getBoundingClientRect();
             return { x:r.x, y:r.y, width:r.width, height:r.height, viewportWidth:innerWidth, viewportHeight:innerHeight };
         },
-        position(x,y,mode) { element.style.position=mode; element.style.left=`${x}px`; element.style.top=`${y}px`; }
+        position(x,y,mode) { element.style.position=mode; element.style.left=`${x}px`; element.style.top=`${y}px`; },
+        scrollCenter(targetY) {
+            const top = Math.max(0, targetY - element.clientHeight * 0.42);
+            element.scrollTo({ top, behavior: 'smooth' });
+        }
     };
 }
 export function observeViewport(callback) {

@@ -732,6 +732,8 @@ public partial class Home
     void CycleRepeat() => AudioEngine.CycleRepeat();
     void ToggleMute() => AudioEngine.ToggleMute();
 
+    CoreScrollContainer? TracksScrollElement;
+
     async Task StepSelectedTrackAsync(int delta, bool extendSelection = false)
     {
         if (FilteredTracks.Count == 0) return;
@@ -743,8 +745,12 @@ public partial class Home
             PlaylistService.SelectTrackRange(FilteredTracks, FilteredTracks[nextIdx]);
         else
             PlaylistService.SetSelectedTrack(FilteredTracks[nextIdx]);
-        try { await JS.InvokeVoidAsync("mcpVisualizer.scrollTracksToIndex", nextIdx); }
-        catch (Exception ex) { Log($"scrollTracksToIndex failed: {ex.Message}", isRun: IsLogEnabled); }
+        try
+        {
+            if (TracksScrollElement is not null)
+                await TracksScrollElement.ScrollToCenterAsync(nextIdx * AppStyles.TrackRowHeightPx);
+        }
+        catch (Exception ex) { Log($"ScrollToCenterAsync failed: {ex.Message}", isRun: IsLogEnabled); }
     }
 
     async Task ScanNewFilesInPlaylistFoldersAsync(PlaylistDocument pl)

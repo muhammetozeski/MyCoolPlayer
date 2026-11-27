@@ -22,7 +22,7 @@ else
     [Parameter] public EventCallback<PointerEventArgs> OnPointerDown { get; set; }
     [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
 
-    string SliderClass => $"{(Vertical ? "core-slider-v" : "core-slider")} {CustomClass}";
+    string SliderClass => $"{(Vertical ? CoreSliderClasses.Vertical : CoreSliderClasses.Horizontal)} {CustomClass}".Trim();
 
     RenderFragment RangeInput() => @<input @attributes="HtmlAttributes(AdditionalAttributes)"
                                           @ref="NativeElement"

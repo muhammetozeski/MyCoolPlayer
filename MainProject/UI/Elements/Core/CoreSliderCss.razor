@@ -1,5 +1,5 @@
 <style>
-    :where(.core-slider) {
+    :where(.@(CoreSliderClasses.Horizontal)) {
         -webkit-appearance: none;
         appearance: none;
         height: 4px;
@@ -9,7 +9,7 @@
         cursor: pointer;
         margin: 0;
     }
-    :where(.core-slider)::-webkit-slider-thumb {
+    :where(.@(CoreSliderClasses.Horizontal))::-webkit-slider-thumb {
         -webkit-appearance: none;
         appearance: none;
         width: 11px;
@@ -20,10 +20,14 @@
         cursor: pointer;
         transition: transform 0.08s;
     }
-    :where(.core-slider)::-webkit-slider-thumb:hover { transform: scale(1.18); }
-    :where(.core-slider):disabled { opacity: 0.35; cursor: default; }
+    :where(.@(CoreSliderClasses.Horizontal))::-webkit-slider-thumb:hover { transform: scale(1.18); }
+    :where(.@(CoreSliderClasses.Horizontal)):disabled { opacity: 0.35; cursor: default; }
 
-    :where(.core-slider-v) {
+    .@(CoreSliderClasses.Flex) { flex: 1; }
+    .@(CoreSliderClasses.Overlay) { position: relative; z-index: @AppMeasures.ZLayer.Raised; }
+    .@(CoreSliderClasses.TransparentTrack) { background: transparent; }
+
+    :where(.@(CoreSliderClasses.Vertical)) {
         -webkit-appearance: none;
         appearance: none;
         writing-mode: vertical-lr;
@@ -35,7 +39,7 @@
         outline: none;
         cursor: pointer;
     }
-    :where(.core-slider-v)::-webkit-slider-thumb {
+    :where(.@(CoreSliderClasses.Vertical))::-webkit-slider-thumb {
         -webkit-appearance: none;
         appearance: none;
         width: 14px;
