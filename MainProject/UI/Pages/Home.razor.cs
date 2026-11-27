@@ -1383,6 +1383,7 @@ public partial class Home
             new("KOMUT", "Sıradaki Çal Kuyruk Yöneticisi (Shift+Q)", $"Kuyruktaki {AudioEngine.UpNextQueue.Count} parçayı sırala veya listeye çevir", () => { UpNextModalOpen = true; return Task.CompletedTask; }),
             new("KOMUT", "Sıradaki Çal Kuyruğunu Karıştır", "Öncelikli kuyruk sırasını rastgele karıştır", () => { AudioEngine.ShuffleUpNext(); ShowToast(AudioEngine.UpNextQueue.Count >= 2 ? "Sıradaki kuyruğu karıştırıldı" : "Karıştırmak için en az 2 parça gerekli"); return Task.CompletedTask; }),
             new("KOMUT", "Sıradaki Çal Kuyruğunu Tersine Çevir", "Öncelikli kuyruktaki parça sırasını ters çevir", () => { AudioEngine.ReverseUpNext(); ShowToast(AudioEngine.UpNextQueue.Count >= 2 ? "Sıradaki kuyruğu tersine çevrildi" : "Tersine çevirmek için en az 2 parça gerekli"); return Task.CompletedTask; }),
+            new("KOMUT", "UserData Klasörünü Aç", "Playlistler, ayarlar, yedekler ve GUID indeksi klasörünü Explorer'da aç", () => { OpenUserDataFolder(); return Task.CompletedTask; }),
             new("KOMUT", "Aktif Playlisti Markdown Tablosu Olarak Kopyala", "Puan, süre ve notlarla Markdown tablosunu panoya al", () => { if (ActivePlaylist is { } ap) { WindowHostBridge.CopyTextToClipboard?.Invoke(PlaylistService.FormatPlaylistAsMarkdown(ap)); ShowToast($"'{ap.Name}' Markdown olarak kopyalandı"); } return Task.CompletedTask; }),
             new("KOMUT", "Aktif Playlisti CSV Olarak Dışa Aktar (.csv)...", "Excel uyumlu UTF-8 CSV dosyası oluştur", () => ActivePlaylist is { } ap ? ExportPlaylistCsvAsync(ap) : Task.CompletedTask),
             new("KOMUT", "Aktif Playlist Sırasını Tersine Çevir", "Parça sırasını ters çevir (Ctrl+Z ile geri alınabilir)", () => { if (ActivePlaylist is { } ap) { PlaylistService.SortTracks(ap, "reverse"); ShowToast($"'{ap.Name}' sırası tersine çevrildi (Ctrl+Z)"); } return Task.CompletedTask; }),
@@ -1732,6 +1733,23 @@ public partial class Home
         int nextMin = Math.Clamp((int)Math.Ceiling(rem.TotalMinutes) + addMinutes, 1, 240);
         AudioEngine.SetSleepTimerMinutes(nextMin);
         ShowToast($"Uyku zamanlayıcısı +{addMinutes} dk uzatıldı ({nextMin} dk)");
+    }
+
+    void OnNowTitleClick(MouseEventArgs e)
+    {
+        if (AudioEngine.CurrentTrack is not { } cur) return;
+        if (e.AltKey)
+        {
+            WindowHostBridge.OpenInExplorer?.Invoke(cur.FilePath);
+            ShowToast($"Klasörde açıldı: {cur.FileName}");
+            return;
+        }
+        if (e.ShiftKey)
+        {
+            CopyTrackPathsToClipboard([cur]);
+            return;
+        }
+        CopyCurrentTrackTitle();
     }
 
     void CopyCurrentTrackTitle()
@@ -2949,6 +2967,26 @@ public partial class Home
         PlaylistService.SortTracks(ActivePlaylist, key);
     }
 
+    void OpenColumnsContextMenu(MouseEventArgs e)
+    {
+        if (ActivePlaylist is not { } pl) return;
+        List<ContextMenuItem> items =
+        [
+            ContextMenuItem.Section("Sütuna Göre Sırala"),
+            ContextMenuItem.Cmd("Parça Adı (A–Z / Z–A)", () => SortActiveByColumn("title"), isChecked: ActiveTrackSortKey is "title-asc" or "title-desc"),
+            ContextMenuItem.Cmd("Klasör Adı", () => SortActiveByColumn("folder"), isChecked: ActiveTrackSortKey is "folder" or "folder-desc"),
+            ContextMenuItem.Cmd("Süre (Uzun / Kısa)", () => SortActiveByColumn("duration"), isChecked: ActiveTrackSortKey is "duration" or "duration-asc"),
+            ContextMenuItem.Cmd("Format / Tür", () => SortActiveByColumn("format"), isChecked: ActiveTrackSortKey is "format" or "format-desc"),
+            ContextMenuItem.Cmd("★ Puan", () => SortActiveByColumn("rating"), isChecked: ActiveTrackSortKey is "rating" or "rating-asc"),
+            ContextMenuItem.Cmd("▶ Çalma Sayısı", () => SortActiveByColumn("plays"), isChecked: ActiveTrackSortKey is "plays" or "plays-asc"),
+            ContextMenuItem.Sep(),
+            ContextMenuItem.Cmd("Sırayı Tersine Çevir", () => { PlaylistService.SortTracks(pl, "reverse"); ShowToast("Liste sırası tersine çevrildi (Ctrl+Z)"); }),
+            ContextMenuItem.Cmd("Listeyi Kalıcı Karıştır", () => { PlaylistService.SortTracks(pl, "shuffle"); ShowToast("Liste karıştırıldı (Ctrl+Z)"); }),
+            ContextMenuItem.Cmd(PlaylistService.CanUndo ? $"Geri Al ({PlaylistService.LastUndoLabel})" : "Geri Al", UndoLastPlaylistAction, "Ctrl+Z", disabled: !PlaylistService.CanUndo)
+        ];
+        OpenContextMenu(e, "Sıralama Seçenekleri", items);
+    }
+
     async Task ScrollToPlayingTrackAsync()
     {
         var cur = AudioEngine.CurrentTrack;
@@ -3186,6 +3224,16 @@ public partial class Home
         {
             Directory.CreateDirectory(AppPaths.AppCache);
             WindowHostBridge.OpenInExplorer?.Invoke(AppPaths.AppCache);
+        }
+        catch { }
+    }
+
+    static void OpenUserDataFolder()
+    {
+        try
+        {
+            Directory.CreateDirectory(AppPaths.UserData);
+            WindowHostBridge.OpenInExplorer?.Invoke(AppPaths.UserData);
         }
         catch { }
     }

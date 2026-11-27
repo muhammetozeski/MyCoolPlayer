@@ -927,8 +927,8 @@
                                 title="Tıkla: @FormatCatalog.GetCategoryDisplayName(cur.Category) süz · Shift+Tık: Sadece @cur.FormatBadge süz"
                                 @onclick="@(e => OnFormatBadgeClick(e, cur))">@cur.FormatBadge</button>
                         <span class="mcp-now-title clickable"
-                              title="Tıkla: Parça adını kopyala · Çift Tık: Parça Bilgisi (@cur.FilePath)"
-                              @onclick="CopyCurrentTrackTitle"
+                              title="Tıkla: Parça adını kopyala · Shift+Tık: Dosya yolunu kopyala · Alt+Tık: Klasörde göster · Çift Tık: Parça Bilgisi"
+                              @onclick="OnNowTitleClick"
                               @ondblclick="@(() => OpenTrackInspector(cur))">@cur.DisplayTitle</span>
                         @if (!string.IsNullOrWhiteSpace(cur.Artist))
                         {
@@ -1266,7 +1266,10 @@
 
             @if (ActivePlaylist is not null && IndexedTracks.Count > 0)
             {
-                <div class="mcp-tcol-hdr">
+                <div class="mcp-tcol-hdr"
+                     @oncontextmenu:preventDefault="true"
+                     @oncontextmenu:stopPropagation="true"
+                     @oncontextmenu="OpenColumnsContextMenu">
                     <button type="button" class="mcp-col-btn center" title="Çalan parçaya odaklan (G)" @onclick="ScrollToPlayingTrackAsync">◎</button>
                     <button type="button" class="mcp-col-btn @(ActiveTrackSortKey is "title-asc" or "title-desc" ? "on" : "")" @onclick="@(() => SortActiveByColumn("title"))">Parça @(ActiveTrackSortKey == "title-asc" ? "▴" : ActiveTrackSortKey == "title-desc" ? "▾" : "")</button>
                     <button type="button" class="mcp-col-btn @(ActiveTrackSortKey is "folder" or "folder-desc" ? "on" : "")" @onclick="@(() => SortActiveByColumn("folder"))">Klasör @(ActiveTrackSortKey == "folder" ? "▴" : ActiveTrackSortKey == "folder-desc" ? "▾" : "")</button>
@@ -1829,13 +1832,19 @@
                             <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="BatchStampAllPlaylistsAsync">@AppIcons.Wrench(13)<span>@Strings.BatchStampGuidLabel</span></CoreButton>
                         </div>
                         <div class="mcp-set-row">
-                            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"mcp-btn {(IsShellIntegrated ? "primary" : "")}")" OnClick="ToggleWindowsShellIntegration">
-                                @AppIcons.FolderOpen(13)<span>@(IsShellIntegrated ? Strings.ShellIntegrateOff : Strings.ShellIntegrateOn)</span>
-                            </CoreButton>
+                            <CoreButton Appearance="ControlAppearance.Bare"
+                                        CustomClass="mcp-btn"
+                                        title="UserData (playlistler, ayarlar, GUID indeksi, yedekler) klasörünü aç"
+                                        OnClick="OpenUserDataFolder">@AppIcons.FolderOpen(13)<span>UserData Klasörü</span></CoreButton>
                             <CoreButton Appearance="ControlAppearance.Bare"
                                         CustomClass="mcp-btn"
                                         title="AppCache (RetroRenderCache + Waveforms) klasörünü aç"
                                         OnClick="OpenCacheFolder">Önbellek: @CacheSizeLabel</CoreButton>
+                        </div>
+                        <div class="mcp-set-row">
+                            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"mcp-btn {(IsShellIntegrated ? "primary" : "")}")" OnClick="ToggleWindowsShellIntegration">
+                                @AppIcons.FolderOpen(13)<span>@(IsShellIntegrated ? Strings.ShellIntegrateOff : Strings.ShellIntegrateOn)</span>
+                            </CoreButton>
                         </div>
                     </div>
                 }
