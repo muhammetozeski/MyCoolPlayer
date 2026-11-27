@@ -587,14 +587,14 @@ window.mcpVisualizer = (() => {
             const isAbKey = (!e.ctrlKey && !e.altKey && (e.key === "[" || e.key === "]" || e.key === "{" || e.key === "}" || e.key === "\\" || e.key === "," || e.key === "." || e.key === "<" || e.key === ">" || e.code === "BracketLeft" || e.code === "BracketRight"))
                 || (e.ctrlKey && !e.altKey && (e.code === "BracketLeft" || e.code === "BracketRight"));
             const isNavEnter = e.code === "Enter" && !e.ctrlKey && !e.altKey && tag !== "button" && tag !== "a";
-            const isSingleKey = !e.ctrlKey && !e.altKey && "mMnNpPbBgGrRjJkKqQsSlLiIeEvVtTxX".includes(e.key) && e.key.length === 1;
+            const isSingleKey = !e.ctrlKey && !e.altKey && "cCmMnNpPbBgGrRjJkKqQsSlLiIeEvVtTxX".includes(e.key) && e.key.length === 1;
             const isAltMove = e.altKey && !e.ctrlKey && (e.code === "ArrowUp" || e.code === "ArrowDown" || e.code === "Enter" || e.code === "KeyX");
             if (isAltMove) {
                 e.preventDefault();
                 dotNetRef.invokeMethodAsync("HandleGlobalKey", "Alt" + e.code, e.key, false, e.shiftKey);
                 return;
             }
-            if (isDigit || isRatingKey || isCtrlShortcut || isAbKey || isNavEnter || isSingleKey || e.code === "F1" || e.code === "F2" || e.code === "Space" || e.code === "Delete" || e.code === "Escape" || e.code === "Home" || e.code === "End" || e.code === "PageUp" || e.code === "PageDown" || e.code === "ArrowRight" || e.code === "ArrowLeft" || e.code === "ArrowUp" || e.code === "ArrowDown") {
+            if (isDigit || isRatingKey || isCtrlShortcut || isAbKey || isNavEnter || isSingleKey || e.code === "F1" || e.code === "F2" || e.code === "Space" || e.code === "Delete" || e.code === "Backspace" || e.code === "Escape" || e.code === "Home" || e.code === "End" || e.code === "PageUp" || e.code === "PageDown" || e.code === "ArrowRight" || e.code === "ArrowLeft" || e.code === "ArrowUp" || e.code === "ArrowDown") {
                 e.preventDefault();
                 dotNetRef.invokeMethodAsync("HandleGlobalKey", e.code, e.key, e.ctrlKey, e.shiftKey);
             }

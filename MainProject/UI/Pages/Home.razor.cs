@@ -1833,6 +1833,7 @@ public partial class Home
                     ShowToast("Tracker mesajı kopyalandı");
                 }
             }, disabled: string.IsNullOrWhiteSpace(copyText)),
+            ContextMenuItem.Cmd("Pattern Matrisini ASCII Kopyala", () => CopyTrackerPatternAscii(LiveTracker), disabled: LiveTracker?.VisibleRows is not { Length: > 0 }),
             ContextMenuItem.Cmd("Örnek Adlarını (Samples) Göster", () => ShowTrackerSamples = !ShowTrackerSamples, isChecked: ShowTrackerSamples, disabled: LiveTracker?.SampleNames is not { Length: > 0 }),
             ContextMenuItem.Cmd("Susturmaları Tersine Çevir (Invert)", InvertTrackerChannelMutes, disabled: LiveTracker is null),
             ContextMenuItem.Cmd("Tüm Kanalları Aç (Unmute)", UnmuteAllTrackerChannels, disabled: LiveTracker is null),
@@ -1950,6 +1951,21 @@ public partial class Home
         string summary = $"{title} [{trk.TrackerType} · ORD {trk.CurrentOrder:D2}/{trk.TotalOrders:D2} · PAT {trk.CurrentPattern:D2} · {trk.Bpm:F0} BPM · SPD {trk.Speed} · {trk.ChannelCount} CH · {FormatTrackerInterp(AppSettings.TrackerInterpolation.Value)}]";
         WindowHostBridge.CopyTextToClipboard?.Invoke(summary);
         ShowToast("Tracker teknik özeti panoya kopyalandı");
+    }
+
+    void CopyTrackerPatternAscii(TrackerSnapshot? trk)
+    {
+        if (trk?.VisibleRows is not { Length: > 0 } rows) return;
+        string title = AudioEngine.CurrentTrack?.DisplayTitle ?? trk.SongTitle;
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine($"{title} | {trk.TrackerType} | ORD {trk.CurrentOrder:D2}/{trk.TotalOrders:D2} PAT {trk.CurrentPattern:D2} | {trk.Bpm:F0} BPM SPD {trk.Speed}");
+        foreach (var r in rows)
+        {
+            string mark = r.IsCurrent ? ">" : " ";
+            sb.Append(mark).Append(r.RowNumber.ToString("X2")).Append(" | ").AppendLine(string.Join(" | ", r.Cells));
+        }
+        WindowHostBridge.CopyTextToClipboard?.Invoke(sb.ToString().TrimEnd());
+        ShowToast($"Pattern matrisi kopyalandı ({rows.Length} satır)");
     }
 
     void CopyEqToClipboard()
@@ -4864,11 +4880,32 @@ public partial class Home
             case "AltKeyX":
                 CycleEqPreset(shift ? -1 : 1);
                 break;
+            case "Backspace":
+                if (shift && LiveTracker is not null)
+                {
+                    SetTrackerTempo(1.0);
+                    SetTrackerPitch(1.0);
+                    ShowToast("Tracker Tempo & Pitch: 1.0x");
+                }
+                else
+                {
+                    AudioEngine.PlaybackSpeed = 1.0f;
+                    ApplicationServices.SaveSettings();
+                    ShowToast("Oynatma hızı: 1.00x");
+                }
+                break;
             case "Escape":
                 HandleEscapeKey();
                 break;
             default:
                 if (key == "0" && !ctrl) { if (AudioEngine.CanSeek) { AudioEngine.Seek(TimeSpan.Zero); ShowToast("Başa sarıldı (00:00)"); } }
+                else if (key is "c" or "C")
+                {
+                    if (SidecarModalOpen) SidecarModalOpen = false;
+                    else if (AudioEngine.ActiveSidecar is not null) SidecarModalOpen = true;
+                    else if (LiveTracker is not null || AudioEngine.GetTrackerSnapshot() is not null) ToggleWindow(LayoutService.PanelTracker);
+                    else ShowToast("Bu parça için .lrc / .nfo / Tracker yorumu yok");
+                }
                 else if (key is "m" or "M")
                 {
                     if (shift) ToggleDim();

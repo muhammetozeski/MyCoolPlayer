@@ -1610,7 +1610,9 @@
                     }
                 </div>
 
-                <div class="mcp-trk-matrix">
+                <div class="mcp-trk-matrix"
+                     @ondblclick="@(() => CopyTrackerPatternAscii(trk))"
+                     title="Çift Tık: Görünen pattern satırlarını ASCII olarak panoya kopyala">
                     @foreach (var r in (trk.VisibleRows ?? []))
                     {
                         <div class="mcp-trk-row @(r.IsCurrent ? "cur" : "")">
