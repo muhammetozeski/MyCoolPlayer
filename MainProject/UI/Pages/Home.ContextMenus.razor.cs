@@ -58,9 +58,9 @@ public partial class Home
             ContextMenuItem.Cmd("Her Zaman Üstte Tut", ToggleAlwaysOnTop, isChecked: IsAlwaysOnTop),
             ContextMenuItem.Cmd(Strings.HideToTrayLabel, () => WindowHostBridge.HideToTray?.Invoke()),
             ContextMenuItem.Cmd("Komut & Parça Paleti", OpenCommandPalette, "Ctrl+K"),
-            ContextMenuItem.Cmd("Son Çalınanlar Geçmişi", () => HistoryModalOpen = true, "Ctrl+H"),
+            ContextMenuItem.Cmd("Son Çalınanlar Geçmişi", OpenHistoryWindow, "Ctrl+H"),
             ContextMenuItem.Cmd("Kütüphane & Dinleme Özeti", OpenLibraryOverviewModal),
-            ContextMenuItem.Cmd("Klavye Kısayolları", () => ShortcutsModalOpen = true, "F1"),
+            ContextMenuItem.Cmd("Klavye Kısayolları", OpenShortcutsWindow, "F1"),
             ContextMenuItem.Cmd("Kompakt Şerit Modu (Shade)", TogglePlayerShadeMode, "Çift Tık", isChecked: WindowHostBridge.IsPlayerShadeMode),
             ContextMenuItem.Cmd("Pencereleri Hizala", ArrangeWindows),
             ContextMenuItem.Cmd("Özelleştirme Modu", ToggleCustomizeMode, isChecked: LayoutService.CustomizeMode),
@@ -218,7 +218,7 @@ public partial class Home
                 }
                 items.Add(ContextMenuItem.Sep());
             }
-            items.Add(ContextMenuItem.Cmd("Oturum Geçmişini Aç...", () => HistoryModalOpen = true, "Ctrl+H"));
+            items.Add(ContextMenuItem.Cmd("Oturum Geçmişini Aç...", OpenHistoryWindow, "Ctrl+H"));
         }
         else if (which == "next")
         {
@@ -235,7 +235,7 @@ public partial class Home
                 }
                 items.Add(ContextMenuItem.Sep());
             }
-            items.Add(ContextMenuItem.Cmd("Sıradaki Kuyruğu Yönet...", () => UpNextModalOpen = true, "Shift+Q"));
+            items.Add(ContextMenuItem.Cmd("Sıradaki Kuyruğu Yönet...", OpenQueueWindow, "Shift+Q"));
         }
         else
         {
@@ -907,12 +907,7 @@ public partial class Home
                 ShowToast($"A noktası: {TrackItem.FormatTime(TimeSpan.FromSeconds(sec))}");
             }, disabled: AudioEngine.CurrentTrack is null || !string.Equals(AudioEngine.CurrentTrack.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase)),
             ContextMenuItem.Sep(),
-            ContextMenuItem.Cmd("Adını Düzenle...", () =>
-            {
-                NamedBookmarkTrack = track;
-                NamedBookmarkSeconds = sec;
-                NamedBookmarkLabel = lbl;
-            }),
+            ContextMenuItem.Cmd("Adını Düzenle...", () => DialogWindowState.OpenNamedBookmarkDialog(track, sec, lbl)),
             ContextMenuItem.Cmd("Zaman Damgasını Kopyala", () =>
             {
                 string ts = TrackItem.FormatTime(TimeSpan.FromSeconds(sec));
@@ -967,7 +962,7 @@ public partial class Home
             items.Add(ContextMenuItem.CmdAsync($"{idx + 1}. {t.DisplayTitle}", () => AudioEngine.PlayFromUpNextAtAsync(idx), t.FormatBadge));
         }
         items.Add(ContextMenuItem.Sep());
-        items.Add(ContextMenuItem.Cmd("Kuyruk Yöneticisini Aç...", () => UpNextModalOpen = true));
+        items.Add(ContextMenuItem.Cmd("Kuyruk Yöneticisini Aç...", OpenQueueWindow));
         items.Add(ContextMenuItem.Cmd("Kuyruğu Karıştır", () => { AudioEngine.ShuffleUpNext(); ShowToast("Sıradaki kuyruğu karıştırıldı"); }, disabled: AudioEngine.UpNextQueue.Count < 2));
         items.Add(ContextMenuItem.Cmd("Kuyruğu Tersine Çevir", () => { AudioEngine.ReverseUpNext(); ShowToast("Sıradaki kuyruğu tersine çevrildi"); }, disabled: AudioEngine.UpNextQueue.Count < 2));
         items.Add(ContextMenuItem.Cmd("Puana Göre Sırala (★5→★1)", () => { AudioEngine.SortUpNext("rating"); ShowToast("Kuyruk puana göre sıralandı"); }, disabled: AudioEngine.UpNextQueue.Count < 2));
@@ -1001,7 +996,7 @@ public partial class Home
         return $"Eksik · {tr.FormattedDuration}";
     }
 
-    void OpenTrackInspector(TrackItem track)
+    void LoadInspectedTrackDetails(TrackItem track)
     {
         InspectedTrack = track;
         InspectedFileSummary = BuildInspectedFileSummary(track);
@@ -1009,7 +1004,7 @@ public partial class Home
         InspectedCoverDataUri = TrackArtService.ExtractArtDataUri(track.FilePath);
     }
 
-    void CloseTrackInspector()
+    void ClearInspectedTrackDetails()
     {
         InspectedTrack = null;
         InspectedFileSummary = string.Empty;
@@ -1017,12 +1012,19 @@ public partial class Home
         InspectedCoverDataUri = null;
     }
 
+    static void OpenTrackInspector(TrackItem track) => DialogWindowState.OpenTrackInspector(track);
+
+    static void CloseTrackInspector() => WindowHostBridge.ClosePanelWindow?.Invoke(LayoutService.PanelInspector);
+
     void StepInspectedTrack(int delta)
     {
-        if (InspectedTrack is null || FilteredTracks.Count < 2) return;
-        int curIdx = FilteredTracks.FindIndex(t => string.Equals(t.FilePath, InspectedTrack.FilePath, StringComparison.OrdinalIgnoreCase));
+        var current = InspectedTrack ?? DialogWindowState.InspectedTrack;
+        if (current is null || FilteredTracks.Count < 2) return;
+        int curIdx = FilteredTracks.FindIndex(t => string.Equals(t.FilePath, current.FilePath, StringComparison.OrdinalIgnoreCase));
         int nextIdx = curIdx < 0 ? 0 : (curIdx + delta + FilteredTracks.Count) % FilteredTracks.Count;
-        OpenTrackInspector(FilteredTracks[nextIdx]);
+        var next = FilteredTracks[nextIdx];
+        DialogWindowState.SetInspectedTrack(next);
+        LoadInspectedTrackDetails(next);
     }
 
     void OnGainBadgeClick(MouseEventArgs e, TrackItem track)
@@ -1079,17 +1081,16 @@ public partial class Home
         ShowToast($"Yer imi eklendi: {bm.Label}");
     }
 
-    void OpenNamedBookmarkDialog()
+    static void OpenNamedBookmarkDialog()
     {
         var cur = AudioEngine.CurrentTrack;
         if (cur is null || AudioEngine.Duration <= TimeSpan.Zero) return;
-        NamedBookmarkTrack = cur;
-        NamedBookmarkSeconds = AudioEngine.Position.TotalSeconds;
-        var existing = cur.Bookmarks.FirstOrDefault(b => Math.Abs(b.Seconds - NamedBookmarkSeconds) < 0.75);
-        NamedBookmarkLabel = existing?.Label ?? string.Empty;
+        double sec = AudioEngine.Position.TotalSeconds;
+        var existing = cur.Bookmarks.FirstOrDefault(b => Math.Abs(b.Seconds - sec) < 0.75);
+        DialogWindowState.OpenNamedBookmarkDialog(cur, sec, existing?.Label ?? string.Empty);
     }
 
-    void CancelNamedBookmark() => NamedBookmarkTrack = null;
+    static void CancelNamedBookmark() => DialogWindowState.CloseCompactDialog();
 
     void OnNamedBookmarkKeyDown(KeyboardEventArgs e)
     {
@@ -1099,21 +1100,21 @@ public partial class Home
 
     void ConfirmNamedBookmark()
     {
-        if (NamedBookmarkTrack is { } tr)
+        if (DialogWindowState.TargetTrack is { } tr)
         {
-            string timeTag = TrackItem.FormatTime(TimeSpan.FromSeconds(NamedBookmarkSeconds));
+            double sec = DialogWindowState.BookmarkSeconds;
+            string timeTag = TrackItem.FormatTime(TimeSpan.FromSeconds(sec));
             string finalLabel = string.IsNullOrWhiteSpace(NamedBookmarkLabel)
                 ? timeTag
                 : $"{NamedBookmarkLabel.Trim()} ({timeTag})";
-            var bm = PlaylistService.AddTrackBookmark(tr, NamedBookmarkSeconds, finalLabel);
+            var bm = PlaylistService.AddTrackBookmark(tr, sec, finalLabel);
             ShowToast($"Yer imi kaydedildi: {bm.Label}");
         }
-        NamedBookmarkTrack = null;
+        DialogWindowState.CloseCompactDialog();
     }
 
     async Task PlayTrackAtBookmarkAsync(TrackItem track, double seconds, string label)
     {
-        CloseTrackInspector();
         await PlayTrackFromActivePlaylistAsync(track);
         AudioEngine.Seek(TimeSpan.FromSeconds(seconds));
         ShowToast($"Yer imi: {label}");
@@ -1121,7 +1122,6 @@ public partial class Home
 
     void JumpFromLibraryStatsCategory(AudioFormatCategory category)
     {
-        LibraryStatsModalData = null;
         if (ActivePlaylist is null || !ActivePlaylist.Tracks.Any(t => t.Category == category))
         {
             var bestPl = PlaylistService.Playlists
@@ -1134,7 +1134,6 @@ public partial class Home
 
     void JumpFromLibraryStatsExtension(string extBadge)
     {
-        LibraryStatsModalData = null;
         string clean = extBadge.Trim().TrimStart('.');
         if (clean.Length == 0) return;
         if (ActivePlaylist is null || !ActivePlaylist.Tracks.Any(t => string.Equals(t.FormatBadge, clean, StringComparison.OrdinalIgnoreCase)))
@@ -1151,7 +1150,6 @@ public partial class Home
 
     void JumpFromLibraryStatsFolder(string folderName)
     {
-        LibraryStatsModalData = null;
         string clean = folderName.Trim();
         if (clean.Length == 0) return;
         if (ActivePlaylist is null || !ActivePlaylist.Tracks.Any(t => string.Equals(t.FolderName, clean, StringComparison.OrdinalIgnoreCase)))
@@ -1168,7 +1166,6 @@ public partial class Home
 
     void OnInspectorFolderClick(MouseEventArgs e, TrackItem track)
     {
-        CloseTrackInspector();
         if (e.ShiftKey)
         {
             CreatePlaylistFromSameFolder(track);
@@ -1198,7 +1195,6 @@ public partial class Home
         if (e.ShiftKey)
         {
             PlaylistService.SetActivePlaylist(pl);
-            CloseTrackInspector();
             return;
         }
         if (isMember)

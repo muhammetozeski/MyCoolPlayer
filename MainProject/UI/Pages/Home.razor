@@ -10,6 +10,7 @@
 <HomeCss />
 
 <CoreSurfaceHost CustomClass="mcp-win"
+                 lang="@LocManager.Current"
                  PreventContextMenuDefault="true"
                  DragCopyPrefix="@(LocManager.Current == "tr" ? "+ Kopyala: " : "+ Copy: ")"
                  DragMovePrefix="@(LocManager.Current == "tr" ? "↳ Taşı: " : "↳ Move: ")"
@@ -68,7 +69,7 @@
             @if (AudioEngine.UpNextQueue.Count > 0)
             {
                 <StudioButton CustomClass="mcp-status-pill queue" title="@BuildUpNextTooltip()"
-                              OnClick="@(_ => { UpNextModalOpen = true; })"
+                              OnClick="@(_ => OpenQueueWindow())"
                               OnMouseUp="OnUpNextPillAuxClick"
                               OnContextMenu="@(e => OpenUpNextContextMenu(e))" PreventContextMenuDefault="true" StopContextMenuPropagation="true">Q:@AudioEngine.UpNextQueue.Count</StudioButton>
             }
@@ -218,6 +219,33 @@
             case LayoutService.PanelSettings:
                 @RenderSettingsBody()
                 break;
+            case LayoutService.PanelLibraryStats:
+                @RenderLibraryStatsBody()
+                break;
+            case LayoutService.PanelPlaylistStats:
+                @RenderPlaylistStatsBody()
+                break;
+            case LayoutService.PanelHistory:
+                @RenderHistoryBody()
+                break;
+            case LayoutService.PanelQueue:
+                @RenderQueueBody()
+                break;
+            case LayoutService.PanelInspector:
+                @RenderInspectorBody()
+                break;
+            case LayoutService.PanelPalette:
+                @RenderPaletteBody()
+                break;
+            case LayoutService.PanelShortcuts:
+                @RenderShortcutsBody()
+                break;
+            case LayoutService.PanelSidecar:
+                @RenderSidecarBody()
+                break;
+            case LayoutService.PanelDialog:
+                @RenderDialogBody()
+                break;
         }
     </div>
     }
@@ -274,737 +302,6 @@
         }
     }
 </CorePopup>
-
-<!-- ==================== TEMPLATE CoreModal: MISSING TRACK GUID REPAIR ==================== -->
-<CoreModal IsVisible="@(MissingTrackDialogItem is not null)"
-           Appearance="ControlAppearance.Compact"
-           ContentClass="mcp-dialog"
-           OnBackdropClick="CloseMissingModal">
-    @if (MissingTrackDialogItem is { } missingItem)
-    {
-        <h3>@Strings.MissingTrackTitle</h3>
-        <div class="mcp-dialog-sub">@missingItem.DisplayTitle</div>
-        <code class="mcp-path-code">@missingItem.FilePath</code>
-        <p>@Strings.MissingTrackPrompt</p>
-        <div class="mcp-dialog-acts">
-            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="CloseMissingModal">@Strings.Cancel</CoreButton>
-            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="BrowseAndRepairMissingTrackAsync">@Strings.BrowseAndRepair</CoreButton>
-            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="ConfirmRepairMissingTrackAsync">@Strings.FindAndRepair</CoreButton>
-        </div>
-    }
-</CoreModal>
-
-<!-- ==================== TEMPLATE CoreModal: RENAME PLAYLIST ==================== -->
-<CoreModal IsVisible="@(RenamingPlaylist is not null)"
-           Appearance="ControlAppearance.Compact"
-           ContentClass="mcp-dialog"
-           OnBackdropClick="CancelRenamePlaylist">
-    <h3>@Strings.RenamePlaylistTitle</h3>
-    <CoreInput IsGrouped="false"
-               Value="@RenamePlaylistValue"
-               ValueChanged="@(v => RenamePlaylistValue = v)"
-               CustomClass="mcp-raw-input"
-               @onkeydown="OnRenameKeyDown" />
-    <div class="mcp-dialog-acts">
-        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="CancelRenamePlaylist">@Strings.Cancel</CoreButton>
-        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="ConfirmRenamePlaylist">@Strings.Save</CoreButton>
-    </div>
-</CoreModal>
-
-<!-- ==================== TEMPLATE CoreModal: PLAYLIST STATS ==================== -->
-<CoreModal IsVisible="@(StatsModalPlaylist is not null && StatsModalData is not null)"
-           Appearance="ControlAppearance.Compact"
-           ContentClass="mcp-dialog"
-           OnBackdropClick="ClosePlaylistStatsModal">
-    @if (StatsModalPlaylist is { } spl && StatsModalData is { } st)
-    {
-        <h3>@string.Format(Strings.StatsTitleFormat, spl.Name)</h3>
-        <div class="mcp-stats-grid">
-            <div class="mcp-stat-box"><span class="mcp-stat-lbl">Parça</span><strong>@st.TotalTracks</strong></div>
-            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-stat-box clickable"
-                        title="Tıkla: GUID damgasız parçaları (-has:guid) süz"
-                        OnClick="@(() => { PlaylistService.SetActivePlaylist(spl); ClearTrackFilters(); SearchQuery = "-has:guid"; ClosePlaylistStatsModal(); ShowToast("Süzgeç: GUID damgasız parçalar"); })">
-                <span class="mcp-stat-lbl">GUID Kapsamı</span>
-                <strong>@(st.TotalTracks > 0 ? $"{(int)Math.Round(100.0 * st.GuidStampedTracks / st.TotalTracks)}%" : "0%")</strong>
-            </CoreButton>
-            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-stat-box clickable"
-                        Disabled="@(st.MissingTracks == 0)"
-                        title="Tıkla: Yalnızca eksik parçaları göster"
-                        OnClick="@(() => { PlaylistService.SetActivePlaylist(spl); SetMissingOnlyFilter(true); ClosePlaylistStatsModal(); })">
-                <span class="mcp-stat-lbl">Eksik</span>
-                <strong>@st.MissingTracks</strong>
-            </CoreButton>
-            <div class="mcp-stat-box"><span class="mcp-stat-lbl">Süre &amp; Boyut</span><strong>@(st.TotalDuration.TotalHours >= 1 ? st.TotalDuration.ToString(@"hh\:mm\:ss") : st.TotalDuration.ToString(@"mm\:ss"))@(st.TotalBytes > 0 ? $" · {FormatFileSize(st.TotalBytes)}" : "")</strong></div>
-        </div>
-        @if (st.CategoryCounts.Count > 0)
-        {
-            <div class="mcp-stats-cats">
-                @foreach (var kv in st.CategoryCounts.OrderByDescending(x => x.Value))
-                {
-                    var cat = kv.Key;
-                    <CoreButton @key="cat" Appearance="ControlAppearance.Bare" CustomClass="@($"mcp-stat-pill jump cat-{(int)cat}")" title="Tıkla: Bu kategoriye göre süz"
-                                OnClick="@(() => { PlaylistService.SetActivePlaylist(spl); SetCategoryFilter(cat); ClosePlaylistStatsModal(); })">@GetCategoryShortName(cat): @kv.Value</CoreButton>
-                }
-            </div>
-        }
-        @if (st.ExtensionCounts.Count > 0)
-        {
-            <div class="mcp-stats-cats">
-                @foreach (var kv in st.ExtensionCounts.OrderByDescending(x => x.Value).Take(6))
-                {
-                    string extBadge = kv.Key;
-                    <CoreButton @key="extBadge" Appearance="ControlAppearance.Bare" CustomClass="mcp-stat-pill jump" title="@($"Tıkla: Sadece .{extBadge} parçalarını süz")"
-                                OnClick="@(() => { PlaylistService.SetActivePlaylist(spl); ClearTrackFilters(); SearchQuery = "fmt:" + extBadge.ToLowerInvariant(); ClosePlaylistStatsModal(); })">.@extBadge: @kv.Value</CoreButton>
-                }
-            </div>
-        }
-        @if (st.FolderCounts.Count > 0)
-        {
-            <div class="mcp-stats-cats">
-                @foreach (var kv in st.FolderCounts.OrderByDescending(x => x.Value).Take(4))
-                {
-                    string fld = kv.Key;
-                    <CoreButton @key="fld" Appearance="ControlAppearance.Bare" CustomClass="mcp-stat-pill jump" title="@($"Tıkla: '{fld}' klasörüne göre süz")"
-                                OnClick="@(() => { PlaylistService.SetActivePlaylist(spl); ClearTrackFilters(); SearchQuery = "folder:" + fld; ClosePlaylistStatsModal(); })">📁 @fld: @kv.Value</CoreButton>
-                }
-            </div>
-        }
-    <div class="mcp-dialog-acts">
-        @if (st.MissingTracks > 0)
-        {
-            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn"
-                        OnClick="@(async () => { ClosePlaylistStatsModal(); var rep = await PlaylistService.RepairPlaylistAsync(spl, BuildRepairSearchRoots()); ShowToast(rep.RepairedCount > 0 ? $"{rep.RepairedCount} parça onarıldı" : "Eşleşme bulunamadı"); })">GUID ile Onar</CoreButton>
-        }
-        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(spl.Tracks.Count == 0)"
-                    OnClick="@(() => { AudioEngine.EnqueueUpNextRange(spl.Tracks); ClosePlaylistStatsModal(); ShowToast($"'{spl.Name}' ({spl.Tracks.Count} parça) kuyruğa eklendi"); })">Kuyruğa Ekle</CoreButton>
-        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(spl.Tracks.Count == 0)"
-                    OnClick="@(() => CopyTrackPathsToClipboard(spl.Tracks))">Yolları Kopyala</CoreButton>
-        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(spl.Tracks.Count == 0)"
-                    OnClick="@(() => CopyPlaylistStatsSummary(spl))">Özeti Kopyala</CoreButton>
-        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn"
-                    OnClick="@(() => { WindowHostBridge.CopyTextToClipboard?.Invoke(PlaylistService.FormatPlaylistAsMarkdown(spl)); ShowToast($"'{spl.Name}' Markdown olarak kopyalandı"); })">Markdown Kopyala</CoreButton>
-        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="ClosePlaylistStatsModal">@Strings.Ok</CoreButton>
-    </div>
-    }
-</CoreModal>
-
-<!-- ==================== TEMPLATE CoreModal: GLOBAL LIBRARY & LISTENING OVERVIEW ==================== -->
-<CoreModal IsVisible="@(LibraryStatsModalData is not null)"
-           Appearance="ControlAppearance.Compact"
-           ContentClass="mcp-dialog mcp-dialog-wide"
-           OnBackdropClick="@(() => LibraryStatsModalData = null)">
-    @if (LibraryStatsModalData is { } lib)
-    {
-        <div class="mcp-insp-head">
-            <h3>@Strings.LibraryOverviewTitle</h3>
-            <span class="mcp-fmt-tag cat-1">@lib.PlaylistCount Liste · @lib.UniqueTrackCount Parça@(lib.TotalBytes > 0 ? $" · {FormatFileSize(lib.TotalBytes)}" : "")</span>
-        </div>
-        <div class="mcp-stats-grid four">
-            <div class="mcp-stat-box"><span class="mcp-stat-lbl">Tekil Parça</span><strong>@lib.UniqueTrackCount</strong></div>
-            <div class="mcp-stat-box"><span class="mcp-stat-lbl">GUID Kapsamı</span><strong>@(lib.UniqueTrackCount > 0 ? $"{(int)Math.Round(100.0 * lib.GuidCoveredCount / lib.UniqueTrackCount)}%" : "0%")</strong></div>
-            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-stat-box clickable"
-                        Disabled="@(lib.TotalPlays == 0)"
-                        title="Tıkla: Aktif listede En Çok Dinlenenlere göre sırala"
-                        OnClick="JumpFromLibraryStatsMostPlayed">
-                <span class="mcp-stat-lbl">Toplam Çalma</span>
-                <strong>@lib.TotalPlays</strong>
-            </CoreButton>
-            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-stat-box clickable"
-                        Disabled="@(lib.HighRatedCount == 0)"
-                        title="Tıkla: ★4+ Favori parçaları süz"
-                        OnClick="JumpFromLibraryStatsHighRated">
-                <span class="mcp-stat-lbl">★4+ Favori</span>
-                <strong>@lib.HighRatedCount</strong>
-            </CoreButton>
-        </div>
-        @if (lib.CategoryCounts.Count > 0)
-        {
-            <div class="mcp-stats-cats">
-                @foreach (var kv in lib.CategoryCounts.OrderByDescending(x => x.Value))
-                {
-                    var cat = kv.Key;
-                    <CoreButton @key="cat" Appearance="ControlAppearance.Bare" CustomClass="@($"mcp-stat-pill jump cat-{(int)cat}")" title="Tıkla: Bu kategoriye göre süz"
-                                OnClick="@(() => JumpFromLibraryStatsCategory(cat))">@GetCategoryShortName(cat): @kv.Value</CoreButton>
-                }
-            </div>
-        }
-        @if (lib.ExtensionCounts.Count > 0)
-        {
-            <div class="mcp-stats-cats">
-                @foreach (var kv in lib.ExtensionCounts.OrderByDescending(x => x.Value).Take(6))
-                {
-                    string extBadge = kv.Key;
-                    <CoreButton @key="extBadge" Appearance="ControlAppearance.Bare" CustomClass="mcp-stat-pill jump" title="@($"Tıkla: Sadece .{extBadge} parçalarını süz")"
-                                OnClick="@(() => JumpFromLibraryStatsExtension(extBadge))">.@extBadge: @kv.Value</CoreButton>
-                }
-            </div>
-        }
-        @if (lib.FolderCounts.Count > 0)
-        {
-            <div class="mcp-stats-cats">
-                @foreach (var kv in lib.FolderCounts.OrderByDescending(x => x.Value).Take(4))
-                {
-                    string fld = kv.Key;
-                    <CoreButton @key="fld" Appearance="ControlAppearance.Bare" CustomClass="mcp-stat-pill jump" title="@($"Tıkla: '{fld}' klasörüne göre süz")"
-                                OnClick="@(() => JumpFromLibraryStatsFolder(fld))">📁 @fld: @kv.Value</CoreButton>
-                }
-            </div>
-        }
-        @if (lib.TopPlayed.Count > 0)
-        {
-            <div class="mcp-top-list">
-                @foreach (var topTrack in lib.TopPlayed)
-                {
-                    var captured = topTrack;
-                    <div @key="captured.FilePath" class="mcp-hist-row">
-                        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-pal-item" OnClick="@(() => { LibraryStatsModalData = null; _ = AudioEngine.PlayTrackAsync(captured); })">
-                            <span class="mcp-pal-kind">@captured.PlayCount×</span>
-                            <span class="mcp-pal-title">@captured.DisplayTitle</span>
-                            <span class="mcp-pal-sub">@captured.FormatBadge</span>
-                        </CoreButton>
-                        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-pl-add" title="Sıradaki Çal kuyruğuna ekle"
-                                    OnClick="@(() => { AudioEngine.EnqueueUpNext(captured); ShowToast($"Kuyruğa eklendi: {captured.DisplayTitle}"); })">Q</CoreButton>
-                        @if (ActivePlaylist is { } apl)
-                        {
-                            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-pl-add" title="@($"Aktif playliste ({apl.Name}) ekle")"
-                                        OnClick="@(() => AddSpecificTrackToPlaylist(captured, apl))">+</CoreButton>
-                        }
-                    </div>
-                }
-            </div>
-        }
-        <div class="mcp-dialog-acts">
-            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="CopyAllPlaylistsOverviewMarkdown">Özeti Markdown Kopyala</CoreButton>
-            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="@(() => LibraryStatsModalData = null)">@Strings.Close</CoreButton>
-        </div>
-    }
-</CoreModal>
-
-<!-- ==================== TEMPLATE CoreModal: PLAYBACK HISTORY (CTRL+H) ==================== -->
-<CoreModal IsVisible="@HistoryModalOpen"
-           Appearance="ControlAppearance.Compact"
-           ContentClass="mcp-dialog mcp-dialog-wide"
-           OnBackdropClick="@(() => HistoryModalOpen = false)">
-    <div class="mcp-insp-head">
-        <h3>@string.Format(Strings.PlaybackHistoryTitleFormat, AudioEngine.HistoryEntries.Count)</h3>
-        <span class="mcp-fmt-tag">Ctrl+H</span>
-    </div>
-    @if (AudioEngine.HistoryEntries.Count == 0)
-    {
-        <p class="mcp-muted">Bu oturumda henüz parça çalınmadı.</p>
-    }
-    else
-    {
-        <div class="mcp-inline-bar">
-            <StudioSearchBox Placeholder="Geçmişte ara (Enter: çal)..."
-                             Value="@HistorySearchQuery"
-                             ValueChanged="@(v => HistorySearchQuery = v)"
-                             CustomClass="mcp-search-fill"
-                             ClearTooltip="@Strings.ClearLabel"
-                             OnKeyDown="OnHistorySearchKeyDown" />
-        </div>
-        <div class="mcp-pal-list">
-            @foreach (var entry in GetFilteredHistoryEntries())
-            {
-                var captured = entry.Track;
-                <div @key="@($"{entry.PlayedAt.Ticks}_{captured.FilePath}")" class="mcp-hist-row">
-                    <StudioButton CustomClass="mcp-pal-item"
-                                  title="Sol Tık: Çal · Orta Tık: Sıradaki kuyruğuna ekle"
-                                  OnClick="@(() => { HistoryModalOpen = false; _ = AudioEngine.PlayTrackAsync(captured); })"
-                                  OnMouseUp="@(e => { if (e.Button == 1) { AudioEngine.EnqueueUpNext(captured); ShowToast($"Kuyruğa eklendi: {captured.DisplayTitle}"); } })">
-                        <span class="mcp-pal-kind">@entry.PlayedAt.ToString("HH:mm")</span>
-                        <span class="mcp-pal-title">@captured.DisplayTitle</span>
-                        <span class="mcp-pal-sub">@captured.FormatBadge</span>
-                    </StudioButton>
-                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-pl-add" title="Sıradaki Çal kuyruğuna ekle"
-                                OnClick="@(() => { AudioEngine.EnqueueUpNext(captured); ShowToast($"Kuyruğa eklendi: {captured.DisplayTitle}"); })">Q</CoreButton>
-                    @if (ActivePlaylist is { } apl)
-                    {
-                        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-pl-add" title="@($"Aktif playliste ({apl.Name}) ekle")"
-                                    OnClick="@(() => AddSpecificTrackToPlaylist(captured, apl))">+</CoreButton>
-                    }
-                </div>
-            }
-        </div>
-    }
-    <div class="mcp-dialog-acts">
-        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(AudioEngine.HistoryEntries.Count == 0)" OnClick="EnqueueFilteredHistory">Hepsini Kuyruğa Ekle</CoreButton>
-        @if (ActivePlaylist is not null)
-        {
-            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(AudioEngine.HistoryEntries.Count == 0)" OnClick="AddFilteredHistoryToActivePlaylist">Aktif Listeye Ekle</CoreButton>
-        }
-        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(AudioEngine.HistoryEntries.Count == 0)" OnClick="CreatePlaylistFromHistory">Geçmişten Playlist</CoreButton>
-        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(AudioEngine.HistoryEntries.Count == 0)" OnClick="@(() => { AudioEngine.ClearHistory(); ShowToast("Oturum geçmişi temizlendi"); })">Temizle</CoreButton>
-        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="@(() => HistoryModalOpen = false)">@Strings.Close</CoreButton>
-    </div>
-</CoreModal>
-
-<!-- ==================== TEMPLATE CoreModal: UP NEXT QUEUE MANAGER ==================== -->
-<CoreModal IsVisible="@UpNextModalOpen"
-           Appearance="ControlAppearance.Compact"
-           ContentClass="mcp-dialog mcp-dialog-wide"
-           OnBackdropClick="@(() => UpNextModalOpen = false)">
-    <div class="mcp-insp-head">
-        <h3>@string.Format(Strings.UpNextQueueTitleFormat, AudioEngine.UpNextQueue.Count)</h3>
-        <span class="mcp-fmt-tag">Q@(FormatUpNextTotalDuration() is { Length: > 0 } qDur ? $" · {qDur}" : "")</span>
-    </div>
-    @if (AudioEngine.UpNextQueue.Count == 0)
-    {
-        <p class="mcp-muted">Sıradaki çal kuyruğu boş. Parça seçip Q tuşuna bas veya sağ tıkla.</p>
-    }
-    else
-    {
-        <div class="mcp-pal-list">
-            @for (int qi = 0; qi < AudioEngine.UpNextQueue.Count; qi++)
-            {
-                int idx = qi;
-                var qt = AudioEngine.UpNextQueue[idx];
-                var capQt = qt;
-                <div @key="@($"{idx}_{qt.FilePath}")" class="mcp-hist-row">
-                    <StudioButton CustomClass="mcp-pal-item"
-                                  title="Sol Tık: Hemen çal · Orta Tık: Kuyruktan çıkar"
-                                  OnClick="@(() => { UpNextModalOpen = false; _ = AudioEngine.PlayFromUpNextAtAsync(idx); })"
-                                  OnMouseUp="@(e => { if (e.Button == 1) AudioEngine.RemoveFromUpNext(idx); })">
-                        <span class="mcp-pal-kind">@(idx + 1)</span>
-                        <span class="mcp-pal-title">@qt.DisplayTitle</span>
-                        <span class="mcp-pal-sub">@qt.FormatBadge@(qt.DurationSeconds > 0 ? $" · {qt.FormattedDuration}" : "")</span>
-                    </StudioButton>
-                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-tiny" title="En Üste Al (Hemen Sonraki)" Disabled="@(idx == 0)" OnClick="@(() => AudioEngine.MoveUpNext(idx, 0))">⤒</CoreButton>
-                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-tiny" title="Yukarı" Disabled="@(idx == 0)" OnClick="@(() => AudioEngine.MoveUpNext(idx, idx - 1))">@AppIcons.ArrowUp(11)</CoreButton>
-                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-tiny" title="Aşağı" Disabled="@(idx == AudioEngine.UpNextQueue.Count - 1)" OnClick="@(() => AudioEngine.MoveUpNext(idx, idx + 1))">@AppIcons.ArrowDown(11)</CoreButton>
-                    @if (ActivePlaylist is { } apl)
-                    {
-                        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-pl-add" title="@($"Aktif playliste ({apl.Name}) ekle")"
-                                    OnClick="@(() => AddSpecificTrackToPlaylist(capQt, apl))">+</CoreButton>
-                    }
-                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-tiny danger" title="Çıkar" OnClick="@(() => AudioEngine.RemoveFromUpNext(idx))">@AppIcons.Close(11)</CoreButton>
-                </div>
-            }
-        </div>
-    }
-    <div class="mcp-dialog-acts">
-        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(AudioEngine.UpNextQueue.Count < 2)" OnClick="@(() => { AudioEngine.ShuffleUpNext(); ShowToast("Sıradaki kuyruğu karıştırıldı"); })">Karıştır</CoreButton>
-        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(AudioEngine.UpNextQueue.Count < 2)" OnClick="@(() => { AudioEngine.ReverseUpNext(); ShowToast("Sıradaki kuyruğu tersine çevrildi"); })">Tersine Çevir</CoreButton>
-        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(AudioEngine.UpNextQueue.Count < 2)" OnClick="@(() => { AudioEngine.SortUpNext("rating"); ShowToast("Kuyruk puana göre sıralandı (★5→★1)"); })">★ Sırala</CoreButton>
-        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(AudioEngine.UpNextQueue.Count < 2)" OnClick="@(() => { AudioEngine.SortUpNext("duration-asc"); ShowToast("Kuyruk kısadan uzuna sıralandı"); })">Süre ↑</CoreButton>
-        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(AudioEngine.UpNextQueue.Count < 2)" OnClick="@(() => { int rem = AudioEngine.DeduplicateUpNext(); ShowToast(rem > 0 ? $"{rem} yinelenen kuyruktan çıkarıldı" : "Kuyrukta yinelenen yok"); })">Tekilleştir</CoreButton>
-        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(AudioEngine.UpNextQueue.Count == 0)" OnClick="CreatePlaylistFromUpNextQueue">Playliste Dönüştür</CoreButton>
-        @if (ActivePlaylist is not null)
-        {
-            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(AudioEngine.UpNextQueue.Count == 0)" OnClick="@(() => { AddUpNextToActivePlaylist(); UpNextModalOpen = false; })">Aktif Listeye Ekle</CoreButton>
-        }
-        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(AudioEngine.UpNextQueue.Count == 0)" OnClick="@(() => { AudioEngine.ClearUpNext(); ShowToast("Kuyruk temizlendi"); })">Temizle</CoreButton>
-        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="@(() => UpNextModalOpen = false)">@Strings.Close</CoreButton>
-    </div>
-</CoreModal>
-
-<!-- ==================== TEMPLATE CoreModal: TRACK INSPECTOR & GUID ==================== -->
-<CoreModal IsVisible="@(InspectedTrack is not null)"
-           Appearance="ControlAppearance.Compact"
-           ContentClass="mcp-dialog mcp-dialog-wide"
-           OnBackdropClick="CloseTrackInspector">
-    @if (InspectedTrack is { } tr)
-    {
-        var desc = FormatCatalog.Describe(tr.Extension);
-        <CoreTooltip Text="Fare Tekerleği: Önceki / Sonraki parçayı incele" Flat="true" ShowOnFocus="false">
-            <div class="mcp-insp-head"
-                 @onwheel="OnInspectorHeadWheel"
-                 @onwheel:preventDefault="true">
-                <div class="mcp-insp-title-wrap">
-                    @if (!string.IsNullOrEmpty(InspectedCoverDataUri))
-                    {
-                        <img class="mcp-insp-cover" src="@InspectedCoverDataUri" alt="" />
-                    }
-                    <CoreTooltip Text="Sol Tık: Parça adını kopyala · Shift+Tık: Tam teknik özeti kopyala" Flat="true" ShowOnFocus="false">
-                        <h3 class="clickable" @onclick="@(e => OnInspectorTitleClick(e, tr))">@tr.DisplayTitle</h3>
-                    </CoreTooltip>
-                </div>
-                <div class="mcp-insp-head-acts">
-                    @if (FilteredTracks.Count > 1)
-                    {
-                        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-vmode" title="Önceki parçayı incele" aria-label="Önceki parçayı incele" OnClick="@(() => StepInspectedTrack(-1))">‹</CoreButton>
-                        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-vmode" title="Sonraki parçayı incele" aria-label="Sonraki parçayı incele" OnClick="@(() => StepInspectedTrack(+1))">›</CoreButton>
-                    }
-                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-vmode" title="Bu parçayı oynat" aria-label="Bu parçayı oynat" OnClick="@(() => PlayTrackFromActivePlaylistAsync(tr))">▶</CoreButton>
-                    <StudioButton CustomClass="mcp-vmode" title="Sol Tık: Sıradaki Çal kuyruğuna ekle · Shift+Tık: Hemen Sonraki yap" OnClick="@(e => OnInspectorQueueClick(e, tr))">+Q</StudioButton>
-                    <CoreTooltip Text="Tıkla veya Fare Tekerleği: ★0–★5 puan ver" Flat="true" ShowOnFocus="false">
-                        <div class="mcp-insp-stars"
-                             @onwheel="@(e => OnTrackRatingWheel(e, tr))"
-                             @onwheel:preventDefault="true"
-                             @onwheel:stopPropagation="true">
-                            @for (int st = 1; st <= 5; st++)
-                            {
-                                int starVal = st;
-                                bool lit = tr.Rating >= starVal;
-                                <CoreButton @key="starVal" Appearance="ControlAppearance.Bare" CustomClass="@($"mcp-star-btn {(lit ? "lit" : "")}")"
-                                            aria-label="@($"★{starVal}")"
-                                            OnClick="@(() => { int next = tr.Rating == starVal ? 0 : starVal; PlaylistService.SetTrackRating(tr, next); ShowToast(next > 0 ? $"Puan: {new string('★', next)}" : "Puan temizlendi"); })">★</CoreButton>
-                            }
-                        </div>
-                    </CoreTooltip>
-                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-vmode" title="Başlık / Sanatçı düzenle"
-                                OnClick="@(() => StartEditTrackMetadata(tr))">Ad</CoreButton>
-                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-vmode" title="Not / #etiket düzenle (E)"
-                                OnClick="@(() => StartEditTrackNote(tr))">Not</CoreButton>
-                    @if (AudioEngine.ActiveSidecar is { } inspSc && AudioEngine.CurrentTrack is { } curTr && string.Equals(curTr.FilePath, tr.FilePath, StringComparison.OrdinalIgnoreCase))
-                    {
-                        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-vmode" title="@($"Yan dosyayı aç ({Path.GetFileName(inspSc.FilePath)})")"
-                                    OnClick="@(() => { CloseTrackInspector(); SidecarModalOpen = true; })">@inspSc.Kind</CoreButton>
-                    }
-                    <StudioButton CustomClass="@($"mcp-fmt-tag cat-{(int)tr.Category} clickable")"
-                                  title="@($"Tıkla: {FormatCatalog.GetCategoryDisplayName(tr.Category)} süz · Shift+Tık: Sadece {tr.FormatBadge} süz")"
-                                  OnClick="@(e => { OnFormatBadgeClick(e, tr); CloseTrackInspector(); })">@tr.FormatBadge</StudioButton>
-                </div>
-            </div>
-        </CoreTooltip>
-        <div class="mcp-insp-grid">
-            <div class="mcp-insp-row"><span>Kategori &amp; Kültür</span><span class="mcp-insp-val"><strong>@FormatCatalog.GetCategoryDisplayName(tr.Category)</strong> · @(LocManager.Current == "tr" ? desc.CultureNoteTr : desc.CultureNoteEn)</span></div>
-            <div class="mcp-insp-row">
-                <span>Boyut / Süre / Bitrate</span>
-                <span class="mcp-insp-val">
-                    <strong>@InspectedFileSummary · @tr.Bookmarks.Count yer imi</strong>
-                    @if (tr.PlayCount > 0)
-                    {
-                        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-tartist clickable" title="Tıkla: Çalma sayacını sıfırla"
-                                    OnClick="@(() => { PlaylistService.ResetTrackPlayCount(tr); ShowToast("Çalma sayacı sıfırlandı"); })"> · @tr.PlayCount× çalma</CoreButton>
-                    }
-                </span>
-            </div>
-            <div class="mcp-insp-row span2">
-                <span>Dosya Yolu</span>
-                <div class="mcp-insp-badges">
-                    @if (!string.IsNullOrWhiteSpace(tr.FolderName))
-                    {
-                        <StudioButton CustomClass="mcp-stat-pill jump"
-                                      title="@($"Sol Tık: '{tr.FolderName}' klasörüne göre süz · Shift+Tık: Klasörden yeni playlist")"
-                                      OnClick="@(e => OnInspectorFolderClick(e, tr))">📁 @tr.FolderName</StudioButton>
-                    }
-                    <CoreTooltip Text="Tıkla: Dosya yolunu panoya kopyala" Flat="true" ShowOnFocus="false">
-                        <code class="mcp-insp-path copyable" @onclick="@(() => { WindowHostBridge.CopyTextToClipboard?.Invoke(tr.FilePath); ShowToast("Dosya yolu kopyalandı"); })">@tr.FilePath</code>
-                    </CoreTooltip>
-                </div>
-            </div>
-            <div class="mcp-insp-row">
-                <span>GUID (⧇)</span>
-                @if (!string.IsNullOrEmpty(tr.TrackGuid))
-                {
-                    <CoreTooltip Text="Tıkla: ⧇GUID⧇ kimliğini panoya kopyala" Flat="true" ShowOnFocus="false">
-                        <code class="mcp-insp-path copyable" @onclick="@(() => { string full = TrackIdentityService.FormatDelimitedGuid(tr.TrackGuid); WindowHostBridge.CopyTextToClipboard?.Invoke(full); ShowToast($"GUID kopyalandı: {full}"); })">@TrackIdentityService.FormatDelimitedGuid(tr.TrackGuid)</code>
-                    </CoreTooltip>
-                }
-                else
-                {
-                    <code class="mcp-insp-path">Henüz damgalanmadı</code>
-                }
-            </div>
-            <CoreTooltip Text="Fare tekerleği: ±0.5 dB ince ayar · Çift Tık: 0 dB sıfırla" Flat="true" ShowOnFocus="false">
-                <div class="mcp-insp-row"
-                     @onwheel="@(e => OnInspectorGainWheel(e, tr))"
-                     @onwheel:preventDefault="true"
-                     @ondblclick="@(() => SetTrackGainDb(tr, 0f))">
-                    <span>Parça Ses Telafisi (@($"{tr.GainDb:+0.#;-0.#;0} dB"))</span>
-                    <div class="mcp-insp-badges">
-                        @foreach (float gDb in new[] { -6f, -3f, 0f, 3f, 6f })
-                        {
-                            float val = gDb;
-                            <StudioButton @key="val" CustomClass="@($"mcp-vmode {(MathF.Abs(tr.GainDb - val) < 0.1f ? "on" : "")}")"
-                                          StopDoubleClickPropagation="true"
-                                          OnClick="@(_ => SetTrackGainDb(tr, val))">@($"{val:+0;-0;0} dB")</StudioButton>
-                        }
-                        <StudioButton CustomClass="mcp-vmode"
-                                      Disabled="@IsAnalyzingLoudness"
-                                      StopDoubleClickPropagation="true"
-                                      title="Parçanın RMS/Tepe sesini ölçüp otomatik ideal dB telafisi uygula (-14 dBFS)"
-                                      OnClick="@(_ => AnalyzeInspectedTrackLoudnessAsync(tr))">@(IsAnalyzingLoudness ? "…" : "Ölç")</StudioButton>
-                    </div>
-                </div>
-            </CoreTooltip>
-            <div class="mcp-insp-row span2">
-                <span>Not / Etiketler</span>
-                <div class="mcp-insp-badges">
-                    @if (!string.IsNullOrWhiteSpace(tr.Note))
-                    {
-                        var noteTags = TrackSearchService.ExtractHashTags(tr.Note);
-                        @if (noteTags.Count > 0)
-                        {
-                            @foreach (string tg in noteTags)
-                            {
-                                string capTag = tg;
-                                <StudioButton @key="capTag" CustomClass="mcp-stat-pill jump" title="@($"Sol Tık: {capTag} etiketine göre süz · Shift+Tık: Yeni playlist")"
-                                              OnClick="@(e => { CloseTrackInspector(); OnNoteTagClick(e, capTag); })">@capTag</StudioButton>
-                            }
-                        }
-                        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-tartist clickable" title="Tıkla: Notu düzenle (E)"
-                                    OnClick="@(() => StartEditTrackNote(tr))">@tr.Note</CoreButton>
-                    }
-                    else
-                    {
-                        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-vmode" title="Parçaya not veya #etiket ekle (E)"
-                                    OnClick="@(() => StartEditTrackNote(tr))">+ Not / #Etiket Ekle</CoreButton>
-                    }
-                </div>
-            </div>
-            @if (tr.Bookmarks.Count > 0)
-            {
-                <div class="mcp-insp-row">
-                    <span>Yer İmleri (@tr.Bookmarks.Count)</span>
-                    <div class="mcp-insp-badges">
-                        @foreach (var bm in tr.Bookmarks.ToList())
-                        {
-                            var capBm = bm;
-                            double sec = bm.Seconds;
-                            string lbl = bm.Label;
-                            <StudioRemovableChip @key="@($"{sec:0.###}_{lbl}")"
-                                                 WrapperClass="mcp-bm-chip"
-                                                 ActionClass="mcp-bm-go"
-                                                 RemoveClass="mcp-bm-del"
-                                                 ActionTooltip="@($"{TrackItem.FormatTime(TimeSpan.FromSeconds(sec))} konumundan başlat · Shift+Tık: A–B döngüsü kur · Sağ Tık: Menü")"
-                                                 RemoveTooltip="Yer imini sil"
-                                                 PreventContextMenuDefault="true"
-                                                 OnAction="@(e => OnInspectorBookmarkClickAsync(e, tr, capBm))"
-                                                 OnContextMenu="@(e => OpenCueBookmarkContextMenu(e, tr, capBm))"
-                                                 OnRemove="@(() => { PlaylistService.RemoveTrackBookmark(tr, sec); ShowToast($"Yer imi silindi: {lbl}"); })">⚑ @lbl</StudioRemovableChip>
-                        }
-                        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-vmode" title="Tüm yer imlerini zaman damgası listesi olarak panoya kopyala"
-                                    OnClick="@(() => CopyTrackBookmarksToClipboard(tr))">Kopyala</CoreButton>
-                        @if (tr.Bookmarks.Count > 1)
-                        {
-                            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-vmode" title="Bu parçadaki tüm yer imlerini temizle"
-                                        OnClick="@(() => { int n = PlaylistService.ClearTrackBookmarks(tr); ShowToast($"{n} yer imi temizlendi"); })">Tümünü Sil</CoreButton>
-                        }
-                    </div>
-                </div>
-            }
-            @{
-                var memberLists = PlaylistService.GetPlaylistsContaining(tr);
-            }
-            @if (PlaylistService.Playlists.Count > 0)
-            {
-                <div class="mcp-insp-row @(tr.Bookmarks.Count == 0 ? "span2" : "")">
-                    <span>Playlist Üyeliği (@memberLists.Count/@PlaylistService.Playlists.Count)</span>
-                    <div class="mcp-insp-badges">
-                        @foreach (var plItem in PlaylistService.Playlists)
-                        {
-                            var targetPl = plItem;
-                            bool isIn = memberLists.Contains(targetPl);
-                            <StudioButton @key="targetPl.Id" CustomClass="@($"mcp-stat-pill {(isIn ? "jump" : "")}")"
-                                          title="@(isIn ? $"Tıkla: '{targetPl.Name}' listesinden çıkar · Shift+Tık: Listeye git" : $"Tıkla: '{targetPl.Name}' listesine ekle")"
-                                          OnClick="@(e => OnInspectorPlaylistChipClick(e, targetPl, tr, isIn))">@(isIn ? $"✓ {targetPl.Name}" : $"+ {targetPl.Name}")</StudioButton>
-                        }
-                    </div>
-                </div>
-            }
-        </div>
-        <div class="mcp-insp-foot">
-            @if (InspectedGuidDiag is { } dg)
-            {
-                <div class="mcp-insp-badges">
-                    <span class="mcp-stat-pill @(dg.AdsGuid is not null ? "ok" : "")">ADS: @(dg.AdsGuid is not null ? "✓" : "—")</span>
-                    <span class="mcp-stat-pill @(dg.CommentGuid is not null ? "ok" : "")">Etiket: @(dg.CommentGuid is not null ? "✓" : "—")</span>
-                    <span class="mcp-stat-pill @(dg.IndexedGuid is not null ? "ok" : "")">İndeks: @(dg.IndexedGuid is not null ? "✓" : "—")</span>
-                </div>
-            }
-            <div class="mcp-dialog-acts">
-                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="@(() => ExportTrackToWavAsync(tr, null, null))">.wav Aktar</CoreButton>
-                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="RefreshInspectedTrackMetadata">Etiketleri Yenile</CoreButton>
-                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="RestampInspectedTrack">GUID Damgala</CoreButton>
-                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="@(() => WindowHostBridge.OpenInExplorer?.Invoke(tr.FilePath))">Klasörde Göster</CoreButton>
-                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="CloseTrackInspector">Kapat</CoreButton>
-            </div>
-        </div>
-    }
-</CoreModal>
-
-<!-- ==================== TEMPLATE CoreModal: CTRL+K COMMAND & TRACK PALETTE ==================== -->
-<CoreModal IsVisible="@CommandPaletteOpen"
-           Appearance="ControlAppearance.Compact"
-           ContentClass="mcp-dialog mcp-palette-dlg"
-           OnBackdropClick="CloseCommandPalette">
-    <div class="mcp-pal-head">
-        <CoreInput IsGrouped="false"
-                   Placeholder="@Strings.CommandPalettePlaceholder"
-                   Value="@CommandPaletteQuery"
-                   ValueChanged="OnPaletteQueryChanged"
-                   CustomClass="mcp-raw-input"
-                   @onkeydown="OnPaletteKeyDown" />
-    </div>
-    <div class="mcp-pal-list">
-        @{
-            var palEntries = GetFilteredPaletteEntries();
-            int selPalIdx = palEntries.Count > 0 ? Math.Clamp(PaletteSelectedIndex, 0, palEntries.Count - 1) : 0;
-        }
-        @for (int pi = 0; pi < palEntries.Count; pi++)
-        {
-            int idx = pi;
-            var captured = palEntries[idx];
-            <div @key="@($"{idx}_{captured.Kind}_{captured.Title}")" class="mcp-hist-row">
-                <StudioButton CustomClass="@($"mcp-pal-item {(idx == selPalIdx ? "active" : "")}")"
-                              OnMouseEnter="@(_ => PaletteSelectedIndex = idx)"
-                              OnClick="@(_ => ExecutePaletteEntryAsync(captured))">
-                    <span class="mcp-pal-kind">@captured.Kind</span>
-                    <span class="mcp-pal-title">@captured.Title</span>
-                    @if (!string.IsNullOrEmpty(captured.Subtitle))
-                    {
-                        <span class="mcp-pal-sub">@captured.Subtitle</span>
-                    }
-                </StudioButton>
-                @if (captured.Track is { } palTrack)
-                {
-                    <StudioButton CustomClass="mcp-pl-add" title="Sol Tık: Kuyruğa ekle · Shift+Tık: Hemen Sonraki"
-                                  OnClick="@(e => OnInspectorQueueClick(e, palTrack))">Q</StudioButton>
-                }
-            </div>
-        }
-    </div>
-</CoreModal>
-
-<!-- ==================== TEMPLATE CoreModal: TRACK NOTE / TAGS ==================== -->
-<CoreModal IsVisible="@(NoteEditingTrack is not null || NoteEditingTargets is { Count: > 0 })"
-           Appearance="ControlAppearance.Compact"
-           ContentClass="mcp-dialog"
-           OnBackdropClick="CancelEditTrackNote">
-    <h3>@(NoteEditingTargets is { Count: > 1 } nt ? $"Seçili {nt.Count} Parçaya Not / #Etiket Ekle" : Strings.NotesTagsTitle)</h3>
-    <p class="mcp-muted">@(NoteEditingTargets is { Count: > 1 } nt2 ? "Girilen #etiket veya not, seçili parçaların mevcut notlarına eklenir." : NoteEditingTrack?.DisplayTitle)</p>
-    <CoreInput IsGrouped="false"
-               Placeholder="örn. #gece #boss-theme #drop-1:20"
-               Value="@NoteEditValue"
-               ValueChanged="@(v => NoteEditValue = v ?? string.Empty)"
-               CustomClass="mcp-raw-input"
-               @onkeydown="OnNoteKeyDown" />
-    <div class="mcp-dialog-acts">
-        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="CancelEditTrackNote">@Strings.Cancel</CoreButton>
-        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="ConfirmEditTrackNote">@Strings.Save</CoreButton>
-    </div>
-</CoreModal>
-
-<!-- ==================== TEMPLATE CoreModal: EDIT TRACK TITLE & ARTIST ==================== -->
-<CoreModal IsVisible="@(MetaEditingTrack is not null)"
-           Appearance="ControlAppearance.Compact"
-           ContentClass="mcp-dialog"
-           OnBackdropClick="CancelEditTrackMetadata">
-    <h3>@Strings.EditTitleArtistTitle</h3>
-    <p class="mcp-muted">@MetaEditingTrack?.FileName</p>
-    <CoreInput IsGrouped="false"
-               Placeholder="Parça Başlığı (boş bırak: dosya adı)"
-               Value="@MetaEditTitle"
-               ValueChanged="@(v => MetaEditTitle = v ?? string.Empty)"
-               CustomClass="mcp-raw-input"
-               @onkeydown="OnMetaEditKeyDown" />
-    <CoreInput IsGrouped="false"
-               Placeholder="Sanatçı / Grup (opsiyonel)"
-               Value="@MetaEditArtist"
-               ValueChanged="@(v => MetaEditArtist = v ?? string.Empty)"
-               CustomClass="mcp-raw-input"
-               @onkeydown="OnMetaEditKeyDown" />
-    <div class="mcp-dialog-acts">
-        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="CancelEditTrackMetadata">@Strings.Cancel</CoreButton>
-        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="ConfirmEditTrackMetadata">@Strings.Save</CoreButton>
-    </div>
-</CoreModal>
-
-<!-- ==================== TEMPLATE CoreModal: NAMED BOOKMARK (SHIFT+B) ==================== -->
-<CoreModal IsVisible="@(NamedBookmarkTrack is not null)"
-           Appearance="ControlAppearance.Compact"
-           ContentClass="mcp-dialog"
-           OnBackdropClick="CancelNamedBookmark">
-    <h3>@string.Format(Strings.NamedBookmarkTitleFormat, TrackItem.FormatTime(TimeSpan.FromSeconds(NamedBookmarkSeconds)))</h3>
-    <p class="mcp-muted">@NamedBookmarkTrack?.DisplayTitle</p>
-    <CoreInput IsGrouped="false"
-               Placeholder="örn. Drop, Solo, Nakarat, Pattern 12"
-               Value="@NamedBookmarkLabel"
-               ValueChanged="@(v => NamedBookmarkLabel = v ?? string.Empty)"
-               CustomClass="mcp-raw-input"
-               @onkeydown="OnNamedBookmarkKeyDown" />
-    <div class="mcp-dialog-acts">
-        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="CancelNamedBookmark">@Strings.Cancel</CoreButton>
-        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="ConfirmNamedBookmark">@Strings.Save</CoreButton>
-    </div>
-</CoreModal>
-
-<!-- ==================== TEMPLATE CoreModal: KEYBOARD SHORTCUTS (F1) ==================== -->
-<CoreModal IsVisible="@ShortcutsModalOpen"
-           Appearance="ControlAppearance.Compact"
-           ContentClass="mcp-dialog mcp-dialog-wide"
-           OnBackdropClick="@(() => ShortcutsModalOpen = false)">
-    <div class="mcp-insp-head">
-        <h3>@Strings.ShortcutsTitle</h3>
-        <span class="mcp-fmt-tag">F1</span>
-    </div>
-    <div class="mcp-sc-grid">
-        <div class="mcp-sc-item"><kbd>Space / F2</kbd><span>Oynat · Liste adlandır</span></div>
-        <div class="mcp-sc-item"><kbd>1 – 9</kbd><span>Çalan/seçiliyi listeye ekle</span></div>
-        <div class="mcp-sc-item"><kbd>Ctrl+1..5</kbd><span>Parçaya ★1–★5 puan ver</span></div>
-        <div class="mcp-sc-item"><kbd>Ctrl+K / H</kbd><span>Palet · Son Çalınanlar (60)</span></div>
-        <div class="mcp-sc-item"><kbd>T·X·V·C·⇧S</kbd><span>Tracker·EQ(+⇧/Alt)·Görsel·NFO</span></div>
-        <div class="mcp-sc-item"><kbd>B / , / .</kbd><span>Yer imi (+Shift) / Atla</span></div>
-        <div class="mcp-sc-item"><kbd>[ / ] / \ / &lt;&gt;</kbd><span>A-B (+Ctrl:±0.5s · ×2/÷2)</span></div>
-        <div class="mcp-sc-item"><kbd>←→ / ⇧↑↓ / Bksp</kbd><span>Sar · Hız ±0.05x · 1.0x</span></div>
-        <div class="mcp-sc-item"><kbd>M / ⇧M / 0</kbd><span>Sessiz · DIM %25 · Başa sar</span></div>
-        <div class="mcp-sc-item"><kbd>Ctrl+A / Z / Del</kbd><span>Tümü / Geri al / Kaldır</span></div>
-        <div class="mcp-sc-item"><kbd>Ctrl+C / Ctrl+V</kbd><span>Kopyala (+Shift:Yol) · Yapıştır</span></div>
-        <div class="mcp-sc-item"><kbd>Q / Shift+Q</kbd><span>Kuyruk / Yönetici modalı</span></div>
-        <div class="mcp-sc-item"><kbd>I / Alt+Enter / E</kbd><span>Bilgi / Toplu #etiket notu</span></div>
-        <div class="mcp-sc-item"><kbd>G / R / Ctrl+F</kbd><span>Odak / Keşif / Listede ara</span></div>
-        <div class="mcp-sc-item"><kbd>Orta Tık</kbd><span>Parça: Sonraki · Liste: Ekle/Kuyruk</span></div>
-        <div class="mcp-sc-item"><kbd>Alt+Sürükle</kbd><span>Herhangi bir butonu kopyala</span></div>
-    </div>
-    <div class="mcp-dialog-acts">
-        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="@(() => ShortcutsModalOpen = false)">@Strings.Ok</CoreButton>
-    </div>
-</CoreModal>
-
-<!-- ==================== TEMPLATE CoreModal: SIDECAR NFO / LRC / TXT VIEWER ==================== -->
-<CoreModal IsVisible="@(SidecarModalOpen && AudioEngine.ActiveSidecar is not null)"
-           Appearance="ControlAppearance.Compact"
-           ContentClass="mcp-dialog mcp-dialog-wide"
-           OnBackdropClick="@(() => SidecarModalOpen = false)">
-    @if (AudioEngine.ActiveSidecar is { } scDoc)
-    {
-        <div class="mcp-insp-head">
-            <h3>@Path.GetFileName(scDoc.FilePath)</h3>
-            <span class="mcp-fmt-tag cat-1">@scDoc.Kind</span>
-        </div>
-        <div class="mcp-inline-bar">
-            <StudioSearchBox Placeholder="Metin veya şarkı sözü içinde ara..."
-                             Value="@SidecarSearchQuery"
-                             ValueChanged="@(v => SidecarSearchQuery = v)"
-                             CustomClass="mcp-search-fill"
-                             ClearTooltip="@Strings.ClearLabel" />
-        </div>
-        @if (scDoc.IsSynced)
-        {
-            string? activeLine = scDoc.GetActiveLine(DisplayPosition);
-            string sq = SidecarSearchQuery.Trim();
-            <div class="mcp-lrc-box">
-                @foreach (var ln in scDoc.SyncedLines.Where(x => sq.Length == 0 || x.Text.Contains(sq, StringComparison.OrdinalIgnoreCase)))
-                {
-                    double lsec = ln.Seconds;
-                    bool isCur = activeLine is not null && string.Equals(activeLine, ln.Text, StringComparison.Ordinal);
-                    string ltxt = ln.Text;
-                    <StudioButton @key="@($"{lsec:0.###}_{ltxt}")" CustomClass="@($"mcp-lrc-row {(isCur ? "cur" : "")}")"
-                                  title="Sol Tık: Bu saniyeye sar · Shift+Tık: Bu sözle isimli yer imi (⚑) ekle"
-                                  OnClick="@(e => OnSidecarLyricClick(e, lsec, ltxt))">
-                        <span class="mcp-lrc-ts">@TrackItem.FormatTime(TimeSpan.FromSeconds(lsec))</span>
-                        <span>@ln.Text</span>
-                    </StudioButton>
-                }
-            </div>
-        }
-        else
-        {
-            string sq = SidecarSearchQuery.Trim();
-            string shownText = sq.Length == 0
-                ? scDoc.RawText
-                : string.Join("\n", scDoc.RawText.Split('\n').Where(l => l.Contains(sq, StringComparison.OrdinalIgnoreCase)));
-            <pre class="mcp-nfo-box">@shownText</pre>
-        }
-        <div class="mcp-dialog-acts">
-            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="@(() => { WindowHostBridge.CopyTextToClipboard?.Invoke(scDoc.RawText); ShowToast("Yan dosya metni kopyalandı"); })">Kopyala</CoreButton>
-            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="@(() => WindowHostBridge.OpenInExplorer?.Invoke(scDoc.FilePath))">Klasörde Göster</CoreButton>
-            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="@(() => SidecarModalOpen = false)">@Strings.Close</CoreButton>
-        </div>
-    }
-</CoreModal>
 
 @code {
     RenderFragment RenderButtonZone(string zoneId, bool isTransport = false) => __builder =>
@@ -1209,7 +506,7 @@
                         {
                             <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-status-pill sidecar"
                                         title="@(sc.GetActiveLine(DisplayPosition) ?? Path.GetFileName(sc.FilePath))"
-                                        OnClick="@(() => { SidecarModalOpen = true; })">@sc.Kind</CoreButton>
+                                        OnClick="OpenSidecarWindow">@sc.Kind</CoreButton>
                         }
                         @if (AudioEngine.SubsongCount > 1)
                         {
@@ -1228,7 +525,7 @@
                         {
                             <StudioButton CustomClass="mcp-status-pill queue"
                                           title="@BuildUpNextTooltip()"
-                                          OnClick="@(_ => { UpNextModalOpen = true; })"
+                                          OnClick="@(_ => OpenQueueWindow())"
                                           OnMouseUp="OnUpNextPillAuxClick"
                                           OnContextMenu="@(e => OpenUpNextContextMenu(e))" PreventContextMenuDefault="true" StopContextMenuPropagation="true">Q:@AudioEngine.UpNextQueue.Count</StudioButton>
                         }
@@ -2201,6 +1498,763 @@
                     </div>
                 }
             </div>
+        </div>
+    };
+
+    RenderFragment RenderLibraryStatsBody() => __builder =>
+    {
+        var lib = PlaylistService.GetLibraryOverviewStats();
+        <div class="@WindowDialogPanelClass">
+            <div class="@WindowDialogScrollClass">
+                <div class="mcp-insp-head">
+                    <h3>@Strings.LibraryOverviewTitle</h3>
+                    <span class="mcp-fmt-tag cat-1">@lib.PlaylistCount Liste · @lib.UniqueTrackCount Parça@(lib.TotalBytes > 0 ? $" · {FormatFileSize(lib.TotalBytes)}" : "")</span>
+                </div>
+                <div class="mcp-stats-grid four">
+                    <div class="mcp-stat-box"><span class="mcp-stat-lbl">Tekil Parça</span><strong>@lib.UniqueTrackCount</strong></div>
+                    <div class="mcp-stat-box"><span class="mcp-stat-lbl">GUID Kapsamı</span><strong>@(lib.UniqueTrackCount > 0 ? $"{(int)Math.Round(100.0 * lib.GuidCoveredCount / lib.UniqueTrackCount)}%" : "0%")</strong></div>
+                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-stat-box clickable"
+                                Disabled="@(lib.TotalPlays == 0)"
+                                title="Tıkla: Aktif listede En Çok Dinlenenlere göre sırala"
+                                OnClick="JumpFromLibraryStatsMostPlayed">
+                        <span class="mcp-stat-lbl">Toplam Çalma</span>
+                        <strong>@lib.TotalPlays</strong>
+                    </CoreButton>
+                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-stat-box clickable"
+                                Disabled="@(lib.HighRatedCount == 0)"
+                                title="Tıkla: ★4+ Favori parçaları süz"
+                                OnClick="JumpFromLibraryStatsHighRated">
+                        <span class="mcp-stat-lbl">★4+ Favori</span>
+                        <strong>@lib.HighRatedCount</strong>
+                    </CoreButton>
+                </div>
+                @if (lib.CategoryCounts.Count > 0)
+                {
+                    <div class="mcp-stats-cats">
+                        @foreach (var kv in lib.CategoryCounts.OrderByDescending(x => x.Value))
+                        {
+                            var cat = kv.Key;
+                            <CoreButton @key="cat" Appearance="ControlAppearance.Bare" CustomClass="@($"mcp-stat-pill jump cat-{(int)cat}")" title="Tıkla: Bu kategoriye göre süz"
+                                        OnClick="@(() => JumpFromLibraryStatsCategory(cat))">@GetCategoryShortName(cat): @kv.Value</CoreButton>
+                        }
+                    </div>
+                }
+                @if (lib.ExtensionCounts.Count > 0)
+                {
+                    <div class="mcp-stats-cats">
+                        @foreach (var kv in lib.ExtensionCounts.OrderByDescending(x => x.Value).Take(6))
+                        {
+                            string extBadge = kv.Key;
+                            <CoreButton @key="extBadge" Appearance="ControlAppearance.Bare" CustomClass="mcp-stat-pill jump" title="@($"Tıkla: Sadece .{extBadge} parçalarını süz")"
+                                        OnClick="@(() => JumpFromLibraryStatsExtension(extBadge))">.@extBadge: @kv.Value</CoreButton>
+                        }
+                    </div>
+                }
+                @if (lib.FolderCounts.Count > 0)
+                {
+                    <div class="mcp-stats-cats">
+                        @foreach (var kv in lib.FolderCounts.OrderByDescending(x => x.Value).Take(4))
+                        {
+                            string fld = kv.Key;
+                            <CoreButton @key="fld" Appearance="ControlAppearance.Bare" CustomClass="mcp-stat-pill jump" title="@($"Tıkla: '{fld}' klasörüne göre süz")"
+                                        OnClick="@(() => JumpFromLibraryStatsFolder(fld))">📁 @fld: @kv.Value</CoreButton>
+                        }
+                    </div>
+                }
+                @if (lib.TopPlayed.Count > 0)
+                {
+                    <div class="mcp-top-list">
+                        @foreach (var topTrack in lib.TopPlayed)
+                        {
+                            var captured = topTrack;
+                            <div @key="captured.FilePath" class="mcp-hist-row">
+                                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-pal-item" OnClick="@(() => { _ = AudioEngine.PlayTrackAsync(captured); })">
+                                    <span class="mcp-pal-kind">@captured.PlayCount×</span>
+                                    <span class="mcp-pal-title">@captured.DisplayTitle</span>
+                                    <span class="mcp-pal-sub">@captured.FormatBadge</span>
+                                </CoreButton>
+                                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-pl-add" title="Sıradaki Çal kuyruğuna ekle"
+                                            OnClick="@(() => { AudioEngine.EnqueueUpNext(captured); ShowToast($"Kuyruğa eklendi: {captured.DisplayTitle}"); })">Q</CoreButton>
+                                @if (ActivePlaylist is { } apl)
+                                {
+                                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-pl-add" title="@($"Aktif playliste ({apl.Name}) ekle")"
+                                                OnClick="@(() => AddSpecificTrackToPlaylist(captured, apl))">+</CoreButton>
+                                }
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+            <div class="mcp-dialog-acts">
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="CopyAllPlaylistsOverviewMarkdown">Özeti Markdown Kopyala</CoreButton>
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="CloseCurrentWindow">@Strings.Close</CoreButton>
+            </div>
+        </div>
+    };
+
+    RenderFragment RenderPlaylistStatsBody() => __builder =>
+    {
+        var spl = DialogWindowState.StatsPlaylist ?? ActivePlaylist;
+        <div class="@WindowDialogPanelClass">
+            @if (spl is not null)
+            {
+                var st = PlaylistService.GetPlaylistStats(spl);
+                <div class="@WindowDialogScrollClass">
+                    <h3>@string.Format(Strings.StatsTitleFormat, spl.Name)</h3>
+                    <div class="mcp-stats-grid">
+                        <div class="mcp-stat-box"><span class="mcp-stat-lbl">Parça</span><strong>@st.TotalTracks</strong></div>
+                        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-stat-box clickable"
+                                    title="Tıkla: GUID damgasız parçaları (-has:guid) süz"
+                                    OnClick="@(() => { PlaylistService.SetActivePlaylist(spl); ClearTrackFilters(); SearchQuery = "-has:guid"; ShowToast("Süzgeç: GUID damgasız parçalar"); })">
+                            <span class="mcp-stat-lbl">GUID Kapsamı</span>
+                            <strong>@(st.TotalTracks > 0 ? $"{(int)Math.Round(100.0 * st.GuidStampedTracks / st.TotalTracks)}%" : "0%")</strong>
+                        </CoreButton>
+                        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-stat-box clickable"
+                                    Disabled="@(st.MissingTracks == 0)"
+                                    title="Tıkla: Yalnızca eksik parçaları göster"
+                                    OnClick="@(() => { PlaylistService.SetActivePlaylist(spl); SetMissingOnlyFilter(true); })">
+                            <span class="mcp-stat-lbl">Eksik</span>
+                            <strong>@st.MissingTracks</strong>
+                        </CoreButton>
+                        <div class="mcp-stat-box"><span class="mcp-stat-lbl">Süre &amp; Boyut</span><strong>@(st.TotalDuration.TotalHours >= 1 ? st.TotalDuration.ToString(@"hh\:mm\:ss") : st.TotalDuration.ToString(@"mm\:ss"))@(st.TotalBytes > 0 ? $" · {FormatFileSize(st.TotalBytes)}" : "")</strong></div>
+                    </div>
+                    @if (st.CategoryCounts.Count > 0)
+                    {
+                        <div class="mcp-stats-cats">
+                            @foreach (var kv in st.CategoryCounts.OrderByDescending(x => x.Value))
+                            {
+                                var cat = kv.Key;
+                                <CoreButton @key="cat" Appearance="ControlAppearance.Bare" CustomClass="@($"mcp-stat-pill jump cat-{(int)cat}")" title="Tıkla: Bu kategoriye göre süz"
+                                            OnClick="@(() => { PlaylistService.SetActivePlaylist(spl); SetCategoryFilter(cat); })">@GetCategoryShortName(cat): @kv.Value</CoreButton>
+                            }
+                        </div>
+                    }
+                    @if (st.ExtensionCounts.Count > 0)
+                    {
+                        <div class="mcp-stats-cats">
+                            @foreach (var kv in st.ExtensionCounts.OrderByDescending(x => x.Value).Take(6))
+                            {
+                                string extBadge = kv.Key;
+                                <CoreButton @key="extBadge" Appearance="ControlAppearance.Bare" CustomClass="mcp-stat-pill jump" title="@($"Tıkla: Sadece .{extBadge} parçalarını süz")"
+                                            OnClick="@(() => { PlaylistService.SetActivePlaylist(spl); ClearTrackFilters(); SearchQuery = "fmt:" + extBadge.ToLowerInvariant(); })">.@extBadge: @kv.Value</CoreButton>
+                            }
+                        </div>
+                    }
+                    @if (st.FolderCounts.Count > 0)
+                    {
+                        <div class="mcp-stats-cats">
+                            @foreach (var kv in st.FolderCounts.OrderByDescending(x => x.Value).Take(4))
+                            {
+                                string fld = kv.Key;
+                                <CoreButton @key="fld" Appearance="ControlAppearance.Bare" CustomClass="mcp-stat-pill jump" title="@($"Tıkla: '{fld}' klasörüne göre süz")"
+                                            OnClick="@(() => { PlaylistService.SetActivePlaylist(spl); ClearTrackFilters(); SearchQuery = "folder:" + fld; })">📁 @fld: @kv.Value</CoreButton>
+                            }
+                        </div>
+                    }
+                </div>
+                <div class="mcp-dialog-acts">
+                    @if (st.MissingTracks > 0)
+                    {
+                        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn"
+                                    OnClick="@(async () => { var rep = await PlaylistService.RepairPlaylistAsync(spl, BuildRepairSearchRoots()); ShowToast(rep.RepairedCount > 0 ? $"{rep.RepairedCount} parça onarıldı" : "Eşleşme bulunamadı"); })">GUID ile Onar</CoreButton>
+                    }
+                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(spl.Tracks.Count == 0)"
+                                OnClick="@(() => { AudioEngine.EnqueueUpNextRange(spl.Tracks); ShowToast($"'{spl.Name}' ({spl.Tracks.Count} parça) kuyruğa eklendi"); })">Kuyruğa Ekle</CoreButton>
+                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(spl.Tracks.Count == 0)"
+                                OnClick="@(() => CopyTrackPathsToClipboard(spl.Tracks))">Yolları Kopyala</CoreButton>
+                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(spl.Tracks.Count == 0)"
+                                OnClick="@(() => CopyPlaylistStatsSummary(spl))">Özeti Kopyala</CoreButton>
+                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn"
+                                OnClick="@(() => { WindowHostBridge.CopyTextToClipboard?.Invoke(PlaylistService.FormatPlaylistAsMarkdown(spl)); ShowToast($"'{spl.Name}' Markdown olarak kopyalandı"); })">Markdown Kopyala</CoreButton>
+                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="CloseCurrentWindow">@Strings.Ok</CoreButton>
+                </div>
+            }
+        </div>
+    };
+
+    RenderFragment RenderHistoryBody() => __builder =>
+    {
+        <div class="@WindowDialogPanelClass">
+            <div class="mcp-insp-head">
+                <h3>@string.Format(Strings.PlaybackHistoryTitleFormat, AudioEngine.HistoryEntries.Count)</h3>
+                <span class="mcp-fmt-tag">Ctrl+H</span>
+            </div>
+            @if (AudioEngine.HistoryEntries.Count == 0)
+            {
+                <div class="@WindowDialogScrollClass">
+                    <p class="mcp-muted">Bu oturumda henüz parça çalınmadı.</p>
+                </div>
+            }
+            else
+            {
+                <div class="mcp-inline-bar">
+                    <StudioSearchBox Placeholder="Geçmişte ara (Enter: çal)..."
+                                     Value="@HistorySearchQuery"
+                                     ValueChanged="@(v => HistorySearchQuery = v)"
+                                     CustomClass="mcp-search-fill"
+                                     ClearTooltip="@Strings.ClearLabel"
+                                     OnKeyDown="OnHistorySearchKeyDown" />
+                </div>
+                <div class="mcp-pal-list">
+                    @foreach (var entry in GetFilteredHistoryEntries())
+                    {
+                        var captured = entry.Track;
+                        <div @key="@($"{entry.PlayedAt.Ticks}_{captured.FilePath}")" class="mcp-hist-row">
+                            <StudioButton CustomClass="mcp-pal-item"
+                                          title="Sol Tık: Çal · Orta Tık: Sıradaki kuyruğuna ekle"
+                                          OnClick="@(() => { _ = AudioEngine.PlayTrackAsync(captured); })"
+                                          OnMouseUp="@(e => { if (e.Button == 1) { AudioEngine.EnqueueUpNext(captured); ShowToast($"Kuyruğa eklendi: {captured.DisplayTitle}"); } })">
+                                <span class="mcp-pal-kind">@entry.PlayedAt.ToString("HH:mm")</span>
+                                <span class="mcp-pal-title">@captured.DisplayTitle</span>
+                                <span class="mcp-pal-sub">@captured.FormatBadge</span>
+                            </StudioButton>
+                            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-pl-add" title="Sıradaki Çal kuyruğuna ekle"
+                                        OnClick="@(() => { AudioEngine.EnqueueUpNext(captured); ShowToast($"Kuyruğa eklendi: {captured.DisplayTitle}"); })">Q</CoreButton>
+                            @if (ActivePlaylist is { } apl)
+                            {
+                                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-pl-add" title="@($"Aktif playliste ({apl.Name}) ekle")"
+                                            OnClick="@(() => AddSpecificTrackToPlaylist(captured, apl))">+</CoreButton>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+            <div class="mcp-dialog-acts">
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(AudioEngine.HistoryEntries.Count == 0)" OnClick="EnqueueFilteredHistory">Hepsini Kuyruğa Ekle</CoreButton>
+                @if (ActivePlaylist is not null)
+                {
+                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(AudioEngine.HistoryEntries.Count == 0)" OnClick="AddFilteredHistoryToActivePlaylist">Aktif Listeye Ekle</CoreButton>
+                }
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(AudioEngine.HistoryEntries.Count == 0)" OnClick="CreatePlaylistFromHistory">Geçmişten Playlist</CoreButton>
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(AudioEngine.HistoryEntries.Count == 0)" OnClick="@(() => { AudioEngine.ClearHistory(); ShowToast("Oturum geçmişi temizlendi"); })">Temizle</CoreButton>
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="CloseCurrentWindow">@Strings.Close</CoreButton>
+            </div>
+        </div>
+    };
+
+    RenderFragment RenderQueueBody() => __builder =>
+    {
+        <div class="@WindowDialogPanelClass">
+            <div class="mcp-insp-head">
+                <h3>@string.Format(Strings.UpNextQueueTitleFormat, AudioEngine.UpNextQueue.Count)</h3>
+                <span class="mcp-fmt-tag">Q@(FormatUpNextTotalDuration() is { Length: > 0 } qDur ? $" · {qDur}" : "")</span>
+            </div>
+            @if (AudioEngine.UpNextQueue.Count == 0)
+            {
+                <div class="@WindowDialogScrollClass">
+                    <p class="mcp-muted">Sıradaki çal kuyruğu boş. Parça seçip Q tuşuna bas veya sağ tıkla.</p>
+                </div>
+            }
+            else
+            {
+                <div class="mcp-pal-list">
+                    @for (int qi = 0; qi < AudioEngine.UpNextQueue.Count; qi++)
+                    {
+                        int idx = qi;
+                        var qt = AudioEngine.UpNextQueue[idx];
+                        var capQt = qt;
+                        <div @key="@($"{idx}_{qt.FilePath}")" class="mcp-hist-row">
+                            <StudioButton CustomClass="mcp-pal-item"
+                                          title="Sol Tık: Hemen çal · Orta Tık: Kuyruktan çıkar"
+                                          OnClick="@(() => { _ = AudioEngine.PlayFromUpNextAtAsync(idx); })"
+                                          OnMouseUp="@(e => { if (e.Button == 1) AudioEngine.RemoveFromUpNext(idx); })">
+                                <span class="mcp-pal-kind">@(idx + 1)</span>
+                                <span class="mcp-pal-title">@qt.DisplayTitle</span>
+                                <span class="mcp-pal-sub">@qt.FormatBadge@(qt.DurationSeconds > 0 ? $" · {qt.FormattedDuration}" : "")</span>
+                            </StudioButton>
+                            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-tiny" title="En Üste Al (Hemen Sonraki)" Disabled="@(idx == 0)" OnClick="@(() => AudioEngine.MoveUpNext(idx, 0))">⤒</CoreButton>
+                            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-tiny" title="Yukarı" Disabled="@(idx == 0)" OnClick="@(() => AudioEngine.MoveUpNext(idx, idx - 1))">@AppIcons.ArrowUp(11)</CoreButton>
+                            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-tiny" title="Aşağı" Disabled="@(idx == AudioEngine.UpNextQueue.Count - 1)" OnClick="@(() => AudioEngine.MoveUpNext(idx, idx + 1))">@AppIcons.ArrowDown(11)</CoreButton>
+                            @if (ActivePlaylist is { } apl)
+                            {
+                                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-pl-add" title="@($"Aktif playliste ({apl.Name}) ekle")"
+                                            OnClick="@(() => AddSpecificTrackToPlaylist(capQt, apl))">+</CoreButton>
+                            }
+                            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-tiny danger" title="Çıkar" OnClick="@(() => AudioEngine.RemoveFromUpNext(idx))">@AppIcons.Close(11)</CoreButton>
+                        </div>
+                    }
+                </div>
+            }
+            <div class="mcp-dialog-acts">
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(AudioEngine.UpNextQueue.Count < 2)" OnClick="@(() => { AudioEngine.ShuffleUpNext(); ShowToast("Sıradaki kuyruğu karıştırıldı"); })">Karıştır</CoreButton>
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(AudioEngine.UpNextQueue.Count < 2)" OnClick="@(() => { AudioEngine.ReverseUpNext(); ShowToast("Sıradaki kuyruğu tersine çevrildi"); })">Tersine Çevir</CoreButton>
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(AudioEngine.UpNextQueue.Count < 2)" OnClick="@(() => { AudioEngine.SortUpNext("rating"); ShowToast("Kuyruk puana göre sıralandı (★5→★1)"); })">★ Sırala</CoreButton>
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(AudioEngine.UpNextQueue.Count < 2)" OnClick="@(() => { AudioEngine.SortUpNext("duration-asc"); ShowToast("Kuyruk kısadan uzuna sıralandı"); })">Süre ↑</CoreButton>
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(AudioEngine.UpNextQueue.Count < 2)" OnClick="@(() => { int rem = AudioEngine.DeduplicateUpNext(); ShowToast(rem > 0 ? $"{rem} yinelenen kuyruktan çıkarıldı" : "Kuyrukta yinelenen yok"); })">Tekilleştir</CoreButton>
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(AudioEngine.UpNextQueue.Count == 0)" OnClick="CreatePlaylistFromUpNextQueue">Playliste Dönüştür</CoreButton>
+                @if (ActivePlaylist is not null)
+                {
+                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(AudioEngine.UpNextQueue.Count == 0)" OnClick="AddUpNextToActivePlaylist">Aktif Listeye Ekle</CoreButton>
+                }
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(AudioEngine.UpNextQueue.Count == 0)" OnClick="@(() => { AudioEngine.ClearUpNext(); ShowToast("Kuyruk temizlendi"); })">Temizle</CoreButton>
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="CloseCurrentWindow">@Strings.Close</CoreButton>
+            </div>
+        </div>
+    };
+
+    RenderFragment RenderInspectorBody() => __builder =>
+    {
+        var tr = InspectedTrack ?? DialogWindowState.InspectedTrack ?? AudioEngine.CurrentTrack ?? SelectedTrack;
+        <div class="@WindowDialogPanelClass">
+            @if (tr is not null)
+            {
+                var desc = FormatCatalog.Describe(tr.Extension);
+                <div class="@WindowDialogScrollClass">
+                    <CoreTooltip Text="Fare Tekerleği: Önceki / Sonraki parçayı incele" Flat="true" ShowOnFocus="false">
+                        <div class="mcp-insp-head"
+                             @onwheel="OnInspectorHeadWheel"
+                             @onwheel:preventDefault="true">
+                            <div class="mcp-insp-title-wrap">
+                                @if (!string.IsNullOrEmpty(InspectedCoverDataUri))
+                                {
+                                    <img class="mcp-insp-cover" src="@InspectedCoverDataUri" alt="" />
+                                }
+                                <CoreTooltip Text="Sol Tık: Parça adını kopyala · Shift+Tık: Tam teknik özeti kopyala" Flat="true" ShowOnFocus="false">
+                                    <h3 class="clickable" @onclick="@(e => OnInspectorTitleClick(e, tr))">@tr.DisplayTitle</h3>
+                                </CoreTooltip>
+                            </div>
+                            <div class="mcp-insp-head-acts">
+                                @if (FilteredTracks.Count > 1)
+                                {
+                                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-vmode" title="Önceki parçayı incele" aria-label="Önceki parçayı incele" OnClick="@(() => StepInspectedTrack(-1))">‹</CoreButton>
+                                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-vmode" title="Sonraki parçayı incele" aria-label="Sonraki parçayı incele" OnClick="@(() => StepInspectedTrack(+1))">›</CoreButton>
+                                }
+                                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-vmode" title="Bu parçayı oynat" aria-label="Bu parçayı oynat" OnClick="@(() => PlayTrackFromActivePlaylistAsync(tr))">▶</CoreButton>
+                                <StudioButton CustomClass="mcp-vmode" title="Sol Tık: Sıradaki Çal kuyruğuna ekle · Shift+Tık: Hemen Sonraki yap" OnClick="@(e => OnInspectorQueueClick(e, tr))">+Q</StudioButton>
+                                <CoreTooltip Text="Tıkla veya Fare Tekerleği: ★0–★5 puan ver" Flat="true" ShowOnFocus="false">
+                                    <div class="mcp-insp-stars"
+                                         @onwheel="@(e => OnTrackRatingWheel(e, tr))"
+                                         @onwheel:preventDefault="true"
+                                         @onwheel:stopPropagation="true">
+                                        @for (int st = 1; st <= 5; st++)
+                                        {
+                                            int starVal = st;
+                                            bool lit = tr.Rating >= starVal;
+                                            <CoreButton @key="starVal" Appearance="ControlAppearance.Bare" CustomClass="@($"mcp-star-btn {(lit ? "lit" : "")}")"
+                                                        aria-label="@($"★{starVal}")"
+                                                        OnClick="@(() => { int next = tr.Rating == starVal ? 0 : starVal; PlaylistService.SetTrackRating(tr, next); ShowToast(next > 0 ? $"Puan: {new string('★', next)}" : "Puan temizlendi"); })">★</CoreButton>
+                                        }
+                                    </div>
+                                </CoreTooltip>
+                                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-vmode" title="Başlık / Sanatçı düzenle"
+                                            OnClick="@(() => StartEditTrackMetadata(tr))">Ad</CoreButton>
+                                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-vmode" title="Not / #etiket düzenle (E)"
+                                            OnClick="@(() => StartEditTrackNote(tr))">Not</CoreButton>
+                                @if (AudioEngine.ActiveSidecar is { } inspSc && AudioEngine.CurrentTrack is { } curTr && string.Equals(curTr.FilePath, tr.FilePath, StringComparison.OrdinalIgnoreCase))
+                                {
+                                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-vmode" title="@($"Yan dosyayı aç ({Path.GetFileName(inspSc.FilePath)})")"
+                                                OnClick="OpenSidecarWindow">@inspSc.Kind</CoreButton>
+                                }
+                                <StudioButton CustomClass="@($"mcp-fmt-tag cat-{(int)tr.Category} clickable")"
+                                              title="@($"Tıkla: {FormatCatalog.GetCategoryDisplayName(tr.Category)} süz · Shift+Tık: Sadece {tr.FormatBadge} süz")"
+                                              OnClick="@(e => OnFormatBadgeClick(e, tr))">@tr.FormatBadge</StudioButton>
+                            </div>
+                        </div>
+                    </CoreTooltip>
+                    <div class="mcp-insp-grid">
+                        <div class="mcp-insp-row"><span>Kategori &amp; Kültür</span><span class="mcp-insp-val"><strong>@FormatCatalog.GetCategoryDisplayName(tr.Category)</strong> · @(LocManager.Current == "tr" ? desc.CultureNoteTr : desc.CultureNoteEn)</span></div>
+                        <div class="mcp-insp-row">
+                            <span>Boyut / Süre / Bitrate</span>
+                            <span class="mcp-insp-val">
+                                <strong>@InspectedFileSummary · @tr.Bookmarks.Count yer imi</strong>
+                                @if (tr.PlayCount > 0)
+                                {
+                                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-tartist clickable" title="Tıkla: Çalma sayacını sıfırla"
+                                                OnClick="@(() => { PlaylistService.ResetTrackPlayCount(tr); ShowToast("Çalma sayacı sıfırlandı"); })"> · @tr.PlayCount× çalma</CoreButton>
+                                }
+                            </span>
+                        </div>
+                        <div class="mcp-insp-row span2">
+                            <span>Dosya Yolu</span>
+                            <div class="mcp-insp-badges">
+                                @if (!string.IsNullOrWhiteSpace(tr.FolderName))
+                                {
+                                    <StudioButton CustomClass="mcp-stat-pill jump"
+                                                  title="@($"Sol Tık: '{tr.FolderName}' klasörüne göre süz · Shift+Tık: Klasörden yeni playlist")"
+                                                  OnClick="@(e => OnInspectorFolderClick(e, tr))">📁 @tr.FolderName</StudioButton>
+                                }
+                                <CoreTooltip Text="Tıkla: Dosya yolunu panoya kopyala" Flat="true" ShowOnFocus="false">
+                                    <code class="mcp-insp-path copyable" @onclick="@(() => { WindowHostBridge.CopyTextToClipboard?.Invoke(tr.FilePath); ShowToast("Dosya yolu kopyalandı"); })">@tr.FilePath</code>
+                                </CoreTooltip>
+                            </div>
+                        </div>
+                        <div class="mcp-insp-row">
+                            <span>GUID (⧇)</span>
+                            @if (!string.IsNullOrEmpty(tr.TrackGuid))
+                            {
+                                <CoreTooltip Text="Tıkla: ⧇GUID⧇ kimliğini panoya kopyala" Flat="true" ShowOnFocus="false">
+                                    <code class="mcp-insp-path copyable" @onclick="@(() => { string full = TrackIdentityService.FormatDelimitedGuid(tr.TrackGuid); WindowHostBridge.CopyTextToClipboard?.Invoke(full); ShowToast($"GUID kopyalandı: {full}"); })">@TrackIdentityService.FormatDelimitedGuid(tr.TrackGuid)</code>
+                                </CoreTooltip>
+                            }
+                            else
+                            {
+                                <code class="mcp-insp-path">Henüz damgalanmadı</code>
+                            }
+                        </div>
+                        <CoreTooltip Text="Fare tekerleği: ±0.5 dB ince ayar · Çift Tık: 0 dB sıfırla" Flat="true" ShowOnFocus="false">
+                            <div class="mcp-insp-row"
+                                 @onwheel="@(e => OnInspectorGainWheel(e, tr))"
+                                 @onwheel:preventDefault="true"
+                                 @ondblclick="@(() => SetTrackGainDb(tr, 0f))">
+                                <span>Parça Ses Telafisi (@($"{tr.GainDb:+0.#;-0.#;0} dB"))</span>
+                                <div class="mcp-insp-badges">
+                                    @foreach (float gDb in new[] { -6f, -3f, 0f, 3f, 6f })
+                                    {
+                                        float val = gDb;
+                                        <StudioButton @key="val" CustomClass="@($"mcp-vmode {(MathF.Abs(tr.GainDb - val) < 0.1f ? "on" : "")}")"
+                                                      StopDoubleClickPropagation="true"
+                                                      OnClick="@(_ => SetTrackGainDb(tr, val))">@($"{val:+0;-0;0} dB")</StudioButton>
+                                    }
+                                    <StudioButton CustomClass="mcp-vmode"
+                                                  Disabled="@IsAnalyzingLoudness"
+                                                  StopDoubleClickPropagation="true"
+                                                  title="Parçanın RMS/Tepe sesini ölçüp otomatik ideal dB telafisi uygula (-14 dBFS)"
+                                                  OnClick="@(_ => AnalyzeInspectedTrackLoudnessAsync(tr))">@(IsAnalyzingLoudness ? "…" : "Ölç")</StudioButton>
+                                </div>
+                            </div>
+                        </CoreTooltip>
+                        <div class="mcp-insp-row span2">
+                            <span>Not / Etiketler</span>
+                            <div class="mcp-insp-badges">
+                                @if (!string.IsNullOrWhiteSpace(tr.Note))
+                                {
+                                    var noteTags = TrackSearchService.ExtractHashTags(tr.Note);
+                                    @if (noteTags.Count > 0)
+                                    {
+                                        @foreach (string tg in noteTags)
+                                        {
+                                            string capTag = tg;
+                                            <StudioButton @key="capTag" CustomClass="mcp-stat-pill jump" title="@($"Sol Tık: {capTag} etiketine göre süz · Shift+Tık: Yeni playlist")"
+                                                          OnClick="@(e => OnNoteTagClick(e, capTag))">@capTag</StudioButton>
+                                        }
+                                    }
+                                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-tartist clickable" title="Tıkla: Notu düzenle (E)"
+                                                OnClick="@(() => StartEditTrackNote(tr))">@tr.Note</CoreButton>
+                                }
+                                else
+                                {
+                                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-vmode" title="Parçaya not veya #etiket ekle (E)"
+                                                OnClick="@(() => StartEditTrackNote(tr))">+ Not / #Etiket Ekle</CoreButton>
+                                }
+                            </div>
+                        </div>
+                        @if (tr.Bookmarks.Count > 0)
+                        {
+                            <div class="mcp-insp-row">
+                                <span>Yer İmleri (@tr.Bookmarks.Count)</span>
+                                <div class="mcp-insp-badges">
+                                    @foreach (var bm in tr.Bookmarks.ToList())
+                                    {
+                                        var capBm = bm;
+                                        double sec = bm.Seconds;
+                                        string lbl = bm.Label;
+                                        <StudioRemovableChip @key="@($"{sec:0.###}_{lbl}")"
+                                                             WrapperClass="mcp-bm-chip"
+                                                             ActionClass="mcp-bm-go"
+                                                             RemoveClass="mcp-bm-del"
+                                                             ActionTooltip="@($"{TrackItem.FormatTime(TimeSpan.FromSeconds(sec))} konumundan başlat · Shift+Tık: A–B döngüsü kur · Sağ Tık: Menü")"
+                                                             RemoveTooltip="Yer imini sil"
+                                                             PreventContextMenuDefault="true"
+                                                             OnAction="@(e => OnInspectorBookmarkClickAsync(e, tr, capBm))"
+                                                             OnContextMenu="@(e => OpenCueBookmarkContextMenu(e, tr, capBm))"
+                                                             OnRemove="@(() => { PlaylistService.RemoveTrackBookmark(tr, sec); ShowToast($"Yer imi silindi: {lbl}"); })">⚑ @lbl</StudioRemovableChip>
+                                    }
+                                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-vmode" title="Tüm yer imlerini zaman damgası listesi olarak panoya kopyala"
+                                                OnClick="@(() => CopyTrackBookmarksToClipboard(tr))">Kopyala</CoreButton>
+                                    @if (tr.Bookmarks.Count > 1)
+                                    {
+                                        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-vmode" title="Bu parçadaki tüm yer imlerini temizle"
+                                                    OnClick="@(() => { int n = PlaylistService.ClearTrackBookmarks(tr); ShowToast($"{n} yer imi temizlendi"); })">Tümünü Sil</CoreButton>
+                                    }
+                                </div>
+                            </div>
+                        }
+                        @{
+                            var memberLists = PlaylistService.GetPlaylistsContaining(tr);
+                        }
+                        @if (PlaylistService.Playlists.Count > 0)
+                        {
+                            <div class="mcp-insp-row @(tr.Bookmarks.Count == 0 ? "span2" : "")">
+                                <span>Playlist Üyeliği (@memberLists.Count/@PlaylistService.Playlists.Count)</span>
+                                <div class="mcp-insp-badges">
+                                    @foreach (var plItem in PlaylistService.Playlists)
+                                    {
+                                        var targetPl = plItem;
+                                        bool isIn = memberLists.Contains(targetPl);
+                                        <StudioButton @key="targetPl.Id" CustomClass="@($"mcp-stat-pill {(isIn ? "jump" : "")}")"
+                                                      title="@(isIn ? $"Tıkla: '{targetPl.Name}' listesinden çıkar · Shift+Tık: Listeye git" : $"Tıkla: '{targetPl.Name}' listesine ekle")"
+                                                      OnClick="@(e => OnInspectorPlaylistChipClick(e, targetPl, tr, isIn))">@(isIn ? $"✓ {targetPl.Name}" : $"+ {targetPl.Name}")</StudioButton>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </div>
+                <div class="mcp-insp-foot">
+                    @if (InspectedGuidDiag is { } dg)
+                    {
+                        <div class="mcp-insp-badges">
+                            <span class="mcp-stat-pill @(dg.AdsGuid is not null ? "ok" : "")">ADS: @(dg.AdsGuid is not null ? "✓" : "—")</span>
+                            <span class="mcp-stat-pill @(dg.CommentGuid is not null ? "ok" : "")">Etiket: @(dg.CommentGuid is not null ? "✓" : "—")</span>
+                            <span class="mcp-stat-pill @(dg.IndexedGuid is not null ? "ok" : "")">İndeks: @(dg.IndexedGuid is not null ? "✓" : "—")</span>
+                        </div>
+                    }
+                    <div class="mcp-dialog-acts">
+                        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="@(() => ExportTrackToWavAsync(tr, null, null))">.wav Aktar</CoreButton>
+                        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="RefreshInspectedTrackMetadata">Etiketleri Yenile</CoreButton>
+                        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="RestampInspectedTrack">GUID Damgala</CoreButton>
+                        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="@(() => WindowHostBridge.OpenInExplorer?.Invoke(tr.FilePath))">Klasörde Göster</CoreButton>
+                        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="CloseCurrentWindow">@Strings.Close</CoreButton>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="@WindowDialogScrollClass">
+                    <p class="mcp-muted">İncelenecek parça seçilmedi.</p>
+                </div>
+            }
+        </div>
+    };
+
+    RenderFragment RenderPaletteBody() => __builder =>
+    {
+        <div class="@WindowDialogPanelClass">
+            <div class="mcp-pal-head">
+                <CoreInput @ref="PaletteSearchInput"
+                           IsGrouped="false"
+                           Placeholder="@Strings.CommandPalettePlaceholder"
+                           Value="@CommandPaletteQuery"
+                           ValueChanged="OnPaletteQueryChanged"
+                           CustomClass="mcp-raw-input"
+                           @onkeydown="OnPaletteKeyDown" />
+            </div>
+            <div class="mcp-pal-list">
+                @{
+                    var palEntries = GetFilteredPaletteEntries();
+                    int selPalIdx = palEntries.Count > 0 ? Math.Clamp(PaletteSelectedIndex, 0, palEntries.Count - 1) : 0;
+                }
+                @for (int pi = 0; pi < palEntries.Count; pi++)
+                {
+                    int idx = pi;
+                    var captured = palEntries[idx];
+                    <div @key="@($"{idx}_{captured.Kind}_{captured.Title}")" class="mcp-hist-row">
+                        <StudioButton CustomClass="@($"mcp-pal-item {(idx == selPalIdx ? "active" : "")}")"
+                                      OnMouseEnter="@(_ => PaletteSelectedIndex = idx)"
+                                      OnClick="@(_ => ExecutePaletteEntryAsync(captured))">
+                            <span class="mcp-pal-kind">@captured.Kind</span>
+                            <span class="mcp-pal-title">@captured.Title</span>
+                            @if (!string.IsNullOrEmpty(captured.Subtitle))
+                            {
+                                <span class="mcp-pal-sub">@captured.Subtitle</span>
+                            }
+                        </StudioButton>
+                        @if (captured.Track is { } palTrack)
+                        {
+                            <StudioButton CustomClass="mcp-pl-add" title="Sol Tık: Kuyruğa ekle · Shift+Tık: Hemen Sonraki"
+                                          OnClick="@(e => OnInspectorQueueClick(e, palTrack))">Q</StudioButton>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    };
+
+    RenderFragment RenderShortcutsBody() => __builder =>
+    {
+        <div class="@WindowDialogPanelClass">
+            <div class="@WindowDialogScrollClass">
+                <div class="mcp-insp-head">
+                    <h3>@Strings.ShortcutsTitle</h3>
+                    <span class="mcp-fmt-tag">F1</span>
+                </div>
+                <div class="mcp-sc-grid">
+                    <div class="mcp-sc-item"><kbd>Space / F2</kbd><span>Oynat · Liste adlandır</span></div>
+                    <div class="mcp-sc-item"><kbd>1 – 9</kbd><span>Çalan/seçiliyi listeye ekle</span></div>
+                    <div class="mcp-sc-item"><kbd>Ctrl+1..5</kbd><span>Parçaya ★1–★5 puan ver</span></div>
+                    <div class="mcp-sc-item"><kbd>Ctrl+K / H</kbd><span>Palet · Son Çalınanlar (60)</span></div>
+                    <div class="mcp-sc-item"><kbd>T · X · V · C · Shift+S</kbd><span>Tracker · EQ · Görsel · NFO · Şerit</span></div>
+                    <div class="mcp-sc-item"><kbd>B / , / .</kbd><span>Yer imi (+Shift) / Atla</span></div>
+                    <div class="mcp-sc-item"><kbd>[ / ] / \ / &lt;&gt;</kbd><span>A-B (+Ctrl: ±0.5s · ×2/÷2)</span></div>
+                    <div class="mcp-sc-item"><kbd>←→ / Shift+↑↓ / Bksp</kbd><span>Sar · Hız ±0.05x · 1.0x</span></div>
+                    <div class="mcp-sc-item"><kbd>M / Shift+M / 0</kbd><span>Sessiz · DIM %25 · Başa sar</span></div>
+                    <div class="mcp-sc-item"><kbd>Ctrl+A / Z / Del</kbd><span>Tümü / Geri al / Kaldır</span></div>
+                    <div class="mcp-sc-item"><kbd>Ctrl+C / Ctrl+V</kbd><span>Kopyala (+Shift: Yol) · Yapıştır</span></div>
+                    <div class="mcp-sc-item"><kbd>Q / Shift+Q</kbd><span>Kuyruk / Yönetici penceresi</span></div>
+                    <div class="mcp-sc-item"><kbd>I / Alt+Enter / E</kbd><span>Bilgi / Toplu #etiket notu</span></div>
+                    <div class="mcp-sc-item"><kbd>G / R / Ctrl+F</kbd><span>Odak / Keşif / Listede ara</span></div>
+                    <div class="mcp-sc-item"><kbd>Orta Tık</kbd><span>Parça: Sonraki · Liste: Ekle/Kuyruk</span></div>
+                    <div class="mcp-sc-item"><kbd>Alt+Sürükle</kbd><span>Herhangi bir butonu kopyala</span></div>
+                </div>
+            </div>
+            <div class="mcp-dialog-acts">
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="CloseCurrentWindow">@Strings.Ok</CoreButton>
+            </div>
+        </div>
+    };
+
+    RenderFragment RenderSidecarBody() => __builder =>
+    {
+        <div class="@WindowDialogPanelClass">
+            @if (AudioEngine.ActiveSidecar is { } scDoc)
+            {
+                <div class="mcp-insp-head">
+                    <h3>@Path.GetFileName(scDoc.FilePath)</h3>
+                    <span class="mcp-fmt-tag cat-1">@scDoc.Kind</span>
+                </div>
+                <div class="mcp-inline-bar">
+                    <StudioSearchBox Placeholder="Metin veya şarkı sözü içinde ara..."
+                                     Value="@SidecarSearchQuery"
+                                     ValueChanged="@(v => SidecarSearchQuery = v)"
+                                     CustomClass="mcp-search-fill"
+                                     ClearTooltip="@Strings.ClearLabel" />
+                </div>
+                @if (scDoc.IsSynced)
+                {
+                    string? activeLine = scDoc.GetActiveLine(DisplayPosition);
+                    string sq = SidecarSearchQuery.Trim();
+                    <div class="mcp-lrc-box">
+                        @foreach (var ln in scDoc.SyncedLines.Where(x => sq.Length == 0 || x.Text.Contains(sq, StringComparison.OrdinalIgnoreCase)))
+                        {
+                            double lsec = ln.Seconds;
+                            bool isCur = activeLine is not null && string.Equals(activeLine, ln.Text, StringComparison.Ordinal);
+                            string ltxt = ln.Text;
+                            <StudioButton @key="@($"{lsec:0.###}_{ltxt}")" CustomClass="@($"mcp-lrc-row {(isCur ? "cur" : "")}")"
+                                          title="Sol Tık: Bu saniyeye sar · Shift+Tık: Bu sözle isimli yer imi (⚑) ekle"
+                                          OnClick="@(e => OnSidecarLyricClick(e, lsec, ltxt))">
+                                <span class="mcp-lrc-ts">@TrackItem.FormatTime(TimeSpan.FromSeconds(lsec))</span>
+                                <span>@ln.Text</span>
+                            </StudioButton>
+                        }
+                    </div>
+                }
+                else
+                {
+                    string sq = SidecarSearchQuery.Trim();
+                    string shownText = sq.Length == 0
+                        ? scDoc.RawText
+                        : string.Join("\n", scDoc.RawText.Split('\n').Where(l => l.Contains(sq, StringComparison.OrdinalIgnoreCase)));
+                    <pre class="mcp-nfo-box">@shownText</pre>
+                }
+                <div class="mcp-dialog-acts">
+                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="@(() => { WindowHostBridge.CopyTextToClipboard?.Invoke(scDoc.RawText); ShowToast("Yan dosya metni kopyalandı"); })">Kopyala</CoreButton>
+                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="@(() => WindowHostBridge.OpenInExplorer?.Invoke(scDoc.FilePath))">Klasörde Göster</CoreButton>
+                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="CloseCurrentWindow">@Strings.Close</CoreButton>
+                </div>
+            }
+            else
+            {
+                <div class="@WindowDialogScrollClass">
+                    <p class="mcp-muted">Aktif parça için .lrc / .nfo / .txt yan dosyası yok.</p>
+                </div>
+                <div class="mcp-dialog-acts">
+                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="CloseCurrentWindow">@Strings.Close</CoreButton>
+                </div>
+            }
+        </div>
+    };
+
+    RenderFragment RenderDialogBody() => __builder =>
+    {
+        <div class="@WindowDialogPanelClass">
+            @switch (DialogWindowState.ActiveDialog)
+            {
+                case CompactDialogKind.MissingTrackRepair when DialogWindowState.MissingTrack is { } missingItem:
+                    <div class="@WindowDialogScrollClass">
+                        <h3>@Strings.MissingTrackTitle</h3>
+                        <div class="mcp-dialog-sub">@missingItem.DisplayTitle</div>
+                        <code class="mcp-path-code">@missingItem.FilePath</code>
+                        <p>@Strings.MissingTrackPrompt</p>
+                    </div>
+                    <div class="mcp-dialog-acts">
+                        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="CloseMissingModal">@Strings.Cancel</CoreButton>
+                        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="BrowseAndRepairMissingTrackAsync">@Strings.BrowseAndRepair</CoreButton>
+                        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="ConfirmRepairMissingTrackAsync">@Strings.FindAndRepair</CoreButton>
+                    </div>
+                    break;
+
+                case CompactDialogKind.RenamePlaylist when DialogWindowState.RenamingPlaylist is not null:
+                    <div class="@WindowDialogScrollClass">
+                        <h3>@Strings.RenamePlaylistTitle</h3>
+                        <CoreInput @ref="DialogPrimaryInput"
+                                   IsGrouped="false"
+                                   Value="@RenamePlaylistValue"
+                                   ValueChanged="@(v => RenamePlaylistValue = v)"
+                                   CustomClass="mcp-raw-input"
+                                   @onkeydown="OnRenameKeyDown" />
+                    </div>
+                    <div class="mcp-dialog-acts">
+                        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="CancelRenamePlaylist">@Strings.Cancel</CoreButton>
+                        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="ConfirmRenamePlaylist">@Strings.Save</CoreButton>
+                    </div>
+                    break;
+
+                case CompactDialogKind.TrackNote when DialogWindowState.TargetTrack is not null || DialogWindowState.TargetTracks is { Count: > 0 }:
+                    <div class="@WindowDialogScrollClass">
+                        <h3>@(DialogWindowState.TargetTracks is { Count: > 1 } nt ? $"Seçili {nt.Count} Parçaya Not / #Etiket Ekle" : Strings.NotesTagsTitle)</h3>
+                        <p class="mcp-muted">@(DialogWindowState.TargetTracks is { Count: > 1 } ? "Girilen #etiket veya not, seçili parçaların mevcut notlarına eklenir." : DialogWindowState.TargetTrack?.DisplayTitle)</p>
+                        <CoreInput @ref="DialogPrimaryInput"
+                                   IsGrouped="false"
+                                   Placeholder="örn. #gece #boss-theme #drop-1:20"
+                                   Value="@NoteEditValue"
+                                   ValueChanged="@(v => NoteEditValue = v ?? string.Empty)"
+                                   CustomClass="mcp-raw-input"
+                                   @onkeydown="OnNoteKeyDown" />
+                    </div>
+                    <div class="mcp-dialog-acts">
+                        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="CancelEditTrackNote">@Strings.Cancel</CoreButton>
+                        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="ConfirmEditTrackNote">@Strings.Save</CoreButton>
+                    </div>
+                    break;
+
+                case CompactDialogKind.TrackMetadata when DialogWindowState.TargetTrack is { } metaTr:
+                    <div class="@WindowDialogScrollClass">
+                        <h3>@Strings.EditTitleArtistTitle</h3>
+                        <p class="mcp-muted">@metaTr.FileName</p>
+                        <CoreInput @ref="DialogPrimaryInput"
+                                   IsGrouped="false"
+                                   Placeholder="Parça Başlığı (boş bırak: dosya adı)"
+                                   Value="@MetaEditTitle"
+                                   ValueChanged="@(v => MetaEditTitle = v ?? string.Empty)"
+                                   CustomClass="mcp-raw-input"
+                                   @onkeydown="OnMetaEditKeyDown" />
+                        <CoreInput IsGrouped="false"
+                                   Placeholder="Sanatçı / Grup (opsiyonel)"
+                                   Value="@MetaEditArtist"
+                                   ValueChanged="@(v => MetaEditArtist = v ?? string.Empty)"
+                                   CustomClass="mcp-raw-input"
+                                   @onkeydown="OnMetaEditKeyDown" />
+                    </div>
+                    <div class="mcp-dialog-acts">
+                        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="CancelEditTrackMetadata">@Strings.Cancel</CoreButton>
+                        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="ConfirmEditTrackMetadata">@Strings.Save</CoreButton>
+                    </div>
+                    break;
+
+                case CompactDialogKind.NamedBookmark when DialogWindowState.TargetTrack is { } bmTr:
+                    <div class="@WindowDialogScrollClass">
+                        <h3>@string.Format(Strings.NamedBookmarkTitleFormat, TrackItem.FormatTime(TimeSpan.FromSeconds(DialogWindowState.BookmarkSeconds)))</h3>
+                        <p class="mcp-muted">@bmTr.DisplayTitle</p>
+                        <CoreInput @ref="DialogPrimaryInput"
+                                   IsGrouped="false"
+                                   Placeholder="örn. Drop, Solo, Nakarat, Pattern 12"
+                                   Value="@NamedBookmarkLabel"
+                                   ValueChanged="@(v => NamedBookmarkLabel = v ?? string.Empty)"
+                                   CustomClass="mcp-raw-input"
+                                   @onkeydown="OnNamedBookmarkKeyDown" />
+                    </div>
+                    <div class="mcp-dialog-acts">
+                        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="CancelNamedBookmark">@Strings.Cancel</CoreButton>
+                        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="ConfirmNamedBookmark">@Strings.Save</CoreButton>
+                    </div>
+                    break;
+
+                default:
+                    <div class="@WindowDialogScrollClass">
+                        <p class="mcp-muted">—</p>
+                    </div>
+                    break;
+            }
         </div>
     };
 }

@@ -15,13 +15,11 @@ public partial class Home
     #region Command Palette (Ctrl+K)
     void OpenCommandPalette()
     {
-        CommandPaletteOpen = true;
-        CommandPaletteQuery = string.Empty;
-        PaletteSelectedIndex = 0;
         ActiveContextMenu = null;
+        DialogWindowState.OpenCommandPalette();
     }
 
-    void CloseCommandPalette() => CommandPaletteOpen = false;
+    static void CloseCommandPalette() => WindowHostBridge.ClosePanelWindow?.Invoke(LayoutService.PanelPalette);
 
     void OnPaletteQueryChanged(string? v)
     {
@@ -54,7 +52,7 @@ public partial class Home
 
     async Task ExecutePaletteEntryAsync(PaletteEntry entry)
     {
-        CommandPaletteOpen = false;
+        CloseCommandPalette();
         await entry.Run();
         StateHasChanged();
     }
@@ -80,8 +78,8 @@ public partial class Home
             new("KOMUT", "Tüm Playlistlerde Eksikleri Temizle", "Diskte bulunamayan kırık kayıtları Ctrl+Z güvenliğiyle temizle", () => { RemoveMissingAllPlaylists(); return Task.CompletedTask; }),
             new("KOMUT", "Kütüphane & Dinleme Özeti", "Toplam parça, GUID kapsamı ve en çok dinlenenler", () => { OpenLibraryOverviewModal(); return Task.CompletedTask; }),
             new("KOMUT", "Tüm Playlistleri Tek Listede Birleştir", "Tüm listeleri bozmadan tekilleştirilmiş birleşik koleksiyon oluştur", () => { MergeAllPlaylistsFromMenu(); return Task.CompletedTask; }),
-            new("KOMUT", "Son Çalınanlar Geçmişi (Ctrl+H)", "Oturumda dinlenen son 60 parça", () => { HistoryModalOpen = true; return Task.CompletedTask; }),
-            new("KOMUT", "Sıradaki Çal Kuyruk Yöneticisi (Shift+Q)", $"Kuyruktaki {AudioEngine.UpNextQueue.Count} parçayı sırala veya listeye çevir", () => { UpNextModalOpen = true; return Task.CompletedTask; }),
+            new("KOMUT", "Son Çalınanlar Geçmişi (Ctrl+H)", "Oturumda dinlenen son 60 parça", () => { OpenHistoryWindow(); return Task.CompletedTask; }),
+            new("KOMUT", "Sıradaki Çal Kuyruk Yöneticisi (Shift+Q)", $"Kuyruktaki {AudioEngine.UpNextQueue.Count} parçayı sırala veya listeye çevir", () => { OpenQueueWindow(); return Task.CompletedTask; }),
             new("KOMUT", "Sıradaki Çal Kuyruğunu Karıştır", "Öncelikli kuyruk sırasını rastgele karıştır", () => { AudioEngine.ShuffleUpNext(); ShowToast(AudioEngine.UpNextQueue.Count >= 2 ? "Sıradaki kuyruğu karıştırıldı" : "Karıştırmak için en az 2 parça gerekli"); return Task.CompletedTask; }),
             new("KOMUT", "Sıradaki Çal Kuyruğunu Tersine Çevir", "Öncelikli kuyruktaki parça sırasını ters çevir", () => { AudioEngine.ReverseUpNext(); ShowToast(AudioEngine.UpNextQueue.Count >= 2 ? "Sıradaki kuyruğu tersine çevrildi" : "Tersine çevirmek için en az 2 parça gerekli"); return Task.CompletedTask; }),
             new("KOMUT", "UserData Klasörünü Aç", "Playlistler, ayarlar, yedekler ve GUID indeksi klasörünü Explorer'da aç", () => { OpenUserDataFolder(); return Task.CompletedTask; }),
@@ -381,15 +379,14 @@ public partial class Home
 
         if (ctrl && key is "k" or "K")
         {
-            if (CommandPaletteOpen) CloseCommandPalette();
-            else OpenCommandPalette();
+            ToggleEphemeralWindow(LayoutService.PanelPalette, OpenCommandPalette);
             await InvokeAsync(StateHasChanged);
             return;
         }
 
         if (ctrl && key is "h" or "H")
         {
-            HistoryModalOpen = !HistoryModalOpen;
+            ToggleEphemeralWindow(LayoutService.PanelHistory, OpenHistoryWindow);
             await InvokeAsync(StateHasChanged);
             return;
         }
@@ -455,9 +452,9 @@ public partial class Home
 
         switch (code)
         {
-            case "F1": ShortcutsModalOpen = !ShortcutsModalOpen; break;
+            case "F1": ToggleEphemeralWindow(LayoutService.PanelShortcuts, OpenShortcutsWindow); break;
             case "F2":
-                if (ActivePlaylist is { } plToRename && !CommandPaletteOpen && !ShortcutsModalOpen && !HistoryModalOpen && InspectedTrack is null)
+                if (ActivePlaylist is { } plToRename && !LayoutService.IsEphemeralPanel(ActivePanelId))
                     StartRenamePlaylist(plToRename);
                 break;
             case "Space":
@@ -465,7 +462,7 @@ public partial class Home
                 else TogglePlayPause();
                 break;
             case "Enter":
-                if (!CommandPaletteOpen && !ShortcutsModalOpen && !HistoryModalOpen && InspectedTrack is null && SelectedTrack is { } selToPlay)
+                if (!LayoutService.IsEphemeralPanel(ActivePanelId) && SelectedTrack is { } selToPlay)
                     await PlayTrackFromActivePlaylistAsync(selToPlay);
                 break;
             case "Delete":
@@ -480,12 +477,12 @@ public partial class Home
                 }
                 break;
             case "ArrowRight":
-                if (InspectedTrack is not null) StepInspectedTrack(+1);
+                if (ActivePanelId == LayoutService.PanelInspector) StepInspectedTrack(+1);
                 else if (ctrl) await NextTrackAsync();
                 else AudioEngine.Seek(AudioEngine.Position + TimeSpan.FromSeconds(shift ? 30 : 5));
                 break;
             case "ArrowLeft":
-                if (InspectedTrack is not null) StepInspectedTrack(-1);
+                if (ActivePanelId == LayoutService.PanelInspector) StepInspectedTrack(-1);
                 else if (ctrl) await PreviousTrackAsync();
                 else AudioEngine.Seek(AudioEngine.Position - TimeSpan.FromSeconds(shift ? 30 : 5));
                 break;
@@ -573,8 +570,7 @@ public partial class Home
                 ArrangeWindows();
                 break;
             case "AltKeyL":
-                if (LibraryStatsModalData is not null) LibraryStatsModalData = null;
-                else OpenLibraryOverviewModal();
+                ToggleEphemeralWindow(LayoutService.PanelLibraryStats, OpenLibraryOverviewModal);
                 break;
             case "AltKeyF":
                 ToggleFocusMode();
@@ -618,8 +614,8 @@ public partial class Home
                 if (key == "0" && !ctrl) { if (AudioEngine.CanSeek) { AudioEngine.Seek(TimeSpan.Zero); ShowToast("Başa sarıldı (00:00)"); } }
                 else if (key is "c" or "C")
                 {
-                    if (SidecarModalOpen) SidecarModalOpen = false;
-                    else if (AudioEngine.ActiveSidecar is not null) SidecarModalOpen = true;
+                    if (IsWindowOpen(LayoutService.PanelSidecar)) WindowHostBridge.ClosePanelWindow?.Invoke(LayoutService.PanelSidecar);
+                    else if (AudioEngine.ActiveSidecar is not null) OpenSidecarWindow();
                     else if (LiveTracker is not null || AudioEngine.GetTrackerSnapshot() is not null) ToggleWindow(LayoutService.PanelTracker);
                     else ShowToast("Bu parça için .lrc / .nfo / Tracker yorumu yok");
                 }
@@ -654,7 +650,7 @@ public partial class Home
                 else if (key is "k" or "K") await StepSelectedTrackAsync(-1, extendSelection: shift);
                 else if (key is "q" or "Q")
                 {
-                    if (shift) UpNextModalOpen = !UpNextModalOpen;
+                    if (shift) ToggleEphemeralWindow(LayoutService.PanelQueue, OpenQueueWindow);
                     else EnqueueSelectedToUpNext();
                 }
                 else if (key is "s" or "S")
@@ -671,7 +667,7 @@ public partial class Home
                 else if (key is "l" or "L") { CycleRepeat(); ShowToast(AudioEngine.Repeat switch { RepeatMode.All => Strings.RepeatAll, RepeatMode.One => Strings.RepeatOne, _ => Strings.RepeatOff }); }
                 else if (key is "i" or "I")
                 {
-                    if (InspectedTrack is not null) CloseTrackInspector();
+                    if (IsWindowOpen(LayoutService.PanelInspector)) CloseTrackInspector();
                     else if ((SelectedTrack ?? AudioEngine.CurrentTrack) is { } tInsp) OpenTrackInspector(tInsp);
                 }
                 else if (key is "e" or "E")

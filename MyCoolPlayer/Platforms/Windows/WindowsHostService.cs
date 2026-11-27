@@ -9,6 +9,8 @@ using Microsoft.UI;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Media;
+using XamlVisibility = Microsoft.UI.Xaml.Visibility;
 using Microsoft.Web.WebView2.Core;
 using MyCoolPlayer.MainProject.DataModels;
 using MyCoolPlayer.MainProject.Infrastructure;
@@ -57,6 +59,7 @@ internal static class WindowsHostService
     const uint LWA_ALPHA = 0x00000002;
     const uint EdgeStyles = WS_EX_WINDOWEDGE | WS_EX_CLIENTEDGE | WS_EX_STATICEDGE | WS_EX_DLGMODALFRAME;
 
+    const uint WM_ERASEBKGND = 0x0014;
     const uint WM_STYLECHANGING = 0x007C;
     const uint WM_NCCALCSIZE = 0x0083;
     const uint WM_HOTKEY = 0x0312;
@@ -82,6 +85,8 @@ internal static class WindowsHostService
     const int DWMNCRP_DISABLED = 1;
     const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
     const int DWMWCP_DONOTROUND = 1;
+    const int DWMWA_BORDER_COLOR = 34;
+    const int DWMWA_COLOR_NONE = unchecked((int)0xFFFFFFFE);
 
     const int VK_LBUTTON = 0x01;
     const int VK_MENU = 0x12; // Alt key
@@ -286,9 +291,16 @@ internal static class WindowsHostService
     public static void Attach(Microsoft.UI.Xaml.Window nativeWindow)
     {
         if (_mainWindow is not null)
-            return; // Secondary windows are configured once with a rooted SubclassRef inside OpenPanelWindowInternal.
+        {
+            // MAUI WindowRootView wires its AppTitleBar and ExtendsContentIntoTitleBar after HandlerChanged.
+            // Re-apply zero-chrome settings without adding a duplicate Win32 subclass.
+            ReapplyZeroChrome(nativeWindow);
+            nativeWindow.DispatcherQueue.TryEnqueue(() => ReapplyZeroChrome(nativeWindow));
+            return;
+        }
 
         var (hwnd, appWin, presenter) = ConfigureZeroChrome(nativeWindow, out SubclassProc sub);
+        nativeWindow.DispatcherQueue.TryEnqueue(() => ReapplyZeroChrome(nativeWindow));
         var workArea = DisplayArea.GetFromWindowId(Win32Interop.GetWindowIdFromWindow(hwnd), DisplayAreaFallback.Primary)?.WorkArea
             ?? new RectInt32(0, 0, 1600, 900);
 
@@ -373,6 +385,7 @@ internal static class WindowsHostService
             foreach (var p in LayoutService.Config.Panels.ToList())
             {
                 if (p.Id.Equals(LayoutService.PanelPlayer, StringComparison.OrdinalIgnoreCase)) continue;
+                if (LayoutService.IsEphemeralPanel(p.Id)) continue;
                 if (p.Visible)
                     OpenPanelWindowInternal(p.Id);
             }
@@ -390,15 +403,11 @@ internal static class WindowsHostService
         AppWindow appWin = AppWindow.GetFromWindowId(windowId);
         OverlappedPresenter? presenter = appWin.Presenter as OverlappedPresenter;
 
-        nativeWindow.SystemBackdrop = null;
-        nativeWindow.ExtendsContentIntoTitleBar = true;
-        appWin.TitleBar.PreferredHeightOption = TitleBarHeightOption.Collapsed;
-        nativeWindow.SetTitleBar(null);
-
         subclassDelegate = (hWnd, msg, wParam, lParam, id, data) =>
         {
             // Zero non-client area: HTML owns 100% of the window rectangle down to the last pixel
             if (msg == WM_NCCALCSIZE) return IntPtr.Zero;
+            if (msg == WM_ERASEBKGND) return new IntPtr(1);
             if (WindowsTrayService.HandleWindowMessage(hWnd, msg, wParam, lParam))
                 return IntPtr.Zero;
             if (msg == WM_HOTKEY)
@@ -421,6 +430,44 @@ internal static class WindowsHostService
             return DefSubclassProc(hWnd, msg, wParam, lParam);
         };
         SetWindowSubclass(hwnd, subclassDelegate, 0x4D4350, 0);
+
+        ApplyZeroChrome(nativeWindow, hwnd, appWin, presenter);
+
+        string iconFile = Path.Combine(AppContext.BaseDirectory, "icon.ico");
+        if (File.Exists(iconFile))
+        {
+            try { appWin.SetIcon(iconFile); }
+            catch (Exception ex) { Log($"AppWindow.SetIcon failed: {ex.Message}", isRun: IsLogEnabled); }
+        }
+        return (hwnd, appWin, presenter);
+    }
+
+    /// <summary>Re-applies frameless styles and disables WinUI/MAUI title bar chrome without re-registering the subclass.</summary>
+    static void ReapplyZeroChrome(Microsoft.UI.Xaml.Window nativeWindow)
+    {
+        IntPtr hwnd = WindowNative.GetWindowHandle(nativeWindow);
+        if (hwnd == IntPtr.Zero) return;
+        WindowId windowId = Win32Interop.GetWindowIdFromWindow(hwnd);
+        AppWindow appWin = AppWindow.GetFromWindowId(windowId);
+        ApplyZeroChrome(nativeWindow, hwnd, appWin, appWin.Presenter as OverlappedPresenter);
+    }
+
+    /// <summary>Applies frameless WS_POPUP styles, disables ExtendsContentIntoTitleBar so DesktopChildSiteBridge starts at y=0, and hides MAUI's XAML title bar.</summary>
+    static void ApplyZeroChrome(
+        Microsoft.UI.Xaml.Window nativeWindow,
+        IntPtr hwnd,
+        AppWindow appWin,
+        OverlappedPresenter? presenter)
+    {
+        nativeWindow.SystemBackdrop = null;
+        // Keeping ExtendsContentIntoTitleBar = false prevents WinUI 3 from offsetting DesktopChildSiteBridge by y=1 (the 1px top white line).
+        if (nativeWindow.ExtendsContentIntoTitleBar)
+        {
+            nativeWindow.SetTitleBar(null);
+            nativeWindow.ExtendsContentIntoTitleBar = false;
+        }
+        if (appWin.TitleBar.ExtendsContentIntoTitleBar)
+            appWin.TitleBar.ExtendsContentIntoTitleBar = false;
 
         if (presenter is not null)
         {
@@ -445,16 +492,49 @@ internal static class WindowsHostService
             int corner = DWMWCP_DONOTROUND;
             try { DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref corner, sizeof(int)); }
             catch (Exception ex) { Log($"DWM corner preference skipped: {ex.Message}", isRun: IsLogEnabled); }
+
+            int borderNone = DWMWA_COLOR_NONE;
+            try { DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, ref borderNone, sizeof(int)); }
+            catch (Exception ex) { Log($"DWM border color skipped: {ex.Message}", isRun: IsLogEnabled); }
         }
 
+        CollapseMauiTitleBar(nativeWindow);
         SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
-        string iconFile = Path.Combine(AppContext.BaseDirectory, "icon.ico");
-        if (File.Exists(iconFile))
+    }
+
+    /// <summary>Collapses MAUI's internal WindowRootView AppTitleBar elements if present in the XAML visual tree.</summary>
+    static void CollapseMauiTitleBar(Microsoft.UI.Xaml.Window nativeWindow)
+    {
+        if (nativeWindow.Content is not DependencyObject root) return;
+        CollapseTitleBarVisuals(root);
+        if (root is FrameworkElement fe && !fe.IsLoaded)
         {
-            try { appWin.SetIcon(iconFile); }
-            catch (Exception ex) { Log($"AppWindow.SetIcon failed: {ex.Message}", isRun: IsLogEnabled); }
+            void OnLoaded(object sender, RoutedEventArgs e)
+            {
+                fe.Loaded -= OnLoaded;
+                CollapseTitleBarVisuals(fe);
+                nativeWindow.ExtendsContentIntoTitleBar = false;
+            }
+            fe.Loaded += OnLoaded;
         }
-        return (hwnd, appWin, presenter);
+    }
+
+    static void CollapseTitleBarVisuals(DependencyObject node)
+    {
+        if (node is FrameworkElement fe &&
+            (fe.Name.Equals("AppTitleBarContainer", StringComparison.Ordinal) ||
+             fe.Name.Equals("AppTitleBar", StringComparison.Ordinal) ||
+             fe.Name.Equals("AppTitleBarContentControl", StringComparison.Ordinal)))
+        {
+            fe.Visibility = XamlVisibility.Collapsed;
+            fe.Height = 0;
+            fe.MinHeight = 0;
+            return;
+        }
+
+        int count = VisualTreeHelper.GetChildrenCount(node);
+        for (int i = 0; i < count; i++)
+            CollapseTitleBarVisuals(VisualTreeHelper.GetChild(node, i));
     }
 
     static void ApplyGlobalMediaKeys(IntPtr hwnd, bool enable)
@@ -1025,7 +1105,10 @@ internal static class WindowsHostService
                     ?? new RectInt32(0, 0, 1600, 900);
                 LayoutService.ResetPanelsForWorkArea(workArea.X, workArea.Y, workArea.Width, workArea.Height, resetZones: false);
                 foreach (var hw in OpenWindows.Values)
+                {
+                    if (LayoutService.IsEphemeralPanel(hw.PanelId)) continue;
                     ApplyBounds(hw.AppWin, LayoutService.GetPanel(hw.PanelId), workArea);
+                }
             });
 
         WindowHostBridge.SetAlwaysOnTopAll = top =>
@@ -1072,6 +1155,7 @@ internal static class WindowsHostService
                         ApplyBounds(_mainWindow.AppWin, p, workArea);
                         continue;
                     }
+                    if (LayoutService.IsEphemeralPanel(p.Id)) continue;
                     if (p.Visible)
                     {
                         if (!OpenWindows.ContainsKey(p.Id)) OpenPanelWindowInternal(p.Id);
@@ -1358,7 +1442,16 @@ internal static class WindowsHostService
             return;
         }
 
+        bool hadSaved = LayoutService.HasSavedPanel(panelId);
         var layout = LayoutService.GetPanel(panelId);
+        if (!hadSaved && LayoutService.IsEphemeralPanel(panelId))
+        {
+            RectInt32 wa = _mainWindow is not null && _mainWindow.Hwnd != IntPtr.Zero
+                ? (DisplayArea.GetFromWindowId(Win32Interop.GetWindowIdFromWindow(_mainWindow.Hwnd), DisplayAreaFallback.Primary)?.WorkArea ?? new RectInt32(0, 0, 1600, 900))
+                : new RectInt32(0, 0, 1600, 900);
+            layout.X = wa.X + Math.Max(20, (wa.Width - (int)layout.Width) / 2);
+            layout.Y = wa.Y + Math.Max(20, (wa.Height - (int)layout.Height) / 2);
+        }
         uint mainDpi = _mainWindow is not null && _mainWindow.Hwnd != IntPtr.Zero ? GetDpiForWindow(_mainWindow.Hwnd) : 96u;
         double dipScale = mainDpi > 0 ? mainDpi / 96.0 : 1.0;
         var page = new PanelPopOutPage(panelId);
@@ -1377,7 +1470,7 @@ internal static class WindowsHostService
                 try { RemoveWindowSubclass(removed.Hwnd, removed.SubclassRef, 0x4D4350); } catch { }
             }
             PanelWebViews.TryRemove(panelId, out _);
-            if (!_closingAll && !panelId.Equals(LayoutService.PanelSettings, StringComparison.OrdinalIgnoreCase))
+            if (!_closingAll && !LayoutService.IsEphemeralPanel(panelId))
                 LayoutService.SetPanelVisible(panelId, false);
             WindowHostBridge.RaiseOpenWindowsChanged();
         };
@@ -1387,6 +1480,7 @@ internal static class WindowsHostService
             if (mauiWin.Handler?.PlatformView is Microsoft.UI.Xaml.Window nw)
             {
                 var (hwnd, appWin, presenter) = ConfigureZeroChrome(nw, out SubclassProc sub);
+                nw.DispatcherQueue.TryEnqueue(() => ReapplyZeroChrome(nw));
                 appWin.IsShownInSwitchers = false;
 
                 // Owner-link to primary Player window (GWLP_HWNDPARENT) for unified focus & single taskbar identity
@@ -1420,7 +1514,7 @@ internal static class WindowsHostService
             }
         };
 
-        if (!panelId.Equals(LayoutService.PanelSettings, StringComparison.OrdinalIgnoreCase))
+        if (!LayoutService.IsEphemeralPanel(panelId))
             LayoutService.SetPanelVisible(panelId, true);
 
         app.OpenWindow(mauiWin);
@@ -1445,7 +1539,7 @@ internal static class WindowsHostService
             if (hw.MauiWindow is not null)
                 Microsoft.Maui.Controls.Application.Current?.CloseWindow(hw.MauiWindow);
         }
-        if (!panelId.Equals(LayoutService.PanelSettings, StringComparison.OrdinalIgnoreCase))
+        if (!LayoutService.IsEphemeralPanel(panelId))
             LayoutService.SetPanelVisible(panelId, false);
         WindowHostBridge.RaiseOpenWindowsChanged();
     }

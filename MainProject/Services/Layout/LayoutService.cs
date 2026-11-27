@@ -54,6 +54,56 @@ public static class LayoutService
     public const string PanelTracker = "tracker";
     public const string PanelEq = "eq";
     public const string PanelSettings = "settings";
+    public const string PanelLibraryStats = "library-stats";
+    public const string PanelPlaylistStats = "playlist-stats";
+    public const string PanelHistory = "history";
+    public const string PanelQueue = "queue";
+    public const string PanelInspector = "inspector";
+    public const string PanelPalette = "palette";
+    public const string PanelShortcuts = "shortcuts";
+    public const string PanelSidecar = "sidecar";
+    public const string PanelDialog = "dialog";
+
+    /// <summary>Returns true for auxiliary tool and dialog windows whose open state is not auto-restored at startup.</summary>
+    /// <param name="panelId">Panel window identifier.</param>
+    public static bool IsEphemeralPanel(string panelId) =>
+        panelId.Equals(PanelSettings, StringComparison.OrdinalIgnoreCase) ||
+        panelId.Equals(PanelLibraryStats, StringComparison.OrdinalIgnoreCase) ||
+        panelId.Equals(PanelPlaylistStats, StringComparison.OrdinalIgnoreCase) ||
+        panelId.Equals(PanelHistory, StringComparison.OrdinalIgnoreCase) ||
+        panelId.Equals(PanelQueue, StringComparison.OrdinalIgnoreCase) ||
+        panelId.Equals(PanelInspector, StringComparison.OrdinalIgnoreCase) ||
+        panelId.Equals(PanelPalette, StringComparison.OrdinalIgnoreCase) ||
+        panelId.Equals(PanelShortcuts, StringComparison.OrdinalIgnoreCase) ||
+        panelId.Equals(PanelSidecar, StringComparison.OrdinalIgnoreCase) ||
+        panelId.Equals(PanelDialog, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Returns whether a saved layout entry already exists for <paramref name="id"/>.</summary>
+    /// <param name="id">Panel window identifier.</param>
+    public static bool HasSavedPanel(string id) =>
+        _config.Panels.Any(p => p.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Returns the default width and height in physical pixels for a panel window.</summary>
+    /// <param name="id">Panel window identifier.</param>
+    public static (int Width, int Height) GetDefaultPanelSize(string id) => id.ToLowerInvariant() switch
+    {
+        PanelPlayer => (980, 266),
+        PanelPlaylists => (310, 440),
+        PanelTracks => (664, 440),
+        PanelTracker => (860, 400),
+        PanelEq => (630, 300),
+        PanelSettings => (500, 660),
+        PanelLibraryStats => (580, 520),
+        PanelPlaylistStats => (540, 450),
+        PanelHistory => (540, 460),
+        PanelQueue => (580, 460),
+        PanelInspector => (660, 540),
+        PanelPalette => (560, 450),
+        PanelShortcuts => (700, 440),
+        PanelSidecar => (580, 500),
+        PanelDialog => (460, 240),
+        _ => (480, 340)
+    };
 
     public const string ZoneTransport = "transport";
     public const string ZonePlaylistBar = "playlist-bar";
@@ -166,7 +216,8 @@ public static class LayoutService
     {
         var found = _config.Panels.FirstOrDefault(p => p.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
         if (found is not null) return found;
-        var created = new PanelBoxLayout { Id = id, X = 180, Y = 140, Width = 460, Height = 320, Visible = true };
+        var (w, h) = GetDefaultPanelSize(id);
+        var created = new PanelBoxLayout { Id = id, X = 180, Y = 140, Width = w, Height = h, Visible = !IsEphemeralPanel(id) };
         _config.Panels.Add(created);
         return created;
     }

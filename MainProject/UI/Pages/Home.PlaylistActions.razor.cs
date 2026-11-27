@@ -43,8 +43,8 @@ public partial class Home
         ShowToast($"'{created.Name}' oluşturuldu");
     }
 
-    void StartRenamePlaylist(PlaylistDocument pl) { RenamingPlaylist = pl; RenamePlaylistValue = pl.Name; }
-    void CancelRenamePlaylist() => RenamingPlaylist = null;
+    void StartRenamePlaylist(PlaylistDocument pl) => DialogWindowState.OpenRenamePlaylistDialog(pl);
+    static void CancelRenamePlaylist() => DialogWindowState.CloseCompactDialog();
 
     void OnRenameKeyDown(KeyboardEventArgs e)
     {
@@ -54,12 +54,12 @@ public partial class Home
 
     void ConfirmRenamePlaylist()
     {
-        if (RenamingPlaylist is not null && !string.IsNullOrWhiteSpace(RenamePlaylistValue))
+        if (DialogWindowState.RenamingPlaylist is { } target && !string.IsNullOrWhiteSpace(RenamePlaylistValue))
         {
-            PlaylistService.RenamePlaylist(RenamingPlaylist, RenamePlaylistValue);
+            PlaylistService.RenamePlaylist(target, RenamePlaylistValue);
             ShowToast("Playlist adı güncellendi");
         }
-        RenamingPlaylist = null;
+        DialogWindowState.CloseCompactDialog();
     }
 
     void CycleHotkeySlot(PlaylistDocument pl)
@@ -673,15 +673,12 @@ public partial class Home
 
     async Task OnHistorySearchKeyDown(KeyboardEventArgs e)
     {
-        if (e.Key == "Escape") { HistoryModalOpen = false; return; }
+        if (e.Key == "Escape") { CloseCurrentWindow(); return; }
         if (e.Key == "Enter")
         {
             var first = GetFilteredHistoryEntries().FirstOrDefault();
             if (first is not null)
-            {
-                HistoryModalOpen = false;
                 await AudioEngine.PlayTrackAsync(first.Track);
-            }
         }
     }
 
@@ -842,7 +839,6 @@ public partial class Home
 
     void JumpFromLibraryStatsHighRated()
     {
-        LibraryStatsModalData = null;
         if (ActivePlaylist is null || !ActivePlaylist.Tracks.Any(t => t.Rating >= 4))
         {
             var bestPl = PlaylistService.Playlists
@@ -855,7 +851,6 @@ public partial class Home
 
     void JumpFromLibraryStatsMostPlayed()
     {
-        LibraryStatsModalData = null;
         if (ActivePlaylist is null || !ActivePlaylist.Tracks.Any(t => t.PlayCount > 0))
         {
             var bestPl = PlaylistService.Playlists
@@ -871,7 +866,6 @@ public partial class Home
         var tracks = GetFilteredHistoryEntries().Select(e => e.Track).ToList();
         if (tracks.Count == 0) return;
         AudioEngine.EnqueueUpNextRange(tracks);
-        HistoryModalOpen = false;
         ShowToast($"Geçmişten {tracks.Count} parça kuyruğa eklendi");
     }
 
@@ -881,7 +875,6 @@ public partial class Home
         var tracks = GetFilteredHistoryEntries().Select(e => e.Track).ToList();
         if (tracks.Count == 0) return;
         int added = PlaylistService.AddTracks(pl, tracks, preventDuplicates: true);
-        HistoryModalOpen = false;
         ShowToast(added > 0 ? $"Geçmişten {added} yeni parça '{pl.Name}' içine eklendi" : $"Geçmişteki tüm parçalar zaten '{pl.Name}' içinde");
     }
 
@@ -912,7 +905,6 @@ public partial class Home
         if (tracks.Count == 0) return;
         var created = PlaylistService.CreatePlaylistFromTracks($"Oturum Geçmişi ({DateTime.Now:HH:mm})", tracks);
         PlaylistService.SetActivePlaylist(created);
-        HistoryModalOpen = false;
         ShowToast($"'{created.Name}' oluşturuldu ({created.Tracks.Count} parça)");
     }
 
@@ -1061,18 +1053,8 @@ public partial class Home
     void HandleEscapeKey()
     {
         if (ActiveContextMenu is not null) { ActiveContextMenu = null; return; }
-        if (NamedBookmarkTrack is not null) { NamedBookmarkTrack = null; return; }
-        if (MetaEditingTrack is not null) { CancelEditTrackMetadata(); return; }
-        if (NoteEditingTrack is not null || NoteEditingTargets is not null) { CancelEditTrackNote(); return; }
-        if (RenamingPlaylist is not null) { CancelRenamePlaylist(); return; }
-        if (InspectedTrack is not null) { CloseTrackInspector(); return; }
-        if (CommandPaletteOpen) { CommandPaletteOpen = false; return; }
-        if (HistoryModalOpen) { HistoryModalOpen = false; return; }
-        if (UpNextModalOpen) { UpNextModalOpen = false; return; }
-        if (ShortcutsModalOpen) { ShortcutsModalOpen = false; return; }
-        if (SidecarModalOpen) { SidecarModalOpen = false; return; }
-        if (StatsModalPlaylist is not null) { ClosePlaylistStatsModal(); return; }
-        if (LibraryStatsModalData is not null) { LibraryStatsModalData = null; return; }
+        if (ActivePanelId == LayoutService.PanelDialog) { DialogWindowState.CloseCompactDialog(); return; }
+        if (LayoutService.IsEphemeralPanel(ActivePanelId)) { CloseCurrentWindow(); return; }
         if (PlaylistService.SelectedTracks.Count > 1) { PlaylistService.ClearTrackSelection(); return; }
         if (HasActiveTrackFilter || !string.IsNullOrWhiteSpace(SearchQuery))
         {
@@ -1273,22 +1255,9 @@ public partial class Home
 
     void ClearTrackFilters() => PlaylistService.ClearTrackFilters();
 
-    void OpenPlaylistStatsModal(PlaylistDocument pl)
-    {
-        StatsModalPlaylist = pl;
-        StatsModalData = PlaylistService.GetPlaylistStats(pl);
-    }
+    static void OpenPlaylistStatsModal(PlaylistDocument pl) => DialogWindowState.OpenPlaylistStats(pl);
 
-    void ClosePlaylistStatsModal()
-    {
-        StatsModalPlaylist = null;
-        StatsModalData = null;
-    }
-
-    void OpenLibraryOverviewModal()
-    {
-        LibraryStatsModalData = PlaylistService.GetLibraryOverviewStats();
-    }
+    static void OpenLibraryOverviewModal() => DialogWindowState.OpenLibraryStats();
 
     void SortActiveByColumn(string col)
     {
@@ -1929,10 +1898,10 @@ public partial class Home
 
     #region GUID Missing Track Repair
     void HandleMissingTrackEncountered(TrackItem missing) =>
-        _ = InvokeAsync(() => { MissingTrackDialogItem = missing; StateHasChanged(); });
+        _ = InvokeAsync(() => DialogWindowState.OpenMissingTrackDialog(missing));
 
-    void PromptRepairTrack(TrackItem track) => MissingTrackDialogItem = track;
-    void CloseMissingModal() => MissingTrackDialogItem = null;
+    static void PromptRepairTrack(TrackItem track) => DialogWindowState.OpenMissingTrackDialog(track);
+    static void CloseMissingModal() => DialogWindowState.CloseCompactDialog();
 
     IEnumerable<string> BuildRepairSearchRoots()
     {
@@ -1958,8 +1927,8 @@ public partial class Home
 
     async Task ConfirmRepairMissingTrackAsync()
     {
-        var track = MissingTrackDialogItem;
-        MissingTrackDialogItem = null;
+        var track = DialogWindowState.MissingTrack;
+        DialogWindowState.CloseCompactDialog();
         if (track is null || ActivePlaylist is null) return;
 
         IsRepairing = true;
@@ -2013,11 +1982,11 @@ public partial class Home
 
     async Task BrowseAndRepairMissingTrackAsync()
     {
-        var track = MissingTrackDialogItem;
+        var track = DialogWindowState.MissingTrack;
         if (track is null || ActivePlaylist is null || WindowHostBridge.PickFolderAsync is null) return;
         string? folder = await WindowHostBridge.PickFolderAsync();
         if (string.IsNullOrWhiteSpace(folder)) return;
-        MissingTrackDialogItem = null;
+        DialogWindowState.CloseCompactDialog();
         IsRepairing = true;
         ShowToast("Seçilen klasörde GUID aranıyor...");
         try

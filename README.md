@@ -17,8 +17,11 @@
   - **MIDI / Sentez:** `.mid`, `.midi`, `.kar`, `.rmi` (`MeltySynth` + gömülü `.sf2` SoundFont desteği)
   - **Kayıpsız & Dijital Medya:** `.flac`, `.wav`, `.ogg`, `.opus`, `.mp3`, `.m4a`, `.aac`, `.wma`, `.weba`, `.webm`, `.mp4`, `.mkv`, `.flv`, `.ts`, `.avi`, `.wmv`, `.mp2` (`NVorbis`, `NAudio/MediaFoundation`, anlık `FFmpeg` akışı)
 - **Sıfır Çerçeveli Modüler Masaüstü Pencereleri:**
-  - Oynatıcı, Playlistler, Parçalar, Keygen Tracker, 10-Band EQ ve Ayarlar kendi çerçevesiz `WS_POPUP` yüzeylerinde açılır; aralarında doğrudan masaüstü görünür.
+  - Oynatıcı, Playlistler, Parçalar, Keygen Tracker, 10-Band EQ, Ayarlar ve tüm yardımcı araç/diyalog yüzeyleri (Kütüphane Özeti, Playlist İstatistikleri, Parça Bilgisi & GUID, Komut Paleti, Geçmiş, Sıradaki Kuyruk, Kısayollar, Yan Dosya okuyucu ve hızlı düzenleme formları) kendi çerçevesiz, üst kenar çizgisiz `WS_POPUP` pencerelerinde açılır; masaüstünde serbestçe taşınıp boyutlandırılabilir.
   - Kenetli kutular Oynatıcı'dan sürüklendiğinde `DeferWindowPos` ile birlikte hareket eder; `Alt + Sürükle` veya alt kutuları çekerek ayırabilir, 8 yönden boyutlandırabilir ve kenarlara manyetik olarak kenetleyebilirsin.
+- **Merkezi Tipografi & Bileşen Mimarisi:**
+  - Ayarlar içinden gerçek sistem yazı tipleri (değişken/statik ağırlık aralıklarıyla SFNT `OS/2` + `fvar` taraması), metin boyutu ve ağırlık ofseti tüm pencerelerde canlı olarak uygulanır.
+  - Birleşik `CoreTooltip` / `CorePopup` katmanı, `CoreElement` tabanlı DOM sınırı ve merkezi tema/ölçü sistemi (`AppTheme`, `AppColors`, `AppMeasures`, `AppStyles`).
 - **Özelleştirilebilir Arayüz & Pencereler Arası Sürükle-Bırak:**
   - Araç çubuğu butonları sürüklenerek sıralanabilir veya başka pencerelere taşınabilir; **`Alt + Sürükle`** ile herhangi bir buton başka bir alana kopyalanabilir.
   - Parçalar listede sürüklenip sıralanabilir veya Parçalar penceresinden Playlistler penceresine sürüklenerek eklenebilir.

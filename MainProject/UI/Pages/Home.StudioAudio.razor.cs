@@ -77,7 +77,7 @@ public partial class Home
 
         var openSecondary = (WindowHostBridge.GetOpenWindowsInfo?.Invoke() ?? [])
             .Select(w => w.PanelId)
-            .Where(id => !string.Equals(id, LayoutService.PanelPlayer, StringComparison.OrdinalIgnoreCase))
+            .Where(id => !string.Equals(id, LayoutService.PanelPlayer, StringComparison.OrdinalIgnoreCase) && !LayoutService.IsEphemeralPanel(id))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
         if (openSecondary.Count == 0)
@@ -489,18 +489,12 @@ public partial class Home
         ShowToast($"'{created.Name}' oluşturuldu ({created.Tracks.Count} parça)");
     }
 
-    TrackItem? MetaEditingTrack { get; set; }
     string MetaEditTitle { get; set; } = string.Empty;
     string MetaEditArtist { get; set; } = string.Empty;
 
-    void StartEditTrackMetadata(TrackItem track)
-    {
-        MetaEditingTrack = track;
-        MetaEditTitle = track.DisplayTitle;
-        MetaEditArtist = track.Artist ?? string.Empty;
-    }
+    static void StartEditTrackMetadata(TrackItem track) => DialogWindowState.OpenTrackMetadataDialog(track);
 
-    void CancelEditTrackMetadata() => MetaEditingTrack = null;
+    static void CancelEditTrackMetadata() => DialogWindowState.CloseCompactDialog();
 
     void OnMetaEditKeyDown(KeyboardEventArgs e)
     {
@@ -510,10 +504,14 @@ public partial class Home
 
     void ConfirmEditTrackMetadata()
     {
-        if (MetaEditingTrack is not { } tr) return;
+        if (DialogWindowState.TargetTrack is not { } tr)
+        {
+            DialogWindowState.CloseCompactDialog();
+            return;
+        }
         PlaylistService.SetTrackTitleAndArtist(tr, MetaEditTitle, MetaEditArtist);
-        MetaEditingTrack = null;
         ShowToast($"Güncellendi: {tr.DisplayTitle}{(string.IsNullOrWhiteSpace(tr.Artist) ? "" : $" · {tr.Artist}")}");
+        DialogWindowState.CloseCompactDialog();
     }
 
     void OnSubsongAuxClick(MouseEventArgs e)
@@ -522,9 +520,9 @@ public partial class Home
             ShowToast("Alt-Parça: 1/" + AudioEngine.SubsongCount);
     }
 
-    void StartEditTrackNote(TrackItem track) { NoteEditingTargets = null; NoteEditingTrack = track; NoteEditValue = track.Note ?? string.Empty; }
-    void StartBatchEditTrackNotes(List<TrackItem> tracks) { NoteEditingTrack = null; NoteEditingTargets = tracks; NoteEditValue = string.Empty; }
-    void CancelEditTrackNote() { NoteEditingTrack = null; NoteEditingTargets = null; }
+    static void StartEditTrackNote(TrackItem track) => DialogWindowState.OpenTrackNoteDialog(track);
+    static void StartBatchEditTrackNotes(List<TrackItem> tracks) => DialogWindowState.OpenBatchTrackNoteDialog(tracks);
+    static void CancelEditTrackNote() => DialogWindowState.CloseCompactDialog();
 
     void OnNoteKeyDown(KeyboardEventArgs e)
     {
@@ -534,7 +532,7 @@ public partial class Home
 
     void ConfirmEditTrackNote()
     {
-        if (NoteEditingTargets is { Count: > 0 } batch)
+        if (DialogWindowState.TargetTracks is { Count: > 0 } batch)
         {
             string addition = NoteEditValue.Trim();
             if (addition.Length > 0)
@@ -550,15 +548,15 @@ public partial class Home
                 }
                 ShowToast(updated > 0 ? $"{updated} parçaya eklendi: {addition}" : "Seçili parçalarda bu etiket zaten var");
             }
-            NoteEditingTargets = null;
+            DialogWindowState.CloseCompactDialog();
             return;
         }
-        if (NoteEditingTrack is not null)
+        if (DialogWindowState.TargetTrack is { } tr)
         {
-            PlaylistService.SetTrackNote(NoteEditingTrack, NoteEditValue);
+            PlaylistService.SetTrackNote(tr, NoteEditValue);
             ShowToast(string.IsNullOrWhiteSpace(NoteEditValue) ? "Not temizlendi" : "Not kaydedildi");
         }
-        NoteEditingTrack = null;
+        DialogWindowState.CloseCompactDialog();
     }
 
     Task ExportPlaylistBundleAsync(PlaylistDocument pl) => RunUiBoundaryAsync("ExportPortableBundle", async () =>
@@ -792,7 +790,6 @@ public partial class Home
         if (AudioEngine.UpNextQueue.Count == 0) return;
         var created = PlaylistService.CreatePlaylistFromTracks("Sıradaki Seçki", AudioEngine.UpNextQueue.ToList());
         PlaylistService.SetActivePlaylist(created);
-        UpNextModalOpen = false;
         ShowToast($"'{created.Name}' ({created.Tracks.Count} parça) oluşturuldu");
     }
 

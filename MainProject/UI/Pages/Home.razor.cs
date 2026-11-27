@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
@@ -23,6 +24,8 @@ namespace MyCoolPlayer.MainProject.UI.Pages;
 public partial class Home
 {
     const bool IsLogEnabled = true;
+    const string WindowDialogPanelClass = "WindowDialogPanel";
+    const string WindowDialogScrollClass = "WindowDialogScroll";
     readonly record struct IndexedTrack(int Index, TrackItem Track);
 
     sealed class ContextMenuState
@@ -92,36 +95,26 @@ public partial class Home
         set => AppSettings.AlwaysOnTop.Value = value;
     }
 
-    PlaylistDocument? RenamingPlaylist { get; set; }
     string RenamePlaylistValue { get; set; } = string.Empty;
-    TrackItem? MissingTrackDialogItem { get; set; }
-    PlaylistDocument? StatsModalPlaylist { get; set; }
-    PlaylistService.PlaylistStats? StatsModalData { get; set; }
-    PlaylistService.LibraryOverviewStats? LibraryStatsModalData { get; set; }
     string ActiveTrackSortKey { get; set; } = string.Empty;
     TrackItem? InspectedTrack { get; set; }
     TrackIdentityService.TrackGuidDiagnostics? InspectedGuidDiag { get; set; }
     string? InspectedCoverDataUri { get; set; }
     string InspectedFileSummary { get; set; } = string.Empty;
-    bool CommandPaletteOpen { get; set; }
     string CommandPaletteQuery { get; set; } = string.Empty;
     string NewPresetName { get; set; } = string.Empty;
     int ActiveSettingsTab { get; set; }
-    TrackItem? NoteEditingTrack { get; set; }
-    List<TrackItem>? NoteEditingTargets { get; set; }
     string NoteEditValue { get; set; } = string.Empty;
-    TrackItem? NamedBookmarkTrack { get; set; }
-    double NamedBookmarkSeconds { get; set; }
     string NamedBookmarkLabel { get; set; } = string.Empty;
-    bool ShortcutsModalOpen { get; set; }
-    bool SidecarModalOpen { get; set; }
-    bool HistoryModalOpen { get; set; }
-    bool UpNextModalOpen { get; set; }
     bool ShowTrackerSamples { get; set; }
     bool IsShellIntegrated { get; set; }
     string CacheSizeLabel { get; set; } = "0 KB";
     string[] AvailableSoundFonts => MidiSynthStream.GetAvailableSoundFonts();
     List<AudioEngine.AudioDeviceOption> AvailableOutputDevices { get; set; } = [];
+    CoreInput? PaletteSearchInput;
+    CoreInput? DialogPrimaryInput;
+    int _syncedDialogRevision = -1;
+    bool _pendingInputFocus;
 
     sealed record PaletteEntry(string Kind, string Title, string Subtitle, Func<Task> Run, TrackItem? Track = null);
 
@@ -181,6 +174,7 @@ public partial class Home
         PlaylistService.ActiveSelectionChanged += HandleActiveSelectionChanged;
         LayoutService.LayoutChanged += HandleLayoutChanged;
         WindowHostBridge.OpenWindowsChanged += HandleOpenWindowsChanged;
+        DialogWindowState.StateChanged += HandleDialogStateChanged;
         LocManager.LanguageChanged += HandleLanguageChanged;
         MainEvents.OnDataChanged += HandleAppEvent;
 
@@ -193,6 +187,7 @@ public partial class Home
             WindowHostBridge.NativeFilesDropped += HandleNativeFilesDropped;
             WindowHostBridge.ExternalOpenPathsReceived += HandleExternalOpenPaths;
             WindowHostBridge.DebugKeyDispatched += HandleDebugKeyDispatched;
+            DialogWindowState.ToastRequested += HandleToastRequested;
             ProcessStartupCommandLineArgs();
         }
 
@@ -208,6 +203,7 @@ public partial class Home
             CacheSizeLabel = FormatFileSize(ComputeAppCacheMediaBytes());
         }
 
+        SyncDialogStateForActivePanel();
         RefreshFilteredTracks();
     }
 
@@ -237,19 +233,40 @@ public partial class Home
         }
     }
 
-    protected override Task OnAfterRenderAsync(bool firstRender)
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender && ActivePanelId is LayoutService.PanelPlayer or LayoutService.PanelTracker)
+        if (firstRender && ActivePanelId is LayoutService.PanelPlayer or LayoutService.PanelTracker or LayoutService.PanelSidecar)
         {
             _loopCts = new CancellationTokenSource();
             _loopTask = RunRealtimeLoopAsync(_loopCts.Token);
         }
-        return Task.CompletedTask;
+
+        if (_pendingInputFocus)
+        {
+            _pendingInputFocus = false;
+            try
+            {
+                if (ActivePanelId == LayoutService.PanelPalette && PaletteSearchInput is not null)
+                    await PaletteSearchInput.FocusAsync();
+                else if (ActivePanelId == LayoutService.PanelDialog && DialogPrimaryInput is not null)
+                    await DialogPrimaryInput.FocusAsync();
+            }
+            catch (Exception ex)
+            {
+                Log($"Dialog input focus skipped: {ex.Message}", isRun: IsLogEnabled);
+            }
+        }
     }
 
     async Task RunRealtimeLoopAsync(CancellationToken ct)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(ActivePanelId == LayoutService.PanelPlayer ? 22 : 65));
+        int intervalMs = ActivePanelId switch
+        {
+            LayoutService.PanelPlayer => 22,
+            LayoutService.PanelTracker => 65,
+            _ => 250
+        };
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(intervalMs));
         int tick = 0;
 
         try
@@ -284,6 +301,11 @@ public partial class Home
                         await InvokeAsync(StateHasChanged);
                     }
                 }
+                else if (ActivePanelId == LayoutService.PanelSidecar && AudioEngine.IsPlaying && AudioEngine.ActiveSidecar is { IsSynced: true })
+                {
+                    DisplayPosition = AudioEngine.Position;
+                    await InvokeAsync(StateHasChanged);
+                }
             }
         }
         catch (OperationCanceledException)
@@ -307,6 +329,11 @@ public partial class Home
         showPeaks = AppSettings.VisualizerPeakHold.Value
     };
 
+    static readonly CultureInfo TurkishCulture = CultureInfo.GetCultureInfo("tr-TR");
+
+    static string ToHeaderUpper(string text) =>
+        text.ToUpper(LocManager.Current == "tr" ? TurkishCulture : CultureInfo.InvariantCulture);
+
     static string GetPanelTitle(string id) => id switch
     {
         LayoutService.PanelPlayer => "MYCOOLPLAYER",
@@ -315,7 +342,24 @@ public partial class Home
         LayoutService.PanelTracker => Strings.PanelTrackerTitle,
         LayoutService.PanelEq => Strings.PanelEqTitle,
         LayoutService.PanelSettings => Strings.PanelSettingsTitle,
-        _ => id.ToUpperInvariant()
+        LayoutService.PanelLibraryStats => ToHeaderUpper(Strings.LibraryOverviewTitle),
+        LayoutService.PanelPlaylistStats => ToHeaderUpper(DialogWindowState.StatsPlaylist?.Name ?? Strings.PanelPlaylistsTitle),
+        LayoutService.PanelHistory => "SON ÇALINANLAR",
+        LayoutService.PanelQueue => "SIRADAKİ ÇAL",
+        LayoutService.PanelInspector => "PARÇA BİLGİSİ & GUID",
+        LayoutService.PanelPalette => "KOMUT & PARÇA PALETİ",
+        LayoutService.PanelShortcuts => ToHeaderUpper(Strings.ShortcutsTitle),
+        LayoutService.PanelSidecar => AudioEngine.ActiveSidecar is { } sc ? Path.GetFileName(sc.FilePath) : "YAN DOSYA",
+        LayoutService.PanelDialog => DialogWindowState.ActiveDialog switch
+        {
+            CompactDialogKind.MissingTrackRepair => ToHeaderUpper(Strings.MissingTrackTitle),
+            CompactDialogKind.RenamePlaylist => ToHeaderUpper(Strings.RenamePlaylistTitle),
+            CompactDialogKind.TrackNote => ToHeaderUpper(Strings.NotesTagsTitle),
+            CompactDialogKind.TrackMetadata => ToHeaderUpper(Strings.EditTitleArtistTitle),
+            CompactDialogKind.NamedBookmark => "İSİMLİ YER İMİ",
+            _ => "DİYALOG"
+        },
+        _ => ToHeaderUpper(id)
     };
 
     static MarkupString GetPanelIcon(string id) => id switch
@@ -326,11 +370,31 @@ public partial class Home
         LayoutService.PanelTracker => AppIcons.Tracker(13),
         LayoutService.PanelEq => AppIcons.Equalizer(13),
         LayoutService.PanelSettings => AppIcons.Settings(13),
+        LayoutService.PanelLibraryStats => AppIcons.ListMusic(13),
+        LayoutService.PanelPlaylistStats => AppIcons.ListMusic(13),
+        LayoutService.PanelHistory => AppIcons.Music(13),
+        LayoutService.PanelQueue => AppIcons.ListMusic(13),
+        LayoutService.PanelInspector => AppIcons.Music(13),
+        LayoutService.PanelPalette => AppIcons.Bolt(13),
+        LayoutService.PanelShortcuts => AppIcons.Bolt(13),
+        LayoutService.PanelSidecar => AppIcons.Music(13),
+        LayoutService.PanelDialog => AppIcons.Edit(13),
         _ => AppIcons.Bolt(13)
     };
 
     static bool IsWindowOpen(string panelId) => WindowHostBridge.IsPanelWindowOpen?.Invoke(panelId) ?? false;
     void ToggleWindow(string panelId) => WindowHostBridge.TogglePanelWindow?.Invoke(panelId);
+    static void ToggleEphemeralWindow(string panelId, Action openAction)
+    {
+        if (IsWindowOpen(panelId))
+            WindowHostBridge.ClosePanelWindow?.Invoke(panelId);
+        else
+            openAction();
+    }
+    static void OpenHistoryWindow() => DialogWindowState.OpenHistory();
+    static void OpenQueueWindow() => DialogWindowState.OpenQueue();
+    static void OpenShortcutsWindow() => DialogWindowState.OpenShortcuts();
+    static void OpenSidecarWindow() => DialogWindowState.OpenSidecar();
     void BeginDragCurrentWindow() => WindowHostBridge.BeginPanelInteraction?.Invoke(ActivePanelId, WindowHostBridge.HitCaption);
     void BeginResize(uint hit) => WindowHostBridge.BeginPanelInteraction?.Invoke(ActivePanelId, hit);
     void EndCurrentWindowInteraction() => WindowHostBridge.EndPanelInteraction?.Invoke();
@@ -400,8 +464,12 @@ public partial class Home
         "always-top" => IsAlwaysOnTop,
         "settings" => IsWindowOpen(LayoutService.PanelSettings),
         "shade-mode" => WindowHostBridge.IsPlayerShadeMode,
-        "command-palette" => CommandPaletteOpen,
-        "shortcuts" => ShortcutsModalOpen,
+        "command-palette" => IsWindowOpen(LayoutService.PanelPalette),
+        "shortcuts" => IsWindowOpen(LayoutService.PanelShortcuts),
+        "history" => IsWindowOpen(LayoutService.PanelHistory),
+        "queue-mgr" => IsWindowOpen(LayoutService.PanelQueue),
+        "track-inspector" => IsWindowOpen(LayoutService.PanelInspector),
+        "library-stats" => IsWindowOpen(LayoutService.PanelLibraryStats),
         _ => false
     };
 
@@ -432,14 +500,14 @@ public partial class Home
         "command-palette" => RunAction(OpenCommandPalette),
         "add-bookmark" => RunAction(AddCurrentTrackBookmark),
         "undo-playlist" => RunAction(UndoLastPlaylistAction),
-        "shortcuts" => RunAction(() => ShortcutsModalOpen = !ShortcutsModalOpen),
+        "shortcuts" => RunAction(() => ToggleEphemeralWindow(LayoutService.PanelShortcuts, OpenShortcutsWindow)),
         "track-inspector" => RunAction(() => { var t = AudioEngine.CurrentTrack ?? SelectedTrack; if (t is not null) OpenTrackInspector(t); else ShowToast("Önce bir parça seç veya çal"); }),
         "subsong-prev" => RunAction(() => AudioEngine.StepSubsong(-1)),
         "subsong-next" => RunAction(() => AudioEngine.StepSubsong(+1)),
         "arrange-windows" => RunAction(ArrangeWindows),
         "random-jump" => PlayRandomDiscoveryAsync(),
-        "history" => RunAction(() => HistoryModalOpen = !HistoryModalOpen),
-        "queue-mgr" => RunAction(() => UpNextModalOpen = !UpNextModalOpen),
+        "history" => RunAction(() => ToggleEphemeralWindow(LayoutService.PanelHistory, OpenHistoryWindow)),
+        "queue-mgr" => RunAction(() => ToggleEphemeralWindow(LayoutService.PanelQueue, OpenQueueWindow)),
         "named-bookmark" => RunAction(OpenNamedBookmarkDialog),
         "analyze-loudness" => AnalyzePlaylistLoudnessFromMenuAsync(ActivePlaylist),
         "library-stats" => RunAction(OpenLibraryOverviewModal),
@@ -614,6 +682,13 @@ public partial class Home
 
     void ShowToast(string message)
     {
+        if (LayoutService.IsEphemeralPanel(ActivePanelId))
+            DialogWindowState.RequestToast(message);
+        ShowLocalToast(message);
+    }
+
+    void ShowLocalToast(string message)
+    {
         ToastMessage = message;
         var prev = Interlocked.Exchange(ref _toastCts, new CancellationTokenSource());
         try { prev?.Cancel(); } catch (ObjectDisposedException) { }
@@ -638,6 +713,56 @@ public partial class Home
             }
         });
     }
+
+    void HandleToastRequested(string message) => SafeUiInvoke(() => { ShowLocalToast(message); StateHasChanged(); });
+
+    void SyncDialogStateForActivePanel()
+    {
+        if (_syncedDialogRevision == DialogWindowState.Revision) return;
+        _syncedDialogRevision = DialogWindowState.Revision;
+
+        switch (ActivePanelId)
+        {
+            case LayoutService.PanelInspector:
+                var target = DialogWindowState.InspectedTrack ?? AudioEngine.CurrentTrack ?? SelectedTrack;
+                if (target is not null)
+                    LoadInspectedTrackDetails(target);
+                else
+                    ClearInspectedTrackDetails();
+                break;
+
+            case LayoutService.PanelPalette:
+                CommandPaletteQuery = string.Empty;
+                PaletteSelectedIndex = 0;
+                _pendingInputFocus = true;
+                break;
+
+            case LayoutService.PanelDialog:
+                switch (DialogWindowState.ActiveDialog)
+                {
+                    case CompactDialogKind.RenamePlaylist:
+                        RenamePlaylistValue = DialogWindowState.PrimaryInputText;
+                        _pendingInputFocus = true;
+                        break;
+                    case CompactDialogKind.TrackNote:
+                        NoteEditValue = DialogWindowState.PrimaryInputText;
+                        _pendingInputFocus = true;
+                        break;
+                    case CompactDialogKind.TrackMetadata:
+                        MetaEditTitle = DialogWindowState.PrimaryInputText;
+                        MetaEditArtist = DialogWindowState.SecondaryInputText;
+                        _pendingInputFocus = true;
+                        break;
+                    case CompactDialogKind.NamedBookmark:
+                        NamedBookmarkLabel = DialogWindowState.PrimaryInputText;
+                        _pendingInputFocus = true;
+                        break;
+                }
+                break;
+        }
+    }
+
+    void HandleDialogStateChanged() => SafeUiInvoke(() => { SyncDialogStateForActivePanel(); StateHasChanged(); });
 
     void SafeUiInvoke(Action action)
     {
@@ -681,6 +806,7 @@ public partial class Home
         PlaylistService.ActiveSelectionChanged -= HandleActiveSelectionChanged;
         LayoutService.LayoutChanged -= HandleLayoutChanged;
         WindowHostBridge.OpenWindowsChanged -= HandleOpenWindowsChanged;
+        DialogWindowState.StateChanged -= HandleDialogStateChanged;
         LocManager.LanguageChanged -= HandleLanguageChanged;
         MainEvents.OnDataChanged -= HandleAppEvent;
 
@@ -691,6 +817,7 @@ public partial class Home
             WindowHostBridge.NativeFilesDropped -= HandleNativeFilesDropped;
             WindowHostBridge.ExternalOpenPathsReceived -= HandleExternalOpenPaths;
             WindowHostBridge.DebugKeyDispatched -= HandleDebugKeyDispatched;
+            DialogWindowState.ToastRequested -= HandleToastRequested;
         }
 
         _loopCts?.Cancel();
