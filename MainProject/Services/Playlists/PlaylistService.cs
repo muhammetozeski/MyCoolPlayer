@@ -762,6 +762,66 @@ public static class PlaylistService
     }
 
     /// <summary>
+    /// Scans all unique folders represented in <paramref name="playlist"/> and adds any newly discovered
+    /// supported audio files not already present in that playlist (checked by full path and move-proof GUID).
+    /// </summary>
+    public static async Task<(int FoldersScanned, int AddedCount)> ScanNewFilesInPlaylistFoldersAsync(PlaylistDocument playlist, CancellationToken ct = default)
+    {
+        HashSet<string> dirs = new(StringComparer.OrdinalIgnoreCase);
+        HashSet<string> knownPaths = new(StringComparer.OrdinalIgnoreCase);
+        HashSet<string> knownGuids = new(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var t in playlist.Tracks)
+        {
+            if (!string.IsNullOrWhiteSpace(t.FilePath))
+            {
+                knownPaths.Add(t.FilePath);
+                string? d = Path.GetDirectoryName(t.FilePath);
+                if (!string.IsNullOrWhiteSpace(d) && Directory.Exists(d))
+                    dirs.Add(d);
+            }
+            if (!string.IsNullOrWhiteSpace(t.TrackGuid))
+                knownGuids.Add(t.TrackGuid);
+        }
+
+        if (dirs.Count == 0) return (0, 0);
+
+        List<TrackItem> discovered = await Task.Run(() =>
+        {
+            List<TrackItem> found = [];
+            foreach (string dir in dirs)
+            {
+                if (ct.IsCancellationRequested) break;
+                try
+                {
+                    foreach (string f in Directory.EnumerateFiles(dir))
+                    {
+                        if (ct.IsCancellationRequested) break;
+                        if (!FormatCatalog.IsSupportedAudioFile(f)) continue;
+                        if (knownPaths.Contains(f)) continue;
+                        string? g = TrackIdentityService.ReadGuid(f);
+                        if (!string.IsNullOrWhiteSpace(g) && knownGuids.Contains(g)) continue;
+
+                        var item = TrackItem.FromFilePath(f);
+                        if (!string.IsNullOrWhiteSpace(g)) item.TrackGuid = g;
+                        found.Add(item);
+                        knownPaths.Add(f);
+                        if (!string.IsNullOrWhiteSpace(g)) knownGuids.Add(g);
+                    }
+                }
+                catch { }
+            }
+            return found;
+        }, ct).ConfigureAwait(false);
+
+        if (discovered.Count == 0) return (dirs.Count, 0);
+
+        PushUndo(playlist, $"Klasörlerden {discovered.Count} yeni parça");
+        int added = AddTracks(playlist, discovered, preventDuplicates: true);
+        return (dirs.Count, added);
+    }
+
+    /// <summary>
     /// Scans a user-chosen folder and collects ONLY audio files that do not yet exist in any playlist
     /// (checked by both full path and move-proof GUID), creating a new curation playlist for them.
     /// </summary>
