@@ -714,14 +714,11 @@ public partial class Home
                 ? ContextMenuItem.Cmd($"Seçili {selected.Count} Parçaya Not / #Etiket Ekle...", () => StartBatchEditTrackNotes(selected))
                 : ContextMenuItem.Cmd("Not / Etiket Düzenle...", () => StartEditTrackNote(track)),
             ContextMenuItem.Sep(),
-            ContextMenuItem.Section(selected is not null ? $"Hızlı Puan ({selected.Count} Parça)" : "Hızlı Puan"),
-            ContextMenuItem.Cmd("★★★★★ (5 Yıldız)", () => RateTrackOrSelection(track, 5), "Ctrl+5", isChecked: selected is null && track.Rating == 5),
-            ContextMenuItem.Cmd("★★★★☆ (4 Yıldız)", () => RateTrackOrSelection(track, 4), "Ctrl+4", isChecked: selected is null && track.Rating == 4),
-            ContextMenuItem.Cmd("★★★☆☆ (3 Yıldız)", () => RateTrackOrSelection(track, 3), "Ctrl+3", isChecked: selected is null && track.Rating == 3),
-            ContextMenuItem.Cmd("Puanı Temizle", () => RateTrackOrSelection(track, 0), "Ctrl+0", disabled: selected is null && track.Rating == 0),
-            ContextMenuItem.Sep(),
-            ContextMenuItem.Section(selected is not null ? $"{selected.Count} Parçayı Playliste Ekle" : "Playliste Ekle")
+            ContextMenuItem.Section(selected is not null ? $"{selected.Count} Parçayı Playliste Ekle" : "Playlist Üyeliği (Tıkla: Ekle / Çıkar)")
         ];
+
+        var memberLists = PlaylistService.GetPlaylistsContaining(track);
+        HashSet<string> memberIds = memberLists.Select(p => p.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         foreach (var pl in PlaylistService.Playlists)
         {
@@ -737,7 +734,8 @@ public partial class Home
             }
             else
             {
-                items.Add(ContextMenuItem.Cmd($"+ {pl.Name}", () => AddSpecificTrackToPlaylist(track, targetPl), hk));
+                bool inPl = memberIds.Contains(pl.Id);
+                items.Add(ContextMenuItem.Cmd(pl.Name, () => ToggleSpecificTrackInPlaylist(track, targetPl), hk, isChecked: inPl));
             }
         }
 
@@ -766,14 +764,13 @@ public partial class Home
         }
 
         items.Add(ContextMenuItem.Sep());
-        items.Add(ContextMenuItem.Section("Puan Ver (Ctrl+1–5)"));
+        items.Add(ContextMenuItem.Section(selected is not null ? $"Puan Ver ({selected.Count} Parça · Ctrl+1–5)" : "Puan Ver (Ctrl+1–5)"));
         for (int stars = 5; stars >= 1; stars--)
         {
             int s = stars;
-            items.Add(ContextMenuItem.Cmd(new string('★', s) + new string('☆', 5 - s), () => RateTrackOrSelection(track, s), $"Ctrl+{s}", isChecked: track.Rating == s));
+            items.Add(ContextMenuItem.Cmd(new string('★', s) + new string('☆', 5 - s), () => RateTrackOrSelection(track, s), $"Ctrl+{s}", isChecked: selected is null && track.Rating == s));
         }
-        if (track.Rating > 0)
-            items.Add(ContextMenuItem.Cmd("Puanı Temizle", () => RateTrackOrSelection(track, 0), "Ctrl+0"));
+        items.Add(ContextMenuItem.Cmd("Puanı Temizle", () => RateTrackOrSelection(track, 0), "Ctrl+0", disabled: selected is null && track.Rating == 0));
 
         items.Add(ContextMenuItem.Sep());
         if (track.IsMissing)
@@ -823,8 +820,9 @@ public partial class Home
                 ShowToast(gainTargets.Count == 1 ? "Ses telafisi: 0 dB" : $"{gainTargets.Count} parçanın ses telafisi sıfırlandı");
             }));
         }
-        items.Add(ContextMenuItem.CmdAsync("Parçayı .wav Olarak Dönüştür...", () => ExportTrackToWavAsync(track, null, null)));
-        var memberLists = PlaylistService.GetPlaylistsContaining(track);
+        items.Add(selected is not null
+            ? ContextMenuItem.CmdAsync($"Seçili {selected.Count} Parçayı .wav Klasörüne Dönüştür...", () => ExportTracksToWavFolderAsync(selected))
+            : ContextMenuItem.CmdAsync("Parçayı .wav Olarak Dönüştür...", () => ExportTrackToWavAsync(track, null, null)));
         if (memberLists.Count >= 2)
         {
             items.Add(ContextMenuItem.Cmd($"Tüm Playlistlerden Kaldır ({memberLists.Count} liste)", () =>
@@ -2326,6 +2324,83 @@ public partial class Home
         {
             ShowToast($"WAV hatası: {ex.Message}");
         }
+    }
+
+    async Task ExportTracksToWavFolderAsync(List<TrackItem> tracks)
+    {
+        var existing = tracks.Where(t => File.Exists(t.FilePath)).ToList();
+        if (existing.Count == 0 || WindowHostBridge.PickFolderAsync is null) return;
+        string? folder = await WindowHostBridge.PickFolderAsync();
+        if (string.IsNullOrWhiteSpace(folder)) return;
+
+        ShowToast($"{existing.Count} parça WAV'a dönüştürülüyor...");
+        int ok = 0;
+        long totalBytes = 0;
+        string? lastOut = null;
+        foreach (var tr in existing)
+        {
+            try
+            {
+                string baseName = Path.GetFileNameWithoutExtension(tr.FilePath);
+                if (string.IsNullOrWhiteSpace(baseName)) baseName = "Track";
+                string dst = Path.Combine(folder, baseName + ".wav");
+                int n = 2;
+                while (File.Exists(dst))
+                    dst = Path.Combine(folder, $"{baseName} ({n++}).wav");
+
+                var res = await AudioExporterService.ExportToWavAsync(tr.FilePath, dst, null, null);
+                ok++;
+                totalBytes += res.BytesWritten;
+                lastOut = res.OutputPath;
+            }
+            catch { }
+        }
+
+        ShowToast(ok > 0
+            ? $"{ok}/{existing.Count} parça WAV olarak aktarıldı ({FormatFileSize(totalBytes)})"
+            : "Hiçbir parça WAV olarak aktarılamadı");
+        if (lastOut is not null)
+            WindowHostBridge.OpenInExplorer?.Invoke(lastOut);
+    }
+
+    void ToggleSpecificTrackInPlaylist(TrackItem track, PlaylistDocument target)
+    {
+        bool added = PlaylistService.ToggleTrackInPlaylist(target, track);
+        ShowToast(added ? $"'{track.DisplayTitle}' → {target.Name}" : $"'{track.DisplayTitle}' ← {target.Name} çıkarıldı");
+    }
+
+    void OpenRightTimeContextMenu(MouseEventArgs e)
+    {
+        var cur = AudioEngine.CurrentTrack;
+        var dur = AudioEngine.Duration;
+        var rem = dur > DisplayPosition ? dur - DisplayPosition : TimeSpan.Zero;
+        List<ContextMenuItem> items =
+        [
+            ContextMenuItem.Cmd("Toplam Süreyi Göster (mm:ss)", () =>
+            {
+                if (AppSettings.ShowRemainingTime.Value) ToggleRemainingTimeDisplay();
+            }, isChecked: !AppSettings.ShowRemainingTime.Value),
+            ContextMenuItem.Cmd("Kalan Süreyi Göster (-mm:ss)", () =>
+            {
+                if (!AppSettings.ShowRemainingTime.Value) ToggleRemainingTimeDisplay();
+            }, isChecked: AppSettings.ShowRemainingTime.Value),
+            ContextMenuItem.Sep(),
+            ContextMenuItem.Cmd("Konum / Toplam Süreyi Kopyala", () =>
+            {
+                if (cur is null) return;
+                string txt = $"{cur.DisplayTitle} · {TrackItem.FormatTime(DisplayPosition)} / {TrackItem.FormatTime(dur)}";
+                WindowHostBridge.CopyTextToClipboard?.Invoke(txt);
+                ShowToast("Konum / toplam süre panoya kopyalandı");
+            }, disabled: cur is null),
+            ContextMenuItem.Cmd("Kalan Süreyi Kopyala", () =>
+            {
+                if (cur is null) return;
+                string txt = $"{cur.DisplayTitle} · -{TrackItem.FormatTime(rem)} kaldı";
+                WindowHostBridge.CopyTextToClipboard?.Invoke(txt);
+                ShowToast("Kalan süre panoya kopyalandı");
+            }, disabled: cur is null || dur <= TimeSpan.Zero)
+        ];
+        OpenContextMenu(e, "Süre Göstergesi", items);
     }
 
     void ToggleAlwaysOnTop()

@@ -1087,8 +1087,11 @@
                     }
                 </div>
                 <button type="button" class="mcp-time mcp-time-btn"
-                        title="Tıkla: Toplam / Kalan süre"
-                        @onclick="ToggleRemainingTimeDisplay">@FormatRightDurationText()</button>
+                        title="Sol Tık: Toplam / Kalan süre · Sağ Tık: Menü &amp; Kopyala"
+                        @onclick="ToggleRemainingTimeDisplay"
+                        @oncontextmenu:preventDefault="true"
+                        @oncontextmenu:stopPropagation="true"
+                        @oncontextmenu="OpenRightTimeContextMenu">@FormatRightDurationText()</button>
                 @if (AudioEngine.LoopA is { } la)
                 {
                     <button type="button" class="mcp-ab-chip"
