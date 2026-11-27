@@ -1,6 +1,5 @@
 @namespace MyCoolPlayer.MainProject.UI.Components
 @inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
-@using System.Text
 @using MyCoolPlayer.MainProject.Localization
 @using MyCoolPlayer.MainProject.Services.Audio.Capabilities
 
@@ -15,17 +14,9 @@
     bool hasVisualBlocks = Telemetry is { VisualBlocks.Count: > 0 };
     bool hasTable = Telemetry is { Table.Columns.Count: > 0 };
     bool hasChannels = Channels is { Count: > 0 };
+    bool hasHardwarePresets = HardwarePresets is { Count: > 0 };
     bool hasHardwareOptions = HardwareOptions is { Count: > 0 };
-
-    string svgGridColor = AppColors.GlassBorderDefault.ToRgbaHex(true);
-    string svgCyan = AppColors.TelemetryCyan.ToRgbaHex(true);
-    string svgCyanFill = AppColors.TelemetryCyan.WithAlpha(0.16f).ToRgbaHex(true);
-    string svgAmber = AppColors.TelemetryAmber.ToRgbaHex(true);
-    string svgEmerald = AppColors.TelemetryEmerald.ToRgbaHex(true);
-    string svgMagenta = AppColors.TelemetryMagenta.ToRgbaHex(true);
-    string svgMagentaFill = AppColors.TelemetryMagenta.WithAlpha(0.22f).ToRgbaHex(true);
-    string svgDim = AppColors.TelemetryDim.WithAlpha(0.35f).ToRgbaHex(true);
-    string svgTextMuted = AppColors.TextMuted.ToRgbaHex(true);
+    int liveChannelCount = Channels?.Count ?? ActiveVoiceCount;
 }
 
 <div class="@ChipLabPanelClasses.Root">
@@ -34,26 +25,24 @@
             <div class="@ChipLabPanelClasses.EngineTitle">@headerEngine</div>
             @if (!string.IsNullOrWhiteSpace(TrackTitle))
             {
-                <div class="@ChipLabPanelClasses.TrackSubtitle">@TrackTitle</div>
+                <CoreTooltip Text="@TrackTitle" Flat="true">
+                    <div class="@ChipLabPanelClasses.TrackSubtitle">@TrackTitle</div>
+                </CoreTooltip>
             }
         </div>
-
         <div class="@ChipLabPanelClasses.HeaderControls">
             @if (ActiveVoiceCount > 0 || hasChannels)
             {
                 <span class="@ChipLabPanelClasses.VoiceBadge">@string.Format(Strings.ChipLabActiveVoicesFormat, ActiveVoiceCount)</span>
             }
-
             <div class="@ChipLabPanelClasses.ViewSwitch">
                 @RenderViewModeButton(LabViewMode.Visual, Strings.ChipLabViewVisual)
                 @RenderViewModeButton(LabViewMode.Table, Strings.ChipLabViewTable)
                 @RenderViewModeButton(LabViewMode.Split, Strings.ChipLabViewSplit)
             </div>
-
             @if (OnOpenCulture.HasDelegate)
             {
-                <StudioButton CustomClass="@ChipLabPanelClasses.ActionButton"
-                              OnClick="@(() => OnOpenCulture.InvokeAsync())">
+                <StudioButton CustomClass="@ChipLabPanelClasses.ActionButton" OnClick="@(() => OnOpenCulture.InvokeAsync())">
                     @Strings.PanelCultureTitle
                 </StudioButton>
             }
@@ -62,44 +51,29 @@
 
     <CoreScrollContainer CustomClass="@ChipLabPanelClasses.BodyScroll">
         <div class="@ChipLabPanelClasses.Stack">
-            @if (showVisual && CanvasSlot is not null)
+            @if (showVisual)
             {
                 <div class="@ChipLabPanelClasses.CanvasHost">
-                    @CanvasSlot
+                    @if (CanvasSlot is not null)
+                    {
+                        @CanvasSlot
+                    }
+                    else
+                    {
+                        <StudioMathCanvas @ref="_fallbackCanvas" CanvasId="@CanvasId" Mode="@CanvasMode"
+                                          PhaseVariant="@CanvasPhaseVariant" ThemeConfig="@CanvasThemeConfig"
+                                          FormatKey="@FormatKey" ActiveChannelCount="@liveChannelCount"
+                                          IsStereo="@IsStereo" ShowToolbar="true" ShowGeometryDecoder="true"
+                                          OnModeChanged="HandleFallbackCanvasModeChangedAsync"
+                                          OnPhaseVariantChanged="HandleFallbackCanvasPhaseVariantChangedAsync"
+                                          OnChannelAction="OnCanvasChannelAction" />
+                    }
                 </div>
             }
 
             @if (showVisual && hasVisualBlocks && Telemetry is not null)
             {
-                <div class="@ChipLabPanelClasses.BlocksGrid">
-                    @foreach (TelemetryVisualBlock block in Telemetry.VisualBlocks)
-                    {
-                        @switch (block)
-                        {
-                            case WavetableVisualBlock wav:
-                                @RenderWavetableBlock(wav, svgGridColor, svgCyan, svgCyanFill)
-                                break;
-                            case BitstreamVisualBlock bit:
-                                @RenderBitstreamBlock(bit, svgGridColor, svgMagenta, svgCyan)
-                                break;
-                            case PianoRoll128VisualBlock piano:
-                                @RenderPianoRollBlock(piano, svgDim, svgCyan, svgEmerald, svgAmber)
-                                break;
-                            case FormantResonatorVisualBlock formant:
-                                @RenderFormantBlock(formant, svgGridColor, svgMagenta, svgMagentaFill, svgTextMuted)
-                                break;
-                            case EnvelopeShapeVisualBlock env:
-                                @RenderEnvelopeBlock(env)
-                                break;
-                            case FmOperatorVisualBlock fm:
-                                @RenderFmOperatorBlock(fm)
-                                break;
-                            case FilterResponseVisualBlock flt:
-                                @RenderFilterResponseBlock(flt, svgGridColor, svgCyan, svgCyanFill, svgAmber)
-                                break;
-                        }
-                    }
-                </div>
+                <ChipTelemetryVisuals Blocks="@Telemetry.VisualBlocks" />
             }
 
             @if (showTable && hasTable && Telemetry is not null)
@@ -138,7 +112,7 @@
                 </div>
             }
 
-            @if (!hasVisualBlocks && !hasTable && CanvasSlot is null)
+            @if (!hasVisualBlocks && !hasTable && !showVisual)
             {
                 <div class="@ChipLabPanelClasses.SectionCard">
                     <div class="@ChipLabPanelClasses.SectionTitle">@Strings.ChipLabTelemetryMatrixTitle</div>
@@ -160,15 +134,13 @@
                         <div class="@ChipLabPanelClasses.SectionActions">
                             @if (OnInvertMutes.HasDelegate)
                             {
-                                <StudioButton CustomClass="@ChipLabPanelClasses.SmallActionButton"
-                                              OnClick="@(() => OnInvertMutes.InvokeAsync())">
+                                <StudioButton CustomClass="@ChipLabPanelClasses.SmallActionButton" OnClick="@(() => OnInvertMutes.InvokeAsync())">
                                     @Strings.ChipLabInvertMutes
                                 </StudioButton>
                             }
                             @if (OnResetMutes.HasDelegate)
                             {
-                                <StudioButton CustomClass="@ChipLabPanelClasses.SmallActionButton"
-                                              OnClick="@(() => OnResetMutes.InvokeAsync())">
+                                <StudioButton CustomClass="@ChipLabPanelClasses.SmallActionButton" OnClick="@(() => OnResetMutes.InvokeAsync())">
                                     @Strings.ChipLabResetMutes
                                 </StudioButton>
                             }
@@ -190,7 +162,6 @@
                             string rowClass = $"{ChipLabPanelClasses.MixerRow} {(ch.Muted ? ChipLabPanelClasses.MixerRowMuted : string.Empty)} {(ch.Soloed ? ChipLabPanelClasses.MixerRowSoloed : string.Empty)}";
                             string leftPct = FormatPercent(ch.VuLeft);
                             string rightPct = FormatPercent(ch.VuRight);
-
                             <div class="@rowClass">
                                 <span class="@ChipLabPanelClasses.MixerIndex">@($"{ch.Index + 1:00}")</span>
                                 <div class="@ChipLabPanelClasses.MixerNameCol">
@@ -203,22 +174,14 @@
                                 <span class="@ChipLabPanelClasses.MixerNote">@(!string.IsNullOrWhiteSpace(ch.ActiveNoteText) ? ch.ActiveNoteText : "---")</span>
                                 <span class="@ChipLabPanelClasses.MixerFreq">@(ch.FrequencyHz > 0.1f ? $"{ch.FrequencyHz.ToString("0.0", CultureInfo.InvariantCulture)} Hz" : string.Empty)</span>
                                 <div class="@ChipLabPanelClasses.MixerVuPair">
-                                    <div class="@ChipLabPanelClasses.MixerVuTrack">
-                                        <div class="@ChipLabPanelClasses.MixerVuFill" style="@($"width:{leftPct};")"></div>
-                                    </div>
-                                    <div class="@ChipLabPanelClasses.MixerVuTrack">
-                                        <div class="@ChipLabPanelClasses.MixerVuFill" style="@($"width:{rightPct};")"></div>
-                                    </div>
+                                    <div class="@ChipLabPanelClasses.MixerVuTrack"><div class="@ChipLabPanelClasses.MixerVuFill" style="@($"width:{leftPct};")"></div></div>
+                                    <div class="@ChipLabPanelClasses.MixerVuTrack"><div class="@ChipLabPanelClasses.MixerVuFill" style="@($"width:{rightPct};")"></div></div>
                                 </div>
                                 <div class="@ChipLabPanelClasses.SectionActions">
                                     <StudioButton CustomClass="@($"{ChipLabPanelClasses.MixerButton} {(ch.Muted ? ChipLabPanelClasses.MixerButtonMuteOn : string.Empty)}")"
-                                                  OnClick="@(() => OnChannelMuteChanged.InvokeAsync((chIdx, nextMuted)))">
-                                        @Strings.ChipLabMuteShort
-                                    </StudioButton>
+                                                  OnClick="@(() => OnChannelMuteChanged.InvokeAsync((chIdx, nextMuted)))">@Strings.ChipLabMuteShort</StudioButton>
                                     <StudioButton CustomClass="@($"{ChipLabPanelClasses.MixerButton} {(ch.Soloed ? ChipLabPanelClasses.MixerButtonSoloOn : string.Empty)}")"
-                                                  OnClick="@(() => OnChannelSoloToggled.InvokeAsync(chIdx))">
-                                        @Strings.ChipLabSoloShort
-                                    </StudioButton>
+                                                  OnClick="@(() => OnChannelSoloToggled.InvokeAsync(chIdx))">@Strings.ChipLabSoloShort</StudioButton>
                                 </div>
                             </div>
                         }
@@ -231,11 +194,31 @@
                     <span class="@ChipLabPanelClasses.SectionTitle">@Strings.ChipLabHardwareTimeMachineTitle</span>
                 </div>
 
-                @if (!hasHardwareOptions)
+                @if (hasHardwarePresets)
+                {
+                    <div class="@ChipLabPanelClasses.EraPresetBar">
+                        <span class="@ChipLabPanelClasses.EraPresetLabel">@Strings.ChipLabEraPresetsTitle</span>
+                        <div class="@ChipLabPanelClasses.EraPresetPills">
+                            @foreach (HardwarePresetSpec preset in HardwarePresets!)
+                            {
+                                string presetId = preset.Id;
+                                bool presetActive = IsPresetActive(preset, HardwareOptions);
+                                string pillClass = $"{ChipLabPanelClasses.EraPresetButton} {(presetActive ? ChipLabPanelClasses.EraPresetButtonActive : string.Empty)}".Trim();
+                                <CoreTooltip @key="presetId" Text="@preset.Description" Flat="true" IsActive="@(!string.IsNullOrWhiteSpace(preset.Description))">
+                                    <StudioButton CustomClass="@pillClass" OnClick="@(() => OnHardwarePresetApplied.InvokeAsync(presetId))">
+                                        @preset.Label
+                                    </StudioButton>
+                                </CoreTooltip>
+                            }
+                        </div>
+                    </div>
+                }
+
+                @if (!hasHardwareOptions && !hasHardwarePresets)
                 {
                     <div class="@ChipLabPanelClasses.EmptyHint">@Strings.ChipLabNoHardwareOptionsHint</div>
                 }
-                else
+                else if (hasHardwareOptions)
                 {
                     <div class="@ChipLabPanelClasses.HardwareGroups">
                         @foreach ((string groupName, List<HardwareOptionSpec> groupSpecs) in GroupHardwareOptions(HardwareOptions!, Strings.ChipLabHardwareTimeMachineTitle))
@@ -258,7 +241,6 @@
                                             {
                                                 <span class="@ChipLabPanelClasses.HardwareLabel">@spec.Label</span>
                                             }
-
                                             @if (spec.RequiresRestart)
                                             {
                                                 <CoreTooltip Text="@Strings.ChipLabRestartHint" Flat="true">
@@ -266,7 +248,6 @@
                                                 </CoreTooltip>
                                             }
                                         </div>
-
                                         <div class="@ChipLabPanelClasses.HardwareControlCol">
                                             @switch (spec.Kind)
                                             {
@@ -275,7 +256,6 @@
                                                                   CheckedChanged="@(next => OnHardwareOptionChanged.InvokeAsync((specId, next ? "true" : "false")))"
                                                                   data-tooltip="@tooltipText" />
                                                     break;
-
                                                 case HardwareOptionKind.Choice when spec.Choices.Count <= MaxChoicePills:
                                                     <div class="@ChipLabPanelClasses.ChoicePills">
                                                         @foreach (HardwareOptionChoice choice in spec.Choices)
@@ -290,10 +270,8 @@
                                                         }
                                                     </div>
                                                     break;
-
                                                 case HardwareOptionKind.Choice:
-                                                    <CoreSelect class="@ChipLabPanelClasses.HardwareSelect"
-                                                                Value="@spec.CurrentValue"
+                                                    <CoreSelect class="@ChipLabPanelClasses.HardwareSelect" Value="@spec.CurrentValue"
                                                                 ValueChanged="@(next => OnHardwareOptionChanged.InvokeAsync((specId, next ?? string.Empty)))"
                                                                 data-tooltip="@tooltipText">
                                                         @foreach (HardwareOptionChoice choice in spec.Choices)
@@ -302,27 +280,21 @@
                                                         }
                                                     </CoreSelect>
                                                     break;
-
                                                 case HardwareOptionKind.Range:
+                                                    string minStr = spec.Min.ToString(CultureInfo.InvariantCulture);
+                                                    string maxStr = spec.Max.ToString(CultureInfo.InvariantCulture);
+                                                    string stepStr = (spec.Step > 0 ? spec.Step : 1.0).ToString(CultureInfo.InvariantCulture);
                                                     <div class="@ChipLabPanelClasses.RangeRow">
                                                         @if (spec.RequiresRestart)
                                                         {
-                                                            <CoreSlider CustomClass="@CoreSliderClasses.Flex"
-                                                                        Min="@spec.Min.ToString(CultureInfo.InvariantCulture)"
-                                                                        Max="@spec.Max.ToString(CultureInfo.InvariantCulture)"
-                                                                        Step="@((spec.Step > 0 ? spec.Step : 1.0).ToString(CultureInfo.InvariantCulture))"
-                                                                        Value="@spec.CurrentValue"
-                                                                        data-tooltip="@tooltipText"
+                                                            <CoreSlider CustomClass="@CoreSliderClasses.Flex" Min="@minStr" Max="@maxStr" Step="@stepStr"
+                                                                        Value="@spec.CurrentValue" data-tooltip="@tooltipText"
                                                                         OnChange="@(e => HandleRangeOptionChangedAsync(specId, e))" />
                                                         }
                                                         else
                                                         {
-                                                            <CoreSlider CustomClass="@CoreSliderClasses.Flex"
-                                                                        Min="@spec.Min.ToString(CultureInfo.InvariantCulture)"
-                                                                        Max="@spec.Max.ToString(CultureInfo.InvariantCulture)"
-                                                                        Step="@((spec.Step > 0 ? spec.Step : 1.0).ToString(CultureInfo.InvariantCulture))"
-                                                                        Value="@spec.CurrentValue"
-                                                                        data-tooltip="@tooltipText"
+                                                            <CoreSlider CustomClass="@CoreSliderClasses.Flex" Min="@minStr" Max="@maxStr" Step="@stepStr"
+                                                                        Value="@spec.CurrentValue" data-tooltip="@tooltipText"
                                                                         OnInput="@(e => HandleRangeOptionChangedAsync(specId, e))" />
                                                         }
                                                         <span class="@ChipLabPanelClasses.RangeReadout">@FormatRangeReadout(spec.CurrentValue, spec.Unit)</span>
@@ -343,479 +315,104 @@
 
 @code {
     const int MaxChoicePills = 5;
-    const double WaveSvgWidth = 256.0;
-    const double WaveSvgHeight = 76.0;
-    const double MelSvgWidth = 240.0;
-    const double MelSvgHeight = 54.0;
-    const double FormantSvgWidth = 260.0;
-    const double FormantSvgHeight = 72.0;
-    const double FilterSvgWidth = 240.0;
-    const double FilterSvgHeight = 60.0;
 
     LabViewMode viewMode = LabViewMode.Split;
+    StudioMathCanvas? _fallbackCanvas;
 
     /// <summary>Display title of the active track shown in the Chip Lab header.</summary>
     [Parameter] public string TrackTitle { get; set; } = string.Empty;
-
     /// <summary>Canonical format key identifying the active audio format.</summary>
     [Parameter] public string FormatKey { get; set; } = string.Empty;
-
     /// <summary>Self-describing hardware emulation controls exposed by <see cref="IChipHardwareOptions"/>.</summary>
     [Parameter] public IReadOnlyList<HardwareOptionSpec>? HardwareOptions { get; set; }
-
+    /// <summary>Optional one-click era or acoustic hardware presets exposed by <see cref="IChipHardwareOptions.GetHardwarePresets"/>.</summary>
+    [Parameter] public IReadOnlyList<HardwarePresetSpec>? HardwarePresets { get; set; }
     /// <summary>Live hardware sound channels exposed by <see cref="IChipChannelStream"/>.</summary>
     [Parameter] public IReadOnlyList<ChipChannelInfo>? Channels { get; set; }
-
     /// <summary>Current number of simultaneous hardware or NNA polyphonic voices.</summary>
     [Parameter] public int ActiveVoiceCount { get; set; }
-
     /// <summary>Live tabular and visual block telemetry snapshot from <see cref="IMathWaveTelemetry"/>.</summary>
     [Parameter] public MathWaveTelemetrySnapshot? Telemetry { get; set; }
-
-    /// <summary>Optional external canvas slot hosting <see cref="CoreCanvas"/> for PhaseAttractor, PolarWave, or Corrscope rendering.</summary>
+    /// <summary>Optional external canvas slot; when omitted, <see cref="StudioMathCanvas"/> renders automatically.</summary>
     [Parameter] public RenderFragment? CanvasSlot { get; set; }
-
+    /// <summary>DOM identifier used by the built-in fallback <see cref="StudioMathCanvas"/> when <see cref="CanvasSlot"/> is null.</summary>
+    [Parameter] public string CanvasId { get; set; } = "chiplab-canvas";
+    /// <summary>Active math visualizer mode for the built-in fallback <see cref="StudioMathCanvas"/>.</summary>
+    [Parameter] public string CanvasMode { get; set; } = StudioMathCanvas.ModePhaseAttractor;
+    /// <summary>Active phase-attractor variant for the built-in fallback <see cref="StudioMathCanvas"/>.</summary>
+    [Parameter] public string CanvasPhaseVariant { get; set; } = StudioMathCanvas.VariantDelay;
+    /// <summary>Optional JS theme token payload forwarded to the built-in fallback <see cref="StudioMathCanvas"/>.</summary>
+    [Parameter] public object? CanvasThemeConfig { get; set; }
+    /// <summary>Indicates whether the current audio output is stereo for the built-in <see cref="StudioMathCanvas"/> geometry cues.</summary>
+    [Parameter] public bool IsStereo { get; set; } = true;
     /// <summary>Invoked when the user changes a hardware option value.</summary>
     [Parameter] public EventCallback<(string OptionId, string Value)> OnHardwareOptionChanged { get; set; }
-
+    /// <summary>Invoked when the user selects a one-click era A/B hardware preset.</summary>
+    [Parameter] public EventCallback<string> OnHardwarePresetApplied { get; set; }
     /// <summary>Invoked when the user toggles a channel mute button.</summary>
     [Parameter] public EventCallback<(int ChannelIndex, bool Muted)> OnChannelMuteChanged { get; set; }
-
     /// <summary>Invoked when the user toggles a channel solo button.</summary>
     [Parameter] public EventCallback<int> OnChannelSoloToggled { get; set; }
-
     /// <summary>Invoked when the user clicks the Invert Mutes toolbar button.</summary>
     [Parameter] public EventCallback OnInvertMutes { get; set; }
-
     /// <summary>Invoked when the user clicks the Reset Mutes toolbar button.</summary>
     [Parameter] public EventCallback OnResetMutes { get; set; }
-
     /// <summary>Invoked when the user requests switching to the companion Format &amp; Culture panel.</summary>
     [Parameter] public EventCallback OnOpenCulture { get; set; }
+    /// <summary>Invoked when the user changes mode on the built-in fallback <see cref="StudioMathCanvas"/>.</summary>
+    [Parameter] public EventCallback<string> OnCanvasModeChanged { get; set; }
+    /// <summary>Invoked when the user changes phase projection variant on the built-in fallback <see cref="StudioMathCanvas"/>.</summary>
+    [Parameter] public EventCallback<string> OnCanvasPhaseVariantChanged { get; set; }
+    /// <summary>Invoked when the user clicks or right-clicks a Corrscope channel lane on the built-in fallback <see cref="StudioMathCanvas"/>.</summary>
+    [Parameter] public EventCallback<CoreCanvas.CanvasChannelAction> OnCanvasChannelAction { get; set; }
+
+    /// <summary>Reference to the built-in fallback <see cref="StudioMathCanvas"/> when <see cref="CanvasSlot"/> is null.</summary>
+    public StudioMathCanvas? MathCanvas => _fallbackCanvas;
 
     /// <summary>Three-way workspace layout mode for the Chip &amp; Math Wave Lab.</summary>
-    enum LabViewMode
-    {
-        Visual = 0,
-        Table = 1,
-        Split = 2
-    }
+    enum LabViewMode { Visual = 0, Table = 1, Split = 2 }
 
     RenderFragment RenderViewModeButton(LabViewMode mode, string label) => @<StudioButton
         CustomClass="@($"{ChipLabPanelClasses.ViewButton} {(viewMode == mode ? ChipLabPanelClasses.ViewButtonActive : string.Empty)}")"
-        OnClick="@(() => viewMode = mode)">
-        @label
-    </StudioButton>;
-
-    RenderFragment RenderWavetableBlock(WavetableVisualBlock wav, string gridColor, string strokeColor, string fillColor)
-    {
-        (string linePoints, string areaPoints) = BuildWavetableSvgPoints(wav.Samples);
-        bool showPwm = ShouldShowPwmBadge(wav.WaveformLabel, wav.PwmDuty);
-        int pwmPercent = (int)Math.Round(Math.Clamp(wav.PwmDuty, 0f, 1f) * 100f);
-        string? filterBadge = FormatWaveFilterPos(wav.FilterPos);
-
-        return @<div class="@ChipLabPanelClasses.VisualBlock">
-            <div class="@ChipLabPanelClasses.BlockHeader">
-                <span class="@ChipLabPanelClasses.BlockTitle">@(!string.IsNullOrWhiteSpace(wav.Title) ? wav.Title : Strings.ChipLabWavetableTitle)</span>
-                <div class="@ChipLabPanelClasses.BadgeRow">
-                    @if (!string.IsNullOrWhiteSpace(wav.WaveformLabel))
-                    {
-                        <span class="@ChipLabPanelClasses.BadgeCyan">@wav.WaveformLabel</span>
-                    }
-                    @if (showPwm)
-                    {
-                        <span class="@ChipLabPanelClasses.BadgeAmber">@($"PWM {pwmPercent}%")</span>
-                    }
-                    @if (!string.IsNullOrEmpty(filterBadge))
-                    {
-                        <span class="@ChipLabPanelClasses.BadgeDim">@filterBadge</span>
-                    }
-                    @if (wav.RingModActive)
-                    {
-                        <span class="@($"{ChipLabPanelClasses.BadgeMagenta} {ChipLabPanelClasses.BadgeGlow}")">RING</span>
-                    }
-                </div>
-            </div>
-
-            <svg class="@ChipLabPanelClasses.SvgFrame" viewBox="0 0 256 76" preserveAspectRatio="none">
-                <line x1="0" y1="38" x2="256" y2="38" stroke="@gridColor" stroke-width="1" stroke-dasharray="3 3" />
-                <polygon points="@areaPoints" fill="@fillColor" />
-                <polyline points="@linePoints" fill="none" stroke="@strokeColor" stroke-width="1.8" stroke-linejoin="round" />
-            </svg>
-
-            @if (wav.PListRows.Count > 0)
-            {
-                <CoreScrollContainer CustomClass="@ChipLabPanelClasses.PListScroll">
-                    @for (int i = 0; i < wav.PListRows.Count; i++)
-                    {
-                        bool isCursor = i == wav.PListCursor;
-                        <div class="@($"{ChipLabPanelClasses.PListRow} {(isCursor ? ChipLabPanelClasses.PListRowActive : string.Empty)}")">@wav.PListRows[i]</div>
-                    }
-                </CoreScrollContainer>
-            }
-        </div>;
-    }
-
-    RenderFragment RenderBitstreamBlock(BitstreamVisualBlock bit, string gridColor, string magentaColor, string cyanColor)
-    {
-        int totalBits = Math.Max(0, bit.FrameBits);
-        string voicingClass = ResolveVoicingBadgeClass(bit.VoicingState);
-
-        return @<div class="@($"{ChipLabPanelClasses.VisualBlock} {ChipLabPanelClasses.VisualBlockWide}")">
-            <div class="@ChipLabPanelClasses.BlockHeader">
-                <span class="@ChipLabPanelClasses.BlockTitle">@(!string.IsNullOrWhiteSpace(bit.Title) ? bit.Title : Strings.ChipLabBitstreamTitle)</span>
-                <div class="@ChipLabPanelClasses.BadgeRow">
-                    @if (!string.IsNullOrWhiteSpace(bit.ModeName))
-                    {
-                        <span class="@ChipLabPanelClasses.BadgeCyan">@bit.ModeName</span>
-                    }
-                    <span class="@ChipLabPanelClasses.BadgeDim">@string.Format(Strings.ChipLabBitrateFormat, bit.BitrateBps, bit.FrameBits)</span>
-                    <span class="@ChipLabPanelClasses.BadgeAmber">@($"F0 {bit.FundamentalHz.ToString("0.0", CultureInfo.InvariantCulture)} Hz")</span>
-                    <span class="@voicingClass">@bit.VoicingState</span>
-                    <span class="@ChipLabPanelClasses.BadgeEmerald">@($"{bit.EnergyDb.ToString("0.0", CultureInfo.InvariantCulture)} dB")</span>
-                </div>
-            </div>
-
-            @if (bit.Segments.Count > 0)
-            {
-                <div class="@ChipLabPanelClasses.BitLegend">
-                    @foreach (BitSegment seg in bit.Segments)
-                    {
-                        <span class="@ChipLabPanelClasses.BitLegendItem">
-                            <span class="@ChipLabPanelClasses.BitLegendDot" style="@($"background:{ResolveBitRoleColor(seg.Role)};")"></span>
-                            <span>@($"{seg.Label} ({seg.BitCount}b)")</span>
-                        </span>
-                    }
-                </div>
-            }
-
-            @if (totalBits > 0)
-            {
-                <div class="@ChipLabPanelClasses.BitGrid">
-                    @for (int i = 0; i < totalBits; i++)
-                    {
-                        int bitValue = ReadFrameBit(bit.RawFrameBytes, i);
-                        BitSegment? seg = FindBitSegment(bit.Segments, i);
-                        BitSegmentRole role = seg?.Role ?? BitSegmentRole.Spare;
-                        string cellClass = $"{ChipLabPanelClasses.BitCell} {ResolveBitRoleClass(role)} {(bitValue == 1 ? ChipLabPanelClasses.BitCellOne : ChipLabPanelClasses.BitCellZero)}";
-                        string tip = seg.HasValue ? $"{seg.Value.Label} · bit {i}" : $"bit {i}";
-                        <CoreTooltip Text="@tip" Flat="true">
-                            <span class="@cellClass">@bitValue</span>
-                        </CoreTooltip>
-                    }
-                </div>
-            }
-
-            @if (bit.FormantHz.Count > 0)
-            {
-                <div class="@ChipLabPanelClasses.BadgeRow">
-                    @for (int i = 0; i < bit.FormantHz.Count; i++)
-                    {
-                        <span class="@ChipLabPanelClasses.BadgeMagenta">@($"LSP{i + 1} {bit.FormantHz[i].ToString("0", CultureInfo.InvariantCulture)} Hz")</span>
-                    }
-                </div>
-            }
-
-            @if (bit.MelEnvelopeDb.Count > 0)
-            {
-                int barCount = bit.MelEnvelopeDb.Count;
-                double slotWidth = MelSvgWidth / barCount;
-                double barWidth = Math.Max(2.0, slotWidth - 2.0);
-                <svg class="@ChipLabPanelClasses.SvgFrame" viewBox="0 0 240 54" preserveAspectRatio="none">
-                    <line x1="0" y1="53" x2="240" y2="53" stroke="@gridColor" stroke-width="1" />
-                    @for (int i = 0; i < barCount; i++)
-                    {
-                        double norm = NormalizeDb(bit.MelEnvelopeDb[i]);
-                        double h = Math.Max(2.0, norm * (MelSvgHeight - 6.0));
-                        double x = (i * slotWidth) + 1.0;
-                        double y = MelSvgHeight - h - 1.0;
-                        string fill = i % 2 == 0 ? magentaColor : cyanColor;
-                        <rect x="@Fmt(x)" y="@Fmt(y)" width="@Fmt(barWidth)" height="@Fmt(h)" rx="1" fill="@fill" />
-                    }
-                </svg>
-            }
-        </div>;
-    }
-
-    RenderFragment RenderPianoRollBlock(PianoRoll128VisualBlock piano, string guideColor, string cyanColor, string emeraldColor, string amberColor)
-    {
-        string[] palette = [cyanColor, emeraldColor, amberColor];
-        return @<div class="@($"{ChipLabPanelClasses.VisualBlock} {ChipLabPanelClasses.VisualBlockWide}")">
-            <div class="@ChipLabPanelClasses.BlockHeader">
-                <span class="@ChipLabPanelClasses.BlockTitle">@(!string.IsNullOrWhiteSpace(piano.Title) ? piano.Title : Strings.ChipLabPianoRollTitle)</span>
-                <span class="@ChipLabPanelClasses.BadgeCyan">@piano.Channels.Count</span>
-            </div>
-
-            <div class="@ChipLabPanelClasses.PianoList">
-                @foreach (PianoRollChannelRow row in piano.Channels)
-                {
-                    double bendPct = Math.Clamp(((row.PitchBend + 1f) * 0.5f) * 100f, 4f, 96f);
-                    string keyColor = palette[Math.Abs(row.Channel) % palette.Length];
-                    string channelTitle = string.IsNullOrWhiteSpace(row.ProgramName) ? row.Name : row.ProgramName;
-
-                    <div class="@ChipLabPanelClasses.PianoRow">
-                        <div class="@ChipLabPanelClasses.PianoMeta">
-                            <span class="@ChipLabPanelClasses.PianoChannelId">@($"CH{row.Channel + 1:00}")</span>
-                            <CoreTooltip Text="@channelTitle" Flat="true">
-                                <span class="@ChipLabPanelClasses.PianoProgram">@channelTitle</span>
-                            </CoreTooltip>
-                        </div>
-
-                        <CoreTooltip Text="@($"PB {row.PitchBend.ToString("+0.00;-0.00;0.00", CultureInfo.InvariantCulture)}")" Flat="true">
-                            <div class="@ChipLabPanelClasses.PianoBendTrack">
-                                <div class="@ChipLabPanelClasses.PianoBendThumb" style="@($"left:{Fmt(bendPct)}%;")"></div>
-                            </div>
-                        </CoreTooltip>
-
-                        <svg class="@ChipLabPanelClasses.PianoKeysSvg" viewBox="0 0 256 12" preserveAspectRatio="none">
-                            @for (int oct = 12; oct < 128; oct += 12)
-                            {
-                                <line x1="@(oct * 2)" y1="0" x2="@(oct * 2)" y2="12" stroke="@guideColor" stroke-width="0.6" />
-                            }
-                            @for (int note = 0; note < 64; note++)
-                            {
-                                if (((row.ActiveNotesLow >> note) & 1UL) != 0UL)
-                                {
-                                    <rect x="@(note * 2)" y="1" width="2.2" height="10" rx="0.6" fill="@keyColor" />
-                                }
-                            }
-                            @for (int note = 0; note < 64; note++)
-                            {
-                                if (((row.ActiveNotesHigh >> note) & 1UL) != 0UL)
-                                {
-                                    <rect x="@((note + 64) * 2)" y="1" width="2.2" height="10" rx="0.6" fill="@keyColor" />
-                                }
-                            }
-                        </svg>
-                    </div>
-                }
-            </div>
-        </div>;
-    }
-
-    RenderFragment RenderFormantBlock(FormantResonatorVisualBlock formant, string gridColor, string strokeColor, string fillColor, string labelColor)
-    {
-        (string past, string current, string upcoming) = SplitKaraokeText(formant.FullText, formant.TextCursor, formant.CurrentSyllable);
-        float maxFreq = ResolveMaxFormantFrequency(formant.Bands);
-        (string curvePoints, string areaPoints) = BuildFormantCurveSvg(formant.Bands, maxFreq);
-
-        return @<div class="@ChipLabPanelClasses.VisualBlock">
-            <div class="@ChipLabPanelClasses.BlockHeader">
-                <span class="@ChipLabPanelClasses.BlockTitle">@(!string.IsNullOrWhiteSpace(formant.Title) ? formant.Title : Strings.ChipLabFormantTitle)</span>
-                <div class="@ChipLabPanelClasses.BadgeRow">
-                    <span class="@(formant.Active ? ChipLabPanelClasses.BadgeEmerald : ChipLabPanelClasses.BadgeDim)">@(formant.Active ? "ACTIVE" : "IDLE")</span>
-                    @if (!string.IsNullOrWhiteSpace(formant.CurrentSyllable))
-                    {
-                        <span class="@ChipLabPanelClasses.BadgeCyan">@formant.CurrentSyllable</span>
-                    }
-                    <span class="@ChipLabPanelClasses.BadgeAmber">@($"P {formant.Pitch.ToString("0.0", CultureInfo.InvariantCulture)}")</span>
-                </div>
-            </div>
-
-            @if (!string.IsNullOrWhiteSpace(formant.FullText))
-            {
-                <div class="@ChipLabPanelClasses.KaraokeBox">
-                    <span class="@ChipLabPanelClasses.KaraokePast">@past</span><span class="@ChipLabPanelClasses.KaraokeCurrent">@current</span><span class="@ChipLabPanelClasses.KaraokeUpcoming">@upcoming</span>
-                </div>
-            }
-
-            <div class="@ChipLabPanelClasses.MeterGrid">
-                <div class="@ChipLabPanelClasses.MeterItem">
-                    <div class="@ChipLabPanelClasses.MeterLabelRow">
-                        <span>VOI</span>
-                        <span>@FormatPercent(formant.Voicing)</span>
-                    </div>
-                    <div class="@ChipLabPanelClasses.MeterTrack">
-                        <div class="@ChipLabPanelClasses.MeterFillCyan" style="@($"width:{FormatPercent(formant.Voicing)};")"></div>
-                    </div>
-                </div>
-                <div class="@ChipLabPanelClasses.MeterItem">
-                    <div class="@ChipLabPanelClasses.MeterLabelRow">
-                        <span>ASP</span>
-                        <span>@FormatPercent(formant.Aspiration)</span>
-                    </div>
-                    <div class="@ChipLabPanelClasses.MeterTrack">
-                        <div class="@ChipLabPanelClasses.MeterFillAmber" style="@($"width:{FormatPercent(formant.Aspiration)};")"></div>
-                    </div>
-                </div>
-                <div class="@ChipLabPanelClasses.MeterItem">
-                    <div class="@ChipLabPanelClasses.MeterLabelRow">
-                        <span>FRI</span>
-                        <span>@FormatPercent(formant.Frication)</span>
-                    </div>
-                    <div class="@ChipLabPanelClasses.MeterTrack">
-                        <div class="@ChipLabPanelClasses.MeterFillMagenta" style="@($"width:{FormatPercent(formant.Frication)};")"></div>
-                    </div>
-                </div>
-            </div>
-
-            @if (formant.Bands.Count > 0)
-            {
-                <svg class="@ChipLabPanelClasses.SvgFrame" viewBox="0 0 260 72" preserveAspectRatio="none">
-                    <line x1="0" y1="60" x2="260" y2="60" stroke="@gridColor" stroke-width="1" />
-                    <polygon points="@areaPoints" fill="@fillColor" />
-                    <polyline points="@curvePoints" fill="none" stroke="@strokeColor" stroke-width="1.8" />
-                    @foreach (FormantBand band in formant.Bands)
-                    {
-                        double x = Math.Clamp((band.FreqHz / maxFreq) * (FormantSvgWidth - 16.0) + 8.0, 8.0, FormantSvgWidth - 8.0);
-                        <line x1="@Fmt(x)" y1="10" x2="@Fmt(x)" y2="60" stroke="@gridColor" stroke-width="0.8" stroke-dasharray="2 2" />
-                        @RenderSvgText(x, 70.0, labelColor, band.Name)
-                    }
-                </svg>
-
-                <div class="@ChipLabPanelClasses.BadgeRow">
-                    @foreach (FormantBand band in formant.Bands)
-                    {
-                        <span class="@ChipLabPanelClasses.BadgeMagenta">@($"{band.Name} {band.FreqHz.ToString("0", CultureInfo.InvariantCulture)} Hz")</span>
-                    }
-                </div>
-            }
-        </div>;
-    }
-
-    RenderFragment RenderEnvelopeBlock(EnvelopeShapeVisualBlock env)
-    {
-        float levelNorm = Math.Clamp(env.EnvLevel / 15f, 0f, 1f);
-        return @<div class="@ChipLabPanelClasses.VisualBlock">
-            <div class="@ChipLabPanelClasses.BlockHeader">
-                <span class="@ChipLabPanelClasses.BlockTitle">@(!string.IsNullOrWhiteSpace(env.Title) ? env.Title : Strings.ChipLabEnvelopeTitle)</span>
-                <div class="@ChipLabPanelClasses.BadgeRow">
-                    <span class="@ChipLabPanelClasses.BadgeCyan">@($"#{env.ShapeIndex:X}")</span>
-                    <span class="@ChipLabPanelClasses.BadgeAmber">@($"{env.EnvFreqHz.ToString("0.0", CultureInfo.InvariantCulture)} Hz")</span>
-                </div>
-            </div>
-
-            <div class="@ChipLabPanelClasses.EnvelopeHero">
-                <div class="@ChipLabPanelClasses.EnvelopeGlyph">@(!string.IsNullOrWhiteSpace(env.ShapeGlyph) ? env.ShapeGlyph : "----")</div>
-                <div class="@ChipLabPanelClasses.EnvelopeStats">
-                    <div class="@ChipLabPanelClasses.MeterLabelRow">
-                        <span>LVL</span>
-                        <span>@env.EnvLevel</span>
-                    </div>
-                    <div class="@ChipLabPanelClasses.MeterTrack">
-                        <div class="@ChipLabPanelClasses.MeterFillEmerald" style="@($"width:{FormatPercent(levelNorm)};")"></div>
-                    </div>
-                </div>
-            </div>
-
-            @if (env.ActiveSpecialFxBadges.Count > 0)
-            {
-                <div class="@ChipLabPanelClasses.BadgeRow">
-                    @foreach (string fx in env.ActiveSpecialFxBadges)
-                    {
-                        <span class="@($"{ChipLabPanelClasses.BadgeAmber} {ChipLabPanelClasses.BadgeGlow}")">@fx</span>
-                    }
-                </div>
-            }
-        </div>;
-    }
-
-    RenderFragment RenderFmOperatorBlock(FmOperatorVisualBlock fm) => @<div class="@ChipLabPanelClasses.VisualBlock">
-        <div class="@ChipLabPanelClasses.BlockHeader">
-            <span class="@ChipLabPanelClasses.BlockTitle">@(!string.IsNullOrWhiteSpace(fm.Title) ? fm.Title : Strings.ChipLabFmOperatorsTitle)</span>
-            <div class="@ChipLabPanelClasses.BadgeRow">
-                <span class="@ChipLabPanelClasses.BadgeDim">@($"CH {fm.ChannelIndex + 1}")</span>
-                <span class="@(fm.IsFourOp ? ChipLabPanelClasses.BadgeMagenta : ChipLabPanelClasses.BadgeCyan)">@(fm.IsFourOp ? "4-OP" : "2-OP")</span>
-                @if (!string.IsNullOrWhiteSpace(fm.TopologyLabel))
-                {
-                    <span class="@ChipLabPanelClasses.BadgeAmber">@fm.TopologyLabel</span>
-                }
-            </div>
-        </div>
-
-        @if (!string.IsNullOrWhiteSpace(fm.EquationText))
-        {
-            <div class="@ChipLabPanelClasses.EquationBox">@fm.EquationText</div>
-        }
-
-        @if (fm.Operators.Count > 0)
-        {
-            <div class="@ChipLabPanelClasses.FmOpGrid">
-                @foreach (FmOpSlotSnapshot op in fm.Operators)
-                {
-                    string stageClass = ResolveAdsrStageClass(op.AdsrStage);
-                    <div class="@ChipLabPanelClasses.FmOpCard">
-                        <div class="@ChipLabPanelClasses.FmOpHeader">
-                            <span>@op.Role</span>
-                            <span class="@stageClass">@op.AdsrStage</span>
-                        </div>
-                        <div class="@ChipLabPanelClasses.FmOpMeta">@($"{op.WaveformName} · ×{op.Multiplier.ToString("0.#", CultureInfo.InvariantCulture)} · TL {op.TotalLevel}")</div>
-                        <div class="@ChipLabPanelClasses.MeterTrack">
-                            <div class="@ChipLabPanelClasses.MeterFillCyan" style="@($"width:{FormatPercent(op.EnvelopeAttenuation)};")"></div>
-                        </div>
-                    </div>
-                }
-            </div>
-        }
-    </div>;
-
-    RenderFragment RenderFilterResponseBlock(FilterResponseVisualBlock flt, string gridColor, string strokeColor, string fillColor, string cutoffColor)
-    {
-        (string curvePoints, string areaPoints, double cutoffX) = BuildFilterResponseSvg(flt.CutoffNormalized, flt.ResonanceNormalized, flt.FilterModeLabel);
-
-        return @<div class="@ChipLabPanelClasses.VisualBlock">
-            <div class="@ChipLabPanelClasses.BlockHeader">
-                <span class="@ChipLabPanelClasses.BlockTitle">@(!string.IsNullOrWhiteSpace(flt.Title) ? flt.Title : Strings.ChipLabFilterResponseTitle)</span>
-                <div class="@ChipLabPanelClasses.BadgeRow">
-                    @if (!string.IsNullOrWhiteSpace(flt.ChipLabel))
-                    {
-                        <span class="@ChipLabPanelClasses.BadgeCyan">@flt.ChipLabel</span>
-                    }
-                    @if (!string.IsNullOrWhiteSpace(flt.FilterModeLabel))
-                    {
-                        <span class="@ChipLabPanelClasses.BadgeAmber">@flt.FilterModeLabel</span>
-                    }
-                    @if (!string.IsNullOrWhiteSpace(flt.RoutedVoicesLabel))
-                    {
-                        <span class="@ChipLabPanelClasses.BadgeEmerald">@flt.RoutedVoicesLabel</span>
-                    }
-                </div>
-            </div>
-
-            <svg class="@ChipLabPanelClasses.SvgFrame" viewBox="0 0 240 60" preserveAspectRatio="none">
-                <line x1="0" y1="54" x2="240" y2="54" stroke="@gridColor" stroke-width="1" />
-                <line x1="@Fmt(cutoffX)" y1="4" x2="@Fmt(cutoffX)" y2="54" stroke="@cutoffColor" stroke-width="1" stroke-dasharray="3 2" />
-                <polygon points="@areaPoints" fill="@fillColor" />
-                <polyline points="@curvePoints" fill="none" stroke="@strokeColor" stroke-width="1.8" stroke-linejoin="round" />
-            </svg>
-
-            <div class="@ChipLabPanelClasses.MeterGrid">
-                <div class="@ChipLabPanelClasses.MeterItem">
-                    <div class="@ChipLabPanelClasses.MeterLabelRow">
-                        <span>CUTOFF</span>
-                        <span>@FormatPercent(flt.CutoffNormalized)</span>
-                    </div>
-                    <div class="@ChipLabPanelClasses.MeterTrack">
-                        <div class="@ChipLabPanelClasses.MeterFillCyan" style="@($"width:{FormatPercent(flt.CutoffNormalized)};")"></div>
-                    </div>
-                </div>
-                <div class="@ChipLabPanelClasses.MeterItem">
-                    <div class="@ChipLabPanelClasses.MeterLabelRow">
-                        <span>RES</span>
-                        <span>@FormatPercent(flt.ResonanceNormalized)</span>
-                    </div>
-                    <div class="@ChipLabPanelClasses.MeterTrack">
-                        <div class="@ChipLabPanelClasses.MeterFillAmber" style="@($"width:{FormatPercent(flt.ResonanceNormalized)};")"></div>
-                    </div>
-                </div>
-            </div>
-
-            @if (flt.Details.Count > 0)
-            {
-                <div class="@ChipLabPanelClasses.BadgeRow">
-                    @foreach (string detail in flt.Details)
-                    {
-                        <span class="@ChipLabPanelClasses.BadgeDim">@detail</span>
-                    }
-                </div>
-            }
-        </div>;
-    }
+        OnClick="@(() => viewMode = mode)">@label</StudioButton>;
 
     Task HandleRangeOptionChangedAsync(string optionId, ChangeEventArgs args)
+        => args.Value?.ToString() is { } value ? OnHardwareOptionChanged.InvokeAsync((optionId, value)) : Task.CompletedTask;
+
+    async Task HandleFallbackCanvasModeChangedAsync(string modeId)
     {
-        string? value = args.Value?.ToString();
-        return value is null ? Task.CompletedTask : OnHardwareOptionChanged.InvokeAsync((optionId, value));
+        CanvasMode = modeId;
+        if (OnCanvasModeChanged.HasDelegate)
+            await OnCanvasModeChanged.InvokeAsync(modeId);
+    }
+
+    async Task HandleFallbackCanvasPhaseVariantChangedAsync(string variantId)
+    {
+        CanvasPhaseVariant = variantId;
+        if (OnCanvasPhaseVariantChanged.HasDelegate)
+            await OnCanvasPhaseVariantChanged.InvokeAsync(variantId);
+    }
+
+    /// <summary>Returns true when every option value declared by <paramref name="preset"/> matches the active <paramref name="options"/>.</summary>
+    static bool IsPresetActive(HardwarePresetSpec preset, IReadOnlyList<HardwareOptionSpec>? options)
+    {
+        if (options is null || options.Count == 0 || preset.Values is null || preset.Values.Count == 0)
+            return false;
+
+        foreach (KeyValuePair<string, string> pair in preset.Values)
+        {
+            bool matched = false;
+            for (int i = 0; i < options.Count; i++)
+            {
+                if (!string.Equals(options[i].Id, pair.Key, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                matched = string.Equals(options[i].CurrentValue, pair.Value, StringComparison.OrdinalIgnoreCase);
+                break;
+            }
+            if (!matched)
+                return false;
+        }
+        return true;
     }
 
     /// <summary>Groups hardware option specifications by their <see cref="HardwareOptionSpec.Group"/> preserving encounter order.</summary>
@@ -823,7 +420,6 @@
     {
         List<(string GroupName, List<HardwareOptionSpec> Specs)> ordered = [];
         Dictionary<string, List<HardwareOptionSpec>> lookup = new(StringComparer.OrdinalIgnoreCase);
-
         foreach (HardwareOptionSpec spec in options)
         {
             string key = string.IsNullOrWhiteSpace(spec.Group) ? defaultGroup : spec.Group.Trim();
@@ -835,7 +431,6 @@
             }
             bucket.Add(spec);
         }
-
         return ordered;
     }
 
@@ -843,9 +438,7 @@
     static string BuildOptionTooltip(HardwareOptionSpec spec)
     {
         string hint = spec.RequiresRestart ? Strings.ChipLabRestartHint : Strings.ChipLabApplyHint;
-        if (string.IsNullOrWhiteSpace(spec.Description))
-            return hint;
-        return $"{spec.Description} ({hint})";
+        return string.IsNullOrWhiteSpace(spec.Description) ? hint : $"{spec.Description} ({hint})";
     }
 
     /// <summary>Parses an invariant string option value into a boolean toggle state.</summary>
@@ -863,284 +456,5 @@
     {
         float clamped = float.IsFinite(normalized) ? Math.Clamp(normalized, 0f, 1f) : 0f;
         return $"{(clamped * 100f).ToString("0.#", CultureInfo.InvariantCulture)}%";
-    }
-
-    /// <summary>Formats an SVG coordinate value using invariant culture.</summary>
-    static string Fmt(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
-
-    /// <summary>Emits a typed SVG <c>&lt;text&gt;</c> element without conflicting with Razor's pseudo-tag syntax.</summary>
-    static RenderFragment RenderSvgText(double x, double y, string fill, string label) => builder =>
-    {
-        builder.OpenElement(0, "text");
-        builder.AddAttribute(1, "x", Fmt(x));
-        builder.AddAttribute(2, "y", Fmt(y));
-        builder.AddAttribute(3, "fill", fill);
-        builder.AddAttribute(4, "font-size", "8");
-        builder.AddAttribute(5, "text-anchor", "middle");
-        builder.AddContent(6, label);
-        builder.CloseElement();
-    };
-
-    /// <summary>Builds SVG polyline and filled area coordinates for a dynamic 4..128-byte signed wavetable.</summary>
-    static (string LinePoints, string AreaPoints) BuildWavetableSvgPoints(sbyte[]? samples)
-    {
-        double midY = WaveSvgHeight * 0.5;
-        if (samples is null || samples.Length == 0)
-        {
-            string flat = $"2,{Fmt(midY)} 254,{Fmt(midY)}";
-            return (flat, flat);
-        }
-
-        int count = samples.Length;
-        double spanX = WaveSvgWidth - 4.0;
-        double ampY = (WaveSvgHeight * 0.5) - 6.0;
-        StringBuilder line = new(count * 12);
-
-        for (int i = 0; i < count; i++)
-        {
-            double x = count == 1 ? WaveSvgWidth * 0.5 : 2.0 + ((i * spanX) / (count - 1));
-            double y = midY - ((samples[i] / 128.0) * ampY);
-            if (i > 0) line.Append(' ');
-            line.Append(Fmt(x)).Append(',').Append(Fmt(y));
-        }
-
-        string lineText = line.ToString();
-        string areaText = $"2,{Fmt(midY)} {lineText} {Fmt(WaveSvgWidth - 2.0)},{Fmt(midY)}";
-        return (lineText, areaText);
-    }
-
-    /// <summary>Reads a single MSB-first bit from a raw vocoder frame byte array.</summary>
-    static int ReadFrameBit(byte[]? rawFrameBytes, int bitIndex)
-    {
-        if (rawFrameBytes is null || bitIndex < 0)
-            return 0;
-        int byteIdx = bitIndex >> 3;
-        if (byteIdx >= rawFrameBytes.Length)
-            return 0;
-        int shift = 7 - (bitIndex & 7);
-        return (rawFrameBytes[byteIdx] >> shift) & 1;
-    }
-
-    /// <summary>Finds the bit segment descriptor covering <paramref name="bitIndex"/>, if any.</summary>
-    static BitSegment? FindBitSegment(IReadOnlyList<BitSegment> segments, int bitIndex)
-    {
-        for (int i = 0; i < segments.Count; i++)
-        {
-            BitSegment seg = segments[i];
-            if (bitIndex >= seg.StartBit && bitIndex < seg.StartBit + seg.BitCount)
-                return seg;
-        }
-        return null;
-    }
-
-    /// <summary>Maps a <see cref="BitSegmentRole"/> to its corresponding CSS color class.</summary>
-    static string ResolveBitRoleClass(BitSegmentRole role) => role switch
-    {
-        BitSegmentRole.Voicing => ChipLabPanelClasses.BitRoleVoicing,
-        BitSegmentRole.Pitch => ChipLabPanelClasses.BitRolePitch,
-        BitSegmentRole.Energy => ChipLabPanelClasses.BitRoleEnergy,
-        BitSegmentRole.Formant => ChipLabPanelClasses.BitRoleFormant,
-        _ => ChipLabPanelClasses.BitRoleSpare
-    };
-
-    /// <summary>Maps a <see cref="BitSegmentRole"/> to its live theme hex color string for legend swatches.</summary>
-    static string ResolveBitRoleColor(BitSegmentRole role) => role switch
-    {
-        BitSegmentRole.Voicing => AppColors.TelemetryCyan.ToRgbaHex(true),
-        BitSegmentRole.Pitch => AppColors.TelemetryAmber.ToRgbaHex(true),
-        BitSegmentRole.Energy => AppColors.TelemetryEmerald.ToRgbaHex(true),
-        BitSegmentRole.Formant => AppColors.TelemetryMagenta.ToRgbaHex(true),
-        _ => AppColors.TelemetryDim.ToRgbaHex(true)
-    };
-
-    /// <summary>Maps vocoder voicing state text to a semantic telemetry badge class.</summary>
-    static string ResolveVoicingBadgeClass(string? voicingState)
-    {
-        if (string.IsNullOrWhiteSpace(voicingState))
-            return ChipLabPanelClasses.BadgeDim;
-        if (voicingState.Contains("plosive", StringComparison.OrdinalIgnoreCase))
-            return $"{ChipLabPanelClasses.BadgeAmber} {ChipLabPanelClasses.BadgeGlow}";
-        if (voicingState.Contains("unvoiced", StringComparison.OrdinalIgnoreCase))
-            return ChipLabPanelClasses.BadgeDim;
-        return ChipLabPanelClasses.BadgeCyan;
-    }
-
-    /// <summary>Normalizes a Mel spectral envelope value in decibels to <c>0..1</c> for SVG bar heights.</summary>
-    static double NormalizeDb(float db)
-    {
-        if (!float.IsFinite(db))
-            return 0.0;
-        return Math.Clamp((db + 60.0) / 60.0, 0.04, 1.0);
-    }
-
-    /// <summary>Returns true when a wavetable voice actively uses pulse-width modulation rather than a fixed-duty waveform.</summary>
-    static bool ShouldShowPwmBadge(string? waveformLabel, float pwmDuty)
-    {
-        if (float.IsFinite(pwmDuty) && Math.Abs(pwmDuty - 0.5f) > 0.001f)
-            return true;
-        if (string.IsNullOrWhiteSpace(waveformLabel))
-            return false;
-        return waveformLabel.Contains("pulse", StringComparison.OrdinalIgnoreCase)
-               || waveformLabel.Contains("square", StringComparison.OrdinalIgnoreCase)
-               || waveformLabel.Contains("pwm", StringComparison.OrdinalIgnoreCase);
-    }
-
-    /// <summary>Formats an active wavetable filter position (hiding neutral zero, naming AHX/HVL 1..63 LP/BYPASS/HP ranges).</summary>
-    static string? FormatWaveFilterPos(int filterPos)
-    {
-        if (filterPos <= 0)
-            return null;
-        return filterPos switch
-        {
-            <= 31 => $"LP {filterPos}",
-            32 => "BYPASS",
-            <= 63 => $"HP {filterPos - 32}",
-            _ => $"FLT {filterPos}"
-        };
-    }
-
-    /// <summary>Splits speech synthesizer text into past, active syllable, and upcoming segments around <paramref name="cursor"/>.</summary>
-    static (string Past, string Current, string Upcoming) SplitKaraokeText(string fullText, int cursor, string currentSyllable)
-    {
-        if (string.IsNullOrEmpty(fullText))
-            return (string.Empty, string.Empty, string.Empty);
-        if (cursor < 0)
-            return (string.Empty, string.Empty, fullText);
-
-        int safeCursor = Math.Clamp(cursor, 0, fullText.Length);
-        if (safeCursor >= fullText.Length)
-            return (fullText, string.Empty, string.Empty);
-
-        int highlightLen = !string.IsNullOrEmpty(currentSyllable)
-            ? Math.Min(currentSyllable.Length, fullText.Length - safeCursor)
-            : 1;
-
-        string past = fullText[..safeCursor];
-        string current = fullText.Substring(safeCursor, highlightLen);
-        string upcoming = fullText[(safeCursor + highlightLen)..];
-        return (past, current, upcoming);
-    }
-
-    /// <summary>Computes a clean upper frequency scale for the formant resonator SVG chart.</summary>
-    static float ResolveMaxFormantFrequency(IReadOnlyList<FormantBand> bands)
-    {
-        float max = 4500f;
-        for (int i = 0; i < bands.Count; i++)
-        {
-            if (float.IsFinite(bands[i].FreqHz) && bands[i].FreqHz * 1.15f > max)
-                max = bands[i].FreqHz * 1.15f;
-        }
-        return max;
-    }
-
-    /// <summary>Builds a combined formant spectral envelope SVG curve across all active resonator bands.</summary>
-    static (string CurvePoints, string AreaPoints) BuildFormantCurveSvg(IReadOnlyList<FormantBand> bands, float maxFreq)
-    {
-        const int steps = 52;
-        const double baseY = 58.0;
-        const double maxHeight = 46.0;
-        StringBuilder curve = new(steps * 12);
-
-        for (int s = 0; s <= steps; s++)
-        {
-            double ratio = s / (double)steps;
-            double freq = ratio * maxFreq;
-            double sum = 0.0;
-
-            for (int i = 0; i < bands.Count; i++)
-            {
-                FormantBand band = bands[i];
-                double bw = Math.Max(80.0, band.BandwidthHz > 0f ? band.BandwidthHz : 180.0);
-                double diff = (freq - band.FreqHz) / bw;
-                double gain = float.IsFinite(band.Gain) ? Math.Clamp(band.Gain, 0f, 1.5f) : 0.5f;
-                sum += gain * Math.Exp(-0.5 * diff * diff);
-            }
-
-            double x = 4.0 + (ratio * (FormantSvgWidth - 8.0));
-            double y = baseY - (Math.Clamp(sum, 0.0, 1.2) / 1.2 * maxHeight);
-            if (s > 0) curve.Append(' ');
-            curve.Append(Fmt(x)).Append(',').Append(Fmt(y));
-        }
-
-        string curveText = curve.ToString();
-        string areaText = $"4,{Fmt(baseY)} {curveText} {Fmt(FormantSvgWidth - 4.0)},{Fmt(baseY)}";
-        return (curveText, areaText);
-    }
-
-    /// <summary>Maps an FM operator ADSR stage string to a semantic telemetry badge class.</summary>
-    static string ResolveAdsrStageClass(string? stage)
-    {
-        if (string.IsNullOrWhiteSpace(stage))
-            return ChipLabPanelClasses.BadgeDim;
-        return stage.ToUpperInvariant() switch
-        {
-            "ATTACK" or "ATK" => ChipLabPanelClasses.BadgeEmerald,
-            "DECAY" or "DEC" => ChipLabPanelClasses.BadgeCyan,
-            "SUSTAIN" or "SUS" => ChipLabPanelClasses.BadgeAmber,
-            "RELEASE" or "REL" => ChipLabPanelClasses.BadgeMagenta,
-            _ => ChipLabPanelClasses.BadgeDim
-        };
-    }
-
-    /// <summary>Builds an approximate analog/digital filter frequency response curve for LP, BP, HP, Notch (incl. LP+HP), and Off/Bypass modes.</summary>
-    static (string CurvePoints, string AreaPoints, double CutoffX) BuildFilterResponseSvg(float cutoffNorm, float resonanceNorm, string? modeLabel)
-    {
-        const int steps = 48;
-        const double baseY = 54.0;
-        const double topY = 8.0;
-        const double passY = 26.0;
-
-        double cutoff = Math.Clamp(float.IsFinite(cutoffNorm) ? cutoffNorm : 0.5f, 0.05f, 0.95f);
-        double res = Math.Clamp(float.IsFinite(resonanceNorm) ? resonanceNorm : 0f, 0f, 1f);
-        string mode = (modeLabel ?? "LP").ToUpperInvariant();
-        bool isOff = mode.Contains("OFF", StringComparison.Ordinal) || mode.Contains("BYPASS", StringComparison.Ordinal);
-        bool hasLp = mode.Contains("LP", StringComparison.Ordinal);
-        bool hasBp = mode.Contains("BP", StringComparison.Ordinal);
-        bool hasHp = mode.Contains("HP", StringComparison.Ordinal);
-        bool isNotch = !isOff && (mode.Contains("NOTCH", StringComparison.Ordinal) || (hasLp && hasHp && !hasBp));
-        bool isBp = !isOff && !isNotch && hasBp && !hasLp && !hasHp;
-        bool isHp = !isOff && !isNotch && hasHp && !hasLp;
-
-        StringBuilder curve = new(steps * 12);
-        for (int i = 0; i <= steps; i++)
-        {
-            double xNorm = i / (double)steps;
-            double dist = xNorm - cutoff;
-            double response;
-            if (isOff)
-            {
-                response = 1.0;
-            }
-            else if (isBp)
-            {
-                response = Math.Exp(-(dist * dist) / 0.022);
-            }
-            else if (isNotch)
-            {
-                response = 1.0 - (0.88 * Math.Exp(-(dist * dist) / 0.014));
-            }
-            else if (isHp)
-            {
-                response = 1.0 / (1.0 + Math.Exp(-dist * 16.0));
-            }
-            else
-            {
-                response = 1.0 / (1.0 + Math.Exp(dist * 16.0));
-            }
-
-            double peak = (isOff || isNotch) ? 0.0 : (res * 0.55 * Math.Exp(-(dist * dist) / 0.0045));
-            double level = Math.Clamp(response + peak, 0.0, 1.45);
-            double y = baseY - (level * (baseY - passY));
-            y = Math.Clamp(y, topY, baseY);
-            double x = 4.0 + (xNorm * (FilterSvgWidth - 8.0));
-
-            if (i > 0) curve.Append(' ');
-            curve.Append(Fmt(x)).Append(',').Append(Fmt(y));
-        }
-
-        string curveText = curve.ToString();
-        string areaText = $"4,{Fmt(baseY)} {curveText} {Fmt(FilterSvgWidth - 4.0)},{Fmt(baseY)}";
-        double cutoffX = 4.0 + (cutoff * (FilterSvgWidth - 8.0));
-        return (curveText, areaText, cutoffX);
     }
 }

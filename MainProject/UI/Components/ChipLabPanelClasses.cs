@@ -30,6 +30,7 @@ public static class ChipLabPanelClasses
     public const string VisualBlockWide = "ChipLabVisualBlockWide";
     public const string BlockHeader = "ChipLabBlockHeader";
     public const string BlockTitle = "ChipLabBlockTitle";
+    public const string BlockCaption = "ChipLabBlockCaption";
     public const string BadgeRow = "ChipLabBadgeRow";
     public const string BadgeCyan = "ChipLabBadgeCyan";
     public const string BadgeAmber = "ChipLabBadgeAmber";
@@ -111,6 +112,11 @@ public static class ChipLabPanelClasses
     public const string HardwareGroups = "ChipLabHardwareGroups";
     public const string HardwareGroup = "ChipLabHardwareGroup";
     public const string HardwareGroupTitle = "ChipLabHardwareGroupTitle";
+    public const string EraPresetBar = "ChipLabEraPresetBar";
+    public const string EraPresetLabel = "ChipLabEraPresetLabel";
+    public const string EraPresetPills = "ChipLabEraPresetPills";
+    public const string EraPresetButton = "ChipLabEraPresetButton";
+    public const string EraPresetButtonActive = "ChipLabEraPresetButtonActive";
     public const string HardwareRow = "ChipLabHardwareRow";
     public const string HardwareLabelCol = "ChipLabHardwareLabelCol";
     public const string HardwareLabel = "ChipLabHardwareLabel";

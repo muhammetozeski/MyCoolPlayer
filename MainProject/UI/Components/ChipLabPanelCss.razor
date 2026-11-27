@@ -67,9 +67,10 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
-        flex-wrap: wrap;
+        flex-wrap: nowrap;
         gap: @(AppMeasures.Space.Px8)px;
-        padding: @(AppMeasures.Space.Px8)px @(AppMeasures.Space.Px12)px;
+        min-height: @(AppMeasures.Size.Px40)px;
+        padding: @(AppMeasures.Space.Px6)px @(AppMeasures.Space.Px10)px;
         background: @surfDark;
         border-bottom: @(AppMeasures.Border.Thin)px solid @borderDef;
     }
@@ -85,13 +86,17 @@
     .@(ChipLabPanelClasses.EngineTitle) {
         font-size: @Fs(AppMeasures.Font.Small);
         font-weight: @Fw(AppMeasures.Weight.Heavy);
-        letter-spacing: @(AppMeasures.Tracking.Wide)px;
+        line-height: @AppMeasures.LineHeight.Tight;
+        letter-spacing: @(AppMeasures.Tracking.Normal)px;
         color: @cyan;
-        text-transform: uppercase;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
     }
 
     .@(ChipLabPanelClasses.TrackSubtitle) {
-        font-size: @Fs(AppMeasures.Font.Small);
+        font-size: @Fs(AppMeasures.Font.XSmall);
+        line-height: @AppMeasures.LineHeight.Tight;
         color: @textSecondary;
         white-space: nowrap;
         overflow: hidden;
@@ -99,9 +104,10 @@
     }
 
     .@(ChipLabPanelClasses.HeaderControls) {
+        flex-shrink: 0;
         display: flex;
         align-items: center;
-        flex-wrap: wrap;
+        flex-wrap: nowrap;
         gap: @(AppMeasures.Space.Px6)px;
     }
 
@@ -171,7 +177,7 @@
         min-height: 0;
         overflow-y: auto;
         overflow-x: hidden;
-        padding: @(AppMeasures.Space.Px10)px @(AppMeasures.Space.Px12)px;
+        padding: @(AppMeasures.Space.Px6)px @(AppMeasures.Space.Px10)px;
     }
 
     .@(ChipLabPanelClasses.BodyScroll)::-webkit-scrollbar,
@@ -191,14 +197,14 @@
     .@(ChipLabPanelClasses.Stack) {
         display: flex;
         flex-direction: column;
-        gap: @(AppMeasures.Space.Px10)px;
+        gap: @(AppMeasures.Space.Px8)px;
     }
 
     .@(ChipLabPanelClasses.SectionCard) {
         display: flex;
         flex-direction: column;
-        gap: @(AppMeasures.Space.Px8)px;
-        padding: @(AppMeasures.Space.Px10)px @(AppMeasures.Space.Px12)px;
+        gap: @(AppMeasures.Space.Px6)px;
+        padding: @(AppMeasures.Space.Px8)px @(AppMeasures.Space.Px10)px;
         border-radius: @(AppMeasures.Radius.Small)px;
         background: @surfNormal;
         border: @(AppMeasures.Border.Thin)px solid @borderDef;
@@ -251,14 +257,14 @@
     .@(ChipLabPanelClasses.BlocksGrid) {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(@(AppMeasures.Size.Px260)px, 1fr));
-        gap: @(AppMeasures.Space.Px10)px;
+        gap: @(AppMeasures.Space.Px8)px;
     }
 
     .@(ChipLabPanelClasses.VisualBlock) {
         display: flex;
         flex-direction: column;
-        gap: @(AppMeasures.Space.Px8)px;
-        padding: @(AppMeasures.Space.Px10)px;
+        gap: @(AppMeasures.Space.Px6)px;
+        padding: @(AppMeasures.Space.Px8)px;
         border-radius: @(AppMeasures.Radius.Small)px;
         background: @surfNormal;
         border: @(AppMeasures.Border.Thin)px solid @borderDef;
@@ -281,6 +287,12 @@
         font-size: @Fs(AppMeasures.Font.Small);
         font-weight: @Fw(AppMeasures.Weight.Heavy);
         color: @textPrimary;
+    }
+
+    .@(ChipLabPanelClasses.BlockCaption) {
+        font-size: @Fs(AppMeasures.Font.XSmall);
+        line-height: @AppMeasures.LineHeight.Tight;
+        color: @textMuted;
     }
 
     .@(ChipLabPanelClasses.BadgeRow) {
@@ -601,7 +613,7 @@
     }
 
     .@(ChipLabPanelClasses.TableScroll) {
-        max-height: @(AppMeasures.Size.Px320)px;
+        max-height: @(AppMeasures.Size.Px220)px;
         overflow: auto;
         border-radius: @(AppMeasures.Radius.Px6)px;
         background: @surfDark;
@@ -651,7 +663,7 @@
         grid-template-columns: @(AppMeasures.Size.Px28)px minmax(@(AppMeasures.Size.Px100)px, 1.2fr) @(AppMeasures.Size.Px48)px @(AppMeasures.Size.Px64)px minmax(@(AppMeasures.Size.Px70)px, 1fr) auto;
         align-items: center;
         gap: @(AppMeasures.Space.Px6)px;
-        padding: @(AppMeasures.Space.Px4)px @(AppMeasures.Space.Px8)px;
+        padding: @(AppMeasures.Space.Px2)px @(AppMeasures.Space.Px6)px;
         border-radius: @(AppMeasures.Radius.Px6)px;
         background: @surfDark;
         border: @(AppMeasures.Border.Thin)px solid @borderDef;
@@ -774,17 +786,69 @@
         color: @textPrimary;
     }
 
+    .@(ChipLabPanelClasses.EraPresetBar) {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: @(AppMeasures.Space.Px6)px;
+        padding: @(AppMeasures.Space.Px6)px @(AppMeasures.Space.Px8)px;
+        border-radius: @(AppMeasures.Radius.Px6)px;
+        background: @surfDark;
+        border: @(AppMeasures.Border.Thin)px solid @cyanBorder;
+    }
+
+    .@(ChipLabPanelClasses.EraPresetLabel) {
+        font-size: @Fs(AppMeasures.Font.XSmall);
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+        color: @cyan;
+        white-space: nowrap;
+    }
+
+    .@(ChipLabPanelClasses.EraPresetPills) {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: @(AppMeasures.Space.Px4)px;
+    }
+
+    .@(ChipLabPanelClasses.EraPresetButton) {
+        min-height: @(AppMeasures.Size.Px22)px;
+        padding: @(AppMeasures.Space.Px2)px @(AppMeasures.Space.Px8)px;
+        border-radius: @(AppMeasures.Radius.Pill)px;
+        border: @(AppMeasures.Border.Thin)px solid @borderDef;
+        background: @surfNormal;
+        color: @textSecondary;
+        font-size: @Fs(AppMeasures.Font.XSmall);
+        font-weight: @Fw(AppMeasures.Weight.Medium);
+        white-space: nowrap;
+        transition: background @(AppMeasures.Duration.Instant)s, border-color @(AppMeasures.Duration.Instant)s, color @(AppMeasures.Duration.Instant)s;
+    }
+
+    .@(ChipLabPanelClasses.EraPresetButton):hover {
+        background: @surfStrong;
+        border-color: @borderTop;
+        color: @textPrimary;
+    }
+
+    .@(ChipLabPanelClasses.EraPresetButtonActive) {
+        background: @cyanTint;
+        border-color: @cyanBorder;
+        color: @cyan;
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+    }
+
     .@(ChipLabPanelClasses.HardwareGroups) {
         display: flex;
         flex-direction: column;
-        gap: @(AppMeasures.Space.Px10)px;
+        gap: @(AppMeasures.Space.Px8)px;
     }
 
     .@(ChipLabPanelClasses.HardwareGroup) {
         display: flex;
         flex-direction: column;
         gap: @(AppMeasures.Space.Px6)px;
-        padding: @(AppMeasures.Space.Px8)px;
+        padding: @(AppMeasures.Space.Px6)px @(AppMeasures.Space.Px8)px;
         border-radius: @(AppMeasures.Radius.Px6)px;
         background: @surfDark;
         border: @(AppMeasures.Border.Thin)px solid @borderDef;
@@ -793,9 +857,8 @@
     .@(ChipLabPanelClasses.HardwareGroupTitle) {
         font-size: @Fs(AppMeasures.Font.XSmall);
         font-weight: @Fw(AppMeasures.Weight.Heavy);
-        letter-spacing: @(AppMeasures.Tracking.Wide)px;
+        letter-spacing: @(AppMeasures.Tracking.Normal)px;
         color: @primaryLight;
-        text-transform: uppercase;
     }
 
     .@(ChipLabPanelClasses.HardwareRow) {
