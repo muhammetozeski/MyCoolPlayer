@@ -34,6 +34,12 @@
     string cyan = AppColors.TelemetryCyan.ToRgbaHex(true);
     string cyanTint14 = AppColors.TelemetryCyan.WithAlpha(0.14f).ToRgbaHex(true);
     string cyanBorder42 = AppColors.TelemetryCyan.WithAlpha(0.42f).ToRgbaHex(true);
+    string amber = AppColors.TelemetryAmber.ToRgbaHex(true);
+    string amberTint14 = AppColors.TelemetryAmber.WithAlpha(0.14f).ToRgbaHex(true);
+    string amberBorder42 = AppColors.TelemetryAmber.WithAlpha(0.42f).ToRgbaHex(true);
+    string emerald = AppColors.TelemetryEmerald.ToRgbaHex(true);
+    string emeraldTint14 = AppColors.TelemetryEmerald.WithAlpha(0.14f).ToRgbaHex(true);
+    string emeraldBorder42 = AppColors.TelemetryEmerald.WithAlpha(0.42f).ToRgbaHex(true);
     string successTint14 = AppColors.Success.WithAlpha(0.14f).ToRgbaHex(true);
     string successTint22 = AppColors.Success.WithAlpha(0.22f).ToRgbaHex(true);
     string errorTint12 = AppColors.Error.WithAlpha(0.12f).ToRgbaHex(true);
@@ -1049,65 +1055,51 @@
     .mcp-font-item.active { border-color: @primary; background: @surfTint; color: @primaryLight; font-weight: @Fw(700); }
     .mcp-font-item.active .mcp-font-wbadge { border-color: @primary; color: @primaryLight; }
 
-    /* ==================== CHIP & MATH LAB CANVAS SLOT ==================== */
-    .ChipLabCanvasToolbar {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        flex-wrap: wrap;
-        gap: @(AppMeasures.Space.Px6)px;
-        padding: @(AppMeasures.Space.Px6)px @(AppMeasures.Space.Px8)px;
-        background: @surfNormal;
-        border-bottom: @(AppMeasures.Border.Thin)px solid @borderDef;
-    }
-    .ChipLabModeGroup {
+    /* ==================== PLAYER FORMAT PASSPORT & CHIP BADGE ==================== */
+    .PlayerPassportGroup {
         display: inline-flex;
         align-items: center;
-        flex-wrap: wrap;
         gap: @(AppMeasures.Space.Px4)px;
+        margin-left: @(AppMeasures.Space.Px6)px;
+        flex-shrink: 0;
     }
-    .ChipLabModeButton,
-    .ChipLabVariantButton {
-        min-height: @(AppMeasures.Size.Px22)px;
-        padding: @(AppMeasures.Space.Px2)px @(AppMeasures.Space.Px8)px;
+    .PlayerPassportGroup:first-child {
+        margin-left: 0;
+    }
+    .PlayerPassportPill,
+    .PlayerChipBadge {
+        min-height: @(AppMeasures.Size.Px20)px;
+        padding: 0 @(AppMeasures.Space.Px6)px;
         border-radius: @(AppMeasures.Radius.Px4)px;
-        border: @(AppMeasures.Border.Thin)px solid @borderDef;
-        background: @surfDark;
-        color: @textSecondary;
+        font-family: @((MarkupString)AppMeasures.Font.MonoStack);
         font-size: @Fs(AppMeasures.Font.XSmall);
-        font-weight: @Fw(AppMeasures.Weight.Medium);
-        cursor: pointer;
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+        font-variant-numeric: tabular-nums;
+        line-height: @AppMeasures.LineHeight.Tight;
         white-space: nowrap;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
         transition: background @(AppMeasures.Duration.Instant)s, color @(AppMeasures.Duration.Instant)s, border-color @(AppMeasures.Duration.Instant)s;
     }
-    .ChipLabModeButton:hover,
-    .ChipLabVariantButton:hover {
-        background: @surfStrong;
-        color: @textPrimary;
-        border-color: @borderTop;
+    .PlayerPassportPill {
+        border: @(AppMeasures.Border.Thin)px solid @amberBorder42;
+        background: @amberTint14;
+        color: @amber;
     }
-    .ChipLabModeButtonActive {
-        background: @surfTint;
-        border-color: @primary;
-        color: @primaryLight;
-        font-weight: @Fw(AppMeasures.Weight.Heavy);
+    .PlayerPassportPill:hover {
+        background: @amber;
+        border-color: @amber;
+        color: @textOnBright;
     }
-    .ChipLabCanvasHint {
-        font-size: @Fs(AppMeasures.Font.XSmall);
-        color: @textMuted;
-        white-space: nowrap;
+    .PlayerChipBadge {
+        border: @(AppMeasures.Border.Thin)px solid @emeraldBorder42;
+        background: @emeraldTint14;
+        color: @emerald;
     }
-    .ChipLabCanvasStage {
-        position: relative;
-        flex: 1;
-        min-height: @(AppMeasures.Size.Px180)px;
-        height: @(AppMeasures.Size.Px220)px;
-        background: @bgDeep;
-        overflow: hidden;
-    }
-    .ChipLabCanvasElement {
-        width: @(AppMeasures.Percent.Full)%;
-        height: @(AppMeasures.Percent.Full)%;
-        display: block;
+    .PlayerChipBadge:hover {
+        background: @emerald;
+        border-color: @emerald;
+        color: @textOnBright;
     }
 </style>
