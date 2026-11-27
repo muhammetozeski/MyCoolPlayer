@@ -393,11 +393,15 @@
                 @foreach (var topTrack in lib.TopPlayed)
                 {
                     var captured = topTrack;
-                    <button type="button" class="mcp-pal-item" @onclick="@(() => { LibraryStatsModalData = null; _ = AudioEngine.PlayTrackAsync(captured); })">
-                        <span class="mcp-pal-kind">@captured.PlayCount×</span>
-                        <span class="mcp-pal-title">@captured.DisplayTitle</span>
-                        <span class="mcp-pal-sub">@captured.FormatBadge</span>
-                    </button>
+                    <div class="mcp-hist-row">
+                        <button type="button" class="mcp-pal-item" @onclick="@(() => { LibraryStatsModalData = null; _ = AudioEngine.PlayTrackAsync(captured); })">
+                            <span class="mcp-pal-kind">@captured.PlayCount×</span>
+                            <span class="mcp-pal-title">@captured.DisplayTitle</span>
+                            <span class="mcp-pal-sub">@captured.FormatBadge</span>
+                        </button>
+                        <button type="button" class="mcp-pl-add" title="Sıradaki Çal kuyruğuna ekle"
+                                @onclick="@(() => { AudioEngine.EnqueueUpNext(captured); ShowToast($"Kuyruğa eklendi: {captured.DisplayTitle}"); })">Q</button>
+                    </div>
                 }
             </div>
         }
@@ -443,6 +447,8 @@
                         <span class="mcp-pal-title">@captured.DisplayTitle</span>
                         <span class="mcp-pal-sub">@captured.FormatBadge</span>
                     </button>
+                    <button type="button" class="mcp-pl-add" title="Sıradaki Çal kuyruğuna ekle"
+                            @onclick="@(() => { AudioEngine.EnqueueUpNext(captured); ShowToast($"Kuyruğa eklendi: {captured.DisplayTitle}"); })">Q</button>
                     @if (ActivePlaylist is { } apl)
                     {
                         <button type="button" class="mcp-pl-add" title="Aktif playliste (@apl.Name) ekle"

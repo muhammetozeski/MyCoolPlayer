@@ -2542,6 +2542,7 @@ public partial class Home
             ContextMenuItem.Cmd("Yer imi olanlar (has:bm)", () => AppendSearchOperator("has:bm")),
             ContextMenuItem.Cmd("Not/etiketli parçalar (has:note)", () => AppendSearchOperator("has:note")),
             ContextMenuItem.Cmd("Ses telafili parçalar (has:gain)", () => AppendSearchOperator("has:gain")),
+            ContextMenuItem.Cmd("Yükseltilmiş ses (gain>0)", () => AppendSearchOperator("gain>0"), "gain>"),
             ContextMenuItem.Cmd("GUID damgalılar (has:guid)", () => AppendSearchOperator("has:guid")),
             ContextMenuItem.Sep(),
             ContextMenuItem.Cmd("Aramayı Temizle", () => { SearchQuery = string.Empty; ShowToast("Arama temizlendi"); }, disabled: string.IsNullOrWhiteSpace(SearchQuery))
@@ -3681,6 +3682,24 @@ public partial class Home
             string want = tok[4..].TrimStart('.');
             return want.Length == 0 || t.Extension.TrimStart('.').Equals(want, StringComparison.OrdinalIgnoreCase);
         }
+        if (tok.StartsWith("artist:", StringComparison.OrdinalIgnoreCase))
+        {
+            string want = tok[7..].Trim();
+            return want.Length == 0 || (t.Artist?.Contains(want, StringComparison.OrdinalIgnoreCase) ?? false);
+        }
+        if (tok.StartsWith("folder:", StringComparison.OrdinalIgnoreCase))
+        {
+            string want = tok[7..].Trim();
+            return want.Length == 0 || t.FolderName.Contains(want, StringComparison.OrdinalIgnoreCase);
+        }
+        if (tok.StartsWith("bm>=", StringComparison.OrdinalIgnoreCase) && int.TryParse(tok[4..], out int minBm))
+            return t.Bookmarks.Count >= minBm;
+        if (tok.StartsWith("bm>", StringComparison.OrdinalIgnoreCase) && int.TryParse(tok[3..], out int gtBm))
+            return t.Bookmarks.Count > gtBm;
+        if (tok.StartsWith("gain>", StringComparison.OrdinalIgnoreCase) && float.TryParse(tok[5..], System.Globalization.CultureInfo.InvariantCulture, out float gtGain))
+            return t.GainDb > gtGain;
+        if (tok.StartsWith("gain<", StringComparison.OrdinalIgnoreCase) && float.TryParse(tok[5..], System.Globalization.CultureInfo.InvariantCulture, out float ltGain))
+            return t.GainDb < ltGain;
         if (tok.StartsWith("r>=", StringComparison.OrdinalIgnoreCase) && int.TryParse(tok[3..], out int minR))
             return t.Rating >= minR;
         if (tok.StartsWith("r<=", StringComparison.OrdinalIgnoreCase) && int.TryParse(tok[3..], out int maxR))
