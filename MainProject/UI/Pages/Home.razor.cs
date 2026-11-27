@@ -621,6 +621,7 @@ public partial class Home
             ContextMenuItem.Cmd($"Süzülen {FilteredTracks.Count} Parçadan Yeni Playlist", CreatePlaylistFromFilteredTracks, disabled: FilteredTracks.Count == 0 || (!HasActiveTrackFilter && string.IsNullOrWhiteSpace(SearchQuery))),
             ContextMenuItem.Cmd(PlaylistService.CanUndo ? $"Geri Al ({PlaylistService.LastUndoLabel})" : "Geri Al", UndoLastPlaylistAction, "Ctrl+Z", disabled: !PlaylistService.CanUndo),
             ContextMenuItem.CmdAsync("Tüm Süre & Sanatçıları Tara", EnrichActivePlaylistMetadataAsync, disabled: pl is null),
+            ContextMenuItem.Cmd("Dosya Adından Sanatçı - Başlık Ayrıştır", () => { if (pl is not null) { int c = PlaylistService.ParseArtistsFromFilenames(pl); ShowToast(c > 0 ? $"{c} parçada Sanatçı & Başlık ayrıştırıldı (Ctrl+Z)" : "Ayrıştırılacak 'Sanatçı - Başlık' bulunamadı"); } }, disabled: pl is null),
             ContextMenuItem.CmdAsync("Tüm Parçaların Sesini Ölç (-14 dBFS)", () => AnalyzePlaylistLoudnessFromMenuAsync(pl), disabled: pl is null || IsAnalyzingLoudness),
             ContextMenuItem.Cmd("Parça Ses Telafilerini Sıfırla (0 dB)", () => { if (pl is not null) { int c = PlaylistService.ResetPlaylistTrackGains(pl); ShowToast(c > 0 ? $"{c} parçanın ses telafisi sıfırlandı" : "Özel ses telafisi yok"); } }, disabled: pl is null),
             ContextMenuItem.Cmd("Yinelenenleri Temizle", DeduplicateActivePlaylist, disabled: pl is null),
@@ -830,6 +831,7 @@ public partial class Home
             ContextMenuItem.Cmd("Listeyi Kalıcı Karıştır", () => { PlaylistService.SortTracks(pl, "shuffle"); ShowToast("Liste karıştırıldı"); }),
             ContextMenuItem.Cmd("Sırayı Tersine Çevir", () => { PlaylistService.SortTracks(pl, "reverse"); ShowToast("Liste sırası tersine çevrildi (Ctrl+Z)"); }),
             ContextMenuItem.Cmd("Yinelenenleri Temizle", () => { int n = PlaylistService.RemoveDuplicates(pl); ShowToast(n > 0 ? $"{n} yinelenen kaldırıldı" : "Yinelenen yok"); }),
+            ContextMenuItem.Cmd("Dosya Adından Sanatçı - Başlık Ayrıştır", () => { int c = PlaylistService.ParseArtistsFromFilenames(pl); ShowToast(c > 0 ? $"{c} parçada Sanatçı & Başlık ayrıştırıldı (Ctrl+Z)" : "Ayrıştırılacak 'Sanatçı - Başlık' bulunamadı"); }),
             ContextMenuItem.Cmd("Olası Kopyaları Bul (Benzer Ad)", () => { var d = PlaylistService.CreateProbableDuplicatesPlaylist(pl); if (d is not null) { PlaylistService.SetActivePlaylist(d); ShowToast($"{d.Tracks.Count} olası kopya listelendi"); } else ShowToast("Olası benzer kopya bulunamadı"); }),
             ContextMenuItem.Cmd("Eksik Parçaları Temizle", () => { int r = PlaylistService.RemoveMissingTracks(pl); ShowToast(r > 0 ? $"{r} eksik kaldırıldı" : "Eksik yok"); }),
             ContextMenuItem.CmdAsync("GUID ile Onar", async () => { var rep = await PlaylistService.RepairPlaylistAsync(pl, BuildRepairSearchRoots()); ShowToast(rep.RepairedCount > 0 ? $"{rep.RepairedCount} parça onarıldı" : "Eksik parça bulunamadı"); }),
@@ -924,7 +926,11 @@ public partial class Home
             else ShowToast("En az bir playlist kalmalıdır");
         }, danger: true, disabled: PlaylistService.Playlists.Count <= 1));
 
-        OpenContextMenu(e, pl.Name, items);
+        double totalSec = pl.Tracks.Where(t => t.DurationSeconds > 0).Sum(t => t.DurationSeconds);
+        string plHdr = totalSec >= 1.0
+            ? $"{pl.Name} ({pl.Tracks.Count} · {TrackItem.FormatTime(TimeSpan.FromSeconds(totalSec))})"
+            : $"{pl.Name} ({pl.Tracks.Count})";
+        OpenContextMenu(e, plHdr, items);
     }
 
     void OpenCurrentTrackContextMenu(MouseEventArgs e)
@@ -2765,6 +2771,7 @@ public partial class Home
         string key = col switch
         {
             "title" => ActiveTrackSortKey == "title-asc" ? "title-desc" : "title-asc",
+            "duration" => ActiveTrackSortKey == "duration" ? "duration-asc" : "duration",
             _ => col
         };
         ActiveTrackSortKey = key;

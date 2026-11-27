@@ -1179,7 +1179,9 @@
                     <button type="button" class="mcp-col-btn center" title="Çalan parçaya odaklan (G)" @onclick="ScrollToPlayingTrackAsync">◎</button>
                     <button type="button" class="mcp-col-btn @(ActiveTrackSortKey is "title-asc" or "title-desc" ? "on" : "")" @onclick="@(() => SortActiveByColumn("title"))">Parça @(ActiveTrackSortKey == "title-asc" ? "▴" : ActiveTrackSortKey == "title-desc" ? "▾" : "")</button>
                     <button type="button" class="mcp-col-btn @(ActiveTrackSortKey == "folder" ? "on" : "")" @onclick="@(() => SortActiveByColumn("folder"))">Klasör @(ActiveTrackSortKey == "folder" ? "▴" : "")</button>
-                    <button type="button" class="mcp-col-btn right @(ActiveTrackSortKey == "duration" ? "on" : "")" @onclick="@(() => SortActiveByColumn("duration"))">Süre @(ActiveTrackSortKey == "duration" ? "▾" : "")</button>
+                    <button type="button" class="mcp-col-btn right @(ActiveTrackSortKey is "duration" or "duration-asc" ? "on" : "")"
+                            title="Tıkla: Uzundan Kısaya / Kısadan Uzuna"
+                            @onclick="@(() => SortActiveByColumn("duration"))">Süre @(ActiveTrackSortKey == "duration" ? "▾" : ActiveTrackSortKey == "duration-asc" ? "▴" : "")</button>
                     <button type="button" class="mcp-col-btn center @(ActiveTrackSortKey == "format" ? "on" : "")" @onclick="@(() => SortActiveByColumn("format"))">Tür</button>
                     <button type="button" class="mcp-col-btn right @(ActiveTrackSortKey is "rating" or "plays" ? "on" : "")"
                             title="Sol Tık: ★ Puan · Sağ Tık / Shift+Tık: En Çok Dinlenenler"

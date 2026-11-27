@@ -561,6 +561,7 @@ public static class PlaylistService
             "plays" => [.. playlist.Tracks.OrderByDescending(t => t.PlayCount).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
             "rating" => [.. playlist.Tracks.OrderByDescending(t => t.Rating).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
             "duration" => [.. playlist.Tracks.OrderByDescending(t => t.DurationSeconds).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
+            "duration-asc" => [.. playlist.Tracks.OrderBy(t => t.DurationSeconds <= 0 ? double.MaxValue : t.DurationSeconds).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
             "shuffle" => ShuffleList(playlist.Tracks),
             "reverse" => [.. playlist.Tracks.AsEnumerable().Reverse()],
             _ => playlist.Tracks
@@ -592,6 +593,45 @@ public static class PlaylistService
             NotifyChanged();
         }
         return removed;
+    }
+
+    public static int ParseArtistsFromFilenames(PlaylistDocument playlist)
+    {
+        List<(TrackItem Track, string Artist, string Title)> updates = [];
+        foreach (var t in playlist.Tracks)
+        {
+            if (!string.IsNullOrWhiteSpace(t.Artist)) continue;
+            string raw = Path.GetFileNameWithoutExtension(t.FilePath).Trim();
+            if (raw.Length < 5) continue;
+
+            // Strip leading track numbers like "01. ", "02 - ", "03_ "
+            string clean = System.Text.RegularExpressions.Regex.Replace(raw, @"^\d{1,3}\s*[\.\-_)]\s*", "").Trim();
+            string[] seps = [" - ", " – ", " — "];
+            int sepIdx = -1;
+            string usedSep = " - ";
+            foreach (string s in seps)
+            {
+                int idx = clean.IndexOf(s, StringComparison.Ordinal);
+                if (idx > 0) { sepIdx = idx; usedSep = s; break; }
+            }
+            if (sepIdx <= 0) continue;
+
+            string artist = clean[..sepIdx].Trim();
+            string title = clean[(sepIdx + usedSep.Length)..].Trim();
+            if (artist.Length >= 2 && title.Length >= 2 && !artist.All(char.IsDigit))
+                updates.Add((t, artist, title));
+        }
+
+        if (updates.Count == 0) return 0;
+        PushUndo(playlist, $"{updates.Count} parçada Sanatçı-Başlık ayrıştırma");
+        foreach (var (tr, art, ttl) in updates)
+        {
+            tr.Artist = art;
+            tr.Title = ttl;
+        }
+        SavePlaylist(playlist);
+        NotifyChanged();
+        return updates.Count;
     }
 
     public static int CopyAllTracks(PlaylistDocument source, PlaylistDocument target)
