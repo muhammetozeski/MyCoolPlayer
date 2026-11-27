@@ -1692,6 +1692,8 @@ public partial class Home
             new("KOMUT", "Oynatma Hızını 1.00x Sıfırla (Backspace)", $"Aktif hız: {AudioEngine.PlaybackSpeed:0.##}x", () => { SetPlaybackSpeed(1.0f); return Task.CompletedTask; }),
             new("KOMUT", "Sonraki Temaya Geç (Alt+T)", $"Aktif tema: {ThemeManager.Current.Name}", () => CycleThemeAsync(1)),
             new("KOMUT", "Bu Parçadan Sonra Durdur (Alt+S)", AudioEngine.StopAfterCurrentTrack ? "Açık (iptal etmek için seç)" : "Parça bitince otomatik durdur", () => { ToggleStopAfterCurrentTrack(); return Task.CompletedTask; }),
+            new("KOMUT", "Her Zaman Üstte Aç / Kapat (Alt+A)", IsAlwaysOnTop ? "Açık" : "Kapalı", () => { ToggleAlwaysOnTop(); return Task.CompletedTask; }),
+            new("KOMUT", "Pencere Opaklığını Döngüle (Alt+O)", $"Aktif: %{AppSettings.WindowOpacity.Value} (%100 → %90 → %80)", () => { CycleWindowOpacity(); return Task.CompletedTask; }),
             new("KOMUT", "Rastgele Keşif Çal (R)", "Koleksiyondan rastgele bir parçaya zıpla", PlayRandomDiscoveryAsync),
             new("KOMUT", "Aktif Listeden Rastgele 15 Parçalık Mini Liste", "Aktif playlistten rastgele en fazla 15 parçalık yeni seçki oluştur", () => { if (ActivePlaylist is { } ap && PlaylistService.CreateRandomSamplePlaylist(ap, 15) is { } s) { PlaylistService.SetActivePlaylist(s); ShowToast($"'{s.Name}' oluşturuldu ({s.Tracks.Count} parça)"); } return Task.CompletedTask; }),
             new("KOMUT", "Parça Sonu Sessizliği Atla", AppSettings.SkipSilenceEnabled.Value ? "Açık (kapatmak için seç)" : "Kapalı (açmak için seç)", () => { ToggleSkipSilence(); return Task.CompletedTask; }),
@@ -2726,6 +2728,7 @@ public partial class Home
         AppSettings.AlwaysOnTop.Value = IsAlwaysOnTop;
         ApplicationServices.SaveSettings();
         WindowHostBridge.SetAlwaysOnTopAll?.Invoke(IsAlwaysOnTop);
+        ShowToast(IsAlwaysOnTop ? "Her zaman üstte: Açık" : "Her zaman üstte: Kapalı");
     }
 
     void SelectTrack(TrackItem track) => PlaylistService.SetSelectedTrack(track);
@@ -2960,9 +2963,8 @@ public partial class Home
 
     void OnHeaderDragAuxClick(MouseEventArgs e)
     {
-        if (e.Button != 1) return;
-        ToggleAlwaysOnTop();
-        ShowToast(IsAlwaysOnTop ? "Her zaman üstte: Açık" : "Her zaman üstte: Kapalı");
+        if (e.Button == 1)
+            ToggleAlwaysOnTop();
     }
     #endregion
 
@@ -3289,6 +3291,26 @@ public partial class Home
         ApplicationServices.SaveSettings();
         WindowHostBridge.SetWindowOpacityAll?.Invoke(clamped);
         ShowToast($"Opaklık: {clamped}%");
+    }
+
+    void CycleWindowOpacity()
+    {
+        int cur = AppSettings.WindowOpacity.Value;
+        int next = cur > 95 ? 90 : (cur > 85 ? 80 : 100);
+        SetWindowOpacity(next);
+    }
+
+    void OnSidecarLyricClick(MouseEventArgs e, double seconds, string lineText)
+    {
+        if (e.ShiftKey && AudioEngine.CurrentTrack is { } cur)
+        {
+            string label = lineText.Trim();
+            if (label.Length > 36) label = label[..36].TrimEnd() + "…";
+            var bm = PlaylistService.AddTrackBookmark(cur, seconds, string.IsNullOrWhiteSpace(label) ? null : label);
+            ShowToast($"Yer imi eklendi: ⚑ {bm.Label} ({TrackItem.FormatTime(TimeSpan.FromSeconds(seconds))})");
+            return;
+        }
+        AudioEngine.Seek(TimeSpan.FromSeconds(seconds));
     }
 
     void ToggleMinimizeToTray(bool enabled)
@@ -5178,6 +5200,12 @@ public partial class Home
                 break;
             case "AltKeyS":
                 ToggleStopAfterCurrentTrack();
+                break;
+            case "AltKeyA":
+                ToggleAlwaysOnTop();
+                break;
+            case "AltKeyO":
+                CycleWindowOpacity();
                 break;
             case "Backspace":
                 if (shift && LiveTracker is not null)

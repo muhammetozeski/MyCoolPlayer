@@ -384,6 +384,10 @@
             <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn"
                         OnClick="@(async () => { ClosePlaylistStatsModal(); var rep = await PlaylistService.RepairPlaylistAsync(spl, BuildRepairSearchRoots()); ShowToast(rep.RepairedCount > 0 ? $"{rep.RepairedCount} parça onarıldı" : "Eşleşme bulunamadı"); })">GUID ile Onar</CoreButton>
         }
+        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(spl.Tracks.Count == 0)"
+                    OnClick="@(() => { AudioEngine.EnqueueUpNextRange(spl.Tracks); ClosePlaylistStatsModal(); ShowToast($"'{spl.Name}' ({spl.Tracks.Count} parça) kuyruğa eklendi"); })">Kuyruğa Ekle</CoreButton>
+        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(spl.Tracks.Count == 0)"
+                    OnClick="@(() => CopyTrackPathsToClipboard(spl.Tracks))">Yolları Kopyala</CoreButton>
         <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn"
                     OnClick="@(() => { WindowHostBridge.CopyTextToClipboard?.Invoke(PlaylistService.FormatPlaylistAsMarkdown(spl)); ShowToast($"'{spl.Name}' Markdown olarak kopyalandı"); })">Markdown Kopyala</CoreButton>
         <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="ClosePlaylistStatsModal">@Strings.Ok</CoreButton>
@@ -964,7 +968,10 @@
                 {
                     double lsec = ln.Seconds;
                     bool isCur = activeLine is not null && string.Equals(activeLine, ln.Text, StringComparison.Ordinal);
-                    <button type="button" class="mcp-lrc-row @(isCur ? "cur" : "")" @onclick="@(() => AudioEngine.Seek(TimeSpan.FromSeconds(lsec)))">
+                    string ltxt = ln.Text;
+                    <button type="button" class="mcp-lrc-row @(isCur ? "cur" : "")"
+                            title="Sol Tık: Bu saniyeye sar · Shift+Tık: Bu sözle isimli yer imi (⚑) ekle"
+                            @onclick="@(e => OnSidecarLyricClick(e, lsec, ltxt))">
                         <span class="mcp-lrc-ts">@TrackItem.FormatTime(TimeSpan.FromSeconds(lsec))</span>
                         <span>@ln.Text</span>
                     </button>
