@@ -100,6 +100,19 @@ public sealed class EqualizerDsp
         return true;
     }
 
+    /// <summary>Scales all 10 EQ band gains proportionally (e.g. 0.5x soften, 1.25x emphasize) in 0.5 dB steps.</summary>
+    public void ScaleAllGains(float factor)
+    {
+        for (int i = 0; i < 10; i++)
+        {
+            float scaled = MathF.Round(Math.Clamp(_gainsDb[i] * factor, -12f, 12f) * 2f) / 2f;
+            _gainsDb[i] = scaled;
+            UpdateBand(i, scaled);
+        }
+        ActivePreset = "Custom";
+        SaveToSettings();
+    }
+
     /// <summary>Sets PreampDb negatively to compensate the highest positive EQ band and prevent digital clipping.</summary>
     public float ApplyAutoHeadroom()
     {

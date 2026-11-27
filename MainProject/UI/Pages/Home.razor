@@ -1448,7 +1448,7 @@
                                     @onclick="@(e => OnTrackFolderClick(e, track))">@track.FolderName</button>
                             <span class="mcp-tdur">@(track.DurationSeconds > 0 ? track.FormattedDuration : "")</span>
                             <button type="button" class="mcp-fmt-tag cat-@((int)track.Category) clickable"
-                                    title="Tıkla: @FormatCatalog.GetCategoryDisplayName(track.Category) süz · Shift+Tık: Sadece @track.FormatBadge süz"
+                                    title="Sol Tık: @FormatCatalog.GetCategoryDisplayName(track.Category) süz · Shift+Tık: Sadece @track.FormatBadge süz · Alt+Tık: Tüm .@track.FormatBadge yeni playlist"
                                     @onclick:stopPropagation="true"
                                     @onclick="@(e => OnFormatBadgeClick(e, track))">@track.FormatBadge</button>
 
@@ -1477,7 +1477,9 @@
             @if (LiveTracker is { } trk)
             {
                 <div class="mcp-trk-top">
-                    <span class="mcp-trk-type">@trk.TrackerType</span>
+                    <span class="mcp-trk-type clickable"
+                          title="Tıkla: Tracker teknik özetini panoya kopyala"
+                          @onclick="@(() => CopyTrackerTechSummary(trk))">@trk.TrackerType</span>
                     <span class="mcp-trk-ord-ctl"
                           title="Pattern Sırası (ORD) · Fare Tekerleği: Önceki/Sonraki"
                           @onwheel="OnTrackerOrderWheel"
@@ -1509,8 +1511,10 @@
                             @oncontextmenu:stopPropagation="true"
                             @oncontextmenu="@(() => SetTrackerPitch(1.0))">PCH @($"{trk.PitchFactor:0.##}x")</button>
                     <button type="button" class="mcp-trk-pill @(AppSettings.TrackerInterpolation.Value != 8 ? "on" : "")"
-                            title="OpenMPT Örnekleme Filtresi · Sol Tık: RAW (Amiga/DOS) / LIN / SINC · Sağ Tık: SINC"
+                            title="OpenMPT Örnekleme Filtresi · Sol Tık / Tekerlek: RAW / LIN / SINC · Sağ Tık: SINC"
                             @onclick="CycleTrackerInterpolation"
+                            @onwheel="OnTrackerInterpWheel"
+                            @onwheel:preventDefault="true"
                             @oncontextmenu:preventDefault="true"
                             @oncontextmenu:stopPropagation="true"
                             @oncontextmenu="@(() => SetTrackerInterpolation(8))">@FormatTrackerInterp(AppSettings.TrackerInterpolation.Value)</button>
@@ -1640,8 +1644,8 @@
             }
 
             <div class="mcp-eq-curve @((!AudioEngine.Equalizer.Enabled || AudioEngine.Equalizer.Bypassed) ? "bypassed" : "")"
-                 title="Canlı 10-Band Frekans Eğrisi · Tıkla: A/B Bypass · Çift Tık: Flat Sıfırla"
-                 @onclick="ToggleEqBypass"
+                 title="Canlı 10-Band Frekans Eğrisi · Sol Tık: A/B Bypass · Shift+Tık: Otomatik Headroom · Çift Tık: Flat Sıfırla"
+                 @onclick="OnEqCurveClick"
                  @ondblclick="@(() => ApplyEqPreset("Flat"))">
                 @{
                     var curve = BuildEqCurveSvg();

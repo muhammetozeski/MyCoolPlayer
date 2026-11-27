@@ -813,6 +813,11 @@ public partial class Home
             items.Add(ContextMenuItem.Cmd($"Bu Sanatçıyı Süz ({art})", () => { SearchQuery = art; ShowToast($"Sanatçı süzgeci: {art}"); }));
             items.Add(ContextMenuItem.Cmd($"Yeni Playlist: {art}", () => CreatePlaylistFromSameArtist(art)));
         }
+        if (!string.IsNullOrWhiteSpace(track.Extension))
+        {
+            string ext = track.Extension;
+            items.Add(ContextMenuItem.Cmd($"Yeni Playlist: Tüm .{track.FormatBadge} Parçaları", () => CreatePlaylistFromSameExtension(ext)));
+        }
         items.Add(selected is not null
             ? ContextMenuItem.CmdAsync($"Seçili {selected.Count} Parçayı Klasöre Kopyala...", () => CopyTracksToFolderAsync(selected))
             : ContextMenuItem.CmdAsync("Dosyayı Klasöre Kopyala...", () => CopyTracksToFolderAsync([track]), disabled: !File.Exists(track.FilePath)));
@@ -1770,6 +1775,8 @@ public partial class Home
             }, isChecked: AudioEngine.Equalizer.Enabled),
             ContextMenuItem.Cmd("A/B Bypass (Ham Sesle Karşılaştır)", ToggleEqBypass, isChecked: AudioEngine.Equalizer.Bypassed),
             ContextMenuItem.Cmd("Otomatik Headroom (Clipping Önle)", ApplyEqAutoHeadroom),
+            ContextMenuItem.Cmd("Eğriyi Yumuşat (×0.5)", () => ScaleEqCurve(0.5f)),
+            ContextMenuItem.Cmd("Eğriyi Güçlendir (×1.25)", () => ScaleEqCurve(1.25f)),
             ContextMenuItem.Cmd("EQ Ayarını Panoya Kopyala", CopyEqToClipboard),
             ContextMenuItem.CmdAsync("Panodan EQ Yapıştır", PasteEqFromClipboardAsync),
             ContextMenuItem.Cmd("Tüm EQ Ayarlarını Sıfırla (Flat / 0 dB / C)", ResetAllEqSettings),
@@ -1803,6 +1810,40 @@ public partial class Home
     {
         float p = AudioEngine.Equalizer.ApplyAutoHeadroom();
         ShowToast($"Otomatik Headroom: Preamp {p:+0.#;-0.#;0} dB");
+    }
+
+    void OnEqCurveClick(MouseEventArgs e)
+    {
+        if (e.ShiftKey)
+        {
+            ApplyEqAutoHeadroom();
+            return;
+        }
+        ToggleEqBypass();
+    }
+
+    void ScaleEqCurve(float factor)
+    {
+        AudioEngine.Equalizer.ScaleAllGains(factor);
+        ShowToast(factor < 1f ? $"EQ eğrisi yumuşatıldı (×{factor:0.##})" : $"EQ eğrisi güçlendirildi (×{factor:0.##})");
+        StateHasChanged();
+    }
+
+    void OnTrackerInterpWheel(WheelEventArgs e)
+    {
+        int cur = AppSettings.TrackerInterpolation.Value;
+        int idx = Array.IndexOf(TrackerInterpCycle, cur);
+        if (idx < 0) idx = 0;
+        int nextIdx = (idx + (e.DeltaY < 0 ? 1 : -1) + TrackerInterpCycle.Length) % TrackerInterpCycle.Length;
+        SetTrackerInterpolation(TrackerInterpCycle[nextIdx]);
+    }
+
+    void CopyTrackerTechSummary(TrackerSnapshot trk)
+    {
+        string title = AudioEngine.CurrentTrack?.DisplayTitle ?? trk.SongTitle;
+        string summary = $"{title} [{trk.TrackerType} · ORD {trk.CurrentOrder:D2}/{trk.TotalOrders:D2} · PAT {trk.CurrentPattern:D2} · {trk.Bpm:F0} BPM · SPD {trk.Speed} · {trk.ChannelCount} CH · {FormatTrackerInterp(AppSettings.TrackerInterpolation.Value)}]";
+        WindowHostBridge.CopyTextToClipboard?.Invoke(summary);
+        ShowToast("Tracker teknik özeti panoya kopyalandı");
     }
 
     void CopyEqToClipboard()
@@ -3390,6 +3431,11 @@ public partial class Home
 
     void OnFormatBadgeClick(MouseEventArgs e, TrackItem track)
     {
+        if (e.AltKey && !string.IsNullOrWhiteSpace(track.Extension))
+        {
+            CreatePlaylistFromSameExtension(track.Extension);
+            return;
+        }
         if (e.ShiftKey)
         {
             string tok = "fmt:" + track.Extension.TrimStart('.').ToLowerInvariant();
@@ -3401,6 +3447,26 @@ public partial class Home
             return;
         }
         ToggleCategoryFilter(track.Category);
+    }
+
+    void CreatePlaylistFromSameExtension(string extension)
+    {
+        string clean = extension.Trim().TrimStart('.').ToLowerInvariant();
+        if (clean.Length == 0) return;
+        HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+        List<TrackItem> matches = [];
+        foreach (var pl in PlaylistService.Playlists)
+        {
+            foreach (var t in pl.Tracks)
+            {
+                if (t.Extension.TrimStart('.').Equals(clean, StringComparison.OrdinalIgnoreCase) && seen.Add(t.FilePath))
+                    matches.Add(t);
+            }
+        }
+        if (matches.Count == 0) { ShowToast($".{clean.ToUpperInvariant()} uzantılı parça bulunamadı"); return; }
+        var created = PlaylistService.CreatePlaylistFromTracks($".{clean.ToUpperInvariant()} Koleksiyonu", matches);
+        PlaylistService.SetActivePlaylist(created);
+        ShowToast($"'{created.Name}' ({created.Tracks.Count} parça) oluşturuldu");
     }
 
     static string BuildButtonTooltip(string actionId, string label)
