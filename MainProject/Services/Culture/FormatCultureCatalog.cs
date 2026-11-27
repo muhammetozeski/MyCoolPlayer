@@ -1,0 +1,348 @@
+using System.Globalization;
+using System.Reflection;
+using System.Text.Json;
+using MyCoolPlayer.MainProject.Services.Audio.Capabilities;
+
+namespace MyCoolPlayer.MainProject.Services.Culture;
+
+/// <summary>
+/// Loads and queries the embedded Turkish and English format culture encyclopedia,
+/// and computes safe file-size versus decoded-PCM compression summaries.
+/// </summary>
+public static class FormatCultureCatalog
+{
+    const bool IsLogEnabled = true;
+    const string TurkishLanguageCode = "tr";
+    const string EnglishLanguageCode = "en";
+    const string TurkishResourceName = "MyCoolPlayer.MainProject.Localization.CultureData.culture.tr.json";
+    const string EnglishResourceName = "MyCoolPlayer.MainProject.Localization.CultureData.culture.en.json";
+    const int DefaultPcmBytesPerSecond = 48000 * 2 * 2;
+    const double DefaultReferenceDurationSeconds = 180.0;
+    const double MaxReferenceDurationSeconds = 86400.0;
+    const double SignificantCompressionRatioThreshold = 1.05;
+    const double BytesPerKilobyte = 1024.0;
+    const double BytesPerMegabyte = 1024.0 * 1024.0;
+    const double BytesPerGigabyte = 1024.0 * 1024.0 * 1024.0;
+
+    static readonly JsonSerializerOptions SerializerOptions = new()
+    {
+        PropertyNameCaseInsensitive = true,
+        ReadCommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true
+    };
+
+    static readonly Lazy<CultureLanguageStore> TurkishStore = new(
+        static () => LoadStore(TurkishResourceName),
+        LazyThreadSafetyMode.ExecutionAndPublication);
+
+    static readonly Lazy<CultureLanguageStore> EnglishStore = new(
+        static () => LoadStore(EnglishResourceName),
+        LazyThreadSafetyMode.ExecutionAndPublication);
+
+    sealed class CultureLanguageStore
+    {
+        public static CultureLanguageStore Empty { get; } = new(
+            [],
+            new Dictionary<string, FormatCultureEntry>(StringComparer.OrdinalIgnoreCase),
+            new Dictionary<string, FormatCultureEntry>(StringComparer.OrdinalIgnoreCase));
+
+        public IReadOnlyList<FormatCultureEntry> Entries { get; }
+        public Dictionary<string, FormatCultureEntry> ByFormatKey { get; }
+        public Dictionary<string, FormatCultureEntry> ByExtension { get; }
+
+        public CultureLanguageStore(
+            IReadOnlyList<FormatCultureEntry> entries,
+            Dictionary<string, FormatCultureEntry> byFormatKey,
+            Dictionary<string, FormatCultureEntry> byExtension)
+        {
+            Entries = entries;
+            ByFormatKey = byFormatKey;
+            ByExtension = byExtension;
+        }
+    }
+
+    #region Public Lookup API
+
+    /// <summary>Looks up a format encyclopedia entry by file extension or file path in the active or specified language.</summary>
+    /// <param name="extension">File extension (with or without leading dot) or full file path.</param>
+    /// <param name="languageCode">Optional language override (<c>tr</c> or <c>en</c>); defaults to <see cref="LocManager.Current"/>.</param>
+    /// <returns>The matching <see cref="FormatCultureEntry"/>, or null if not found.</returns>
+    public static FormatCultureEntry? GetByExtension(string extension, string? languageCode = null)
+    {
+        string normalized = NormalizeExtension(extension);
+        if (normalized.Length == 0)
+            return null;
+
+        CultureLanguageStore store = GetStore(languageCode);
+        return store.ByExtension.TryGetValue(normalized, out FormatCultureEntry? entry)
+            ? entry
+            : null;
+    }
+
+    /// <summary>Looks up a format encyclopedia entry by canonical <see cref="FormatCultureEntry.FormatKey"/>.</summary>
+    /// <param name="formatKey">Canonical format key (for example <c>xm</c>, <c>sid</c>, <c>v2m</c>, or <c>c2</c>).</param>
+    /// <param name="languageCode">Optional language override (<c>tr</c> or <c>en</c>); defaults to <see cref="LocManager.Current"/>.</param>
+    /// <returns>The matching <see cref="FormatCultureEntry"/>, or null if not found.</returns>
+    public static FormatCultureEntry? GetByFormatKey(string formatKey, string? languageCode = null)
+    {
+        if (string.IsNullOrWhiteSpace(formatKey))
+            return null;
+
+        string trimmed = formatKey.Trim().TrimStart('.');
+        if (trimmed.Length == 0)
+            return null;
+
+        CultureLanguageStore store = GetStore(languageCode);
+        if (store.ByFormatKey.TryGetValue(trimmed, out FormatCultureEntry? entry))
+            return entry;
+
+        string asExt = "." + trimmed;
+        return store.ByExtension.TryGetValue(asExt, out FormatCultureEntry? byExt)
+            ? byExt
+            : null;
+    }
+
+    /// <summary>Returns all format encyclopedia entries in the active or specified language.</summary>
+    /// <param name="languageCode">Optional language override (<c>tr</c> or <c>en</c>); defaults to <see cref="LocManager.Current"/>.</param>
+    /// <returns>Read-only ordered list of all loaded format entries.</returns>
+    public static IReadOnlyList<FormatCultureEntry> GetAllEntries(string? languageCode = null) =>
+        GetStore(languageCode).Entries;
+
+    /// <summary>
+    /// Computes a safe, human-readable comparison between an encoded file size and its estimated uncompressed PCM footprint,
+    /// handling infinite-loop or unknown durations without dividing by zero.
+    /// </summary>
+    /// <param name="stats">Raw compression statistics provided by a decoder or track metadata probe.</param>
+    /// <param name="languageCode">Optional language override (<c>tr</c> or <c>en</c>); defaults to <see cref="LocManager.Current"/>.</param>
+    /// <returns>Computed <see cref="CompressionMiracleSummary"/> with formatted sizes, ratio, and localized headline.</returns>
+    public static CompressionMiracleSummary BuildCompressionMiracle(CompressionStats stats, string? languageCode = null)
+    {
+        ArgumentNullException.ThrowIfNull(stats);
+
+        string resolvedLang = ResolveLanguageCode(languageCode);
+        CultureInfo culture = CreateCulture(resolvedLang);
+
+        long originalBytes = Math.Max(0L, stats.OriginalBytes);
+        int pcmBytesPerSec = stats.PcmBytesPerSec > 0 ? stats.PcmBytesPerSec : DefaultPcmBytesPerSecond;
+        bool hasKnownDuration = stats.ReferenceDuration > TimeSpan.Zero && stats.ReferenceDuration < TimeSpan.MaxValue;
+        double referenceSeconds = hasKnownDuration
+            ? Math.Clamp(stats.ReferenceDuration.TotalSeconds, 0.001, MaxReferenceDurationSeconds)
+            : DefaultReferenceDurationSeconds;
+
+        long estimatedPcmBytes = (long)Math.Round(referenceSeconds * pcmBytesPerSec, MidpointRounding.AwayFromZero);
+        double ratio;
+
+        if (stats.ExactRatioOverride is double exactRatio && double.IsFinite(exactRatio) && exactRatio > 0.0)
+        {
+            ratio = exactRatio;
+            if (!hasKnownDuration && originalBytes > 0)
+                estimatedPcmBytes = (long)Math.Round(Math.Min(originalBytes * ratio, long.MaxValue / 2.0), MidpointRounding.AwayFromZero);
+        }
+        else if (originalBytes > 0 && estimatedPcmBytes > 0)
+        {
+            ratio = (double)estimatedPcmBytes / originalBytes;
+        }
+        else
+        {
+            ratio = 0.0;
+        }
+
+        if (!double.IsFinite(ratio) || ratio < 0.0)
+            ratio = 0.0;
+
+        string humanOriginal = FormatByteSize(originalBytes, culture);
+        string humanPcm = FormatByteSize(estimatedPcmBytes, culture);
+        string formattedRatio = FormatRatio(ratio, culture);
+        string headline = FormatHeadline(resolvedLang, culture, humanOriginal, humanPcm, ratio, formattedRatio);
+
+        return new CompressionMiracleSummary(
+            originalBytes,
+            estimatedPcmBytes,
+            ratio,
+            humanOriginal,
+            humanPcm,
+            headline);
+    }
+
+    #endregion
+
+    #region Resource Loading & Formatting Helpers
+
+    static CultureLanguageStore GetStore(string? languageCode)
+    {
+        string resolved = ResolveLanguageCode(languageCode);
+        CultureLanguageStore primary = resolved == TurkishLanguageCode
+            ? TurkishStore.Value
+            : EnglishStore.Value;
+
+        if (primary.Entries.Count > 0)
+            return primary;
+
+        return resolved == TurkishLanguageCode
+            ? EnglishStore.Value
+            : TurkishStore.Value;
+    }
+
+    static CultureLanguageStore LoadStore(string resourceName)
+    {
+        try
+        {
+            Assembly assembly = Assembly.GetExecutingAssembly();
+            using Stream? stream = assembly.GetManifestResourceStream(resourceName);
+            if (stream is null)
+            {
+                Log($"Embedded culture data resource '{resourceName}' was not found.", isRun: IsLogEnabled);
+                return CultureLanguageStore.Empty;
+            }
+
+            List<FormatCultureEntry>? parsed = JsonSerializer.Deserialize<List<FormatCultureEntry>>(stream, SerializerOptions);
+            if (parsed is null || parsed.Count == 0)
+            {
+                Log($"Embedded culture data resource '{resourceName}' parsed with zero entries.", isRun: IsLogEnabled);
+                return CultureLanguageStore.Empty;
+            }
+
+            Dictionary<string, FormatCultureEntry> byKey = new(parsed.Count, StringComparer.OrdinalIgnoreCase);
+            Dictionary<string, FormatCultureEntry> byExt = new(parsed.Count * 2, StringComparer.OrdinalIgnoreCase);
+            List<FormatCultureEntry> validEntries = new(parsed.Count);
+
+            foreach (FormatCultureEntry item in parsed)
+            {
+                if (item is null || string.IsNullOrWhiteSpace(item.FormatKey))
+                    continue;
+
+                FormatCultureEntry normalizedEntry = NormalizeEntry(item);
+                validEntries.Add(normalizedEntry);
+                byKey[normalizedEntry.FormatKey] = normalizedEntry;
+
+                foreach (string ext in normalizedEntry.Extensions)
+                {
+                    string normalizedExt = NormalizeExtension(ext);
+                    if (normalizedExt.Length > 0)
+                        byExt[normalizedExt] = normalizedEntry;
+                }
+            }
+
+            Log($"Loaded {validEntries.Count} culture encyclopedia entries ({byExt.Count} extensions) from '{resourceName}'.", isRun: IsLogEnabled);
+            return new CultureLanguageStore(validEntries, byKey, byExt);
+        }
+        catch (Exception ex)
+        {
+            Log($"Failed to load embedded culture data resource '{resourceName}': {ex.Message}", isRun: IsLogEnabled);
+            return CultureLanguageStore.Empty;
+        }
+    }
+
+    static FormatCultureEntry NormalizeEntry(FormatCultureEntry entry) => new(
+        entry.FormatKey.Trim().ToLowerInvariant(),
+        entry.Extensions ?? [],
+        entry.DisplayName ?? string.Empty,
+        entry.EraYear ?? string.Empty,
+        entry.Creator ?? string.Empty,
+        entry.TargetHardware ?? string.Empty,
+        entry.CategoryKey ?? string.Empty,
+        entry.Summary ?? string.Empty,
+        entry.HistoryStory ?? string.Empty,
+        entry.FestivalStories ?? [],
+        entry.TechnicalQuirks ?? [],
+        entry.WhatToListenFor ?? []);
+
+    static string ResolveLanguageCode(string? languageCode)
+    {
+        string raw = string.IsNullOrWhiteSpace(languageCode)
+            ? LocManager.Current
+            : languageCode;
+
+        string normalized = (raw ?? string.Empty).Trim().ToLowerInvariant();
+        if (normalized == TurkishLanguageCode || normalized.StartsWith("tr-", StringComparison.Ordinal))
+            return TurkishLanguageCode;
+
+        return EnglishLanguageCode;
+    }
+
+    static CultureInfo CreateCulture(string resolvedLanguageCode) =>
+        resolvedLanguageCode == TurkishLanguageCode
+            ? CultureInfo.GetCultureInfo("tr-TR")
+            : CultureInfo.InvariantCulture;
+
+    static string NormalizeExtension(string? extension)
+    {
+        if (string.IsNullOrWhiteSpace(extension))
+            return string.Empty;
+
+        string trimmed = extension.Trim();
+        if (trimmed.Contains(Path.DirectorySeparatorChar) || trimmed.Contains(Path.AltDirectorySeparatorChar))
+        {
+            string fromPath = Path.GetExtension(trimmed);
+            return fromPath.Length > 1 ? fromPath.ToLowerInvariant() : string.Empty;
+        }
+
+        if (trimmed.StartsWith('.'))
+            return trimmed.Length > 1 ? trimmed.ToLowerInvariant() : string.Empty;
+
+        int dotIndex = trimmed.LastIndexOf('.');
+        if (dotIndex >= 0 && dotIndex < trimmed.Length - 1)
+            return trimmed[dotIndex..].ToLowerInvariant();
+
+        return "." + trimmed.ToLowerInvariant();
+    }
+
+    static string FormatByteSize(long bytes, CultureInfo culture)
+    {
+        if (bytes < 1024L)
+            return $"{bytes.ToString("N0", culture)} B";
+
+        if (bytes < 1024L * 1024L)
+            return $"{(bytes / BytesPerKilobyte).ToString("F1", culture)} KB";
+
+        if (bytes < 1024L * 1024L * 1024L)
+            return $"{(bytes / BytesPerMegabyte).ToString("F1", culture)} MB";
+
+        return $"{(bytes / BytesPerGigabyte).ToString("F2", culture)} GB";
+    }
+
+    static string FormatRatio(double ratio, CultureInfo culture)
+    {
+        if (ratio >= 100.0)
+            return ratio.ToString("N0", culture);
+
+        if (ratio >= 10.0)
+            return ratio.ToString("N1", culture);
+
+        return ratio.ToString("N2", culture);
+    }
+
+    static string FormatHeadline(
+        string resolvedLang,
+        CultureInfo culture,
+        string humanOriginal,
+        string humanPcm,
+        double ratio,
+        string formattedRatio)
+    {
+        if (ratio <= 0.0)
+            return $"{humanOriginal} → {humanPcm}";
+
+        if (ratio < SignificantCompressionRatioThreshold)
+            return $"{humanOriginal} → {humanPcm} ({formattedRatio}×)";
+
+        string activeLoc = ResolveLanguageCode(LocManager.Current);
+        if (resolvedLang == activeLoc && !string.IsNullOrWhiteSpace(Strings.CultureCompressionRatioFormat))
+        {
+            try
+            {
+                return string.Format(culture, Strings.CultureCompressionRatioFormat, humanOriginal, humanPcm, formattedRatio);
+            }
+            catch (FormatException ex)
+            {
+                Log($"Invalid CultureCompressionRatioFormat string: {ex.Message}", isRun: IsLogEnabled);
+            }
+        }
+
+        return resolvedLang == EnglishLanguageCode
+            ? string.Format(culture, "{0} → {1} ({2}× smaller)", humanOriginal, humanPcm, formattedRatio)
+            : string.Format(culture, "{0} → {1} ({2}×)", humanOriginal, humanPcm, formattedRatio);
+    }
+
+    #endregion
+}

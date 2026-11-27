@@ -1,0 +1,1431 @@
+[
+  {
+    "FormatKey": "mod",
+    "Extensions": [
+      ".mod"
+    ],
+    "DisplayName": "ProTracker / NoiseTracker / Soundtracker",
+    "EraYear": "1987–1990",
+    "Creator": "Karsten Obarski / Amiga Demoscene",
+    "TargetHardware": "Commodore Amiga Paula (4 Kanal 8-Bit Donanım PCM)",
+    "CategoryKey": "Keygen",
+    "Summary": "Dikey akan nota ve efekt dizilimini (tracker) doğuran, bilgisayar müziğinin tüm temel kavramlarını belirleyen efsanevi Amiga formatı.",
+    "HistoryStory": "1987 yılında Karsten Obarski, Commodore Amiga'nın 4 kanallı DMA ses çipi için oyun müziği yazarken Ultimate Soundtracker'ı geliştirdi. Amiga demoscene programcıları bu yazılımı tersine mühendislikle genişleterek NoiseTracker ve ardından ProTracker'ı ortaya çıkardı; 31 sample, 4 donanım kanalı ve kompakt onaltılık efekt komutları evrensel standarda dönüştü. Önceden kaydedilmiş ses yerine nota olayları ve ufacık döngülü 8-bit sample'lar saklandığı için koca şarkılar grafik ve kodla birlikte tek bir 880 KB diskete sığıyordu.",
+    "FestivalStories": [
+      "Danimarka'daki The Party ve Finlandiya'daki Assembly gibi öncü Avrupa demopartileri, müzik yarışmalarını 4 kanallı ProTracker modülleri etrafında şekillendirdi.",
+      "Besteciler 31 sabit uzunluklu sample adı satırını dikey bir not defteri gibi kullanarak GREETZ selamlamalarını, çıkış tarihlerini, BBS telefon numaralarını ve ASCII imzalarını dosyanın içine gizledi.",
+      "Jogeir Liljedahl, Lizardking, Captain ve Dr. Awesome imzalı Amiga klasikleri disket takas ağlarıyla dünyaya yayıldı ve ModArchive arşivinin temel taşları oldu."
+    ],
+    "TechnicalQuirks": [
+      "Amiga Paula'nın donanımsal sert stereo dizilimi 1. ve 4. kanalı tamamen sola, 2. ve 3. kanalı tamamen sağa (L-R-R-L) verir; kulaklıkta Amiga Crossfeed dengesi bu yüzden kritik önem taşır.",
+      "E00 ve E01 efekt komutları Amiga 500'ün güç LED'ine fiziksel olarak bağlı 3.3 kHz analog alçak geçiren filtreyi açıp kapatır; filtre devreye girdiğinde bilgisayarın güç ışığı loşlaşırken ses aniden ısınır.",
+      "31 sample'lı standart modüllerin M.K., 4CHN, 8CHN veya FLT4 sihirli imzası dosyanın başında değil 1080. bayt ofsetinde yer alır; çünkü 15 sample'lı ilk Soundtracker dosyalarında imza yoktu.",
+      "Akor basacak fazladan kanal olmadığı için besteciler tek kanalda saniyede 50 kez (PAL dikey tarama) üç notayı döndüren 0xy Arpeggio komutunu icat etti."
+    ],
+    "WhatToListenFor": [
+      "Tek kanalda saniyede 50 kez zıplayan üç notalık arpejlerin yarattığı karakteristik chiptune akor titreşimi.",
+      "E01 komutuyla Amiga 500 LED filtresi devreye girdiğinde sesin bir anda boğuk ve sıcak bir analog tınıya bürünmesi.",
+      "4 kanal bütçesini aşmamak için aynı kanalda bas hattının arasına sıkıştırılan keskin 8-bit davul vuruşları."
+    ]
+  },
+  {
+    "FormatKey": "s3m",
+    "Extensions": [
+      ".s3m"
+    ],
+    "DisplayName": "Scream Tracker 3",
+    "EraYear": "1993",
+    "Creator": "Sami \"PSI\" Tammilehto (Future Crew)",
+    "TargetHardware": "PC DOS (Sound Blaster, Gravis Ultrasound & AdLib OPL2)",
+    "CategoryKey": "Keygen",
+    "Summary": "1990'lar PC DOS demoscene'ine çok kanallı PCM ve hibrit AdLib OPL2 FM sentezini aynı dosyada birleştirerek getiren öncü tracker formatı.",
+    "HistoryStory": "Finlandiyalı demogrup Future Crew üyesi Sami \"PSI\" Tammilehto tarafından yazılan Scream Tracker 3, Amiga ProTracker geleneğini hızla büyüyen PC ses kartı dünyasına taşıdı. 4 kanal sınırını 32 kanala çıkardı, ayrı ses seviyesi (volume) sütunu ekledi, hız ve tempo komutlarını ayırdı ve dijital sample'ların yanına isteğe bağlı donanım AdLib OPL2 FM kanalları yerleştirdi.",
+    "FestivalStories": [
+      "Future Crew'un efsanevi Second Reality demosu, Purple Motion (Jonne Valtonen) ve Skaven (Peter Hajba) imzalı unutulmaz .s3m müzikleriyle Finlandiya'daki Assembly '93 yarışmasını kazanarak PC demoscene sesinde çıtayı belirledi.",
+      "FastTracker II yaygınlaşmadan önce 90'lar ortası DOS shareware oyunlarının, disk dergilerinin ve erken PC cracktro'larının ana müzik formatı oldu."
+    ],
+    "TechnicalQuirks": [
+      "Aynı modül dosyası içinde hem 16+ dijital PCM sample kanalını hem de 9 adet Yamaha OPL2 FM sentez kanalını eşzamanlı çalabilen benzersiz hibrit mimari.",
+      "SCRM başlık imzası, efekt sütunundan bağımsız ses sütunu ve Axx (hız) ile Txx (BPM tempo) komutlarının net ayrımı.",
+      "SBx pattern içi döngü ve Cxx pattern break komutlarıyla küçük boyutta kusursuz dönen şarkı yapıları kurar."
+    ],
+    "WhatToListenFor": [
+      "Hibrit modüllerde parlak 8/16-bit synth lead'lerinin metalik AdLib FM bas ve vurmalılarla iç içe geçmesi.",
+      "90'lar DOS tekno, breakbeat ve sinematik synth düzenlemelerinde keskin stereo yerleşimleri.",
+      "Ayrı volume sütununun sağladığı ince dinamik geçişler ve sıkı retrigger ritimleri."
+    ]
+  },
+  {
+    "FormatKey": "xm",
+    "Extensions": [
+      ".xm",
+      ".oxm"
+    ],
+    "DisplayName": "FastTracker II (Extended Module)",
+    "EraYear": "1994",
+    "Creator": "Fredrik \"Mr.H\" Huss & Magnus \"Vogue\" Högdahl (Triton)",
+    "TargetHardware": "PC DOS / Windows (Gravis Ultrasound, Sound Blaster 16)",
+    "CategoryKey": "Keygen",
+    "Summary": "32 kanallı enstrüman ve zarf mimarisiyle 1998–2012 keygen ve demoscene altın çağının mutlak simgesine dönüşen tracker formatı.",
+    "HistoryStory": "İsveçli demogrup Triton tarafından 1994'te geliştirilen FastTracker II, klavye bölgelerine atanabilen çoklu sample'lı enstrüman kavramını, noktalarla çizilen Volume ve Panning zarflarını, otomatik vibratoyu ve 32 kanalı standartlaştırdı. uFMOD ve MiniFMOD gibi ufacık çalıcı kütüphaneler sayesinde programcılar eksiksiz bir müziği küçük çalıştırılabilir dosyaların içine gömebildi; böylece .xm, keygen ve cracktro kültürünün değişmez sesi haline geldi. .oxm türevi ise pattern'ları kayıpsız koruyup sample'ları Ogg Vorbis ile sıkıştırır.",
+    "FestivalStories": [
+      "1990'lar sonu ve 2000'ler boyunca sahne bestecileri CORE, AiR, FFF, EDGE ve Razor 1911 gibi gruplar için 50 KB'ın altında binlerce unutulmaz .xm parçası üreterek minik pencereleri birer chiptune konserine çevirdi.",
+      "Besteciler 22 karakterlik enstrüman ve sample adı satırlarını üst üste dizerek besteci mektupları, takma adlar, e-posta adresleri, ASCII logolar ve GREETZ listeleri sakladı.",
+      "8–32 baytlık tek periyotlu sentetik dalgalarla yazılan chip-tarzı .xm parçaları, donanım konsol çipleriyle yarışan bir enerji yakaladı."
+    ],
+    "TechnicalQuirks": [
+      "Her enstrüman klavye aralığına göre farklı sample'lar eşleyebilir (Keymap) ve kendi sustain/loop noktalarına sahip bağımsız Volume ve Panning zarfları taşır.",
+      "Başlıkta yer alan Linear ve Amiga frekans tablosu anahtarı, portamento ve perde kaydırma davranışını kökten değiştirir.",
+      "Keygen pencereleri sürekli açık kaldığı için besteciler son pattern'a bilerek Bxx (Position Jump) komutu koyar; bu yüzden birçok .xm doğal olarak sonsuza kadar döner.",
+      "Aynı 32 kanallı mikste hem ufacık tek-döngü chiptune dalgaları hem de 16-bit kayıtlı enstrümanlar bir arada çalabilir."
+    ],
+    "WhatToListenFor": [
+      "Hızlı arpej akorları ve volume zarfıyla üretilen yankı hissi üzerinde süzülen keskin kare ve testere dişi chip lead'leri.",
+      "Satır efektine gerek kalmadan enstrüman panning zarfıyla yumuşakça sağa sola akan stereo tınılar.",
+      "Son ölçüde hiç sessizlik bırakmadan Bxx komutuyla ana temaya kusursuz bağlanan döngü geçişleri."
+    ]
+  },
+  {
+    "FormatKey": "it",
+    "Extensions": [
+      ".it"
+    ],
+    "DisplayName": "Impulse Tracker",
+    "EraYear": "1995",
+    "Creator": "Jeffrey Lim",
+    "TargetHardware": "PC DOS (64 Kanal / 256 Sanal NNA Sesi)",
+    "CategoryKey": "Keygen",
+    "Summary": "256 sanal NNA sesi, rezonanslı alçak geçiren filtreleri ve yerleşik sample sıkıştırmasıyla klasik DOS tracker sanatının teknik zirvesi.",
+    "HistoryStory": "Avustralyalı programcı Jeffrey Lim'in 1995'te geliştirdiği Impulse Tracker, hızlı bir DOS metin arayüzünün içine profesyonel stüdyo esnekliği sığdırdı. New Note Action (NNA) sistemiyle yeni nota basıldığında eski akorların ve zillerin kesilmeden arkada sönümlenmesini sağladı; rezonanslı alçak geçiren filtreler, perde/filtre zarfları ve özel IT214/IT215 kayıpsız sample sıkıştırması ekledi. Hem demoscene ustaları hem de 90'lar sonu efsane PC oyun bestecileri başlıca stüdyo aracı olarak benimsedi.",
+    "FestivalStories": [
+      "Unreal, Unreal Tournament ve Deus Ex gibi kült PC oyunlarının Alexander Brandon ve Michiel van den Bos imzalı müzikleri doğrudan Impulse Tracker ile bestelendi.",
+      "Assembly ve Breakpoint çok kanallı müzik yarışmalarında 256 sanal sesi ve rezonanslı filtre taramalarını sonuna kadar kullanan ambient ve orkestral .it eserleri damga vurdu."
+    ],
+    "TechnicalQuirks": [
+      "New Note Action (Cut, Continue, Note Off, Note Fade) mekanizması 64 pattern kanalının arka planda 256 eşzamanlı sanal ses açmasına olanak tanır.",
+      "Kanal başına zarflı rezonanslı alçak geçiren filtreler, durağan PCM sample'lara analog sentezleyici sıcaklığı kazandırır.",
+      "IMPM başlığında yerleşik uzun Song Message alanı ve özel IT214/IT215 delta sample sıkıştırması bulunur."
+    ],
+    "WhatToListenFor": [
+      "Aynı sütunda yeni nota geldiğinde aniden kesilmeyen uzun piyano sustain'leri, ambient pad'ler ve doğal zil sönümlemeleri.",
+      "Bas hatları ve arpejler üzerinde açılıp kapanan rezonanslı asit tarzı filtre taramaları.",
+      "Bir MP3'ün çok küçük bir kesri boyutunda stüdyo kaydına yaklaşan geniş ve katmanlı stereo sahne."
+    ]
+  },
+  {
+    "FormatKey": "mo3",
+    "Extensions": [
+      ".mo3"
+    ],
+    "DisplayName": "MO3 (Sıkıştırılmış Tracker Modülü)",
+    "EraYear": "2000",
+    "Creator": "Ian Luck (Un4seen Developments / BASS)",
+    "TargetHardware": "PC Windows (Kayıpsız Pattern + MP3/OGG Sıkıştırılmış Sample)",
+    "CategoryKey": "Keygen",
+    "Summary": "Tracker nota ve efekt verisini %100 kayıpsız korurken yalnızca içindeki ağır PCM sample'ları MP3 veya Ogg Vorbis ile sıkıştıran akıllı konteyner.",
+    "HistoryStory": "Tracker bestecileri 16-bit akustik enstrüman ve vokal sample'larına yöneldikçe .xm ve .it dosyaları megabaytlarca şişmeye başladı. BASS ses kütüphanesinin yazarı Ian Luck bu sorunu MO3 ile çözdü: tüm pattern satırları, zarflar, efektler ve zamanlama %100 kayıpsız kalırken yalnızca içindeki büyük ses örnekleri MP3 veya Ogg Vorbis ile sıkıştırıldı. Böylece 5 MB'lık bir modül 300 KB'a inerken canlı tracker etkileşimini tamamen korudu.",
+    "FestivalStories": [
+      "2000'lerde keygen grupları ve bağımsız PC oyun stüdyoları, gitarlı ve vokalli zengin müzikleri 1 MB altı çalıştırılabilir dosyalara sığdırmak için MO3'ü tercih etti.",
+      "Bellekte orijinal XM, IT, S3M, MOD veya MTM yapısına açıldığı için canlı pattern ekranları her notayı ve kanalı eksiksiz gösterebilir."
+    ],
+    "TechnicalQuirks": [
+      "Başlığında kaynak modülün özgün türünü (XM, IT, S3M, MOD veya MTM) ve sample bazlı sıkıştırma bayraklarını saklar.",
+      "Aynı dosya içinde ufak chip dalgaları kayıpsız kalırken uzun vokal veya davul döngüleri MP3/OGG ile sıkıştırılabilir.",
+      "Kaynak tracker'ın döngü noktalarını, NNA kurallarını ve efekt davranışını birebir korur."
+    ],
+    "WhatToListenFor": [
+      "Yalnızca birkaç yüz kilobaytlık bir dosyadan yükselen akustik gitar, breakbeat ve vokal örnekleri.",
+      "Sıcak kayıtlı dokularla birleşen kayıpsız tracker zamanlaması ve canlı döngü akışı."
+    ]
+  },
+  {
+    "FormatKey": "mtm",
+    "Extensions": [
+      ".mtm"
+    ],
+    "DisplayName": "MultiTracker Modülü",
+    "EraYear": "1993",
+    "Creator": "Daniel \"Renaissance\" Mikkelsen",
+    "TargetHardware": "PC DOS (Gravis Ultrasound 32 Kanal Donanım Miksajı)",
+    "CategoryKey": "Keygen",
+    "Summary": "Bütün pattern'lar yerine yeniden kullanılabilir bağımsız tek-kanal Track havuzu kullanan erken dönem 32 kanallı Gravis Ultrasound tracker'ı.",
+    "HistoryStory": "1993'te Renaissance demogrubu ve Gravis Ultrasound ses kartı için yazılan MultiTracker, geleneksel bütün pattern blokları yerine ortak bir tek-kanallı Track havuzu fikrini getirdi. Her pattern, 32 kanalın her birini bu havuzdaki mevcut bir Track numarasına yönlendirerek bellekten büyük tasarruf sağladı ve ProTracker efekt alışkanlığını 32 kanala taşıdı.",
+    "FestivalStories": [
+      "1993–1994 yıllarında 32 kanallı donanım ses miksajının PC'de yeni yeni hayranlık uyandırdığı Gravis Ultrasound demolarında ve disk dergilerinde kullanıldı.",
+      "Yerleşik yorum alanı, çevirmeli BBS ağlarında modül paylaşan erken Kuzey Amerika ve Avrupa DOS tracker topluluklarında sevildi."
+    ],
+    "TechnicalQuirks": [
+      "Pattern'lar nota kopyalamak yerine paylaşımlı tek-kanallı Track havuzuna işaretçi tablosu olarak çalışır.",
+      "Gravis Ultrasound belleği için 32 kanala ve 16-bit sample'lara kadar destek sunar.",
+      "63 sample adından ayrı, özel bir düz metin yorum bloğu barındırır."
+    ],
+    "WhatToListenFor": [
+      "Geniş 16–32 kanallı mikslerde Gravis Ultrasound'un parlak, temiz donanım sample tınısı.",
+      "Farklı pattern'lar arasında yaratıcı biçimde yeniden birleştirilen modüler melodi ve ritim blokları."
+    ]
+  },
+  {
+    "FormatKey": "mptm",
+    "Extensions": [
+      ".mptm"
+    ],
+    "DisplayName": "OpenMPT Genişletilmiş Modülü",
+    "EraYear": "2006–Günümüz",
+    "Creator": "OpenMPT Geliştirme Ekibi",
+    "TargetHardware": "Modern PC Çok Kanallı Ses (127 Kanal + Mikrotonal Akort)",
+    "CategoryKey": "Keygen",
+    "Summary": "Impulse Tracker mirasını 127 kanala, Türk müziği komaları dahil özel mikrotonal akort tablolarına ve modern otomasyona taşıyan format.",
+    "HistoryStory": "Olivier Lapicque'in ModPlug Tracker'ından doğup açık kaynak OpenMPT topluluğu tarafından geliştirilen .mptm, klasik onaltılık tracker hızını kaybetmeden 1990'ların 64 kanal ve 256 order sınırlarını kaldırdı. Kesirli tempo, gömülü özel mikrotonal akort tabloları, çoklu sekans (subsong) ve yüksek hassasiyetli otomasyon özellikleri getirdi.",
+    "FestivalStories": [
+      "Revision ve Evoke gibi modern demopartilerin tracker müzik yarışmalarında chiptune disiplinini orkestral ölçekle birleştiren eserlerde sıkça kullanılır.",
+      "Mikrotonal besteciler .mptm'nin gömülü akort tablolarıyla 19-EDO, doğal armonik diziler ve geleneksel Türk müziği komalarıyla tracker müziği besteler."
+    ],
+    "TechnicalQuirks": [
+      "127 kanala, değişken satır uzunluklu pattern'lara ve tek dosya içinde birden çok bağımsız alt-şarkı sekansına destek verir.",
+      "Özel mikrotonal akort tablolarını dosyanın içine gömer; böylece 12-TET dışı diziler uyumlu her oynatıcıda aynı perdede çalar.",
+      "Impulse Tracker mimarisini pürüzsüz MIDI makro otomasyonu ve yüksek çözünürlüklü sample desteğiyle genişletir."
+    ],
+    "WhatToListenFor": [
+      "Tracker keskinliğiyle icra edilen yoğun, stüdyo kalitesinde düzenlemeler ve alışılmışın dışındaki mikrotonal aralıklar.",
+      "1990'lar DOS tracker sınırlarının ötesine geçen akıcı tempo ve filtre otomasyonları."
+    ]
+  },
+  {
+    "FormatKey": "umx",
+    "Extensions": [
+      ".umx"
+    ],
+    "DisplayName": "Unreal Engine 1 İnteraktif Müzik Paketi",
+    "EraYear": "1998",
+    "Creator": "Epic Games / Galaxy Sound System",
+    "TargetHardware": "PC İnteraktif Oyun Sesi (Gömülü IT / XM / S3M / MOD)",
+    "CategoryKey": "Keygen",
+    "Summary": "Unreal, Unreal Tournament ve Deus Ex'in keşif ile çatışma arasında anlık geçiş yapan çok bölümlü interaktif tracker konteyneri.",
+    "HistoryStory": "Epic Games 1998'de Unreal'ı, 1999'da Unreal Tournament'ı ve Ion Storm 2000'de Deus Ex'i geliştirirken MP3 akışı hem işlemciyi zorluyor hem de oyunun gidişatına anında tepki veremiyordu. Galaxy Sound System bunun yerine gerçek .it, .xm, .s3m ve .mod dosyalarını .umx paketine sardı; böylece besteciler aynı dosyanın farklı Order aralıklarına Keşif (Ambient), Çatışma (Combat), Diyalog ve Ölüm temalarını yan yana yerleştirdi.",
+    "FestivalStories": [
+      "Unreal Tournament'ın Foregone Destruction (Facing Worlds) parçası ve Deus Ex'in UNATCO ile Hong Kong temaları 90'lar sonu PC oyun müzik kültürünün zirveleri arasına girdi.",
+      "Tek bir .umx dosyasını baştan sona dinlemek, farklı oyun atmosferlerinin aynı order listesinde nasıl yan yana dizildiğini ortaya çıkarır."
+    ],
+    "TechnicalQuirks": [
+      "Unreal Paket konteyneri içinde tam teşekküllü bir Impulse Tracker, FastTracker II, Scream Tracker 3 veya ProTracker modülü saklar.",
+      "Oyun durumları doğrudan farklı Order aralıklarına bağlanır; oyun anında ölçü-uyumlu bölüm geçişi yapabilir.",
+      "Açıldığında kaynak tracker'ın canlı pattern'ları, NNA sesleri ve gömülü yorumları eksiksiz görünür."
+    ],
+    "WhatToListenFor": [
+      "90'lar sonu atmosferik drum-and-bass, karanlık ambient ve siberpunk synth ritimleri.",
+      "Tek dosya içinde belirgin Order sınırlarıyla ayrılan Keşif, Çatışma ve Diyalog atmosferleri."
+    ]
+  },
+  {
+    "FormatKey": "med",
+    "Extensions": [
+      ".med",
+      ".mmd0",
+      ".mmd1",
+      ".mmd2",
+      ".mmd3"
+    ],
+    "DisplayName": "OctaMED / MED Soundstudio",
+    "EraYear": "1989–1996",
+    "Creator": "Teijo Kinnunen",
+    "TargetHardware": "Commodore Amiga (4/8 Kanal Paula + Yerleşik Sentez Dalga Motoru)",
+    "CategoryKey": "Keygen",
+    "Summary": "4 kanallı Amiga donanımından 8 kanal çıkaran ve yerleşik programlanabilir sentetik dalga motoru sunan güçlü Amiga tracker'ı.",
+    "HistoryStory": "Finlandiyalı programcı Teijo Kinnunen 1989'da MED'i (Music Editor) yayımladı ve ardından OctaMED ile Amiga'nın 4 kanallı Paula çipinde gerçek zamanlı işlemci miksajı sayesinde 8 kanal çalmayı başardı. OctaMED yalnızca sample çalmakla kalmadı; yerleşik dalga tablosu ve hibrit sentez dili, MIDI desteği ve OctaMED Soundstudio ile 64 kanala uzanan bir stüdyo sundu.",
+    "FestivalStories": [
+      "1990'lar başı İngiltere rave, jungle ve breakbeat prodüktörlerinin gizli silahı oldu; pek çok kült plak kaydı bir Amiga 500 üzerindeki OctaMED ile doğdu.",
+      "Amiga PD disketleri ve sahne dergileri, neredeyse hiç RAM harcamayan vızıltılı sentetik baslarla dolu MMD0–MMD3 modüllerini yaydı."
+    ],
+    "TechnicalQuirks": [
+      "Yazılım miksajlı 8 kanal modu, örnekleme bant genişliğinden fedakârlık ederek Amiga'nın donanım ses sayısını ikiye katlar.",
+      "Küçük dalga ve ses seviyesi makro betikleriyle çalışan yerleşik Synthetic ve Hybrid enstrüman motoru içerir.",
+      "MMD0'dan MMD3'e uzanan sürümler 16-bit sample, çoklu şarkı bloğu ve geniş efekt seti ekledi."
+    ],
+    "WhatToListenFor": [
+      "Sert, enerjik Amiga breakbeat'lerinin üzerine binen karakteristik vızıltılı ve şekil değiştiren OctaMED synth dalgaları.",
+      "Gerçek zamanlı 68000 işlemci miksajının kattığı hafif pütürlü lo-fi 8 kanallı akor dolgunluğu."
+    ]
+  },
+  {
+    "FormatKey": "okt",
+    "Extensions": [
+      ".okt"
+    ],
+    "DisplayName": "Oktalyzer",
+    "EraYear": "1989",
+    "Creator": "Armin Sander",
+    "TargetHardware": "Commodore Amiga Paula (8 Kanallı Yazılım Miksajlı PCM)",
+    "CategoryKey": "Keygen",
+    "Summary": "Paula'nın 4 donanım kanalını yazılım çift-miksajıyla 8 sese çıkaran en eski Amiga çok-kanallı tracker'larından biri.",
+    "HistoryStory": "1989'da Armin Sander tarafından yazılan Oktalyzer, Amiga Paula çipinin asla 4 sesi aşamayacağını sanan kullanıcıları şaşırttı. Motorola 68000 işlemcisini kullanarak iki kanalı gerçek zamanlı tek bir donanım DMA kanalına miksleyen Oktalyzer, çok kanallı PC tracker'larından yıllar önce daha dolgun akorlar ve zengin düzenlemeler mümkün kıldı.",
+    "FestivalStories": [
+      "Erken Amiga bestecileri, nota çalma (voice stealing) olmadan hem pad akoru hem vurmalı hem solo çalabildikleri için Oktalyzer'ı müzik disklerinde baş tacı etti.",
+      "7 MHz'lik 68000'de yoğun işlemci gücü gerektirdiği için özellikle bağımsız Amiga müzik disklerinin simgesi oldu."
+    ],
+    "TechnicalQuirks": [
+      "IFF esinli chunk yapısıyla (CMOD, SAMP, SPEE, SLEN, PLEN, PATT, PBOD) hangi Paula kanallarının 4 kanal doğrudan veya 8 kanal miksajlı çalışacağını belirler.",
+      "Yazılım miksajlı kanallar daha düşük donanım oranında çalıştığı için nostaljik, pütürlü bir üst-frekans parlaklığı taşır."
+    ],
+    "WhatToListenFor": [
+      "Yazılım miksajlı kanallarda hafif çıtırlı üst frekanslarla çalan dolgun 8 sesli Amiga akorları.",
+      "1980'ler sonu Avrupa synth-pop ve oyun müziği esintili melodiler."
+    ]
+  },
+  {
+    "FormatKey": "mt2",
+    "Extensions": [
+      ".mt2"
+    ],
+    "DisplayName": "MadTracker 2",
+    "EraYear": "1998",
+    "Creator": "Yannick Delwiche",
+    "TargetHardware": "PC Windows (64 Kanal, Yerleşik DSP & VST Tracker)",
+    "CategoryKey": "Keygen",
+    "Summary": "FastTracker II kullanım hızını 64 stereo kanala ve modern Windows stüdyo efektlerine taşıyan 90'lar sonu tracker formatı.",
+    "HistoryStory": "DOS dönemi yerini Windows 98'e bırakırken Yannick Delwiche, FastTracker II'nin sezgisel akışını modern döneme taşımak için MadTracker 2'yi geliştirdi. 64 stereo kanal, kanal bazlı efektler, davul ızgarası programlama ve yüksek çözünürlüklü zarflar sunarken tracker hızını ve küçük modül yapısını korudu.",
+    "FestivalStories": [
+      "1990'lar sonu ve 2000'ler başındaki internet tracker toplulukları, DOS mikserlerinden belirgin biçimde daha temiz tınlayan trance, elektronik ve chiptune-füzyon parçaları için MT2'yi benimsedi.",
+      "FastTracker II'den modern DAW dünyasına geçen birçok besteci geçiş döneminin en rafine eserlerini .mt2 olarak kaydetti."
+    ],
+    "TechnicalQuirks": [
+      "64 kanal, 16-bit stereo sample ve kanal bazlı otomasyon destekleyen modüler chunk yapısına sahiptir.",
+      "Standart kromatik nota sütunlarının yanında özel davul pattern ızgarası barındırır."
+    ],
+    "WhatToListenFor": [
+      "Geniş ve temiz stereo alanıyla 90'lar sonu / 2000'ler başı trance, breakbeat ve melodik elektronik tınılar.",
+      "FastTracker esintili synth hatlarının altında sıkı kuantize edilmiş davul örüntüleri."
+    ]
+  },
+  {
+    "FormatKey": "dbm",
+    "Extensions": [
+      ".dbm",
+      ".digi"
+    ],
+    "DisplayName": "DigiBooster & DigiBooster Pro",
+    "EraYear": "1995–1999",
+    "Creator": "Tomasz & Waldemar Piasta (APC&TCP)",
+    "TargetHardware": "Commodore Amiga (8 Kanal Paula / AHI ile 128 Kanala Kadar)",
+    "CategoryKey": "Keygen",
+    "Summary": "Polonya Amiga demoscene'inin 8 kanallı Paula tracker'ından 128 kanallı AHI stüdyosuna uzanan amiral gemisi formatları.",
+    "HistoryStory": "Polonya'da Tomasz ve Waldemar Piasta tarafından geliştirilen DIGI Booster (.digi), klasik Amiga donanımında kararlı 8 kanallı miksaj sundu. Devamı olan DigiBooster Pro (.dbm) ise Amiga AHI ses altyapısını kullanarak 128 kanala, çift efekt sütununa, 16-bit sample'lara ve yerleşik eko/DSP işlemeye ulaştı; böylece Amiga tracker sahnesi 90'lar sonunda PC Impulse Tracker ile başa baş yarışabildi.",
+    "FestivalStories": [
+      "Intel Outside ve Gravity gibi Polonya ve Avrupa Amiga demopartilerinde hızlandırılmış Amiga 1200'lerde bestelenen .digi ve .dbm parçaları büyük beğeni topladı.",
+      "Geç dönem Amiga AGA demoları ve müzik disklerinin fiili çok-kanallı standardı haline geldi."
+    ],
+    "TechnicalQuirks": [
+      "DigiBooster Pro (.dbm), kanal başına iki eşzamanlı efekt sütunu ve gerçek zamanlı eko parametreleri saklayan IFF tarzı chunk yapısı kullanır.",
+      "Klasik .digi dosyaları ProTracker efekt alışkanlığını koruyarak hızlı 8 kanallı Amiga işlemci miksajı yapar."
+    ],
+    "WhatToListenFor": [
+      "Zengin eko derinliğine sahip geç dönem Amiga rave, Goa trance ve atmosferik elektronik düzenlemeler.",
+      "Çift efekt sütunu sayesinde aynı satırda hem ses kaydırması hem pan hem perde modülasyonu yapılan ince nüanslar."
+    ]
+  },
+  {
+    "FormatKey": "669",
+    "Extensions": [
+      ".669",
+      ".c67"
+    ],
+    "DisplayName": "Composer 669 & CD67",
+    "EraYear": "1992",
+    "Creator": "Tran (Renaissance)",
+    "TargetHardware": "PC DOS (8 Kanal Sound Blaster / Gravis Ultrasound)",
+    "CategoryKey": "Keygen",
+    "Summary": "Scream Tracker 3'ten bile önce gelen, ham ve enerjik 90'lar başı yeraltı PC DOS demoscene'inin öncü 8 kanallı tracker'ı.",
+    "HistoryStory": "ABD'li etkili demogrup Renaissance'ın üyesi Tran tarafından 1992'de kodlanan Composer 669, Scream Tracker 3 henüz çıkmamışken PC DOS müzisyenlerine 8 kanallı dijital PCM miksajı sundu. Alışılmadık arayüzü, sabit 8 kanallı sol/sağ stereo dizilimi ve kendine özgü efekt setiyle .669 parçalarına ham bir yeraltı kimliği verdi; geliştirilmiş .c67 (Composer 670) sürümü sonradan yapıyı rafine etti.",
+    "FestivalStories": [
+      "Renaissance'ın erken DOS demoları ve BBS introları, Sound Blaster takılı bir PC'nin Commodore Amiga'ya meydan okuyabileceğini Composer 669 ile kanıtladı.",
+      "Kuzey Amerika'nın öncü PC tracker bestecilerinin pek çoğu S3M ve XM öncesinde ilk parçalarını Composer 669'da yazdı."
+    ],
+    "TechnicalQuirks": [
+      "Alternatif sert sol/sağ stereo dağılımlı sabit 8 kanal ve ProTracker'dan farklı kompakt bir efekt tablosu kullanır.",
+      "Dosyanın en başında besteci selamlamaları için ayrılmış üç adet 36 karakterlik mesaj satırı bulunur.",
+      "Tempo, klasik BPM komutları yerine pattern başına özel tempo tablosuyla yönetilir."
+    ],
+    "WhatToListenFor": [
+      "Alternatif sol/sağ kanal yerleşimiyle enerjik, ham 1990'lar başı PC demo tınısı.",
+      "S3M öncesi DOS tracker'larına özgü keskin perde bükülmeleri ve pütürlü 8-bit sample döngüleri."
+    ]
+  },
+  {
+    "FormatKey": "far",
+    "Extensions": [
+      ".far"
+    ],
+    "DisplayName": "Farandole Composer",
+    "EraYear": "1994",
+    "Creator": "Daniel Potter (Digital Infinity)",
+    "TargetHardware": "PC DOS (Gravis Ultrasound 16 Kanal)",
+    "CategoryKey": "Keygen",
+    "Summary": "Gravis Ultrasound için özel tasarlanmış, temiz 16-bit çalımı ve gömülü besteci metin bloğuyla tanınan 16 kanallı DOS tracker'ı.",
+    "HistoryStory": "1994'te doğrudan Gravis Ultrasound ses kartı etrafında geliştirilen Farandole Composer, 16 kanal, 16-bit sample desteği ve ince nota ofseti ile vibrato kontrolleri sundu. Dosya başlığına değişken uzunluklu bir şarkı metin bloğu yerleştirerek bestecilerin her parçaya ayrıntılı notlar ve selamlar yazabilmesini sağladı.",
+    "FestivalStories": [
+      "1994–1995 Gravis Ultrasound altın çağında BBS müzik ağları ve erken internet mod arşivlerinde sadık bir topluluk oluşturdu.",
+      "Besteciler temiz donanım interpolasyonu ve cömert gömülü şarkı mesajı görüntüleyicisi nedeniyle tercih etti."
+    ],
+    "TechnicalQuirks": [
+      "Başlığında değişken uzunluklu özel bir şarkı mesajı metin alanı saklar.",
+      "Farandole'un zamanlama motoruna özgü tempo bölenleri ve ince tempo kaydırma komutları kullanır."
+    ],
+    "WhatToListenFor": [
+      "Yumuşak stereo yerleşimli, ferah ve berrak 16 kanallı Gravis Ultrasound miksleri.",
+      "90'lar ortası melodik synth, füzyon ve demo rock düzenlemeleri."
+    ]
+  },
+  {
+    "FormatKey": "ult",
+    "Extensions": [
+      ".ult"
+    ],
+    "DisplayName": "UltraTracker",
+    "EraYear": "1993",
+    "Creator": "MAS (Prophecy)",
+    "TargetHardware": "PC DOS (Gravis Ultrasound 16-Bit 32 Kanal Donanım)",
+    "CategoryKey": "Keygen",
+    "Summary": "16-bit sample'ları, çift efekt sütununu ve 32 donanım kanalını Gravis Ultrasound'un GF1 çipine açan öncü DOS tracker'ı.",
+    "HistoryStory": "1993'te Prophecy grubundan MAS tarafından yazılan UltraTracker, Gravis Ultrasound'un 32 sesli GF1 sentez çipinin tüm gücünü ortaya çıkardı. 16-bit sample, her notada iki eşzamanlı efekt sütunu ve ileri-geri (ping-pong) sample döngülerini erken dönemde sunarak sonraki nesil tracker'lara ilham verdi.",
+    "FestivalStories": [
+      "UltraTracker modülleri, neredeyse sıfır işlemci yüküyle 32 kanallı donanım miksajını sergileyen Gravis Ultrasound vitrin parçaları oldu.",
+      "Çift efekt sütunu, usta tracker'ların tek satırda vibrato, ses kaydırması ve portamentoyu aynı anda işlemesine izin verdi."
+    ],
+    "TechnicalQuirks": [
+      "Satır ve kanal başına iki bağımsız efekt komutu ile çift yönlü (ping-pong) sample döngüsü destekler.",
+      "Besteci notları ve selamlamalar için yerleşik metin mesaj alanı barındırır."
+    ],
+    "WhatToListenFor": [
+      "Berrak 16-bit sample enstrümanlar ve pürüzsüz ping-pong döngülü synth pad'ler.",
+      "Çift efekt sütunuyla örülmüş karmaşık eşzamanlı perde ve dinamik ifadeler."
+    ]
+  },
+  {
+    "FormatKey": "j2b",
+    "Extensions": [
+      ".j2b"
+    ],
+    "DisplayName": "Galaxy Sound System (Jazz Jackrabbit 2)",
+    "EraYear": "1998",
+    "Creator": "Carlo Vogelsang (Epic MegaGames)",
+    "TargetHardware": "PC DOS / Windows (Zlib Sıkıştırılmış İnteraktif Tracker)",
+    "CategoryKey": "Keygen",
+    "Summary": "Jazz Jackrabbit 2'nin unutulmaz funk-füzyon ve breakbeat müziklerini taşıyan zlib sıkıştırılmış tracker formatı.",
+    "HistoryStory": "Carlo Vogelsang tarafından Epic MegaGames'in Galaxy Sound System ses motoru için tasarlanan .j2b, Impulse Tracker veya FastTracker II ile bestelenmiş zengin çok-kanallı modülleri kompakt zlib sıkıştırılmış bir RIFF AM konteynerine sardı. Alexander Brandon'ın Jazz Jackrabbit 2 için bestelediği coşkulu müzikler bu formatı ölümsüzleştirdi.",
+    "FestivalStories": [
+      "Tubelectric, Diamondus ve Medivo gibi Jazz Jackrabbit 2 parçaları tüm zamanların en sevilen tracker tabanlı PC oyun müzikleri arasında yer alır.",
+      "Gerçek bir tracker modülü olduğu için her slap-bas vuruşu, üflemeli staccato ve breakbeat kesmesi canlı pattern matrisinde satır satır izlenebilir."
+    ],
+    "TechnicalQuirks": [
+      "CD-ROM dağıtımında yer kazanmak için sample zengini oyun müziklerini zlib ile sıkıştıran RIFF tabanlı AM/AMFF konteyneridir.",
+      "Kaynak tracker'ın çok kanallı enstrüman zarflarını, pan değerlerini ve döngü yapılarını birebir korur."
+    ],
+    "WhatToListenFor": [
+      "Enerjik slap-bas yürüyüşleri, keskin bakır nefesli vurguları ve hızlı 90'lar sonu breakbeat davulları.",
+      "Uzun oyun bölümlerinde sıkmadan akacak şekilde kurulmuş pürüzsüz döngü mimarisi."
+    ]
+  },
+  {
+    "FormatKey": "dos-trackers",
+    "Extensions": [
+      ".ptm",
+      ".psm",
+      ".amf",
+      ".stm",
+      ".gdm",
+      ".plm",
+      ".dtm",
+      ".dsm",
+      ".mdl",
+      ".dmf",
+      ".sfx",
+      ".sfx2",
+      ".symmod"
+    ],
+    "DisplayName": "Klasik DOS, Amiga & Atari Sahne Tracker'ları",
+    "EraYear": "1989–1997",
+    "Creator": "Demoscene ve Klasik PC/Amiga Oyun Ses Mühendisleri",
+    "TargetHardware": "PC DOS (SB/GUS), Commodore Amiga Paula & Atari Falcon DSP",
+    "CategoryKey": "Keygen",
+    "Summary": "1990'lar DOS oyunları, Amiga stüdyoları ve Atari Falcon demoscene motorlarından kalma nadir ve özgün tracker ailesi.",
+    "HistoryStory": "1989 ile 1997 arasında onlarca demogrup ve oyun stüdyosu, standart .mod sınırlarını aşmak için kendi özel tracker motorlarını yazdı. Bu aile; Scream Tracker 2 (.stm), PolyTracker (.ptm), Epic MegaGames ProTracker Studio (.psm — Jazz Jackrabbit 1 & One Must Fall 2097), DSMI/ASYLUM (.amf — Crusader: No Remorse), General DigiMusic (.gdm), Disorder Tracker 2 (.plm), DigiTrakker (.mdl), X-Tracker (.dmf), Atari Falcon Digital Tracker (.dtm), Amiga SoundFX (.sfx/.sfx2) ve Symphonie Pro (.symmod) mirasını bir arada yaşatır.",
+    "FestivalStories": [
+      "One Must Fall 2097 ve Jazz Jackrabbit 1 unutulmaz DOS müziklerini .psm ile, Crusader: No Remorse ise .amf ile sundu.",
+      "Atari Falcon 030 demoscene müzisyenleri Avrupa partilerinde Motorola 56001 DSP miksajını Digital Tracker (.dtm) ile sergiledi.",
+      "Amiga'daki Symphonie Pro (.symmod), genişletilmiş Amiga sistemlerinde 16-bit çok kanallı DSP tracker sınırlarını zorladı."
+    ],
+    "TechnicalQuirks": [
+      "Her format hedeflediği oyun motoruna veya ses kartına göre kendine has sıkıştırma, pattern paketleme ve miksaj özellikleri geliştirmiştir.",
+      ".mdl ve .dmf gibi formatlar ana akım araçlardan yıllar önce bağımsız kanal track havuzu ve kayıpsız sample paketleme getirdi.",
+      "Tamamı canlı çok kanallı dikey nota/efekt matrisine doğrudan açılır."
+    ],
+    "WhatToListenFor": [
+      "90'lar PC shareware enerjisi, vurucu synth basları ve keskin sample breakbeat ritimleri.",
+      "Her motorun kendi yeniden örnekleme ve miksaj karakterinden doğan ince tını farkları."
+    ]
+  },
+  {
+    "FormatKey": "ahx",
+    "Extensions": [
+      ".ahx"
+    ],
+    "DisplayName": "AHX / THX (Abyss' Highest eXperience)",
+    "EraYear": "1995",
+    "Creator": "Dexter & Pink (Abyss)",
+    "TargetHardware": "Commodore Amiga Paula (4 Kanal Saf Matematiksel Sentez)",
+    "CategoryKey": "Exotic",
+    "Summary": "Tek bayt ses kaydı (sample) kullanmadan yalnızca 3–10 KB içinde C64 SID ruhunda saf matematiksel sentez müziği üreten Amiga tracker'ı.",
+    "HistoryStory": "1995'te Alman Amiga demogrubu Abyss üyeleri Dexter ve Pink tarafından (ilk adıyla THX Sound System) yazılan AHX, Commodore 64 SID çipinin vurucu ve canlı sentez tınısını tek bir bayt ses kaydı kullanmadan Commodore Amiga'ya taşıdı. Her tını gerçek zamanlı matematiksel dalgalardan üretildiği için birkaç dakikalık dinamik 64KB intro ve keygen müzikleri yalnızca birkaç kilobayta sığdı.",
+    "FestivalStories": [
+      "Amiga 64KB intro sahnesinin gözbebeği olan AHX, 3 dakikalık coşkulu bir parçanın küçücük bir simge dosyasından bile küçük kalabilmesi sayesinde PC keygen kültürünün de cevherine dönüştü.",
+      "Pink, Virgill, Jazzcat ve AceMan gibi chiptune ustaları, AHX'in mikro programlanabilir PList listeleriyle sadece 4 kanalda aynı anda vurucu davul, asit bası ve parlak arpejler üretti."
+    ],
+    "TechnicalQuirks": [
+      "Sıfır PCM sample: sesi yalnızca 4 matematiksel dalga formundan (Üçgen, Testere Dişi, Değişken Genişlikli Kare PWM ve Beyaz Gürültü) ve 64 adımlı önceden filtrelenmiş Wavefilter tablosundan üretir.",
+      "Her enstrüman saniyede 50, 100, 150 veya 200 kez (1×–4× hız çarpanı) çalışan minik bir makro programcığı (PList — Performance List) taşır; her tick'te dalga şeklini, perdeyi, PWM genişliğini ve filtreyi değiştirir.",
+      "Yeniden kullanılabilir bağımsız kanal Track tabloları ve konum bazlı transpoze değerleri şarkı boyutunu olağanüstü küçültür."
+    ],
+    "WhatToListenFor": [
+      "Commodore 64 SID çipine şaşırtıcı biçimde yaklaşan keskin nabızlı baslar ve rezonanslı synth taramaları.",
+      "Ultra hızlı PList makrolarıyla bas notasının ilk milisaniyelerine gömülen sert sentetik kick ve trampet vuruşları.",
+      "Eşdeğer sıkıştırılmamış PCM sese göre 3.000×–6.000× düzeyine ulaşan çarpıcı boyut mucizesi."
+    ]
+  },
+  {
+    "FormatKey": "hvl",
+    "Extensions": [
+      ".hvl"
+    ],
+    "DisplayName": "HivelyTracker",
+    "EraYear": "2006",
+    "Creator": "Pete \"Xeron\" Gordon (IRIS)",
+    "TargetHardware": "AmigaOS4 / Çoklu Platform (16 Kanala Kadar Saf Sentez + Ring Mod)",
+    "CategoryKey": "Exotic",
+    "Summary": "AHX saf sentez motorunu 16 kanala, serbest stereo yerleşime, çift efekt sütununa ve metalik Ring Modulation'a çıkaran modern evrim.",
+    "HistoryStory": "2006'da IRIS demogrubundan Pete \"Xeron\" Gordon tarafından yayımlanan HivelyTracker, sample'sız AHX sentez motorunu 4 kanallı klasik Amiga Paula sınırlarının dışına taşıdı. Bağımsız stereo panning destekli 16 kanal, satır başına çift efekt sütunu ve gerçek Ring Modulation eklerken klasik .ahx modülleriyle tam geriye dönük uyumluluk sağladı.",
+    "FestivalStories": [
+      "Revision, Breakpoint ve çevrimiçi chiptune yarışmalarında modern Amiga ve çoklu-platform chiptune rönesansını ateşledi.",
+      "Virgill, Syphus ve Xeron gibi besteciler, tek bir kayıtlı sample kullanmadan 8–16 kanallı saf matematiksel dalgalarla devasa ve geniş stereo düzenlemeler yapılabileceğini gösterdi."
+    ],
+    "TechnicalQuirks": [
+      "AHX'i 4 sert-stereo kanaldan serbest stereo panning'li 16 kanala ve satır başına çift efekt sütununa yükseltir.",
+      "PList makroları, PWM modülasyonu ve Wavefilter tablolarının yanına gerçek Ring Modulation ekler.",
+      "Çok dakikalık zengin stereo düzenlemeler hâlâ yalnızca 4 KB ile 25 KB arasında yer kaplar."
+    ],
+    "WhatToListenFor": [
+      "Geniş, ışıltılı stereo arpejler ve Ring Modulation'ın yarattığı çan benzeri metalik harmonikler.",
+      "1995 tarihli 4 kanallı AHX'teki ses sıkışması olmadan nefes alan polifonik chiptune akorları."
+    ]
+  },
+  {
+    "FormatKey": "fc",
+    "Extensions": [
+      ".fc",
+      ".fc13",
+      ".fc14"
+    ],
+    "DisplayName": "Future Composer 1.3 & 1.4",
+    "EraYear": "1988–1989",
+    "Creator": "Jochen Hippel (Superiors)",
+    "TargetHardware": "Commodore Amiga Paula (4 Kanal Dalga Tablosu & Makro Sentezi)",
+    "CategoryKey": "Exotic",
+    "Summary": "Şekil değiştiren dalga tabloları ve frekans makrolarıyla 80'ler sonu Amiga cracktro ve erken demoscene tarihinin en tanınan sentez motoru.",
+    "HistoryStory": "Almanya'da Jochen Hippel (Atari ST dünyasının efsane Mad Max'i) ve Superiors tarafından geliştirilen Future Composer 1.3 ve 1.4, ağır PCM sample modüllerine karşı son derece hızlı ve ufacık boyutlu bir sentez seçeneği sundu. 47 sentetik dalga formunu bağımsız Synth Sequence ve Frequency Sequence makro tablolarıyla birleştirerek Amiga cracktro tarihinin en kolay tanınan tınılarından birini yarattı.",
+    "FestivalStories": [
+      "1980'ler sonu ve 1990'lar başındaki yüzlerce Amiga cracktro, intro ve oyununun imzası oldu.",
+      "Çok düşük işlemci yükü sayesinde 68000 CPU 50 fps kayan yazılar ve copper bar'lar çizerken müzik arka planda pürüzsüzce akabiliyordu."
+    ],
+    "TechnicalQuirks": [
+      "47 yerleşik sentetik dalga formunu (v1.4'te genişletilebilir) bağımsız Synth Sequence (dalga morflama) ve Frequency Sequence (arpej/vibrato) tablolarıyla yönetir.",
+      "4 Paula kanalında ufak sentetik dalgalarla kısa 8-bit davul sample'larını sorunsuzca birleştirir.",
+      "Tam melodik zenginliğe rağmen dosyalar çoğunlukla yalnızca 5 KB ile 20 KB arasındadır."
+    ],
+    "WhatToListenFor": [
+      "Sıkı 50 Hz arpej pırıltılarıyla parlayan, hafif metalik ve canlı şekil değiştiren synth lead'leri.",
+      "1980'ler sonu Avrupa elektro-pop melodileri ve klasik Amiga cracktro bas yürüyüşleri."
+    ]
+  },
+  {
+    "FormatKey": "bp",
+    "Extensions": [
+      ".bp",
+      ".bp2",
+      ".bp3"
+    ],
+    "DisplayName": "Brian Postma SoundMon",
+    "EraYear": "1988–1990",
+    "Creator": "Brian Postma",
+    "TargetHardware": "Commodore Amiga Paula (4 Kanal 32-Bayt Gerçek Zamanlı Dalga Sentezi)",
+    "CategoryKey": "Exotic",
+    "Summary": "32 baytlık matematiksel dalga tamponlarını ADSR, LFO ve dalga dönüşümleriyle gerçek zamanlı işleyen öncü Amiga cracktro sentez motoru.",
+    "HistoryStory": "Hollandalı programcı Brian Postma tarafından 1988'de yazılıp V.2 (.bp2) ve V.3 (.bp3) sürümleriyle geliştirilen SoundMon, Commodore Amiga'ya gerçek zamanlı dalga tablosu işleme yeteneği getirdi. Sabit dalgalar çalmak yerine RAM'deki 16 adet 32 baytlık matematiksel dalga tamponunu her tick'te ADSR, LFO, ters çevirme, ortalama alma ve dalga toplama işlemleriyle canlı olarak dönüştürdü.",
+    "FestivalStories": [
+      "1990'lar başı Amiga cracktro'larının vazgeçilmezi olan SoundMon parçaları, 2000'lerde PC keygen sahnesinde de ikinci baharını yaşadı.",
+      "BPSM / V.2 / V.3 başlıklarıyla akılda kalıcı elektronik müzikler ufacık demo dosyalarına zahmetsizce sığdı."
+    ],
+    "TechnicalQuirks": [
+      "16 adet 32 baytlık matematiksel dalga tablosu üzerinde gerçek zamanlı ADSR, LFO, zarf üreteci ve dalga karıştırma dönüşümleri çalıştırır.",
+      "Başlıkta yer alan BPSM (v1), V.2 veya V.3 imzalarıyla sürümü tanınır.",
+      "Gerçek zamanlı sentezlenmiş lead ve basları kısa 8-bit perküsyon sample'larıyla dengeler."
+    ],
+    "WhatToListenFor": [
+      "Uzayan notalar boyunca armonik rengi sürekli değişen, sıcak ve hafif pütürlü Amiga sentez tınıları.",
+      "Yüksek tempolu cracktro arpejleri ve keskin 8-bit trampet/kick ritimleri."
+    ]
+  },
+  {
+    "FormatKey": "ym",
+    "Extensions": [
+      ".ym"
+    ],
+    "DisplayName": "Atari ST YM2149F PSG Kayıt Akışı",
+    "EraYear": "1995 (Çip: 1985)",
+    "Creator": "Arnaud Carré (Leonard / Oxygene)",
+    "TargetHardware": "Atari ST (Yamaha YM2149F 3 Kanal PSG + Donanım Zarfı)",
+    "CategoryKey": "Console",
+    "Summary": "Atari ST'nin 3 kanallı kare dalga, Sync-Buzzer ve zamanlayıcı hileli efsane chiptune müziğini kare hassasiyetinde koruyan çip-register akışı.",
+    "HistoryStory": "Özgün Atari ST müzikleri Motorola 68000 makine kodu çalıştırdığı için Fransız demoscene programcısı Arnaud Carré (Leonard / Oxygene) 1995'te .ym register kayıt formatını geliştirdi. Yamaha YM2149F çipinin 14–16 donanım kaydını 50 Hz'de kaydederek (ve YM5/YM6 ile özel zamanlayıcı efektlerini de koruyarak) binlerce Atari ST klasiğini LHA sıkıştırmasıyla arşivlenebilir hale getirdi.",
+    "FestivalStories": [
+      "Mad Max (Jochen Hippel), Count Zero, Big Alec ve Tao gibi Atari ST ustaları, sıradan bir 3 kanallı kare dalga ofis çipini Avrupa demopartilerinde vahşi bir elektronik çalgıya dönüştürdü.",
+      "ST-Sound arşivi, eski disketlerin boot sektörlerinde kaybolup gidecek on yıllarca Atari ST cracktro ve oyun müziğini geleceğe taşıdı."
+    ],
+    "TechnicalQuirks": [
+      "Donanımda yalnızca 3 kare dalga ton kanalı, 1 ortak gürültü üreteci ve 16 farklı şekil çizebilen 1 ortak donanım zarf üreteci vardır.",
+      "Atari ST bestecileri donanım zarfını duyulabilir ses frekanslarına kadar hızlandırıp (Buzzer / Sync-Buzzer) hırçın testere dişi ve üçgen baslar üretti!",
+      "Zamanlayıcı kesmeleri kanal sesini saniyede binlerce kez açıp kapatarak C64 SID nabız dalgasını taklit etti (SID-Voice) ve 4-bit örneklenmiş DigiDrum davullar çaldı.",
+      "YM5 ve YM6 başlıkları gömülü şarkı adı, yazar, yorum, çip saati (genellikle 2 MHz), oynatma hızı (50 Hz) ve kesin Loop Frame bilgisi taşır."
+    ],
+    "WhatToListenFor": [
+      "YM2149'un kare dalga sınırlarına meydan okuyan hırçın, yırtıcı Sync-Buzzer testere dişi baslar.",
+      "Keskin 4-bit DigiDrum vuruşları ve titreşimli SID-Voice sahte-nabız lead'leri.",
+      "Üç kanal arasında kusursuz seken sıkı 50 Hz Avrupa chiptune arpejleri."
+    ]
+  },
+  {
+    "FormatKey": "sc68",
+    "Extensions": [
+      ".sc68"
+    ],
+    "DisplayName": "SC68 (Atari ST & Amiga 68000 Makine Kodu)",
+    "EraYear": "1998",
+    "Creator": "Benjamin Gerard",
+    "TargetHardware": "Atari ST / STE MicroWire & Amiga Paula (Motorola 68000 CPU)",
+    "CategoryKey": "Exotic",
+    "Summary": "Düz nota dosyası değil; Atari ST ve Amiga efsanelerinin orijinal Motorola 68000 Assembly çalıcı kodlarını birebir çalıştıran arşiv formatı.",
+    "HistoryStory": "Örneklenmiş ses veya statik register dökümünden farklı olarak bir .sc68 dosyası gerçek Motorola 68000 makine kodu—yani efsanevi Atari ST ve Amiga bestecilerinin bizzat yazdığı orijinal Assembly müzik motorunu—barındırır. 1998'de Benjamin Gerard tarafından geliştirilen sc68 motoru, 68000 işlemcisini, MFP zamanlayıcılarını, YM2149F PSG'yi, Atari STE 8-bit MicroWire DMA'yı ve Amiga Paula'yı emüle ederek şarkıları donanımdaki gibi çalıştırır.",
+    "FestivalStories": [
+      "Jochen Hippel (Mad Max), Tao, Big Alec ve Scavenger'ın 200 Hz zamanlayıcı hileleri kullanan ve düz 50 Hz kayıtlarla yakalanamayan karmaşık oyun ve demo müziklerini eksiksiz korur.",
+      "Tek bir .sc68 dosyası çoğu zaman bir oyunun tüm müziklerini seçilebilir alt-parçalar (subsong) halinde ve orijinal replay motoru künyesiyle birlikte sunar."
+    ],
+    "TechnicalQuirks": [
+      "Orijinal Motorola 68000 Assembly çalıcı motorlarını (madmax, sidvoice, mon, sndh_ice gibi) 50 Hz'den 200+ Hz zamanlayıcı kesmelerine kadar birebir çalıştırır.",
+      "Tek çatı altında Atari ST YM2149, Atari STE MicroWire stereo DMA PCM ve Amiga Paula hedeflerini destekler.",
+      "Parça bazlı başlık, yazar, süre ve donanım bayrakları içeren çoklu alt-parça albümlerini destekler."
+    ],
+    "WhatToListenFor": [
+      "Yüksek frekanslı zamanlayıcı efektleri, yıldırım hızında 100–200 Hz perde modülasyonları ve temiz STE DMA vurmalılar.",
+      "Açılış temasından bölüm döngülerine ve zafer jingle'larına uzanan özgün çoklu alt-parça paketleri."
+    ]
+  },
+  {
+    "FormatKey": "sndh",
+    "Extensions": [
+      ".sndh"
+    ],
+    "DisplayName": "Atari ST SNDH Arşiv Formatı",
+    "EraYear": "1997–Günümüz",
+    "Creator": "Atari ST Sahnesi (Grazey / PHF & SNDH Arşivcileri)",
+    "TargetHardware": "Atari ST / STE (Motorola 68000 CPU + YM2149F / STE DMA)",
+    "CategoryKey": "Exotic",
+    "Summary": "Çalıştırılabilir 68000 müzik kodunu standartlaştırılmış zengin etiketlerle birleştiren yaşayan Atari ST chiptune arşiv standardı.",
+    "HistoryStory": "1997'de Atari ST demoscene topluluğu tarafından tanımlanan SNDH (Sound Header), çalıştırılabilir 68000 müzik rutinlerinin başına standart bir ikili başlık ekledi ve klasik Atari ICE! sıkıştırmasıyla paketledi. Bugün hâlâ aktif tutulan resmi SNDH Arşivi, hem gerçek antika Atari donanımlarında hem modern emülatörlerde çalan binlerce tarihi ve güncel Atari ST eserini barındırır.",
+    "FestivalStories": [
+      "Sommarhack ve Silly Venture gibi modern Atari ST demopartilerinde yepyeni chiptune eserleri doğrudan .sndh olarak yayımlanır ve YM2149 zamanlayıcı hilelerini 1986'da hayal edilmeyen noktalara taşır.",
+      "Arşivciler klasik Atari ST oyun ve demolarını TITL, COMM, RIPP, YEAR, TIME ve alt-parça etiketleriyle titizlikle belgeler."
+    ],
+    "TechnicalQuirks": [
+      "İsteğe bağlı ICE! sıkıştırması ve standart SNDH başlığı altında doğrudan çalıştırılabilir 68000 başlatma ve kare çalma giriş noktaları içerir.",
+      "Meta etiketler kesin zamanlayıcı hızını (TC, TA, TB, TD veya 50 Hz VBL) ve alt-parça sürelerini belirtir.",
+      "Hem gerçek Atari ST/STE bilgisayarlarında hem de SC68 uyumlu oynatıcılarda doğal olarak çalışır."
+    ],
+    "WhatToListenFor": [
+      "Keskin Atari ST buzzer basları, çınlayan YM2149 melodileri ve modern yüksek hızlı zamanlayıcı sentezi.",
+      "Klasik 16-bit bilgisayar oyunlarından doğrudan çıkarılmış eksiksiz çoklu alt-parça koleksiyonları."
+    ]
+  },
+  {
+    "FormatKey": "tfx",
+    "Extensions": [
+      ".tfx",
+      ".mdat"
+    ],
+    "DisplayName": "TFMX (The Final Musicsystem Extended)",
+    "EraYear": "1988",
+    "Creator": "Chris Hülsbeck",
+    "TargetHardware": "Commodore Amiga Paula (4 Donanım / 7 Yazılım Çoklayıcılı Kanal)",
+    "CategoryKey": "Exotic",
+    "Summary": "Turrican'ın efsane bestecisi Chris Hülsbeck'in 4 donanım kanalına 7 sanal ses sığdıran programlanabilir Amiga makro müzik motoru.",
+    "HistoryStory": "Alman besteci ve programcı Chris Hülsbeck'in 1988'de tasarladığı TFMX (The Final Musicsystem Extended), klasik tracker sınırlarının çok ötesine geçti. Durağan sample notaları yerine her enstrüman kendi programlanabilir Sound Macro betiğini çalıştırarak dalga morflama, gerçek zamanlı sentez, dinamik arpej ve zarf şekillendirme yaptı. TFMX 7-Voice modunda özel bir yazılım mikseri 4 sanal sesi tek Paula kanalında birleştirerek standart bir Amiga 500'de 7 eşzamanlı ses verdi.",
+    "FestivalStories": [
+      "Commodore Amiga'daki Turrican, Turrican II, Apidya ve R-Type müzikleri TFMX ile doğdu ve 16-bit Avrupa oyun müziğinin zirveleri arasında yer aldı.",
+      "Klasik sürümler müziği mdat.* (makro/nota) ve smpl.* (sample bankası) çifti halinde saklar; sonradan tek konteynerde de birleştirildi."
+    ],
+    "TechnicalQuirks": [
+      "Programlanabilir Sound Macro sistemi her enstrümana zarf, perde taraması ve dalga şekillendirme için kendi minik baytkod betiğini verir.",
+      "TFMX 7-Voice modu, 3 doğrudan donanım kanalının yanına 1 Paula kanalında 4 yazılım kanalını miksleyerek 7 sesli polifoni sunar.",
+      "Tek mdat dosyasında ortak küçük sample bankasını paylaşan çok sayıda alt-parça barındırabilir."
+    ],
+    "WhatToListenFor": [
+      "Epik, sinematik Amiga synth-rock lead'leri ve şaşırtıcı 7 sesli armonik yoğunluk.",
+      "Chris Hülsbeck imzalı süpüren synth yaylılar, vurucu slap baslar ve ince işlenmiş arpejler."
+    ]
+  },
+  {
+    "FormatKey": "v2m",
+    "Extensions": [
+      ".v2m"
+    ],
+    "DisplayName": "Farbrausch V2 Sentezleyici Modülü",
+    "EraYear": "2000–2008",
+    "Creator": "Tammo \"kb\" Hinrichs (Farbrausch)",
+    "TargetHardware": "PC x86 64KB Intro Softsynth (16 Kanal Sanal Analog + Ronan Konuşma)",
+    "CategoryKey": "Exotic",
+    "Summary": ".kkrieger ve fr-08'in arkasındaki efsane 64KB demoscene sentezleyicisi; stüdyo sınıfı sanal analog ses ve konuşma sentezini birkaç kilobayta sığdırır.",
+    "HistoryStory": "Alman demogrup Farbrausch üyesi Tammo \"kb\" Hinrichs tarafından kodlanan V2 Synthesizer, stüdyo kalitesinde elektronik müziğin ne kadar küçük olabileceğine dair tüm ezberleri bozdu. Gerçek zamanlı 3B bir demonun, prosedürel dokuların ve tam stereo synth müziğinin 64 KB'a sığabilmesi için geliştirilen V2, 16 polifonik kanal sanal analog sentezin yanında Ronan adlı gömülü bir formant konuşma sentezleyicisi içerir. Kompakt .v2m dosyaları hem 64KB intro hem de 2000'ler keygen sahnesine damgasını vurdu.",
+    "FestivalStories": [
+      "V2, Farbrausch'ın The Party 2000'de dünyayı şaşırtan 64KB introsu fr-08: .the .product ile sahneye çıktı; Breakpoint 2003'te fr-025: The Popular Demo'ya ve Breakpoint 2004'te yalnızca 96 KB'a sığan tam 3B FPS oyunu .kkrieger'a ses verdi!",
+      "Ortalama bir .v2m dosyası sadece 3 KB ile 15 KB arasındadır ama 5 MB'lık MP3'lerle yarışan parlak stereo trance, breakbeat ve sinematik dokular üretir."
+    ],
+    "TechnicalQuirks": [
+      "16 polifonik kanal; ses başına 3 osilatör (Saw/Pulse, Sin, Noise, FM, Aux), seri/paralel bağlanabilen 2 çok-modlu rezonanslı filtre (LP/BP/HP/Notch/Allpass), 2 ADSR, 2 LFO, tam modülasyon matrisi, distortion, chorus/flanger, stereo delay, reverb ve master kompresör.",
+      "Gömülü Ronan vokal trakt formant konuşma sentezleyicisi, dosyanın içindeki metinlerden canlı robotik korolar ve sözlü vokaller üretir.",
+      "Tek bir bayt PCM ses kaydı yerine sıkı delta-paketli MIDI benzeri akış ve kompakt yama bankaları taşır."
+    ],
+    "WhatToListenFor": [
+      "6 KB'lık bir dosyadan yükselen dev stereo sanal-analog pad'ler, güçlü sentetik kick'ler ve parlak reverb kuyrukları.",
+      "Gömülü Ronan konuşma motorunun canlı ürettiği robotik formant korolar veya konuşulan heceler.",
+      "8-bit pütürü olmadan akan rezonanslı filtre taramaları ve kulüp düzeyinde master sıkıştırma."
+    ]
+  },
+  {
+    "FormatKey": "d00",
+    "Extensions": [
+      ".d00"
+    ],
+    "DisplayName": "EdLib (JCH) OPL2 FM Modülü",
+    "EraYear": "1992",
+    "Creator": "Jens-Christian Huus (Vibrants)",
+    "TargetHardware": "PC DOS AdLib / Sound Blaster (Yamaha YM3812 OPL2 9 Kanal FM)",
+    "CategoryKey": "Exotic",
+    "Summary": "9 kanallı Yamaha OPL2 çipini yüksek yenileme hızlarıyla sıradan DOS oyun müziğinin çok ötesine taşıyan Danimarka demoscene FM motoru.",
+    "HistoryStory": "Ünlü Danimarkalı demogrup Vibrants'tan Jens-Christian Huus (JCH) tarafından geliştirilen EdLib (.d00), Commodore 64 tarzı yüksek hızlı kare-güncelleme tekniklerini PC AdLib kartına taşıdı. Çoğu DOS oyunu Yamaha YM3812 OPL2 çipini yavaş güncellerken EdLib, şarkı başına 70–200+ Hz arası özel çalma hızlarıyla keskin FM davullar, kristal arpejler ve çoklu alt-parçalı demo müzikleri üretti.",
+    "FestivalStories": [
+      "Vibrants'ın EdLib parçaları, 1990'lar başı Avrupa PC introları, BBS tanıtımları ve cracktro'larında AdLib ustalığının ölçütü oldu.",
+      "Birçok .d00 dosyası, gömülü besteci künyesi ve açıklama metniyle birlikte birden fazla seçilebilir alt-parça taşır."
+    ],
+    "TechnicalQuirks": [
+      "9 iki-operatörlü Yamaha OPL2 FM kanalını saf faz modülasyonu denklemiyle (y(t) = Ac(t) * sin(wc*t + I(t)*sin(wm*t))) sürer.",
+      "Keskin FM perküsyon vuruşları ve akıcı vibratolar için 70 Hz'den 200+ Hz'e kadar özel kesme hızları destekler.",
+      "Gömülü şarkı adı, yazar, açıklama metni ve çoklu alt-parça tabloları içerir."
+    ],
+    "WhatToListenFor": [
+      "Camsı, vurucu FM slap tınıları, perde kaydırmalı güçlü AdLib kick'leri ve kristal çan sesleri.",
+      "Yüksek çalma hızlarının mümkün kıldığı çevik arpejler ve kaygan perde geçişleri."
+    ]
+  },
+  {
+    "FormatKey": "rad",
+    "Extensions": [
+      ".rad"
+    ],
+    "DisplayName": "Reality AdLib Tracker",
+    "EraYear": "1995",
+    "Creator": "Shayde (Reality)",
+    "TargetHardware": "PC DOS AdLib / Sound Blaster (Yamaha OPL2 / OPL3 FM)",
+    "CategoryKey": "Exotic",
+    "Summary": "Temiz arayüzü, ince detune yeteneği ve ifade gücü yüksek OPL2/OPL3 demoscene besteleriyle saygı gören PC DOS FM tracker'ı.",
+    "HistoryStory": "1995'te Reality grubundan Shayde tarafından geliştirilen (ve yıllar sonra OPL3 destekli RAD v2 ile yeniden canlanan) Reality AdLib Tracker, ProTracker rahatlığını Yamaha FM sentezine getirdi. Küçük dosya boyutu, gömülü şarkı açıklaması ve esnek riff sistemi sayesinde hem 90'lar DOS 64KB introlarının hem de günümüz retro FM müzisyenlerinin gözdesi oldu.",
+    "FestivalStories": [
+      "Gravis Ultrasound veya büyük PCM sample'lara bağımlı olmadan ufacık boyutlu güçlü müzik isteyen 90'lar ortası PC demoları ve cracktro'ları RAD'ı seçti.",
+      "Modern OPL3 güncellemesi retro demopartilerde ve chiptune yarışmalarında yeni bir FM dalgası başlattı."
+    ],
+    "TechnicalQuirks": [
+      "OPL2'de 4, OPL3'te 8 farklı yarım/kırpık sinüs operatör dalgasıyla saf Yamaha FM sentezi üretir.",
+      "İnce perde kaydırmaları, dolgun koro etkili çift-kanal detune ve yeniden kullanılabilir pattern riff'leri destekler.",
+      "Dosya başlığında isteğe bağlı çok satırlı besteci açıklaması saklar."
+    ],
+    "WhatToListenFor": [
+      "Sıcak, hafif detune edilmiş çift kanallı FM lead'ler ve canlı, funk etkili AdLib bas yürüyüşleri.",
+      "Yüksek geri-beslemeli (feedback) operatör gürültüsünden yontulmuş temiz FM hi-hat ve trampetler."
+    ]
+  },
+  {
+    "FormatKey": "hsc",
+    "Extensions": [
+      ".hsc"
+    ],
+    "DisplayName": "HSC AdLib Composer",
+    "EraYear": "1991",
+    "Creator": "Hannes Seifert (NEO Software)",
+    "TargetHardware": "PC DOS AdLib / Sound Blaster (Yamaha YM3812 OPL2 9 Kanal FM)",
+    "CategoryKey": "Exotic",
+    "Summary": "Erken 1990'lar PC DOS demoları ve cracktro'larının karakteristik 9 kanallı AdLib FM sesini belirleyen öncü tracker formatı.",
+    "HistoryStory": "Avusturyalı programcı Hannes Seifert (NEO Software kurucu ortağı) tarafından 1991'de Chicken/NEO AdLib tracker için yazılan HSC, DOS müzisyenlerine Yamaha YM3812 OPL2 çipini programlamanın en erişilebilir ve hafif yolunu sundu. Assembly çalıcı kodu küçücük introlara ve oyunlara kolayca sığdığı için .hsc 1991–1994 arasında Avrupa PC demoları, shareware oyunları ve warez cracktro'larına hızla yayıldı.",
+    "FestivalStories": [
+      "Whales Voyage gibi klasik DOS oyunları ve sayısız 1991–1994 Avrupa PC cracktro'su unutulmaz .hsc FM tınılarıyla hafızalara kazındı.",
+      "PC sistem zamanlayıcısının 18.2 Hz kalp atışı, HSC parçalarına kendine özgü sıkı bir ritmik sıçrama kazandırdı."
+    ],
+    "TechnicalQuirks": [
+      "Standart PC DOS 18.2 Hz zamanlayıcı hızında çalışan sabit 9 kanallı Yamaha OPL2 FM mimarisi.",
+      "128 adede kadar iki-operatörlü FM enstrüman tanımını ve 50 pattern'ı birkaç kilobayta sıkıştırır."
+    ],
+    "WhatToListenFor": [
+      "90'lar başı klasik PC AdLib üflemeli vurguları, metalik FM baslar ve keskin sentetik trampetler.",
+      "18.2 Hz DOS zamanlayıcı temposunun verdiği enerjik, hafif pütürlü melodik döngüler."
+    ]
+  },
+  {
+    "FormatKey": "amd",
+    "Extensions": [
+      ".amd"
+    ],
+    "DisplayName": "AMUSIC AdLib Tracker",
+    "EraYear": "1994",
+    "Creator": "Elyssis",
+    "TargetHardware": "PC DOS AdLib / Sound Blaster (Yamaha YM3812 OPL2 9 Kanal FM)",
+    "CategoryKey": "Exotic",
+    "Summary": "Hem normal hem sıkıştırılmış OPL2 modül modları sunan hızlı ve kompakt 1990'lar ortası DOS sahne AdLib tracker'ı.",
+    "HistoryStory": "1994'te Elyssis tarafından yayımlanan AMUSIC (.amd), 9 kanallı Yamaha OPL2 FM sentezi için ProTracker'ı andıran hızlı bir çalışma ortamı sundu. Normal ve sıkıştırılmış iki ikili kayıt modu ile gömülü başlık/yazar bilgileri sayesinde 90'lar ortası DOS introlarında, trainer'larda ve sahne müzik paketlerinde sevildi.",
+    "FestivalStories": [
+      "Her kilobaytın değerli olduğu ve AdLib uyumluluğunun her PC'de bulunduğu 1994–1996 DOS disk dergileri ve introlarında sahne bestecilerinin tercihi oldu."
+    ],
+    "TechnicalQuirks": [
+      "9 OPL2 FM kanalında hem standart hem de yer tasarruflu sıkıştırılmış pattern modlarını destekler.",
+      "Başlığında gömülü şarkı adı, yazar künyesi ve 26 adede kadar isimli FM enstrüman tanımı saklar."
+    ],
+    "WhatToListenFor": [
+      "Klasik camsı FM akorları ve vurucu lead'lerle örülü sıkı, ritmik 9 kanallı OPL2 yürüyüşleri."
+    ]
+  },
+  {
+    "FormatKey": "imf",
+    "Extensions": [
+      ".imf",
+      ".wlf"
+    ],
+    "DisplayName": "id Software / Apogee IMF & Wolfenstein WLF",
+    "EraYear": "1991–1993",
+    "Creator": "Jason Blochowiak / Bobby Prince / id Software",
+    "TargetHardware": "PC DOS AdLib (Yamaha YM3812 OPL2 @ 560 Hz / 700 Hz)",
+    "CategoryKey": "Exotic",
+    "Summary": "Commander Keen, Wolfenstein 3D, Duke Nukem II ve Bio Menace'in efsanevi yüksek hızlı ham OPL2 register akışı formatı.",
+    "HistoryStory": "Jason Blochowiak tarafından id Software'in Muse ses motoru için tasarlanan .imf formatı, 16-bit gecikme aralıklarıyla doğrudan Yamaha YM3812 OPL2 çipine ham register-değer çiftleri gönderir; böylece hızlı DOS aksiyon oyunları sırasında neredeyse sıfır işlemci yükü harcar. Besteci Bobby Prince bu formatla Commander Keen ve Duke Nukem II (.imf — 560 Hz) ile Wolfenstein 3D (.wlf — 700 Hz) için unutulmaz PC oyun marşları yazdı. (.imf uzantısı tarihsel olarak Imago Orpheus tracker modülleri tarafından da kullanılmıştır.)",
+    "FestivalStories": [
+      "Wolfenstein 3D'nin tempolu .wlf marşları ve Commander Keen 4–6'nın neşeli, funk esintili .imf melodileri milyonlarca PC oyuncusunu AdLib/Sound Blaster sesleriyle tanıştırdı.",
+      "Doğrudan OPL2 çip yazımlarını sakladığı için modern oynatıcılar Bobby Prince'in özgün Sound Blaster zamanlamasını milisaniye hassasiyetinde yeniden canlandırır."
+    ],
+    "TechnicalQuirks": [
+      "Her 4 baytlık komut tek bir OPL2 register indeksi, veri değeri ve 16-bit gecikme sayacı içerir—286/386 DOS bilgisayarlar için en hafif tasarım.",
+      "Standart Apogee/Commander Keen .imf dosyaları 560 Hz, Wolfenstein 3D .wlf dosyaları 700 Hz (Bio Menace 280 Hz) hızında çalışır.",
+      "Tip-1 IMF dosyalarının alt bilgi bloğu şarkı adı ve besteci künyesi taşıyabilir."
+    ],
+    "WhatToListenFor": [
+      "90'lar başı PC shareware oyunlarının vurucu bas hatları, üflemeli FM fanfarları ve gerilimli zindan synth yürüyüşleri.",
+      "560–700 Hz donanım register güncellemelerinin sağladığı jilet gibi keskin OPL2 nota atakları."
+    ]
+  },
+  {
+    "FormatKey": "dro",
+    "Extensions": [
+      ".dro",
+      ".raw",
+      ".rac"
+    ],
+    "DisplayName": "DOSBox Raw OPL & Rdos AdLib Kaydı",
+    "EraYear": "1994–2005",
+    "Creator": "DOSBox Ekibi / Rdos",
+    "TargetHardware": "PC DOS Yamaha YM3812 OPL2 / Çift-OPL2 / YMF262 OPL3",
+    "CategoryKey": "Exotic",
+    "Summary": "Klasik DOS oyunlarının gerçek OPL2 ve OPL3 donanım port yazımlarını milisaniye hassasiyetiyle arşivleyen ham çip kayıt akışı.",
+    "HistoryStory": "Bir DOS oyunu şifreli, belgelenmemiş veya oyuna özel bir müzik sürücüsü kullandığında, Yamaha OPL2/OPL3 çipine giden gerçek donanım port yazımlarını kaydetmek müziği %100 sadakatle korur. 1990'lar ortasında Rdos bu yöntemi .raw/.rac AdLib kayıtlarıyla başlattı; DOSBox emülatörü ise tek-OPL2, çift-OPL2 Sound Blaster Pro ve tam stereo OPL3 müziklerini arşivlemek için .dro (DOSBox Raw OPL v1 ve v2) standardını oluşturdu.",
+    "FestivalStories": [
+      "Oyun arşivistleri, özel ses sürücüsü hiç tersine mühendislikle çözülmemiş nadir DOS shareware, RPG ve macera oyunlarının müziklerini .dro ile ölümsüzleştirir.",
+      "Yalnızca birkaç kilobaytlık OPL register kaydı, ses sıkıştırma kaybı olmadan eksiksiz bir Sound Blaster 16 stereo müziğini yeniden sentezler."
+    ],
+    "TechnicalQuirks": [
+      "0x388–0x38B donanım portlarına yapılan gerçek register yazımlarını ve milisaniye hassasiyetli gecikmeleri kaydeder.",
+      "DRO v2 kompakt komut tabloları ve tam stereo YMF262 OPL3 (18 kanal ve 4-operatörlü FM çiftleri) desteği sunar.",
+      "Sıfır ses kaybı: her perde bükülmesi, geri besleme ve vibrato OPL çekirdeğinde taze olarak sentezlenir."
+    ],
+    "WhatToListenFor": [
+      "OPL3 kayıtlarında gerçek stereo yerleşim ve daha dolgun 4-operatörlü FM tınıları dahil özgün Sound Blaster / AdLib karakteri.",
+      "Eski analog ses kartı dip gürültüsünden arınmış pırıl pırıl FM geçişleri."
+    ]
+  },
+  {
+    "FormatKey": "cmf",
+    "Extensions": [
+      ".cmf"
+    ],
+    "DisplayName": "Creative Music Format",
+    "EraYear": "1990",
+    "Creator": "Creative Labs",
+    "TargetHardware": "Sound Blaster 1.0 / 2.0 (Yamaha YM3812 OPL2 FM)",
+    "CategoryKey": "Exotic",
+    "Summary": "Creative Labs'ın MIDI benzeri dizilimi gömülü özel OPL2 FM enstrüman yamalarıyla birleştiren resmi Sound Blaster müzik formatı.",
+    "HistoryStory": "1990'da ilk Sound Blaster ses kartlarıyla birlikte sunulan Creative Music Format (.cmf), tanıdık MIDI nota akışını dosya başlığına gömülü 16 baytlık özel Yamaha OPL2 FM enstrüman tanımlarıyla birleştirdi. İlk Sound Blaster tanıtım disklerinin, DOS araçlarının ve Jill of the Jungle ile Kiloblaster gibi erken 90'lar PC klasiklerinin sesi oldu.",
+    "FestivalStories": [
+      "1990–1992 yıllarında ilk kez Sound Blaster takan sayısız PC kullanıcısı için, kutudan çıkan .cmf tanıtım parçalarını PLAY.EXE ile dinlemek PC hoparlöründen polifonik müziğe geçişin unutulmaz anıydı.",
+      "Epic MegaGames'in ilk dönem hitlerinden Jill of the Jungle tüm müzikal kimliğini .cmf formatıyla sundu."
+    ],
+    "TechnicalQuirks": [
+      "CTMF imzasıyla başlar; özel OPL2 operatör yama tablolarını ve MIDI benzeri delta zamanlı nota olaylarını taşır.",
+      "Kontrol mesajlarıyla 9 kanallı melodik OPL2 modu ile 6 melodik + 5 vurmalı ritim modu arasında geçiş yapabilir.",
+      "CTMF başlığında isteğe bağlı şarkı adı, besteci ve not alanları saklar."
+    ],
+    "WhatToListenFor": [
+      "Erken dönem Sound Blaster'ın sıcak, nostaljik FM piyano, org pad ve OPL2 ritim-modu perküsyon tınıları.",
+      "Berrak FM harmonikleriyle çalan 1990'lar başı DOS shareware melodileri."
+    ]
+  },
+  {
+    "FormatKey": "lds",
+    "Extensions": [
+      ".lds"
+    ],
+    "DisplayName": "Loudness Sound System (Tyrian)",
+    "EraYear": "1995",
+    "Creator": "Andras Molnar / Alexander Brandon",
+    "TargetHardware": "PC DOS AdLib / Sound Blaster (Yamaha YM3812 OPL2 @ 70 Hz)",
+    "CategoryKey": "Exotic",
+    "Summary": "Alexander Brandon'ın efsanevi Tyrian oyun müzikleriyle ölümsüzleşen yüksek ifade güçlü 70 Hz OPL2 FM sentez motoru.",
+    "HistoryStory": "Macar Loudness Sound System için Andras Molnar tarafından yazılan .lds, 9 kanallı Yamaha OPL2 çipinden şaşırtıcı derecede parlak ve katmanlı FM dokuları çıkardı. Besteci Alexander Brandon 1995'te kült uzay aksiyon oyunu Tyrian'ı .lds ile bestelediğinde, CD-ses çağında bile geç dönem OPL2 FM sentezinin ne kadar fütüristik ve akılda kalıcı olabileceğini kanıtladı.",
+    "FestivalStories": [
+      "Asteroid Dance, Tyrian the Level ve Buy/Sell Music dahil Tyrian'ın .lds müzikleri, tüm zamanların en iyi AdLib/OPL2 oyun müzikleri listelerinde zirvede yer alır.",
+      "Her Tyrian parçası yalnızca birkaç kilobayt saf FM verisinden oluşmasına rağmen coşkulu lead'ler ve sürükleyici bilimkurgu enerjisiyle dolar."
+    ],
+    "TechnicalQuirks": [
+      "VGA dikey yenileme hızı olan 70 Hz'de çalışır; enstrüman bazlı arpej tabloları, çift kanal detune korosu ve dinamik vibrato destekler.",
+      "Pattern ve özel FM enstrüman bankalarını 90'lar disket/shareware dağıtımına uygun son derece sıkı bir ikili yapıda paketler."
+    ],
+    "WhatToListenFor": [
+      "İki kanalın hafif detune edilmesiyle dolgunlaşan koro etkili FM lead'ler ve 70 Hz bilimkurgu arpejleri.",
+      "90'lar ortası PC aksiyon oyunlarına özgü vurucu FM perküsyon ve yükselen melodik temalar."
+    ]
+  },
+  {
+    "FormatKey": "rol",
+    "Extensions": [
+      ".rol",
+      ".laa",
+      ".sci",
+      ".adl",
+      ".hsq",
+      ".rix",
+      ".xmi",
+      ".mus"
+    ],
+    "DisplayName": "Klasik DOS Oyun AdLib & Kompakt MIDI Mirası",
+    "EraYear": "1987–1996",
+    "Creator": "AdLib, LucasArts, Sierra, Westwood, Miles & id Software",
+    "TargetHardware": "PC DOS (Yamaha OPL2 FM & Kompakt Oyun MIDI Motorları)",
+    "CategoryKey": "Exotic",
+    "Summary": "Monkey Island, DOOM, Dune, King's Quest, System Shock ve efsane DOS oyunlarına ses veren altın çağ stüdyo motorları.",
+    "HistoryStory": "Standart ses akışından önce her büyük PC oyun stüdyosu kendi kompakt FM veya MIDI dizilim formatını tasarladı. AdLib'in Visual Composer'ı (.rol) 1987'de PC FM çağını açtı; LucasArts The Secret of Monkey Island ve Loom için .laa'yı, Sierra King's Quest ve Space Quest için .sci'yi, Cryo Dune için HERAD'ı (.hsq), Westwood Dune II ve Kyrandia için .adl'yi, Softstar efsane Tayvan RPG'leri için .rix'i, Miles Sound System System Shock ve Ultima için .xmi'yi, id Software ise DOOM ve Heretic için DMX .mus'u geliştirdi.",
+    "FestivalStories": [
+      "Michael Land'in Karayip esintili Monkey Island temaları (.laa), Stéphane Picq'in büyüleyici Dune müzikleri (.hsq) ve Bobby Prince'in thrash esintili DOOM marşları (.mus) bir neslin PC oyun hafızasını biçimlendirdi.",
+      "Açık kaynak AdPlug koruma projesi bu tarihi DOS oyun sürücülerinden 50'den fazlasını tek çatıda toplayarak kaybolmalarını önledi."
+    ],
+    "TechnicalQuirks": [
+      "Özel FM enstrüman bankalarını (.rol için AdLib STANDARD.BNK veya .laa/.hsq/.rix için gömülü yamalar) sıkı gerçek zamanlı nota akışlarıyla birleştirir.",
+      "DOOM'un .mus ve Miles'ın .xmi formatları, Standart MIDI'yi düşük RAM'li DOS ortamında hem OPL2 FM hem wavetable kartlarda hızlı çalacak kompakt bayt akışlarına indirger.",
+      "Birçok format sahne değişimlerinde anlık geçiş yapan dinamik oyun müzik blokları barındırır."
+    ],
+    "WhatToListenFor": [
+      "Ufacık dosya boyutlarına rağmen yüksek karakter taşıyan 90'lar DOS macera, RPG ve FPS klasikleri.",
+      "Cryo'nun hipnotik çöl FM dokularından LucasArts'ın neşeli korsan armonilerine uzanan özgün stüdyo tınıları."
+    ]
+  },
+  {
+    "FormatKey": "a2m",
+    "Extensions": [
+      ".a2m",
+      ".a2t",
+      ".sat",
+      ".sa2",
+      ".sop",
+      ".fmk"
+    ],
+    "DisplayName": "AdLib Tracker II & Sahne OPL2/OPL3 Tracker'ları",
+    "EraYear": "1994–2009",
+    "Creator": "Subz3ro / Surprise! Productions / sopepos",
+    "TargetHardware": "PC DOS Yamaha OPL2 & YMF262 OPL3 (18 Kanal / 4-Op Stereo FM)",
+    "CategoryKey": "Exotic",
+    "Summary": "Yamaha OPL3'ün 18 kanal, gerçek stereo ve 4-operatörlü FM sentez gücünü klasik OPL2 ile birlikte açığa çıkaran gelişmiş sahne tracker'ları.",
+    "HistoryStory": "Erken DOS oyunları Sound Blaster 16'daki Yamaha YMF262 (OPL3) çipinin potansiyelinin yalnızca küçük bir kısmını kullanırken demoscene tracker yazarları bu çip etrafında güçlü FM stüdyoları kurdu. Surprise! Productions 90'lar ortasında Surprise! AdLib Tracker'ı (.sat/.sa2), sopepos Note Sequencer'ı (.sop), FM Kingtracker .fmk'yı yayımladı; Subz3ro'nun AdLib Tracker II'si (.a2m/.a2t) ise 4-operatörlü FM enstrümanları, makro tabloları ve stereo yerleşimiyle 18 kanallı OPL3 sanatının zirvesine oturdu.",
+    "FestivalStories": [
+      "AdLib Tracker II, Yamaha'nın 4-operatörlü FM modunun ve hızlı register makrolarının geniş stereo elektronik müzikler üretebildiğini kanıtlayarak küresel bir modern OPL3 chiptune hareketi başlattı.",
+      "Surprise! AdLib Tracker (.sa2) 90'lar ortası Avrupa DOS cracktro'ları ve müzik disklerinin gözde araçlarındandı."
+    ],
+    "TechnicalQuirks": [
+      "YMF262 OPL3, kanal sayısını 18 iki-operatörlü kanala, dalga sayısını 8'e çıkarır; gerçek stereo panning (Sol/Orta/Sağ) ve altıya kadar 4-operatörlü FM kanalı sunar.",
+      "AdLib Tracker II, her tick'te FM geri beslemesini, modülatör seviyesini ve dalga formunu değiştiren enstrüman makro tabloları ekler.",
+      "Özel sıkıştırma (LZW/LZSS/APACK) kullanan .a2m/.a2t dosyaları yoğun 18 kanallı stereo FM müzikleri birkaç kilobayta sığdırır."
+    ],
+    "WhatToListenFor": [
+      "9 kanallı mono OPL2'ye kıyasla çok daha geniş stereo sahne ve ipeksi 4-operatörlü elektro piyano ile keskin lead tınıları.",
+      "FM modülasyon derinliğinin adeta rezonanslı bir sentez filtresi gibi açılıp kapandığı dinamik tını taramaları."
+    ]
+  },
+  {
+    "FormatKey": "sid",
+    "Extensions": [
+      ".sid",
+      ".psid",
+      ".rsid"
+    ],
+    "DisplayName": "Commodore 64 SID (MOS 6581 & 8580)",
+    "EraYear": "1982",
+    "Creator": "Bob Yannes (MOS Technology / Commodore)",
+    "TargetHardware": "Commodore 64 (MOS 6502/6510 CPU + SID 6581 / 8580 Sentez Çipi)",
+    "CategoryKey": "Console",
+    "Summary": "Ev bilgisayarı müzik tarihinin Mona Lisa'sı: 3 sesli, gerçek analog rezonans filtreli tek-çip sentezleyiciyi doğrudan süren 6502 makine kodu.",
+    "HistoryStory": "1982 yılında sentez mühendisi Bob Yannes (sonradan Ensoniq'in kurucusu) tarafından tasarlanan MOS 6581 Sound Interface Device, her Commodore 64'ün içine gerçek analog filtreli eksiltmeli bir sentezleyici yerleştirdi. .sid (PSID/RSID) dosyaları sabit nota listesi değil, SID kayıtlarını canlı yöneten gerçek 6502 makine kodu içerir. High Voltage SID Collection (HVSC) arşivi bugün Rob Hubbard, Martin Galway, Jeroen Tel ve Chris Hülsbeck gibi ustaların da dahil olduğu 60.000'den fazla eseri yaşatır.",
+    "FestivalStories": [
+      "Rob Hubbard'ın Commando ve Monty on the Run'ı, Martin Galway'in Parallax ve Arkanoid'i, Jeroen Tel'in Cybernoid II'si sadece üç ses ve bir analog filtreyle koca arcade makinelerine kafa tuttu.",
+      "X ve Revision gibi Avrupa C64 demopartilerinde besteciler bugün bile 1982 donanımında 8× çoklu-hızlı zamanlayıcı rutinleri ve digi-sample hileleriyle SID yarışmalarına katılıyor."
+    ],
+    "TechnicalQuirks": [
+      "Her birinde Üçgen, Testere Dişi, 12-bit Değişken Nabız (PWM) ve 23-bit LFSR Gürültü bulunan 3 donanım sesi—üstelik dalgalar aynı anda birleştirilebilir, Ring Modulation ve Hard Sync ile başka sesin osilatörüne kilitlenebilir!",
+      "Gerçek analog rezonanslı çok-modlu filtre (LP / BP / HP): eski 6581 çipi sıcak, kirli, doğrusal olmayan bir distorsiyon ve 4-bit 'digi' ses hilesi üretirken yeni 8580 çipi çok daha temiz ve keskin filtreler.",
+      "Avrupa PAL (50 Hz) ile ABD NTSC (60 Hz) saat farkı hem çalma hızını hem perdeyi belirgin şekilde değiştirir.",
+      "PSID/RSID başlığı şarkı adı, besteci, yayın yılı/grup, önerilen çip sürümü (6581 veya 8580), saat standardı ve çoklu alt-parçaları taşır."
+    ],
+    "WhatToListenFor": [
+      "Analog filtreden geçerek nefes alan sıcak PWM basları ve keskin Hard Sync / Ring Mod lead'leri.",
+      "Canlı olarak MOS 6581 (sıcak, kirli, organik) ile MOS 8580 (berrak, keskin) veya PAL 50 Hz ile NTSC 60 Hz arasında geçiş yaptığınızda tınının nasıl değiştiği.",
+      "Tek kanalda yıldırım hızıyla dönen arpej akorları ve ustaca 4-bit örneklenmiş davul/vokal hileleri."
+    ]
+  },
+  {
+    "FormatKey": "spc",
+    "Extensions": [
+      ".spc"
+    ],
+    "DisplayName": "Super Nintendo (Sony SPC700 + S-DSP)",
+    "EraYear": "1990",
+    "Creator": "Ken Kutaragi (Sony / Nintendo)",
+    "TargetHardware": "Super Nintendo Entertainment System (SPC700 CPU + S-DSP + 64 KB RAM)",
+    "CategoryKey": "Console",
+    "Summary": "Super Nintendo'nun sıcak, rüya gibi yankılı Sony S-DSP ses modülünün birebir 64 KB ses RAM'i anlık görüntüsü.",
+    "HistoryStory": "Sony mühendisi Ken Kutaragi (sonradan PlayStation'ın yaratıcısı) tarafından gizlice tasarlanan Super Nintendo'nun bağımsız SPC700 + S-DSP ses alt sistemi 16-bit konsol müziğinde devrim yaptı. Kare dalga veya sert FM yerine 8 donanım kanalında sıkıştırılmış sample enstrümanları zengin donanım yankısıyla birleştirdi. Bir .spc dosyası şarkının başladığı andaki 64 KB ses RAM'inin ve çip kayıtlarının tam kopyasıdır; Chrono Trigger, Final Fantasy VI, Donkey Kong Country ve Super Metroid klasiklerini birebir çalar.",
+    "FestivalStories": [
+      "Nobuo Uematsu, Yasunori Mitsuda, David Wise ve Koji Kondo hem çalıcı kodu hem tüm enstrüman sample'larını hem de eko tamponunu yalnızca 64 KB ortak RAM'e sığdırarak orkestral başyapıtlar yarattı.",
+      "David Wise, Donkey Kong Country'nin ünlü Aquatic Ambience parçasında ufacık dalgaları S-DSP donanım ekosu ve Gaussian filtresinden geçirerek o derin sualtı atmosferini doğurdu."
+    ],
+    "TechnicalQuirks": [
+      "Her .spc dosyası kelimenin tam anlamıyla SNES ses işlemcisinin 64 KB bellek ve 8 kanallı S-DSP kayıt dökümüdür.",
+      "Sample'lar 4-bit BRR (Bit Rate Reduction ADPCM) ile sıkıştırılır ve SNES'e meşhur sıcak, rüya gibi yumuşak tizlerini veren 4-noktalı Gaussian interpolasyondan geçer.",
+      "Aynı 64 KB RAM'i paylaşan programlanabilir 8-tap FIR donanım Echo/Reverb birimi ve FM benzeri metalik tınılar üreten kanal-arası Pitch Modulation içerir.",
+      "ID666 ve genişletilmiş XID6 etiketleri oyun adı, parça adı, besteci, dökümü alan kişi ve kesin döngü + fade-out sürelerini saklar."
+    ],
+    "WhatToListenFor": [
+      "4-noktalı Gaussian interpolasyonun SNES'e kazandırdığı o imza sıcak ve ipeksi üst frekans dokusu.",
+      "Küçücük döngülü sample'ları dev bir konser salonuna dönüştüren 8-tap FIR donanım eko kuyrukları.",
+      "Kanalları tek tek solo yaptığınızda melodi, bas ve vurmalıların 8 seslik bütçeyi ne kadar ustaca paylaştığı."
+    ]
+  },
+  {
+    "FormatKey": "nsf",
+    "Extensions": [
+      ".nsf",
+      ".nsfe"
+    ],
+    "DisplayName": "NES / Famicom Ses Formatı (2A03 + Genişletme Çipleri)",
+    "EraYear": "1983 (Format: 1999)",
+    "Creator": "Nintendo / Ricoh · Kevin Horton (NSF Standardı)",
+    "TargetHardware": "NES / Famicom (6502 CPU + Ricoh 2A03 APU + Kartuş Çipleri)",
+    "CategoryKey": "Console",
+    "Summary": "Tüm dünyaya '8-bit chiptune' kavramını öğreten 5 kanallı Ricoh 2A03 APU ve Japon Famicom kartuş genişletme çiplerinin 6502 müzik kodu.",
+    "HistoryStory": "1983'te Famicom (1985'te NES) çıktığında Ricoh 2A03 işlemcisi 6502 çekirdeğini 5 kanallı bir ses birimiyle (APU) birleştirdi ve tüm dünyada 8-bit chiptune kimliğini belirledi. 1999'da Kevin Horton, oyunlardan çıkarılan 6502 müzik sürücülerini doğrudan çalıştıran .nsf standardını tanımladı; .nsfe uzantısı alt-parça adları, kesin süreler ve fade bilgileri ekledi. Japon Famicom kartuşlarının içine lehimlenen ek ses çipleri ise konsolu 5 kanalın çok ötesine taşıdı.",
+    "FestivalStories": [
+      "Tim Follin'in Solstice ve Silver Surfer'ı, Hirokazu Tanaka'nın Metroid'i, Koji Kondo'nun Super Mario Bros.'u ve Sunsoft'un Batman ile Journey to Silius müzikleri beş mütevazı kanalı ölümsüzleştirdi.",
+      "Japonya'da Konami'nin Castlevania III kartuşu içine VRC6 (+2 Pulse + 1 Testere Dişi), Sunsoft'un Gimmick! kartuşu ise Sunsoft 5B (AY-3-8910) ses çipi lehimleyerek benzersiz 8-bit zenginlik sundu."
+    ],
+    "TechnicalQuirks": [
+      "5 çekirdek 2A03 kanalı: Pulse 1 & Pulse 2 (%12.5, %25, %50, %75 görev döngüsü + donanım perde taraması), Triangle (ses ayarı olmayan 16 basamaklı 4-bit merdiven bas dalgası!), Noise (beyaz gürültü ve metalik periyodik modlu 15-bit LFSR) ve DPCM (1-bit delta-modülasyon davul/bas sample'ları).",
+      "Efsanevi Famicom genişletme çiplerini destekler: Konami VRC6, Konami VRC7 (6 kanal OPLL FM), FDS (dalga tablosu), Namco 163 (8 programlanabilir dalga), MMC5 ve Sunsoft 5B.",
+      "Tek .nsf/.nsfe dosyası bir oyunun tüm müziklerini ve ses efektlerini seçilebilir alt-parçalar halinde barındırır."
+    ],
+    "WhatToListenFor": [
+      "Donanımsal ses kısma ayarı olmadığı için notalar arasında kesilerek ritim kazanan sıcak, pikselli 16 basamaklı Triangle bas hattı.",
+      "Pulse 1 & 2 kanallarında ince %12.5 lead tınısından tok %50 kare armonisine anlık görev döngüsü (duty) geçişleri.",
+      "Sunsoft tarzı tokat gibi 1-bit DPCM bas ve davul vuruşları."
+    ]
+  },
+  {
+    "FormatKey": "gbs",
+    "Extensions": [
+      ".gbs"
+    ],
+    "DisplayName": "Game Boy Ses Sistemi",
+    "EraYear": "1989",
+    "Creator": "Nintendo / Sharp",
+    "TargetHardware": "Nintendo Game Boy / Game Boy Color (Sharp LR35902 4 Kanal APU)",
+    "CategoryKey": "Console",
+    "Summary": "32 örnekli 4-bit özel Wave RAM kanalı ve sert stereo yönlendirmesiyle çıtır, enerjik cep konsolu chiptune sesi.",
+    "HistoryStory": "1989 Game Boy'un Sharp LR35902 işlemci/APU mimarisi üzerine kurulu .gbs kayıtları, cep konsolu klasiklerindeki gerçek makine kodunu birebir çalıştırır. Avuca sığmasına ve kalem pille çalışmasına rağmen Game Boy, NES'te bulunmayan iki büyük avantaj sundu: kanal başına sert stereo (Sol/Sağ/Orta) yönlendirme ve özgürce programlanabilen 32 örnekli 4-bit Wave RAM kanalı.",
+    "FestivalStories": [
+      "Hip Tanaka'nın Tetris ve Super Mario Land'ı, Junichi Masuda'nın Pokémon Red/Blue'su ve Alberto José González'in müzikleri dört cep kanalının ne kadar vurucu olabileceğini kanıtladı.",
+      "Yıllar sonra Johan Kotlinski'nin LSDj tracker'ı gerçek eski Game Boy'ları küresel chiptune konserlerinin sahne enstrümanına dönüştürdü."
+    ],
+    "TechnicalQuirks": [
+      "4 donanım kanalı: Pulse 1 (donanım perde taramalı), Pulse 2 (4 görev döngüsü), Wave (32 örnekli 4-bit özel dalga tablosu RAM'i) ve Noise (7-bit/15-bit LFSR).",
+      "Kanal başına sert stereo yönlendirme (Sol, Sağ, Orta, Kapalı) kulaklıkta canlı sahne hareketleri sağlar.",
+      "Başlık, yazar ve telif künyesiyle birlikte tüm oyun müziklerini çoklu alt-parça olarak saklar."
+    ],
+    "WhatToListenFor": [
+      "Sert, karakterli 4-bit Wave RAM bas yürüyüşleri ve vokalimsi sentez riffleri.",
+      "Sağ ve sol kulaklık arasında zıplayan çıtır sert-stereo yankı efektleri.",
+      "Kısa modlu LFSR gürültüsüyle oluşturulan parlak, enerjik metalik vurmalılar."
+    ]
+  },
+  {
+    "FormatKey": "vgm",
+    "Extensions": [
+      ".vgm",
+      ".vgz"
+    ],
+    "DisplayName": "Video Game Music (Evrensel Donanım Çip Arşivi)",
+    "EraYear": "2001–Günümüz",
+    "Creator": "Dave / Valley Bell / VGMrips Topluluğu",
+    "TargetHardware": "30+ Konsol, Ev Bilgisayarı & Arcade Ses Çipi (YM2612, YM2151, OPNA, PSG, QSound...)",
+    "CategoryKey": "Console",
+    "Summary": "30'dan fazla efsanevi konsol ve arcade ses çipinin donanım kayıt akışını örnek hassasiyetinde koruyan evrensel dijital ses müzesi formatı.",
+    "HistoryStory": "2001'de Sega Master System ve Mega Drive müzikleri için başlayan ve Valley Bell ile VGMrips topluluğu tarafından büyütülen VGM (ve gzip sıkıştırmalı .vgz), donanım oyun müziğinin evrensel zaman kapsülüdür. Onlarca nadir arcade işlemcisini emüle etmek yerine her çip kayıt yazımını 44.1 kHz örnek zaman damgasıyla saklar; Sega Genesis YM2612, Neo Geo YM2610, Japon PC-98 YM2608 OPNA, Capcom QSound, Arcade YM2151 OPM, MSX, WonderSwan ve daha nicelerini birebir korur.",
+    "FestivalStories": [
+      "Yuzo Koshiro'nun Streets of Rage'i (YM2612), Masato Nakamura'nın Sonic the Hedgehog'u ve klasik Japon PC-98 / arcade FM müzikleri küresel VGMrips arşivinde döngü hassasiyetiyle yaşar.",
+      "GD3 meta etiketleri aynı parça için hem orijinal Japonca hem İngilizce oyun, parça ve besteci adlarını yan yana korur."
+    ],
+    "TechnicalQuirks": [
+      "Başlığında aktif her ses çipinin Hz cinsinden kesin saat frekansını (örn. YM2612 7.67 MHz + SN76489 PSG 3.58 MHz) ve örnek hassasiyetli Loop Offset değerini saklar.",
+      "Çift çipli arcade kartları dahil 30'dan fazla farklı donanım ses çipini destekler.",
+      "GD3 etiketi çift dilli (İngilizce ve orijinal Japonca) parça, oyun, sistem ve besteci bilgisi taşır."
+    ],
+    "WhatToListenFor": [
+      "Sega Genesis/Mega Drive'ın metalik FM slap basları, pütürlü 8-bit DAC davul vuruşları ve 4-operatörlü Yamaha FM lead'leri.",
+      "Sıcak Japon PC-98 OPNA ritimlerinden parlak SN76489 kare armonilerine uzanan otantik donanım imzaları."
+    ]
+  },
+  {
+    "FormatKey": "gym",
+    "Extensions": [
+      ".gym"
+    ],
+    "DisplayName": "Sega Genesis / Mega Drive YM2612 Kaydı",
+    "EraYear": "1999",
+    "Creator": "Genecyst / Sega Emülasyon Sahnesi",
+    "TargetHardware": "Sega Mega Drive / Genesis (Yamaha YM2612 OPN2 6 Kanal FM + SN76489 PSG)",
+    "CategoryKey": "Console",
+    "Summary": "VGM'den önce Sega Mega Drive / Genesis'in 16-bit Yamaha YM2612 FM ve PSG müziklerini 60 Hz karelerle koruyan öncü çip kayıt formatı.",
+    "HistoryStory": "1999'da klasik Genecyst emülatörüyle birlikte doğan GYM (Genesis YM2612), Sega Mega Drive / Genesis oyun müziklerini doğrudan Yamaha YM2612 FM çipi ve TI SN76489 PSG'den yakalayan ilk yaygın formattı. Sonradan yerini örnek-hassasiyetli VGM standardına bıraksa da 2000'ler başından kalma binlerce klasik Genesis oyun müziği paketi hâlâ .gym biçiminde yaşar.",
+    "FestivalStories": [
+      "2000'ler başında Sega tutkunları Sonic the Hedgehog, Thunder Force IV ve Streets of Rage'in 60 KB'lık .gym kayıtlarıyla tam 16-bit FM müzik çalınabildiğini görerek hayran kaldı.",
+      "GYM'nin başarısı, evrensel çok-çipli VGM standardının doğuşuna doğrudan ilham verdi."
+    ],
+    "TechnicalQuirks": [
+      "60 Hz kare senkronuyla YM2612 4-operatörlü FM yazımlarını (6 kanal; 6. kanal 8-bit PCM DAC davul moduna geçebilir) ve 4 kanallı SN76489 PSG yazımlarını saklar.",
+      "Genişletilmiş GYMX başlıkları şarkı adı, oyun adı, yayıncı, kayıtçı, döngü karesi ve isteğe bağlı zlib sıkıştırması ekler."
+    ],
+    "WhatToListenFor": [
+      "Sega Genesis'in kendine has pütürlü 4-operatörlü FM elektro gitarları, slap FM basları ve 6. kanal DAC davulları.",
+      "Derin FM armonilerinin üstünde parlayan SN76489 kare dalga karşı-melodileri."
+    ]
+  },
+  {
+    "FormatKey": "ay",
+    "Extensions": [
+      ".ay"
+    ],
+    "DisplayName": "ZX Spectrum 128K & Amstrad CPC AY-3-8910",
+    "EraYear": "1985 (Format: 1997)",
+    "Creator": "General Instrument / Sinclair · Patrik Rak (EMUL Standardı)",
+    "TargetHardware": "ZX Spectrum 128K & Amstrad CPC (Z80 CPU + AY-3-8910 / YM2149 PSG)",
+    "CategoryKey": "Console",
+    "Summary": "Klasik İngiliz ZX Spectrum 128K / Amstrad CPC oyunlarından Doğu Avrupa AY demoscene sanatına uzanan çalıştırılabilir Z80 chiptune formatı.",
+    "HistoryStory": "1985'te ZX Spectrum 128K, General Instrument'ın 3 kanallı AY-3-8910 PSG çipini bünyesine kattığında (Amstrad CPC ile birlikte), İngiliz oyun bestecileri ve ardından devasa Doğu Avrupa ZX Spectrum demoscene topluluğu üç kare kanalı ile bir gürültü kanalından özgün bir müzik okulu yarattı. .ay (ZXAYEMUL) formatı gerçek Z80 çalıcı kodunu saklayarak hem AY çipini hem 1-bit Spectrum Beeper hilelerini birebir çalıştırır.",
+    "FestivalStories": [
+      "Tim Follin, Ben Daglish ve David Whittaker unutulmaz 8-bit İngiliz oyun müzikleri yazarken Chaos Constructions ve DiHalt gibi Rusya ve Doğu Avrupa partileri AY tracker (Pro Tracker 3, Vortex Tracker) kültürünü zirveye taşıdı.",
+      "İlk 48K Spectrum'un tek-bitlik hoparlör beeper hileleri bile zekice darbe-genişliği döngüleriyle .ay kayıtlarında yaşar."
+    ],
+    "TechnicalQuirks": [
+      "3 kare dalga ton kanalı, 1 ortak gürültü üreteci ve 1 donanım zarf üretecini (veya 1-bit Spectrum beeper'ı) süren gerçek Z80 makine kodu çalıştırır.",
+      "Besteciler donanım zarf üretecini nota frekanslarına çekerek kare dalgaların altında zengin harmonikli baslar üretir.",
+      "ZXAYEMUL başlığı çoklu alt-parçaları ve yazar/not bilgilerini taşır."
+    ],
+    "WhatToListenFor": [
+      "Melankolik ve sürükleyici Doğu Avrupa ZX Spectrum melodileri ile keskin 50 Hz chiptune arpejleri.",
+      "Ortak kanal gürültü vurmalılarının eşlik ettiği vızıltılı donanım-zarfı basları."
+    ]
+  },
+  {
+    "FormatKey": "sap",
+    "Extensions": [
+      ".sap"
+    ],
+    "DisplayName": "Atari 8-Bit POKEY (Slight Atari Player)",
+    "EraYear": "1979 (Format: 1995)",
+    "Creator": "Doug Neubauer (Atari) · Adam Bienias (SAP)",
+    "TargetHardware": "Atari 400 / 800 / XL / XE (6502 CPU + 4 Kanal / Çift POKEY)",
+    "CategoryKey": "Console",
+    "Summary": "Atari'nin 1979 tarihli efsanevi POKEY çipinin hırçın polinom-sayaçlı sentezini gerçek 6502 Atari XL/XE koduyla çalan format.",
+    "HistoryStory": "Doug Neubauer tarafından 1979'da Atari 400/800 için tasarlanan POKEY (Pot Keyboard Integrated Circuit), ev bilgisayarlarının en eski özel ses çiplerindendi. Saf kare dalga yerine 4, 5 ve 17 bitlik polinom kaydırma yazmaçlarıyla ses ürettiği için Atari 8-bit müziğine hiçbir başka bilgisayarda bulunmayan kirli, hırlayan ve sıcak bir karakter verdi. .sap formatı gerçek 6502 Atari kodunu düz metin başlıklarla korur ve çift-POKEY stereo modlarını destekler.",
+    "FestivalStories": [
+      "Silly Venture ve Forever gibi Polonya ve Avrupa Atari XL/XE demopartileri, Raster Music Tracker (RMT) gibi modern araçlarla POKEY müziğini bugün hâlâ canlı tutuyor.",
+      "Rob Hubbard'ın International Karate ve Adam Gilmore'un Draconus gibi klasikleri POKEY'in yırtıcı distorsiyon baslarını efsaneleştirdi."
+    ],
+    "TechnicalQuirks": [
+      "4 bağımsız polinom-sayaç kanalı; iki 8-bit kanalı birleştirip yüksek çözünürlüklü 16-bit perde kanalı kurarak kusursuz akortlu bas ve lead üretebilir.",
+      "Donanım yüksek geçiren filtreleri ve çoklu polinom distorsiyon modları imza niteliğindeki hırlayan 'POKEY bası' tınısını doğurur.",
+      "Dosyanın en başında okunabilir düz metin ASCII etiketleri (AUTHOR, NAME, DATE, SONGS, STEREO, FASTPLAY 100/200 Hz, NTSC/PAL) bulunur."
+    ],
+    "WhatToListenFor": [
+      "Adeta aşırı sürülmüş bir analog sentezleyiciyi andıran hırçın, kirli polinom-distorsiyon bas hatları.",
+      "Keskin 16-bit birleşik-kanal lead'leri ve 100–200 Hz FASTPLAY hızındaki sert perküsyon vuruşları.",
+      "STEREO etiketli dosyalarda geniş çift-POKEY 8 kanallı stereo düzenlemeler."
+    ]
+  },
+  {
+    "FormatKey": "hes",
+    "Extensions": [
+      ".hes"
+    ],
+    "DisplayName": "PC Engine / TurboGrafx-16 Sesi",
+    "EraYear": "1987",
+    "Creator": "Hudson Soft / NEC",
+    "TargetHardware": "PC Engine / TurboGrafx-16 (HuC6280 6 Kanal 5-Bit Dalga Tablosu)",
+    "CategoryKey": "Console",
+    "Summary": "Japon 16-bit konsol sesinin gizli cevheri: her biri özelleştirilebilir 32 örnekli 5-bit dalga tablosu çalan 6 tam stereo kanal.",
+    "HistoryStory": "Nintendo kare dalgaları, Sega ise Yamaha FM'i seçerken Hudson Soft ve NEC 1987'de PC Engine (TurboGrafx-16) konsolunu HuC6280 çipiyle donattı—hızlı bir 65C02 işlemcisinin içine 32 örnekli 5-bit programlanabilir dalga tablosu çalan 6 stereo kanal yerleştirdi. .hes (Hudson Entertainment Sound) formatı gerçek HuC6280 oyun kodunu çalıştırarak bu parlak, ipeksi Japon arcade tınılarını birebir yaşatır.",
+    "FestivalStories": [
+      "Blazing Lazers (Gunhed), Soldier Blade, Bomberman ve Castlevania: Rondo of Blood (çip bölümleri) gibi Japon aksiyon klasikleri HuC6280'in cam gibi dalga tablosu berraklığını sergiledi.",
+      "1. ve 2. kanallar arasındaki donanım LFO modülasyonu 1987 konsollarında nadir duyulan tekinsiz vibrato ve FM benzeri efektler yarattı."
+    ],
+    "TechnicalQuirks": [
+      "Her biri bağımsız sol/sağ ses ayarına ve özgürce çizilebilen 32 örnekli 5-bit dalga formuna sahip 6 stereo kanal.",
+      "5. ve 6. kanallar donanım gürültü moduna geçebilir; 2. kanal ise 1. kanalı donanım LFO olarak frekans modüle edebilir.",
+      "Doğrudan DDA (Direct D/A) akışıyla vurucu örneklenmiş davul ve ses efektleri çalabilir."
+    ],
+    "WhatToListenFor": [
+      "8-bit keskinliği ile 16-bit sıcaklığı arasında parlayan camsı, dolgun dalga tablosu synth tınıları.",
+      "Geniş stereo geçişler ve altı zengin seste akan yüksek enerjili Japon shooter melodileri."
+    ]
+  },
+  {
+    "FormatKey": "kss",
+    "Extensions": [
+      ".kss"
+    ],
+    "DisplayName": "MSX & Sega Master System Sesi",
+    "EraYear": "1983–1988",
+    "Creator": "Microsoft / ASCII / Konami / Yamaha",
+    "TargetHardware": "MSX (AY-3-8910 + Konami SCC 5 Kanal Dalga Tablosu + YM2413 OPLL FM)",
+    "CategoryKey": "Console",
+    "Summary": "PSG, Konami'nin sıcak 5 kanallı SCC dalga tablosu çipi ve Yamaha OPLL FM'i bir araya getiren çok-çipli Japon 8-bit bilgisayar müziği.",
+    "HistoryStory": "Japonya, Avrupa ve Güney Amerika'da MSX bilgisayar standardı çok-çipli bir müzik santraline dönüştü. 3 kanallı AY-3-8910 PSG'nin üzerine Yamaha YM2413 OPLL (9 kanallı FM) ve Konami'nin Nemesis 2, Salamander ve Snatcher kartuşlarının içine lehimlediği 5 kanallı sıcak 32-bayt dalga tablosu çipi SCC (Sound Creative Chip) eklendi. .kss formatı MSX PSG, SCC, OPLL, MSX-AUDIO ve Sega Master System SN76489 donanımları için Z80 kodunu doğrudan çalıştırır.",
+    "FestivalStories": [
+      "Konami Kukeiha Club'ın Space Manbow, Metal Gear 2: Solid Snake ve Nemesis 2 için bestelediği MSX SCC müzikleri tüm dünyada 8-bit Japon besteciliğinin zirvesi kabul edilir.",
+      "Genişletilmiş KSSX başlıkları aktif genişletme çipi birleşimlerini ve çoklu alt-parça bankalarını tanımlar."
+    ],
+    "TechnicalQuirks": [
+      "Aynı şarkıda birden çok çipin katmanlı çalışmasını destekler: 3 kanal PSG + 5 kanal Konami SCC dalga tablosu + 9 kanal Yamaha YM2413 OPLL FM.",
+      "Konami SCC'nin 32 baytlık işaretli dalgaları sıcak, şarkı söyleyen org, bakır nefesli ve yaylı harmonikleri verir.",
+      "Sega Master System ve Game Gear SN76489 + FM birimi müziklerini de korur."
+    ],
+    "WhatToListenFor": [
+      "Keskin PSG ritimlerinin üstünde süzülen sıcak, kadifemsi Konami SCC dalga tablosu melodileri.",
+      "Parıldayan 9 kanallı Yamaha OPLL FM armonileri ve 1980'ler Japon aksiyon oyunu akor yürüyüşleri."
+    ]
+  },
+  {
+    "FormatKey": "fur",
+    "Extensions": [
+      ".fur"
+    ],
+    "DisplayName": "Furnace Tracker (Çok-Çipli Modern Chiptune)",
+    "EraYear": "2021–Günümüz",
+    "Creator": "tildearrow & Açık Kaynak Chiptune Topluluğu",
+    "TargetHardware": "60+ Klasik Donanım Ses Çipi (Tekli veya Eşzamanlı Çoklu Çip)",
+    "CategoryKey": "Exotic",
+    "Summary": "60'tan fazla klasik donanım ses çipini—hatta tek bir şarkıda birden fazlasını aynı anda—sürebilen günümüz açık kaynak chiptune standardı.",
+    "HistoryStory": "2021'de tildearrow tarafından DefleMask'in açık kaynaklı halefi olarak başlatılan Furnace, kısa sürede küresel chiptune ve demoscene müziğinin yaşayan merkezi haline geldi. Tek bir platforma bağlı kalmak yerine C64 SID, NES 2A03, Sega YM2612, SNES, PC Engine, Game Boy, POKEY, YM2149, OPL3, Amiga Paula ve nadir arcade kartları dahil 60'tan fazla gerçek ses çipini modeller; bestecilerin aynı .fur dosyasında birden çok çipi birlikte kullanmasına izin verir.",
+    "FestivalStories": [
+      "Modern chiptune yarışmaları, Battle of the Bits ve Revision demopartisi chip kategorilerinde tarihsel doğruluğu sınırsız çok-çipli hayal gücüyle birleştiren .fur eserleri öne çıkar.",
+      "Besteciler tek bir kompakt tracker dosyasında C64 SID basını, Sega Genesis FM lead'ini ve Game Boy dalga arpejini buluşturabilir."
+    ],
+    "TechnicalQuirks": [
+      "Tam pattern matrisi, çip bazlı enstrüman makroları, özel dalga tabloları, sample bankaları, besteci notları ve kesin hedef çip yapılandırmasını saklar.",
+      "Hem gerçek donanıma birebir aktarılabilecek tek-çipli projeleri hem de çok-çipli hayal sistemlerini destekler."
+    ],
+    "WhatToListenFor": [
+      "Modern prodüksiyon parlaklığı, geniş stereo sahne ve cesur çok-çipli birleşimlerle yükselen özgün donanım çip karakteri."
+    ]
+  },
+  {
+    "FormatKey": "org",
+    "Extensions": [
+      ".org"
+    ],
+    "DisplayName": "Organya (Cave Story Sentez Motoru)",
+    "EraYear": "2004",
+    "Creator": "Daisuke \"Pixel\" Amaya",
+    "TargetHardware": "PC Bağımsız Oyun Motoru (8 Melodi 256-Örnek Dalga + 8 Perküsyon)",
+    "CategoryKey": "Exotic",
+    "Summary": "Daisuke \"Pixel\" Amaya'nın kült bağımsız oyun Cave Story için sıfırdan yazdığı sevimli, ultra-kompakt dalga tablosu sentezleyicisi.",
+    "HistoryStory": "Tek kişilik geliştirici Daisuke \"Pixel\" Amaya beş yıl boyunca efsane bağımsız oyun Cave Story'yi (Doukutsu Monogatari, 2004) geliştirirken kendi müzik motorunu ve dizileyicisini de sıfırdan yazdı: Organya. 8 melodi kanalında önceden hesaplanmış 100 adet 256-örnekli matematiksel dalga formu ve 8 kısa perküsyon kanalıyla her unutulmaz Cave Story teması yalnızca 10 ile 30 kilobayt arasında yer kaplar.",
+    "FestivalStories": [
+      "Cave Story'nin Moonsong, Plantation ve Geothermal temaları bütün bir bağımsız oyun geliştirici kuşağına ilham verdi ve tutkulu bir Organya besteci topluluğu doğurdu.",
+      "Pixel daha sonra Organya fikirlerini geliştirerek elle çizilebilir dalga formları sunan PXTone Collage motorunu oluşturdu."
+    ],
+    "TechnicalQuirks": [
+      "100 sabit 256-örnekli matematiksel dalga arasından seçim yapan 8 melodi kanalı (sabit-uzunluklu 'Pi' staccato modu dahil) ve 8 özel davul kanalı içerir.",
+      "Gömülü ses kaydı taşımayan saf olay tabanlı dizilim, çok dakikalık şarkıları 30 KB'ın altında tutar.",
+      "Yerleşik kesin döngü başlangıç ve bitiş ölçü işaretçileri kusursuz sonsuz oyun döngüsü sağlar."
+    ],
+    "WhatToListenFor": [
+      "Zıplayan 'Pi' eşlik notalarıyla süslü tatlı, kristal berraklığında bağımsız oyun dalga tablosu melodileri.",
+      "Basit matematiksel dalgalardan doğan sıcak armonik yürüyüşler ve sıkı perküsyon ritimleri."
+    ]
+  },
+  {
+    "FormatKey": "mid",
+    "Extensions": [
+      ".mid",
+      ".midi"
+    ],
+    "DisplayName": "Standart MIDI Dosyası (General MIDI & SoundFont)",
+    "EraYear": "1983",
+    "Creator": "Dave Smith & Ikutaro Kakehashi (Sequential Circuits / Roland / MMA)",
+    "TargetHardware": "16 Kanallı Polifonik Olay Dizileyicisi + SoundFont (.sf2 / .sf3)",
+    "CategoryKey": "Midi",
+    "Summary": "Elektronik müziğin evrensel sembolik dili: canlı SoundFont bankalarıyla çağlar arasında yolculuk yapan zaman damgalı nota ve enstrüman olayları.",
+    "HistoryStory": "1983 NAMM fuarında Dave Smith ve Ikutaro Kakehashi tarafından tanıtılan MIDI (Musical Instrument Digital Interface), farklı üreticilerin sentezleyicilerinin ortak bir dijital dille konuşmasını sağladı. Standart MIDI Dosyaları (.mid) 1990'lar Windows bilgisayarlarının, klasik DOS/Windows 95 oyunlarının, erken internet sitelerinin ve stüdyo besteciliğinin sesi oldu. Ses kaydı değil nota talimatı sakladığı için SoundFont (.sf2) değiştirildiğinde aynı parça 1993 Roland SC-55'ten 8-bit chiptune'a veya modern konser piyanosuna anında dönüşür.",
+    "FestivalStories": [
+      "DOOM ve Duke Nukem 3D'den Final Fantasy VII PC'ye ve Windows 95'in unutulmaz passport.mid ile canyon.mid dosyalarına kadar General MIDI bilgisayar tarihinin ortak hafızasına kazındı.",
+      "MP3 akışının hayal olduğu 28.8k çevirmeli modem yıllarında 15 KB'lık .mid dosyaları internette saniyeler içinde paylaşılıyordu."
+    ],
+    "TechnicalQuirks": [
+      "16 bağımsız kanal (10. kanal General MIDI standardında vurmalı setlerine ayrılır); Note On/Off, Velocity, Pitch Bend, Mod Wheel, Pan, Sustain ve Program Change olayları taşır.",
+      "Format 0 (tek birleşik iz), Format 1 (eşzamanlı çoklu iz) ve Format 2 yapılarını, dinamik tempo haritalarını ve metin/telif/işaretçi meta olaylarını destekler.",
+      "Akustik karakteri tamamen yüklü SoundFont (.sf2/.sf3) dalga bankasına göre şekillenir."
+    ],
+    "WhatToListenFor": [
+      "16 kanal boyunca nota basış şiddeti (velocity), pitch-bend kaymaları ve 10. kanal davul setinin dinamik ifadesi.",
+      "SoundFont bankası değiştiğinde aynı notasyonun bambaşka bir dönemin sesine dönüşmesi."
+    ]
+  },
+  {
+    "FormatKey": "kar",
+    "Extensions": [
+      ".kar"
+    ],
+    "DisplayName": "Karaoke MIDI (Senkronize Şarkı Sözleri)",
+    "EraYear": "1992",
+    "Creator": "Tune 1000 / Soft Karaoke Topluluğu",
+    "TargetHardware": "16 Kanallı General MIDI + Hece Zamanlı Söz Meta-Olayları",
+    "CategoryKey": "Midi",
+    "Summary": "16 canlı MIDI enstrüman kanalını hece hassasiyetinde zaman damgalı senkronize şarkı sözleriyle birleştiren karaoke formatı.",
+    "HistoryStory": "1990'lar başında Tune 1000'in Soft Karaoke oynatıcısıyla yaygınlaşan .kar dosyaları, aslında zaman damgalı Text veya Lyric meta-olaylarını taşıyan özel bir 'Words' izine sahip eksiksiz Standart MIDI dosyalarıdır. Satır sonu için '/' ve kıta başı için '\\' işaretleriyle erken multimedya bilgisayarları modern video karaokelerin çok küçük bir boyutunda oturma odası karaoke sahnesine dönüştürdü.",
+    "FestivalStories": [
+      "1990'lar ve 2000'ler başında dünya genelindeki hayran toplulukları on binlerce pop, rock, anime ve halk müziği eserini hece zamanlamasıyla 30 KB'lık .kar dosyalarına işledi.",
+      "Eşlik canlı 16 kanallı MIDI olduğu için söyleyen kişi kılavuz melodi kanalını tek tıkla susturabilir veya ses bozulmadan ton transpoze edebilirdi."
+    ],
+    "TechnicalQuirks": [
+      "Yapısal olarak Tip-1 Standart MIDI dosyasıdır; Soft Karaoke başlık etiketleri (@KMIDI KARAOKE FILE, @T başlık/sanatçı) ve hece zamanlı metin olayları gömer.",
+      "Satır başındaki '/' yeni söz satırını, '\\' ise yeni kıtayı MIDI saatiyle birebir eşzamanlı başlatır."
+    ],
+    "WhatToListenFor": [
+      "Ayrı bir kılavuz melodi MIDI kanalının eşlik ettiği hece hece zamanlanmış vokal vurguları.",
+      "Seçilen SoundFont'a ve tempoya uyum sağlayan berrak 16 kanallı canlı orkestra eşliği."
+    ]
+  },
+  {
+    "FormatKey": "rmi",
+    "Extensions": [
+      ".rmi"
+    ],
+    "DisplayName": "RIFF MIDI Konteyneri",
+    "EraYear": "1991",
+    "Creator": "Microsoft / IBM",
+    "TargetHardware": "Windows Multimedya RIFF Sarmalı Standart MIDI",
+    "CategoryKey": "Midi",
+    "Summary": "Microsoft'un Windows 3.1/95 döneminden kalma, Standart MIDI dizisini yapısal başlık ve telif meta verileriyle saran RIFF multimedya konteyneri.",
+    "HistoryStory": "1991'de Windows 3.1 Multimedya Eklentileri ile tanıtılan RIFF MIDI (.rmi), standart SMF MIDI akışını .wav ve .avi dosyalarının kullandığı bloklu RIFF konteynerine sardı. Böylece Windows medya araçları MIDI dizisinin yanına yapısal INFO meta verileri (başlık, sanatçı, telif, üretim tarihi) ve isteğe bağlı ses bankaları ekleyebildi.",
+    "FestivalStories": [
+      "Windows 95 ve Windows 98 kurulumlarıyla gelen Beethoven Für Elise ve Bach Brandenburg Konçertosu gibi .rmi dosyaları milyonlarca kullanıcıyı PC MIDI müziğiyle tanıştırdı."
+    ],
+    "TechnicalQuirks": [
+      "RIFF RMID konteyneri içindeki 'data' bloğunda eksiksiz bir MThd/MTrk Standart MIDI yükü ve ek INFO meta blokları saklar.",
+      "İçteki 'data' bloğu açıldığında tüm 16 canlı MIDI kanalı, program değişimleri ve işaretçiler doğrudan oynatılır."
+    ],
+    "WhatToListenFor": [
+      "Modern SoundFont senteziyle yeniden hayat bulan klasik 1990'lar Windows multimedya MIDI düzenlemeleri."
+    ]
+  },
+  {
+    "FormatKey": "c2",
+    "Extensions": [
+      ".c2"
+    ],
+    "DisplayName": "Codec 2 (Ultra-Düşük Bitrate Amatör Telsiz Konuşması)",
+    "EraYear": "2010–Günümüz",
+    "Creator": "David Rowe (VK5DGR) & FreeDV Açık Kaynak Projesi",
+    "TargetHardware": "Açık Kaynak HF Amatör Telsiz Vokoderi (450–3200 bps)",
+    "CategoryKey": "Telecom",
+    "Summary": "İnsan konuşmasını saniyede yalnızca 450–3200 bite (CD sesinin ~1/2000'ine!) sıkıştıran olağanüstü açık kaynak amatör telsiz vokoderi.",
+    "HistoryStory": "Avustralyalı mühendis ve amatör telsizci David Rowe (VK5DGR) tarafından 2010'da geliştirilen Codec 2, ultra-düşük bitrate dijital telsiz konuşma kodeklerindeki patent tekelini kırdı. FreeDV üzerinden zayıf sinyalli kısa dalga (HF) amatör telsiz haberleşmesi için tasarlanan Codec 2, tam 1 saatlik anlaşılır insan konuşmasını yaklaşık 200 kilobayta sığdırır ve sıradan ses kodeklerinin tamamen çöktüğü dar radyo bantlarında kıtalararası net ses iletişimi sağlar.",
+    "FestivalStories": [
+      "Dünya genelindeki amatör telsizciler FreeDV ve Codec 2 ile yoğun atmosfer parazitinin ortasında düşük güçlü HF kısa dalga telsizlerle okyanus ötesi berrak dijital ses görüşmeleri yapar.",
+      "450 bps ve 700C modlarında her 40 ms'lik konuşma karesi yalnızca 18 ile 28 ham bite sığar; bu da Codec 2'yi açık kaynak ses sinyal işlemenin en çarpıcı başarılarından biri kılar."
+    ],
+    "TechnicalQuirks": [
+      "Dalga formunu kaydetmez: konuşmayı 20–40 ms'lik karelerde temel ses teli frekansına (F0), Sesli/Sessiz (Voiced/Unvoiced) uyarım bayrağına, kare enerjisine ve Line Spectral Pairs (LSP) veya Mel formant modeline ayrıştırır.",
+      "3200, 2400, 1600, 1400, 1300, 1200, 700C, 450 ve 450PWB bit/saniye modlarını destekler.",
+      "Başlıklı .c2 dosyaları 0xC0 0xDE 0xC2 sihirli baytlarıyla başlar ve kesin kodek sürümü ile mod kimliğini saklar."
+    ],
+    "WhatToListenFor": [
+      "Her ünlü ve ünsüzün kare başına yalnızca birkaç on bitten matematiksel olarak yeniden kurulduğu belirgin armonik vokoder berraklığı.",
+      "Sesli ünlülerdeki saf armonik perde (F0) ile sessiz ünsüzlerdeki sentetik gürültü dokusu arasındaki çarpıcı ayrım."
+    ]
+  },
+  {
+    "FormatKey": "amr",
+    "Extensions": [
+      ".amr",
+      ".awb",
+      ".3gp",
+      ".3gpp",
+      ".gsm",
+      ".spx"
+    ],
+    "DisplayName": "Mobil & Telsiz Konuşma Kodekleri (AMR / 3GPP / GSM / Speex)",
+    "EraYear": "1992–2003",
+    "Creator": "3GPP / ETSI / Jean-Marc Valin (Xiph.Org)",
+    "TargetHardware": "2G/3G Cep Telefonları & Erken VoIP (ACELP / RPE-LTP / CELP)",
+    "CategoryKey": "Telecom",
+    "Summary": "2G/3G cep telefonlarının, eski mobil ses notlarının ve erken internet telsiz çağının karakteristik lineer-öngörülü konuşma kodekleri.",
+    "HistoryStory": "Akıllı telefonlarda gigabaytlarca depolama ve geniş bant Opus akışı yokken mobil şebekeler insan sesini doğrusal öngörülü ses yolu modellemesiyle incecik radyo kanallarına sığdırdı. GSM 06.10 (.gsm) 1992'de 2G dijital aramaları başlattı; .3gp konteyneri içindeki 3GPP Adaptive Multi-Rate Dar Bant (.amr) ve Geniş Bant (.awb) milyonlarca Nokia ve Sony Ericsson ses notuyla mobil videoya imza attı; Xiph.Org'un açık kaynak Speex (.spx) kodeği ise erken VoIP ve oyun içi sesli iletişime köprü oldu.",
+    "FestivalStories": [
+      "2000'ler başından kalma sayısız sesli not, cep telefonu kaydı ve konser anısı yalnızca 4.75–12.2 kbps .amr ve .3gp dosyalarında günümüze ulaştı.",
+      "Speex'in açık kaynak araştırmaları, günümüzün lider ses kodeği Opus'un doğuşuna doğrudan zemin hazırladı."
+    ],
+    "TechnicalQuirks": [
+      "İnsan ses yolunu kompakt darbe kod kitaplarıyla uyarılan zamanla değişen bir filtre olarak modelleyen ACELP/CELP algoritmasını kullanır.",
+      "Dar bant AMR-NB ve GSM 8 kHz (300–3400 Hz telefon bandı) örneklerken AMR-WB (.awb) 16 kHz geniş bant konuşma netliği sunar.",
+      "Sırf insan sesi için tasarlandığından içinden müzik geçtiğinde gerçeküstü, sıvımsı ve metalik bir hücresel doku oluşur."
+    ],
+    "WhatToListenFor": [
+      "300–3400 Hz bandına sıkışmış o tanıdık sıcak 'cep telefonu' konuşma rengi.",
+      "Dar bant bir kayda arka plan müziği veya oda yankısı karıştığında beliren karakteristik ACELP ses yolu kabarcıkları."
+    ]
+  }
+]

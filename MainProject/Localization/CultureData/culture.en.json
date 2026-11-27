@@ -1,0 +1,1431 @@
+[
+  {
+    "FormatKey": "mod",
+    "Extensions": [
+      ".mod"
+    ],
+    "DisplayName": "ProTracker / NoiseTracker / Soundtracker",
+    "EraYear": "1987–1990",
+    "Creator": "Karsten Obarski / Amiga Demoscene",
+    "TargetHardware": "Commodore Amiga Paula (4-Channel 8-Bit Hardware PCM)",
+    "CategoryKey": "Keygen",
+    "Summary": "The foundational tracker module format that invented vertical note-and-effect sequencing and shaped the vocabulary of computer music.",
+    "HistoryStory": "In 1987, Karsten Obarski created Ultimate Soundtracker on the Commodore Amiga to score video games efficiently on a 4-channel DMA audio chip. Amiga demoscene programmers disassembled and expanded it into NoiseTracker and then ProTracker, standardizing 31 samples, 4 hardware channels, and compact hex effect commands. Because patterns store note events and tiny looped 8-bit PCM samples rather than pre-rendered audio, entire songs fit inside a single 880 KB floppy disk alongside demo graphics and code.",
+    "FestivalStories": [
+      "Early European demoparties such as The Party in Denmark and Assembly in Finland built their music competitions around 4-channel ProTracker modules, proving how expressive four 8-bit voices could be.",
+      "Composers routinely used the 31 fixed-length sample name slots as a vertical notepad to embed GREETZ lists, release dates, BBS phone numbers, and ASCII signatures.",
+      "Amiga classics by Jogeir Liljedahl, Lizardking, Captain, and Dr. Awesome spread across floppy swap networks and remain staples of ModArchive."
+    ],
+    "TechnicalQuirks": [
+      "Hardwired Amiga Paula stereo layout places channels 1 and 4 fully left and channels 2 and 3 fully right (L-R-R-L), making Amiga crossfeed essential on headphones.",
+      "Effect commands E00 and E01 toggle the physical Amiga 500 power-LED 3.3 kHz analog low-pass filter, visibly dimming the computer's power LED while warming the mix.",
+      "Standard 31-sample modules carry the magic tag M.K., 4CHN, 8CHN, or FLT4 at byte offset 1080—not at byte zero—because 15-sample Soundtracker files predated the signature.",
+      "Without extra channels for chords, composers relied on 0xy Arpeggio commands cycling three pitches at 50 Hz PAL vertical blank ticks."
+    ],
+    "WhatToListenFor": [
+      "Rapid three-note chiptune chord shimmers produced by 50 Hz arpeggios on a single channel.",
+      "Sudden warm muffling when E01 engages the Amiga 500 LED low-pass filter mid-phrase.",
+      "Crisp, punchy 8-bit drum hits interleaved with basslines on the same channel to conserve the 4-voice budget."
+    ]
+  },
+  {
+    "FormatKey": "s3m",
+    "Extensions": [
+      ".s3m"
+    ],
+    "DisplayName": "Scream Tracker 3",
+    "EraYear": "1993",
+    "Creator": "Sami \"PSI\" Tammilehto (Future Crew)",
+    "TargetHardware": "PC DOS (Sound Blaster, Gravis Ultrasound & AdLib OPL2)",
+    "CategoryKey": "Keygen",
+    "Summary": "The breakthrough PC DOS tracker format that brought multi-channel PCM and hybrid AdLib OPL2 FM synthesis to 1990s demoscene productions.",
+    "HistoryStory": "Written by Sami \"PSI\" Tammilehto of Finnish demogroup Future Crew, Scream Tracker 3 bridged the Amiga ProTracker era and the expanding PC sound card landscape. Released into the early 1990s DOS scene, S3M broke past the 4-channel limit to support up to 32 channels, dedicated volume columns, fine speed/tempo separation, and optional hardware AdLib FM voices alongside digital samples.",
+    "FestivalStories": [
+      "Future Crew's landmark Second Reality demo won Assembly '93 in Finland with iconic S3M soundtracks by Purple Motion (Jonne Valtonen) and Skaven (Peter Hajba), setting the gold standard for PC demoscene audio.",
+      "S3M became the primary music format for mid-1990s DOS shareware games, disk magazines, and early PC cracktros before FastTracker II took over."
+    ],
+    "TechnicalQuirks": [
+      "Unique hybrid engine allowing 16+ digital PCM sample channels and 9 Yamaha OPL2 FM synthesis channels inside the very same module.",
+      "Uses the SCRM header signature, a dedicated volume column separate from the effect column, and distinct Axx speed versus Txx BPM tempo commands.",
+      "SBx pattern loop commands and Cxx pattern breaks allow compact song structures that often repeat seamlessly."
+    ],
+    "WhatToListenFor": [
+      "Layered 8-bit and early 16-bit synth leads mixed with metallic AdLib FM percussion or bass in hybrid modules.",
+      "Driving 1990s DOS techno, breakbeat, and cinematic synth arrangements with sharp stereo panning jumps.",
+      "Clean volume-column dynamics paired with tight retriggers and portamento slides."
+    ]
+  },
+  {
+    "FormatKey": "xm",
+    "Extensions": [
+      ".xm",
+      ".oxm"
+    ],
+    "DisplayName": "FastTracker II (Extended Module)",
+    "EraYear": "1994",
+    "Creator": "Fredrik \"Mr.H\" Huss & Magnus \"Vogue\" Högdahl (Triton)",
+    "TargetHardware": "PC DOS / Windows (Gravis Ultrasound, Sound Blaster 16)",
+    "CategoryKey": "Keygen",
+    "Summary": "The defining 32-channel instrument-based tracker format and the signature musical backbone of the 1998–2012 keygen and demoscene era.",
+    "HistoryStory": "Created by Swedish demogroup Triton, FastTracker II introduced full multi-sample instruments with editable volume and panning envelopes, auto-vibrato, fadeout curves, and up to 32 channels. Lightweight playback libraries such as uFMOD and MiniFMOD allowed programmers to embed an entire high-energy soundtrack directly inside tiny executables, making .xm the unmistakable anthem format of keygens, cracktros, and trainer intros. The .oxm variant keeps pattern data intact while compressing samples with Ogg Vorbis.",
+    "FestivalStories": [
+      "Throughout the late 1990s and 2000s, scene musicians composed thousands of sub-50 KB .xm tracks for release groups such as CORE, AiR, FFF, EDGE, and Razor 1911, turning utility launchers into miniature concert halls.",
+      "Composers treated the 22-character instrument and sample name slots as an embedded zine, stacking release dates, handles, e-mail addresses, ASCII banners, and GREETZ line by line.",
+      "Tiny chip-style .xm tunes proved that 8-to-32-byte looped synthetic waveforms inside FastTracker II could rival dedicated console chips."
+    ],
+    "TechnicalQuirks": [
+      "Each instrument maps multiple samples across keyboard zones and owns independent breakpoint Volume and Panning Envelopes with sustain and loop markers.",
+      "Includes a header switch between Linear and Amiga period frequency tables, dramatically altering portamento and slide pitch behavior.",
+      "Composers frequently place a Bxx Position Jump command in the final pattern so keygen music loops cleanly forever without silence.",
+      "Supports both tiny single-cycle chiptune waveforms and full 16-bit sampled instruments in the same 32-channel mix."
+    ],
+    "WhatToListenFor": [
+      "Punchy single-cycle square and sawtooth chip leads soaring over rapid arpeggio chords and gated reverb-like volume-envelope echoes.",
+      "Silky panning sweeps driven by instrument panning envelopes rather than per-row effect commands.",
+      "Seamless loop turnarounds where the final bar jumps directly back into the main hook via Bxx."
+    ]
+  },
+  {
+    "FormatKey": "it",
+    "Extensions": [
+      ".it"
+    ],
+    "DisplayName": "Impulse Tracker",
+    "EraYear": "1995",
+    "Creator": "Jeffrey Lim",
+    "TargetHardware": "PC DOS (64 Channels / 256 Virtual NNA Voices)",
+    "CategoryKey": "Keygen",
+    "Summary": "The technical pinnacle of classic DOS trackers, combining 256 virtual NNA voices, resonant low-pass filters, and compressed samples.",
+    "HistoryStory": "Developed by Australian programmer Jeffrey Lim, Impulse Tracker elevated sample-based tracking to near-DAW expressiveness inside a blazing-fast text-mode DOS interface. It introduced New Note Actions so decaying chords and cymbals no longer cut each other off abruptly, added resonant low-pass filtering with pitch/filter envelopes, and packed samples using its own IT214/IT215 compression. Both high-end demoscene musicians and legendary 1990s PC game composers adopted it as their primary workstation.",
+    "FestivalStories": [
+      "Cult PC game soundtracks including Unreal, Unreal Tournament, and Deus Ex by Alexander Brandon and Michiel van den Bos were authored primarily in Impulse Tracker.",
+      "Assembly and Breakpoint multichannel music competitions regularly featured lush, ambient, and orchestral .it entries pushing all 256 virtual voices and resonant filter sweeps."
+    ],
+    "TechnicalQuirks": [
+      "New Note Actions (Cut, Continue, Note Off, Note Fade) allow 64 pattern channels to spawn up to 256 simultaneous background voices for realistic reverb tails and piano sustain.",
+      "Per-channel resonant low-pass filters with envelope modulation bring analog synthesizer warmth to static PCM samples.",
+      "Includes a dedicated embedded Song Message block (IMPM header) alongside IT214/IT215 lossless delta sample compression."
+    ],
+    "WhatToListenFor": [
+      "Long, overlapping ambient pads, string tails, and cymbal decays that never abruptly clip when a new note triggers on the same column.",
+      "Acid-like resonant filter sweeps opening and closing over basslines and synth arpeggios.",
+      "Wide, detailed stereo soundscapes rivaling studio recordings at a fraction of an MP3's file size."
+    ]
+  },
+  {
+    "FormatKey": "mo3",
+    "Extensions": [
+      ".mo3"
+    ],
+    "DisplayName": "MO3 (Compressed Tracker Module)",
+    "EraYear": "2000",
+    "Creator": "Ian Luck (Un4seen Developments / BASS)",
+    "TargetHardware": "PC Windows (Lossless Pattern + Lossy Compressed Samples)",
+    "CategoryKey": "Keygen",
+    "Summary": "A hybrid module container that preserves tracker patterns losslessly while compressing heavy PCM samples with MP3 or Ogg Vorbis.",
+    "HistoryStory": "As tracker musicians began using lush, multi-megabyte 16-bit acoustic samples in .xm and .it files, the resulting modules grew too large for compact game downloads and keygen executables. Ian Luck created MO3 for the BASS audio library: pattern rows, envelopes, effects, and sequencing stay 100% lossless, while only the bulky audio samples inside are encoded with MP3 or Ogg Vorbis—often shrinking a 5 MB .it or .xm down to 300 KB without losing live tracker interactivity.",
+    "FestivalStories": [
+      "Keygen groups and indie PC game developers adopted MO3 in the 2000s to bundle CD-quality sampled vocals and guitars inside tiny sub-megabyte executables.",
+      "Because MO3 decodes back into its original XM, IT, S3M, MOD, or MTM structure in memory, live pattern viewers can still display every original note and channel."
+    ],
+    "TechnicalQuirks": [
+      "Stores the original source module format (XM, IT, S3M, MOD, or MTM) in its header alongside per-sample encoding flags.",
+      "Small single-cycle chip samples can remain lossless while long vocal or drum-loop samples use MP3/OGG compression inside the same file.",
+      "Retains exact loop points, NNA rules, and pattern jump behavior of the source tracker."
+    ],
+    "WhatToListenFor": [
+      "Rich acoustic guitars, breakbeats, or vocal chops playing inside a file that is only a few hundred kilobytes.",
+      "Lossless tracker timing, pitch slides, and live pattern loops paired with warm sampled textures."
+    ]
+  },
+  {
+    "FormatKey": "mtm",
+    "Extensions": [
+      ".mtm"
+    ],
+    "DisplayName": "MultiTracker Module",
+    "EraYear": "1993",
+    "Creator": "Daniel \"Renaissance\" Mikkelsen",
+    "TargetHardware": "PC DOS (Gravis Ultrasound 32-Channel Hardware Mixing)",
+    "CategoryKey": "Keygen",
+    "Summary": "An early 32-channel Gravis Ultrasound DOS tracker built around a reusable pool of independent single-channel tracks.",
+    "HistoryStory": "Created in 1993 for the Renaissance demogroup and the Gravis Ultrasound sound card, MultiTracker broke away from monolithic patterns by storing a shared pool of individual single-channel tracks. Any pattern could assemble up to 32 channels by pointing each column to a reusable track index, saving precious memory in early DOS demos while preserving ProTracker-familiar effect syntax.",
+    "FestivalStories": [
+      "MultiTracker powered early Gravis Ultrasound DOS demos and disk magazines in 1993–1994 when 32-channel hardware mixing on a PC felt futuristic.",
+      "Its dedicated comment block made it a favorite for early North American and European DOS tracking groups sharing modules over dial-up BBSes."
+    ],
+    "TechnicalQuirks": [
+      "Instead of duplicating full multi-channel patterns, patterns act as pointer tables into a shared pool of single-channel tracks.",
+      "Supports up to 32 channels and 16-bit samples tailored directly to Gravis Ultrasound onboard RAM.",
+      "Carries a dedicated plain-text comment area separate from its 63 sample names."
+    ],
+    "WhatToListenFor": [
+      "Clean, uninterpolated Gravis Ultrasound hardware sample brightness across wide 16-to-32-channel mixes.",
+      "Repetitive modular riffs and drum tracks recombined in fresh arrangements across patterns."
+    ]
+  },
+  {
+    "FormatKey": "mptm",
+    "Extensions": [
+      ".mptm"
+    ],
+    "DisplayName": "OpenMPT Extended Module",
+    "EraYear": "2006–Present",
+    "Creator": "OpenMPT Development Team",
+    "TargetHardware": "Modern PC Multi-Channel Audio (127 Channels + Microtonal Tunings)",
+    "CategoryKey": "Keygen",
+    "Summary": "The modern successor to Impulse Tracker, expanding classic tracking to 127 channels, custom microtonal scales, and rich automation.",
+    "HistoryStory": "Born from Olivier Lapicque's ModPlug Tracker and maintained by the open-source OpenMPT community, .mptm extends the Impulse Tracker architecture without abandoning the speed and precision of hex-based tracking. It removes legacy 64-channel and 256-order ceilings, supports fractional tempos, custom microtonal tuning tables, and embedded parameter automation.",
+    "FestivalStories": [
+      "Modern demoparties such as Revision and Evoke accept .mptm entries in tracked-music competitions where composers blend vintage chiptune discipline with orchestral scale.",
+      "Microtonal musicians use .mptm's embedded tuning tables to compose tracked music in 19-EDO, Just Intonation, and traditional Turkish makam comma intervals."
+    ],
+    "TechnicalQuirks": [
+      "Supports up to 127 pattern channels, variable pattern row lengths, and multiple independent sequences (subsongs) in a single file.",
+      "Stores custom microtonal tuning tables directly inside the module so non-12-TET scales play identically on any compliant player.",
+      "Extends Impulse Tracker with smooth MIDI macro parameter automation and high-resolution floating-point sample support."
+    ],
+    "WhatToListenFor": [
+      "Dense, studio-grade arrangements with pinpoint tracker precision and exotic microtonal pitch intervals.",
+      "Seamless tempo ramps and filter modulations beyond the limits of 1990s DOS trackers."
+    ]
+  },
+  {
+    "FormatKey": "umx",
+    "Extensions": [
+      ".umx"
+    ],
+    "DisplayName": "Unreal Engine 1 Interactive Music Package",
+    "EraYear": "1998",
+    "Creator": "Epic Games / Galaxy Sound System",
+    "TargetHardware": "PC Interactive Game Audio (Embedded IT / XM / S3M / MOD)",
+    "CategoryKey": "Keygen",
+    "Summary": "Unreal Engine 1's iconic interactive music container housing multi-section tracker soundtracks that transition live between exploration and combat.",
+    "HistoryStory": "When Epic Games built Unreal (1998), Unreal Tournament (1999), and Ion Storm built Deus Ex (2000), streaming MP3 audio was too heavy for consumer CPUs and lacked dynamic responsiveness. Instead, the Galaxy Sound System wrapped native .it, .xm, .s3m, and .mod modules inside .umx package files, allowing composers to place Ambient, Action, Conversation, and Death motifs side by side in separate order ranges.",
+    "FestivalStories": [
+      "Tracks such as Foregone Destruction (Facing Worlds) from Unreal Tournament and the UNATCO / Hong Kong themes from Deus Ex became defining pillars of late-1990s PC gaming culture.",
+      "Listening to a single .umx file straight through reveals distinct musical worlds stitched sequentially along the order list."
+    ],
+    "TechnicalQuirks": [
+      "An Unreal Package container wrapping a genuine Impulse Tracker, FastTracker II, Scream Tracker 3, or ProTracker module.",
+      "Interactive game states map directly to distinct order ranges inside the same module, enabling instantaneous beat-matched transitions.",
+      "Preserves full live tracker patterns, NNA voices, and sample comments once unwrapped."
+    ],
+    "WhatToListenFor": [
+      "Atmospheric late-1990s drum-and-bass, dark ambient, and cyberpunk synth breaks.",
+      "Distinct mood sections (Ambient, Combat, Conversation) separated by clean order boundaries inside one file."
+    ]
+  },
+  {
+    "FormatKey": "med",
+    "Extensions": [
+      ".med",
+      ".mmd0",
+      ".mmd1",
+      ".mmd2",
+      ".mmd3"
+    ],
+    "DisplayName": "OctaMED / MED Soundstudio",
+    "EraYear": "1989–1996",
+    "Creator": "Teijo Kinnunen",
+    "TargetHardware": "Commodore Amiga (4/8-Channel Paula + Built-in Synth Wave Engine)",
+    "CategoryKey": "Keygen",
+    "Summary": "The powerhouse Amiga tracker that pioneered 8-channel mixing on 4-channel hardware and built-in programmable synthetic waveforms.",
+    "HistoryStory": "Finnish programmer Teijo Kinnunen released MED (Music Editor) in 1989 and expanded it into OctaMED, famously squeezing 8 channels out of the Amiga's 4-channel Paula chip via real-time CPU mixing. Beyond samples, OctaMED embedded a dedicated wavetable and hybrid synthesis language, MIDI sequencing, and even up to 64 channels in OctaMED Soundstudio.",
+    "FestivalStories": [
+      "OctaMED became the secret weapon of early 1990s UK rave, jungle, and breakbeat producers—many iconic underground vinyl tracks started life on an Amiga 500 running OctaMED.",
+      "Amiga PD disks and scene magazines spread MMD0 through MMD3 modules filled with buzzing synthetic basslines that required almost no RAM."
+    ],
+    "TechnicalQuirks": [
+      "Software-mixed 8-channel mode trades sample rate bandwidth to double the Amiga's hardware voice count.",
+      "Includes built-in Synthetic and Hybrid instruments driven by tiny waveform and volume execution scripts.",
+      "MMD0/MMD1/MMD2/MMD3 revisions progressively added 16-bit samples, multi-song blocks, and expanded effect commands."
+    ],
+    "WhatToListenFor": [
+      "Raw, punchy Amiga breakbeats paired with distinctly buzzing, morphing OctaMED synth waveforms.",
+      "Dense 8-channel arrangements with subtle aliasing grit from real-time Amiga CPU mixing."
+    ]
+  },
+  {
+    "FormatKey": "okt",
+    "Extensions": [
+      ".okt"
+    ],
+    "DisplayName": "Oktalyzer",
+    "EraYear": "1989",
+    "Creator": "Armin Sander",
+    "TargetHardware": "Commodore Amiga Paula (8-Channel Software-Mixed PCM)",
+    "CategoryKey": "Keygen",
+    "Summary": "One of the earliest Amiga 8-channel trackers, doubling Paula's hardware voices through real-time pair mixing.",
+    "HistoryStory": "Released in 1989 by Armin Sander, Oktalyzer amazed Amiga owners who assumed the Paula chip could never exceed four simultaneous voices. By letting the Motorola 68000 mix pairs of channels into single hardware DMA channels on the fly, Oktalyzer unlocked richer chord voicings and fuller arrangements years before multi-channel PC trackers existed.",
+    "FestivalStories": [
+      "Early Amiga musicians celebrated Oktalyzer in disk mags for letting them play lush synth pads and percussion together without constant voice stealing.",
+      "Because software mixing consumed significant CPU time on a 7 MHz 68000, Oktalyzer tunes became signature showcases for standalone music disks."
+    ],
+    "TechnicalQuirks": [
+      "Uses an IFF-inspired chunk structure (CMOD, SAMP, SPEE, SLEN, PLEN, PATT, PBOD) to configure which Paula channels run in 4-channel direct or 8-channel mixed mode.",
+      "Software-mixed channels run at reduced hardware mixing rates, imparting a nostalgic gritty lo-fi sheen."
+    ],
+    "WhatToListenFor": [
+      "Full 8-voice Amiga chords with slightly crunchy upper frequencies on the software-mixed channels.",
+      "Classic late-1980s European synth-pop and game-inspired melodies."
+    ]
+  },
+  {
+    "FormatKey": "mt2",
+    "Extensions": [
+      ".mt2"
+    ],
+    "DisplayName": "MadTracker 2",
+    "EraYear": "1998",
+    "Creator": "Yannick Delwiche",
+    "TargetHardware": "PC Windows (64-Channel Tracker with Native DSP & VST)",
+    "CategoryKey": "Keygen",
+    "Summary": "A sleek late-1990s Windows tracker bridging FastTracker II ergonomics with 64 stereo channels and modern studio effects.",
+    "HistoryStory": "As DOS faded into Windows 98, Yannick Delwiche built MadTracker 2 to carry FastTracker II's intuitive workflow into the modern era. MT2 introduced 64 stereo channels, per-track effects, drum-pattern programming, and high-resolution envelopes while remaining faithful to tracker speed and compact module distribution.",
+    "FestivalStories": [
+      "Late-1990s and early-2000s web tracking communities embraced MT2 for electronic, trance, and chiptune-fusion releases that sounded noticeably cleaner than DOS mixers.",
+      "Many composers migrating from FastTracker II stored their transitional masterpieces in .mt2 before full DAWs took over."
+    ],
+    "TechnicalQuirks": [
+      "Stores pattern data in a modular chunk layout supporting up to 64 tracks, 16-bit stereo samples, and track-level automation.",
+      "Supports dedicated drum pattern grids alongside standard chromatic note columns."
+    ],
+    "WhatToListenFor": [
+      "Crisp late-1990s/early-2000s trance, breakbeat, and melodic electronic tracking with smooth stereo width.",
+      "Tight quantized drum programming layered over FastTracker-inspired synth lines."
+    ]
+  },
+  {
+    "FormatKey": "dbm",
+    "Extensions": [
+      ".dbm",
+      ".digi"
+    ],
+    "DisplayName": "DigiBooster & DigiBooster Pro",
+    "EraYear": "1995–1999",
+    "Creator": "Tomasz & Waldemar Piasta (APC&TCP)",
+    "TargetHardware": "Commodore Amiga (8-Channel Paula / AHI Up to 128 Channels)",
+    "CategoryKey": "Keygen",
+    "Summary": "The Polish Amiga demoscene powerhouse that evolved from an 8-channel Paula tracker into a 128-channel AHI studio.",
+    "HistoryStory": "Created in Poland by Tomasz and Waldemar Piasta, DIGI Booster (.digi) delivered rock-solid 8-channel mixing on classic Amiga hardware. Its successor, DigiBooster Pro (.dbm), embraced the Amiga AHI audio subsystem and expanded to 128 channels, dual effect columns, 16-bit samples, and built-in echo/DSP—keeping Amiga tracking competitive with PC Impulse Tracker well into the late 1990s.",
+    "FestivalStories": [
+      "Polish and European Amiga demoparties such as Intel Outside and Gravity showcased blazing .digi and .dbm soundtracks written on accelerated Amiga 1200s.",
+      "DigiBooster Pro became the de facto multichannel standard for late-era Amiga AGA demos and music disks."
+    ],
+    "TechnicalQuirks": [
+      "DigiBooster Pro (.dbm) stores IFF-style chunks with dual simultaneous effect columns per channel and native real-time echo parameters.",
+      "Classic .digi files use fast 8-channel Amiga CPU mixing while preserving ProTracker effect familiarity."
+    ],
+    "WhatToListenFor": [
+      "Lush Amiga late-1990s rave, Goa trance, and atmospheric electronic tracks with rich echo depth.",
+      "Complex dual-effect articulations combining volume slides, panning, and pitch modulation on the same row."
+    ]
+  },
+  {
+    "FormatKey": "669",
+    "Extensions": [
+      ".669",
+      ".c67"
+    ],
+    "DisplayName": "Composer 669 & CD67",
+    "EraYear": "1992",
+    "Creator": "Tran (Renaissance)",
+    "TargetHardware": "PC DOS (8-Channel Sound Blaster / Gravis Ultrasound)",
+    "CategoryKey": "Keygen",
+    "Summary": "One of the very first native 8-channel PC DOS trackers, famous for its raw early-1990s underground demoscene edge.",
+    "HistoryStory": "Coded by Tran of the influential US demogroup Renaissance in 1992, Composer 669 gave PC DOS musicians 8 channels of digital PCM mixing before Scream Tracker 3 even shipped. Its unconventional interface, fixed 8-channel panning, and quirky effect set gave .669 modules an unmistakable raw underground flavor; the extended .c67 (Composer 670) variant later refined its structure.",
+    "FestivalStories": [
+      "Renaissance's early DOS demos and BBS intros used Composer 669 to prove that PCs with Sound Blasters could finally challenge the Commodore Amiga in demoscene audio.",
+      "Many pioneering North American PC trackers cut their teeth on Composer 669 before moving to S3M and XM."
+    ],
+    "TechnicalQuirks": [
+      "Fixed 8 channels with alternating hard left/right stereo panning and a compact, non-ProTracker effect table.",
+      "Header carries three 36-character message lines right at the top of the file—built from day one for composer greetings.",
+      "Tempo is controlled per-pattern via a dedicated tempo table rather than standard BPM commands."
+    ],
+    "WhatToListenFor": [
+      "Raw, punchy early-1990s PC demosound with energetic alternating stereo channel placement.",
+      "Distinctive abrupt pitch bends and gritty 8-bit sample loops characteristic of pre-S3M DOS tracking."
+    ]
+  },
+  {
+    "FormatKey": "far",
+    "Extensions": [
+      ".far"
+    ],
+    "DisplayName": "Farandole Composer",
+    "EraYear": "1994",
+    "Creator": "Daniel Potter (Digital Infinity)",
+    "TargetHardware": "PC DOS (Gravis Ultrasound 16-Channel)",
+    "CategoryKey": "Keygen",
+    "Summary": "A Gravis Ultrasound-native 16-channel DOS tracker celebrated for clean 16-bit playback and built-in composer text blocks.",
+    "HistoryStory": "Built specifically around the Gravis Ultrasound sound card in 1994, Farandole Composer allowed up to 16 channels, 16-bit samples, and fine-grained note offset and vibrato controls. It also included a dedicated multi-line song text block so composers could write detailed liner notes directly inside every release.",
+    "FestivalStories": [
+      "During the 1994–1995 Gravis Ultrasound golden age, Farandole Composer built a loyal following on BBS music networks and early internet mod archives.",
+      "Composers praised its crisp hardware interpolation and generous embedded song-message viewer."
+    ],
+    "TechnicalQuirks": [
+      "Stores a dedicated variable-length song message text block right in the header.",
+      "Uses custom tempo divisors and fine-tempo nudge commands unique to Farandole's timing engine."
+    ],
+    "WhatToListenFor": [
+      "Clear, spacious 16-channel Gravis Ultrasound mixes with gentle stereo placement.",
+      "Mid-1990s melodic synth, fusion, and demo rock arrangements."
+    ]
+  },
+  {
+    "FormatKey": "ult",
+    "Extensions": [
+      ".ult"
+    ],
+    "DisplayName": "UltraTracker",
+    "EraYear": "1993",
+    "Creator": "MAS (Prophecy)",
+    "TargetHardware": "PC DOS (Gravis Ultrasound 16-Bit 32-Channel Hardware)",
+    "CategoryKey": "Keygen",
+    "Summary": "A dedicated Gravis Ultrasound powerhouse introducing 16-bit samples, dual effect columns, and up to 32 hardware channels.",
+    "HistoryStory": "Authored by MAS of Prophecy in 1993, UltraTracker unlocked the full potential of the Gravis Ultrasound's onboard 32-voice GF1 synthesizer chip. It was among the first DOS trackers to support 16-bit samples, dual simultaneous effect columns per note, and ping-pong sample loops—features later popularized across the tracker world.",
+    "FestivalStories": [
+      "UltraTracker modules became showcase pieces for Gravis Ultrasound owners demonstrating 32-voice hardware mixing with almost zero CPU load.",
+      "Its dual effect columns let skilled trackers combine vibrato, volume slides, and portamento simultaneously on a single row."
+    ],
+    "TechnicalQuirks": [
+      "Supports two independent effect commands per channel per row plus bidirectional (ping-pong) sample loops.",
+      "Includes a dedicated embedded text message area for composer notes and greetings."
+    ],
+    "WhatToListenFor": [
+      "Ultra-clean 16-bit sampled instruments and smooth ping-pong looping pads.",
+      "Complex simultaneous pitch and volume articulations enabled by dual effect columns."
+    ]
+  },
+  {
+    "FormatKey": "j2b",
+    "Extensions": [
+      ".j2b"
+    ],
+    "DisplayName": "Galaxy Sound System (Jazz Jackrabbit 2)",
+    "EraYear": "1998",
+    "Creator": "Carlo Vogelsang (Epic MegaGames)",
+    "TargetHardware": "PC DOS / Windows (Zlib-Compressed Interactive Tracker)",
+    "CategoryKey": "Keygen",
+    "Summary": "The zlib-compressed tracker format powering the legendary funk-fusion and breakbeat soundtrack of Jazz Jackrabbit 2.",
+    "HistoryStory": "Designed by Carlo Vogelsang for Epic MegaGames' Galaxy Sound System, .j2b wrapped rich multi-channel tracker modules (originally composed in Impulse Tracker or FastTracker II) inside a compact zlib-compressed RIFF AM container. Its crowning achievement was Alexander Brandon's exuberant, high-octane score for Jazz Jackrabbit 2.",
+    "FestivalStories": [
+      "Jazz Jackrabbit 2's music—spanning Tubelectric, Diamondus, and Medivo—remains one of the most beloved tracker-based PC game soundtracks of all time.",
+      "Because .j2b files are true tracker modules under the hood, enthusiasts can inspect every live bass slap, brass stab, and breakbeat chop in a pattern matrix."
+    ],
+    "TechnicalQuirks": [
+      "RIFF-based AM/AMFF container compressed with zlib to shrink sample-rich game music for CD-ROM distribution.",
+      "Retains full multi-channel instrument envelopes, panning, and loop structures of the source tracker."
+    ],
+    "WhatToListenFor": [
+      "Infectious slap-bass grooves, punchy horn stabs, and fast late-1990s breakbeat drums.",
+      "Seamless game-level looping designed to stay energizing through long play sessions."
+    ]
+  },
+  {
+    "FormatKey": "dos-trackers",
+    "Extensions": [
+      ".ptm",
+      ".psm",
+      ".amf",
+      ".stm",
+      ".gdm",
+      ".plm",
+      ".dtm",
+      ".dsm",
+      ".mdl",
+      ".dmf",
+      ".sfx",
+      ".sfx2",
+      ".symmod"
+    ],
+    "DisplayName": "Classic DOS, Amiga & Atari Scene Trackers",
+    "EraYear": "1989–1997",
+    "Creator": "Demoscene & Classic PC/Amiga Game Audio Engineers",
+    "TargetHardware": "PC DOS (SB/GUS), Commodore Amiga Paula & Atari Falcon DSP",
+    "CategoryKey": "Keygen",
+    "Summary": "An archive of distinctive specialized tracker formats from 1990s DOS games, Amiga studios, and Atari Falcon demoscene engines.",
+    "HistoryStory": "Between 1989 and 1997, dozens of demogroups and game studios built their own specialized tracker engines to push beyond standard .mod limits. This family preserves Scream Tracker 2 (.stm), PolyTracker (.ptm), Epic MegaGames' ProTracker Studio (.psm — Jazz Jackrabbit 1 & One Must Fall 2097), DSMI/ASYLUM (.amf — Crusader: No Remorse), General DigiMusic (.gdm), Disorder Tracker 2 (.plm), DigiTrakker (.mdl), X-Tracker (.dmf), Atari Falcon Digital Tracker (.dtm), Amiga SoundFX (.sfx/.sfx2), and Symphonie Pro (.symmod).",
+    "FestivalStories": [
+      "One Must Fall 2097 and Jazz Jackrabbit 1 delivered unforgettable DOS soundtracks in .psm format, while Crusader: No Remorse made .amf legendary.",
+      "Atari Falcon 030 demoscene artists used Digital Tracker (.dtm) to harness Motorola 56001 DSP mixing at demoparties across Europe.",
+      "Amiga's Symphonie Pro (.symmod) pushed 16-bit multi-channel DSP tracking on expanded Amiga systems."
+    ],
+    "TechnicalQuirks": [
+      "Each format introduced unique compression, pattern packing, or hardware mixing quirks tailored to its host game engine or sound card.",
+      "Formats like .mdl and .dmf introduced independent pattern tracks and lossless sample packing years before mainstream tools.",
+      "All retain authentic vertical note/effect matrices that decode directly into live multi-channel playback."
+    ],
+    "WhatToListenFor": [
+      "Signature 1990s PC shareware energy, punchy synth basslines, and crisp sampled breakbeats.",
+      "Subtle timbral differences reflecting each engine's native resampling and mixing character."
+    ]
+  },
+  {
+    "FormatKey": "ahx",
+    "Extensions": [
+      ".ahx"
+    ],
+    "DisplayName": "AHX / THX (Abyss' Highest eXperience)",
+    "EraYear": "1995",
+    "Creator": "Dexter & Pink (Abyss)",
+    "TargetHardware": "Commodore Amiga Paula (4-Channel Pure Mathematical Synthesis)",
+    "CategoryKey": "Exotic",
+    "Summary": "Zero-sample Amiga chiptune synthesizer tracker producing unmistakable C64-inspired electronic music in just 3 to 10 kilobytes.",
+    "HistoryStory": "Created in 1995 by Dexter and Pink of the German Amiga demogroup Abyss (originally named THX Sound System before renaming to AHX), AHX set out to bring the fierce, expressive synthesis of the Commodore 64 SID chip to the Commodore Amiga—without storing a single byte of sampled audio. Instead, every sound is generated mathematically in real time, allowing complex multi-minute keygen and 4KB/64KB intro soundtracks to fit inside a few kilobytes.",
+    "FestivalStories": [
+      "AHX became a jewel of the Amiga 64KB intro scene and later swept across PC keygens because a complete, electrifying 3-minute tune weighed less than a single tiny JPEG icon.",
+      "Legendary chiptune composers such as Pink, Virgill, Jazzcat, and AceMan pushed AHX's micro-programmable PLists to synthesize crunchy drums, acid basslines, and shimmering arpeggios simultaneously on just four channels."
+    ],
+    "TechnicalQuirks": [
+      "Contains zero PCM samples: synthesizes audio purely from 4 mathematical waveforms (Triangle, Sawtooth, Variable-Width Square PWM, and White Noise) processed through a 64-step precalculated Wavefilter table.",
+      "Every instrument carries a PList (Performance List)—a miniature macro program executing at 50, 100, 150, or 200 Hz (1x–4x speed multiplier) that morphs waveform, pitch, PWM duty, and filter cutoff every single tick.",
+      "Uses reusable independent per-channel Track tables with per-position transpose values, shrinking song data dramatically."
+    ],
+    "WhatToListenFor": [
+      "Razor-sharp pulsing basslines and sweeping resonant synth leads that sound remarkably close to a Commodore 64 SID.",
+      "Punchy synthesized kick and snare drums stitched into the first milliseconds of a bass note via ultra-fast PList macros.",
+      "Astonishing 3,000x–6,000x compression compared to equivalent uncompressed PCM audio."
+    ]
+  },
+  {
+    "FormatKey": "hvl",
+    "Extensions": [
+      ".hvl"
+    ],
+    "DisplayName": "HivelyTracker",
+    "EraYear": "2006",
+    "Creator": "Pete \"Xeron\" Gordon (IRIS)",
+    "TargetHardware": "AmigaOS4 / Cross-Platform (Up to 16-Channel Pure Synth + Ring Mod)",
+    "CategoryKey": "Exotic",
+    "Summary": "The modern 16-channel evolution of AHX adding free stereo panning, dual effect columns, and metallic Ring Modulation.",
+    "HistoryStory": "Released in 2006 by Pete \"Xeron\" Gordon of demogroup IRIS, HivelyTracker took the beloved sample-free AHX synthesis engine and shattered its 4-channel Amiga Paula constraints. HivelyTracker scales up to 16 independent channels with per-channel stereo panning, dual simultaneous FX columns, and true Ring Modulation while preserving full backward compatibility with classic .ahx modules.",
+    "FestivalStories": [
+      "HivelyTracker sparked a vibrant modern Amiga and cross-platform chiptune renaissance at Revision, Breakpoint, and online chip battles.",
+      "Composers like Virgill, Syphus, and Xeron demonstrated how 8-to-16 channels of pure mathematical wave synthesis can sound massive and wide without a single recorded sample."
+    ],
+    "TechnicalQuirks": [
+      "Expands AHX from 4 hard-panned channels to up to 16 channels with full stereo panning control and dual effect columns per row.",
+      "Adds genuine Ring Modulation between waveforms alongside PList macros, PWM modulation, and resonant Wavefilter tables.",
+      "Files still remain remarkably tiny—typically 4 KB to 25 KB for full multi-minute stereo productions."
+    ],
+    "WhatToListenFor": [
+      "Wide, sparkling stereo arpeggios and bell-like metallic overtones created by Ring Modulation.",
+      "Rich polyphonic chiptune chords that never suffer the 4-voice crowding of original 1995 AHX."
+    ]
+  },
+  {
+    "FormatKey": "fc",
+    "Extensions": [
+      ".fc",
+      ".fc13",
+      ".fc14"
+    ],
+    "DisplayName": "Future Composer 1.3 & 1.4",
+    "EraYear": "1988–1989",
+    "Creator": "Jochen Hippel (Superiors)",
+    "TargetHardware": "Commodore Amiga Paula (4-Channel Wavetable & Macro Synth)",
+    "CategoryKey": "Exotic",
+    "Summary": "The iconic late-1980s Amiga cracktro and demoscene synthesizer engine built around morphing wavetables and frequency macros.",
+    "HistoryStory": "Developed in Germany by Jochen Hippel (famous on the Atari ST as Mad Max) together with Superiors, Future Composer 1.3 and 1.4 gave Amiga musicians a blazingly fast, tiny-footprint alternative to bulky sample modules. Instead of filling precious floppy space with large PCM recordings, Future Composer combined 47 synthetic waveforms with independent Synth Sequences and Frequency Sequences to sculpt unmistakable metallic, vibrant Amiga cracktro music.",
+    "FestivalStories": [
+      "Future Composer powered hundreds of classic late-1980s and early-1990s Amiga cracktros, intros, and games, giving the era one of its most instantly recognizable sonic signatures.",
+      "Its ultra-low CPU usage made it a favorite for scroller demos where the 68000 processor had to stay busy drawing smooth 50 fps copper bars and vector logos."
+    ],
+    "TechnicalQuirks": [
+      "Combines 47 built-in synthetic waveforms (expandable in v1.4) with independent Synth Sequence (waveform morphing) and Frequency Sequence (arpeggio/vibrato) macro tables.",
+      "Can seamlessly mix tiny looped synth waveforms with short 8-bit drum samples across the 4 Paula channels.",
+      "Files commonly weigh just 5 KB to 20 KB despite full melodic complexity."
+    ],
+    "WhatToListenFor": [
+      "Bright, slightly metallic morphing synth leads with tight 50 Hz arpeggio shimmers.",
+      "Crisp late-1980s European electro-pop melodies and classic Amiga cracktro bass grooves."
+    ]
+  },
+  {
+    "FormatKey": "bp",
+    "Extensions": [
+      ".bp",
+      ".bp2",
+      ".bp3"
+    ],
+    "DisplayName": "Brian Postma SoundMon",
+    "EraYear": "1988–1990",
+    "Creator": "Brian Postma",
+    "TargetHardware": "Commodore Amiga Paula (4-Channel 32-Byte Real-Time Wavetable Synth)",
+    "CategoryKey": "Exotic",
+    "Summary": "A pioneering Amiga synthesizer tracker manipulating 32-byte mathematical waveforms in real time with ADSR, LFO, and wavetable transforms.",
+    "HistoryStory": "Created by Dutch programmer Brian Postma in 1988 and refined through versions V.2 (.bp2) and V.3 (.bp3), SoundMon introduced real-time wavetable manipulation on the Commodore Amiga. Rather than playing static waveforms, SoundMon's engine mathematically transforms 16 tiny 32-byte wave buffers in RAM on every tick—applying ADSR, LFO, inversion, averaging, and wave-addition effects.",
+    "FestivalStories": [
+      "SoundMon tunes became beloved staples of Amiga cracktros in the early 1990s and enjoyed a second life inside 2000s PC keygens.",
+      "Its compact BPSM / V.2 / V.3 headers allowed entire catchy electronic soundtracks to ride effortlessly inside tiny demo executables."
+    ],
+    "TechnicalQuirks": [
+      "Operates on 16 tiny 32-byte mathematical wave tables modified dynamically by ADSR, LFO, Envelope Generator, and real-time wave-mixing transformations.",
+      "Identifiable by magic header markers BPSM (v1), V.2, or V.3.",
+      "Balances real-time synthesized leads and basses alongside short 8-bit percussion samples."
+    ],
+    "WhatToListenFor": [
+      "Evolving, nasal, and warmly gritty Amiga synth timbres whose harmonic color shifts continuously over sustained notes.",
+      "Energetic cracktro arpeggios and snappy 8-bit snare/kick grooves."
+    ]
+  },
+  {
+    "FormatKey": "ym",
+    "Extensions": [
+      ".ym"
+    ],
+    "DisplayName": "Atari ST YM2149F PSG Register Stream",
+    "EraYear": "1995 (Chip: 1985)",
+    "Creator": "Arnaud Carré (Leonard / Oxygene)",
+    "TargetHardware": "Atari ST (Yamaha YM2149F 3-Channel PSG + Hardware Envelope)",
+    "CategoryKey": "Console",
+    "Summary": "A frame-accurate register stream preserving the legendary 3-channel square, buzzer, and timer-trick chiptunes of the Atari ST.",
+    "HistoryStory": "Because original Atari ST music required running Motorola 68000 machine code, French demoscener Arnaud Carré (Leonard of Oxygene) created the YM register-log format in 1995. By recording all 14–16 hardware registers of the Yamaha YM2149F sound chip at 50 Hz (and later preserving special timer-driven effects in YM5/YM6), the .ym format archived thousands of Atari ST classics cleanly and compactly with LHA compression.",
+    "FestivalStories": [
+      "Atari ST legends like Mad Max (Jochen Hippel), Count Zero, Big Alec, and Tao turned a humble 3-square-wave office chip into an aggressive electronic instrument at European demoparties.",
+      "The ST-Sound archive preserved decades of Atari ST cracktro and game music that would otherwise have been trapped inside obscure floppy disk bootsectors."
+    ],
+    "TechnicalQuirks": [
+      "Hardware provides only 3 square-wave tone channels, 1 shared noise generator, and 1 shared hardware envelope generator with 16 selectable envelope contours.",
+      "Atari ST composers drove the hardware envelope at audio frequencies (Buzzer / Sync-Buzzer) to synthesize snarling sawtooth and triangle basslines!",
+      "Timer interrupts toggled channel volume thousands of times per second to simulate Commodore 64 SID pulse waves (SID-Voice) and play 4-bit sampled DigiDrums.",
+      "YM5 and YM6 headers embed song title, author, comment, exact chip clock (typically 2 MHz), frame rate (50 Hz), and exact Loop Frame."
+    ],
+    "WhatToListenFor": [
+      "Snarling, aggressive Sync-Buzzer sawtooth basslines that defy the YM2149's square-wave specification.",
+      "Punchy 4-bit DigiDrum hits and shimmering SID-Voice pseudo-pulse leads.",
+      "Tight 50 Hz European chiptune arpeggios bouncing cleanly across three voices."
+    ]
+  },
+  {
+    "FormatKey": "sc68",
+    "Extensions": [
+      ".sc68"
+    ],
+    "DisplayName": "SC68 (Atari ST & Amiga 68000 Machine Code)",
+    "EraYear": "1998",
+    "Creator": "Benjamin Gerard",
+    "TargetHardware": "Atari ST / STE MicroWire & Amiga Paula (Motorola 68000 CPU)",
+    "CategoryKey": "Exotic",
+    "Summary": "An executable archive format that runs genuine Motorola 68000 assembly replay routines on emulated Atari ST and Amiga sound hardware.",
+    "HistoryStory": "Unlike sample files or static register dumps, a .sc68 file contains real Motorola 68000 machine code—the original assembly-language music player written by legendary Atari ST and Amiga composers. Created by Benjamin Gerard in 1998, the sc68 engine emulates the 68000 CPU, MFP timers, YM2149F PSG, Atari STE 8-bit MicroWire DMA, and Amiga Paula so original game and demo soundtracks execute exactly as they did on silicon.",
+    "FestivalStories": [
+      "SC68 preserves multi-track game soundtracks and complex demo replay routines by Jochen Hippel (Mad Max), Tao, Big Alec, and Scavenger whose intricate 200 Hz timer tricks cannot be captured by simple 50 Hz loggers.",
+      "A single .sc68 container often houses an entire game's soundtrack as selectable subsongs, complete with original replay engine credits."
+    ],
+    "TechnicalQuirks": [
+      "Executes authentic Motorola 68000 assembly replay engines (such as madmax, sidvoice, mon, or sndh_ice) at 50 Hz up to 200+ Hz timer interrupts.",
+      "Targets multiple classic 68000 platforms in one format: Atari ST YM2149, Atari STE MicroWire DMA stereo PCM, and Amiga Paula.",
+      "Supports multi-subsong albums with per-track titles, authors, durations, and hardware flags."
+    ],
+    "WhatToListenFor": [
+      "Ultra-crisp high-rate timer effects, blazing 100–200 Hz pitch modulations, and clean STE DMA percussion.",
+      "Authentic subsong suites transitioning from dramatic title themes to energetic level loops and victory jingles."
+    ]
+  },
+  {
+    "FormatKey": "sndh",
+    "Extensions": [
+      ".sndh"
+    ],
+    "DisplayName": "Atari ST SNDH Archive",
+    "EraYear": "1997–Present",
+    "Creator": "Atari ST Scene (Grazey / PHF & SNDH Archivists)",
+    "TargetHardware": "Atari ST / STE (Motorola 68000 CPU + YM2149F / STE DMA)",
+    "CategoryKey": "Exotic",
+    "Summary": "The living standard for Atari ST chiptune preservation, pairing executable 68000 music code with rich standardized metadata tags.",
+    "HistoryStory": "Introduced by the Atari ST demoscene in 1997, SNDH (Sound Header) defined a clean binary header specification prepended directly to executable 68000 music routines—often compressed with the classic Atari ICE! packer. Still actively maintained today, the official SNDH Archive holds thousands of historical and brand-new Atari ST compositions played on both real vintage Atari hardware and modern emulators.",
+    "FestivalStories": [
+      "Modern Atari ST demoparties such as Sommarhack and Silly Venture release brand-new chip music directly in .sndh format, pushing YM2149 timer tricks further than anyone imagined in 1986.",
+      "Archivists meticulously rip and tag classic Atari ST games and demos with TITL, COMM, RIPP, YEAR, TIME, and subsong counts."
+    ],
+    "TechnicalQuirks": [
+      "Contains runnable 68000 initialization and per-frame replay entry points wrapped in a standardized SNDH header with optional ICE! packing.",
+      "Metadata tags explicitly specify exact timer frequency (TC, TA, TB, TD, or VBL 50 Hz) and subsong durations.",
+      "Plays natively on real Atari ST/STE machines as well as SC68-compatible players."
+    ],
+    "WhatToListenFor": [
+      "Razor-tight Atari ST buzzer basses, ringing YM2149 chiptune melodies, and modern high-speed timer synthesis.",
+      "Seamless multi-subsong tracks ripped directly from classic 16-bit computer releases."
+    ]
+  },
+  {
+    "FormatKey": "tfx",
+    "Extensions": [
+      ".tfx",
+      ".mdat"
+    ],
+    "DisplayName": "TFMX (The Final Musicsystem Extended)",
+    "EraYear": "1988",
+    "Creator": "Chris Hülsbeck",
+    "TargetHardware": "Commodore Amiga Paula (4 Hardware / 7 Software-Multiplexed Channels)",
+    "CategoryKey": "Exotic",
+    "Summary": "Chris Hülsbeck's programmable Amiga macro music engine behind Turrican, squeezing up to 7 rich voices out of 4 hardware channels.",
+    "HistoryStory": "Designed by German composer and programmer Chris Hülsbeck in 1988, TFMX (The Final Musicsystem Extended) went far beyond conventional trackers. Rather than static sample notes, every instrument runs a programmable Sound Macro sequence capable of waveform modulation, real-time sample synthesis, dynamic arpeggios, and envelope sculpting. In TFMX 7-Voice mode, a custom software mixer multiplexed four virtual voices onto one Paula channel, delivering an astonishing 7 simultaneous voices on an unexpanded Amiga 500.",
+    "FestivalStories": [
+      "TFMX powered the iconic soundtracks of Turrican, Turrican II, Apidya, and R-Type on the Commodore Amiga—widely hailed as crowning achievements of 16-bit European game music.",
+      "Classic releases split songs into paired mdat.* (macro/note data) and smpl.* (sample bank) files, later bundled into single containers."
+    ],
+    "TechnicalQuirks": [
+      "Programmable Sound Macros give every instrument its own bytecode-like execution script for envelopes, pitch sweeps, and wavetable morphing.",
+      "TFMX 7-Voice mode mixes 4 software channels into 1 hardware Paula channel alongside 3 direct hardware channels for 7-voice polyphony.",
+      "Supports multiple subsongs inside one mdat file sharing a single compact sample bank."
+    ],
+    "WhatToListenFor": [
+      "Heroic, cinematic Amiga synth-rock leads and lush 7-voice harmonic density.",
+      "Signature Hülsbeck sweeping synth strings, punchy slap basses, and intricately articulated arpeggios."
+    ]
+  },
+  {
+    "FormatKey": "v2m",
+    "Extensions": [
+      ".v2m"
+    ],
+    "DisplayName": "Farbrausch V2 Synthesizer Module",
+    "EraYear": "2000–2008",
+    "Creator": "Tammo \"kb\" Hinrichs (Farbrausch)",
+    "TargetHardware": "PC x86 64KB Intro Softsynth (16-Channel Virtual Analog + Ronan Speech)",
+    "CategoryKey": "Exotic",
+    "Summary": "The legendary 64KB demoscene softsynth behind .kkrieger and fr-08, packing studio-grade virtual analog synthesis and vocal speech into mere kilobytes.",
+    "HistoryStory": "Coded by Tammo \"kb\" Hinrichs of German demogroup Farbrausch, the V2 Synthesizer shattered every expectation of how small studio-quality electronic music could be. Designed so an entire real-time 3D demo, procedural textures, and full stereo synth soundtrack could fit inside 64 KB, V2 provides 16 polyphonic channels of virtual analog synthesis—plus an embedded formant speech synthesizer named Ronan. Its compact .v2m song files quickly conquered both 64KB intros and the 2000s keygen scene.",
+    "FestivalStories": [
+      "V2 debuted in Farbrausch's mind-bending 64KB intro fr-08: .the .product at The Party 2000, went on to score fr-025: The Popular Demo at Breakpoint 2003, and powered .kkrieger—a complete 3D first-person shooter squeezed into 96 KB at Breakpoint 2004!",
+      "A typical .v2m file weighs only 3 KB to 15 KB yet delivers lush stereo trance, breakbeat, and cinematic synth textures that rival 5 MB MP3s."
+    ],
+    "TechnicalQuirks": [
+      "16 polyphonic channels; each voice features 3 oscillators (Saw/Pulse, Sine, Noise, FM, Aux), 2 multimode resonant filters (LP/BP/HP/Notch/Allpass in serial or parallel), 2 ADSRs, 2 LFOs, a full modulation matrix, distortion, chorus/flanger, stereo delay, reverb, and master compressor.",
+      "Includes Ronan, a built-in vocal-tract formant speech synthesizer capable of singing robotic choirs and spoken phrases directly from embedded text scripts.",
+      "Song files store tightly delta-packed MIDI-like streams and compact patch banks rather than a single byte of PCM audio."
+    ],
+    "WhatToListenFor": [
+      "Massive, gleaming stereo virtual-analog synth pads, punchy synthesized kicks, and shimmering reverb tails emerging from a 6 KB file.",
+      "Robotic formant choir pads or eerie spoken syllables generated live by the embedded Ronan speech engine.",
+      "Crisp resonant filter sweeps and club-grade master compression without a trace of 8-bit grain."
+    ]
+  },
+  {
+    "FormatKey": "d00",
+    "Extensions": [
+      ".d00"
+    ],
+    "DisplayName": "EdLib (JCH) OPL2 FM Module",
+    "EraYear": "1992",
+    "Creator": "Jens-Christian Huus (Vibrants)",
+    "TargetHardware": "PC DOS AdLib / Sound Blaster (Yamaha YM3812 OPL2 9-Channel FM)",
+    "CategoryKey": "Exotic",
+    "Summary": "High-speed Danish demoscene FM synthesis pushing the 9-channel Yamaha OPL2 chip far past ordinary AdLib game music.",
+    "HistoryStory": "Created by Jens-Christian Huus (JCH) of the celebrated Danish demogroup Vibrants, EdLib (.d00) brought C64-style high-speed frame-rate tricks to the PC AdLib card. While most DOS games updated the Yamaha YM3812 OPL2 chip slowly, EdLib drove custom per-song replay rates up to 70–200+ Hz, crafting punchy FM drums, crystalline arpeggios, and rich multi-subsong demo soundtracks.",
+    "FestivalStories": [
+      "Vibrants' EdLib tunes became benchmarks of PC AdLib artistry in early-1990s European intros, BBS adtros, and cracktros.",
+      "Many .d00 files bundle multiple selectable subsongs alongside embedded composer info and description text."
+    ],
+    "TechnicalQuirks": [
+      "Drives 9 two-operator Yamaha OPL2 FM channels using the phase-modulation equation y(t) = Ac(t) * sin(wc*t + I(t)*sin(wm*t)).",
+      "Supports custom replay interrupt speeds (typically 70 Hz to 200+ Hz) for razor-sharp FM percussion transients and smooth pitch vibrato.",
+      "Carries embedded song title, author, description text, and multi-subsong tables."
+    ],
+    "WhatToListenFor": [
+      "Glassy, percussive FM slaps, punchy pitch-swept AdLib kicks, and crystalline synth bells.",
+      "Hyper-agile arpeggios and pitch slides enabled by fast replay rates."
+    ]
+  },
+  {
+    "FormatKey": "rad",
+    "Extensions": [
+      ".rad"
+    ],
+    "DisplayName": "Reality AdLib Tracker",
+    "EraYear": "1995",
+    "Creator": "Shayde (Reality)",
+    "TargetHardware": "PC DOS AdLib / Sound Blaster (Yamaha OPL2 / OPL3 FM)",
+    "CategoryKey": "Exotic",
+    "Summary": "A refined PC DOS FM tracker revered for its clean interface, fine detuning, and expressive OPL2/OPL3 demoscene compositions.",
+    "HistoryStory": "Developed by Shayde of Reality in 1995 (and revitalized decades later with RAD v2 for OPL3), Reality AdLib Tracker brought ProTracker-inspired ergonomics to Yamaha FM synthesis. Its compact file format, embedded song description, and flexible riff system made .rad a favorite for DOS intros, 64KB productions, and modern retro FM revivalists alike.",
+    "FestivalStories": [
+      "RAD powered mid-1990s PC demos and cracktros that wanted ultra-small soundtracks without relying on Gravis Ultrasound or large PCM samples.",
+      "Its modern OPL3 revival brought a fresh wave of compositions at retro demoparties and chiptune competitions."
+    ],
+    "TechnicalQuirks": [
+      "Pure Yamaha OPL2/OPL3 FM synthesis using 4 (OPL2) or 8 (OPL3) selectable half/rectified sine operator waveforms.",
+      "Supports fine pitch slides, subtle detuning between paired FM channels for thick chorused leads, and reusable pattern riffs.",
+      "Embeds an optional multi-line composer description directly in the file header."
+    ],
+    "WhatToListenFor": [
+      "Warm, detuned dual-channel FM leads and bouncy, funk-inflected AdLib basslines.",
+      "Clean, articulate FM hi-hats and snares sculpted purely from high-feedback operator noise."
+    ]
+  },
+  {
+    "FormatKey": "hsc",
+    "Extensions": [
+      ".hsc"
+    ],
+    "DisplayName": "HSC AdLib Composer",
+    "EraYear": "1991",
+    "Creator": "Hannes Seifert (NEO Software)",
+    "TargetHardware": "PC DOS AdLib / Sound Blaster (Yamaha YM3812 OPL2 9-Channel FM)",
+    "CategoryKey": "Exotic",
+    "Summary": "One of the earliest and most beloved 9-channel PC DOS AdLib trackers, defining the classic early-1990s DOS demo and cracktro FM sound.",
+    "HistoryStory": "Written in 1991 by Austrian programmer Hannes Seifert (co-founder of NEO Software) for the Chicken/NEO AdLib tracker, HSC gave DOS musicians an accessible, super-lightweight way to sequence the Yamaha YM3812 OPL2 chip. Because its assembly replay routine fit effortlessly into tiny intros and games, .hsc spread like wildfire through early-1990s European PC demos, shareware games, and warez cracktros.",
+    "FestivalStories": [
+      "Classic DOS games such as Whales Voyage and countless 1991–1994 European PC cracktros carried unmistakable .hsc FM soundtracks.",
+      "The iconic HSC 18.2 Hz PC system timer heartbeat gave its tunes a distinctive tight rhythmic bounce."
+    ],
+    "TechnicalQuirks": [
+      "Fixed 9-channel Yamaha OPL2 FM architecture clocked at the standard PC DOS 18.2 Hz timer rate.",
+      "Compact binary structure packs up to 128 two-operator FM instrument definitions and 50 patterns into just a few kilobytes."
+    ],
+    "WhatToListenFor": [
+      "Classic early-1990s PC AdLib brass stabs, metallic FM basslines, and snappy synthesized snares.",
+      "Energetic, slightly crunchy melodic loops rooted in the 18.2 Hz DOS timer groove."
+    ]
+  },
+  {
+    "FormatKey": "amd",
+    "Extensions": [
+      ".amd"
+    ],
+    "DisplayName": "AMUSIC AdLib Tracker",
+    "EraYear": "1994",
+    "Creator": "Elyssis",
+    "TargetHardware": "PC DOS AdLib / Sound Blaster (Yamaha YM3812 OPL2 9-Channel FM)",
+    "CategoryKey": "Exotic",
+    "Summary": "A fast, compact mid-1990s DOS demoscene AdLib tracker offering both normal and packed OPL2 module modes.",
+    "HistoryStory": "Released by Elyssis in 1994, AMUSIC (.amd) provided a crisp, ProTracker-like interface tailored to 9-channel Yamaha OPL2 FM synthesis. Its dual normal/packed binary storage modes and embedded title/author metadata made it popular in mid-1990s DOS intros, trainers, and scene music packs.",
+    "FestivalStories": [
+      "Scene musicians used AMUSIC in 1994–1996 DOS disk magazines and intros when every kilobyte counted and AdLib compatibility was universal across PCs."
+    ],
+    "TechnicalQuirks": [
+      "Supports both standard and space-saving packed pattern formats across 9 OPL2 FM channels.",
+      "Stores embedded song title, author credit, and up to 26 named FM instruments directly in the header."
+    ],
+    "WhatToListenFor": [
+      "Tight, rhythmic 9-channel OPL2 grooves with classic glassy FM chords and percussive leads."
+    ]
+  },
+  {
+    "FormatKey": "imf",
+    "Extensions": [
+      ".imf",
+      ".wlf"
+    ],
+    "DisplayName": "id Software / Apogee IMF & Wolfenstein WLF",
+    "EraYear": "1991–1993",
+    "Creator": "Jason Blochowiak / Bobby Prince / id Software",
+    "TargetHardware": "PC DOS AdLib (Yamaha YM3812 OPL2 @ 560 Hz / 700 Hz)",
+    "CategoryKey": "Exotic",
+    "Summary": "The iconic raw OPL2 register-stream format behind Commander Keen, Wolfenstein 3D, Duke Nukem II, and Bio Menace.",
+    "HistoryStory": "Engineered by Jason Blochowiak for id Software's Muse audio engine, the .imf format streams raw register-and-value pairs directly to the Yamaha YM3812 OPL2 chip with 16-bit tick delays—zero complex parsing required during heated DOS gameplay. Composer Bobby Prince used it to craft unforgettable 1990s shareware anthems at 560 Hz for Commander Keen and Duke Nukem II (.imf), and at 700 Hz for Wolfenstein 3D (.wlf). Note that the .imf extension is also shared historically by Imago Orpheus tracker modules.",
+    "FestivalStories": [
+      "Wolfenstein 3D's driving .wlf marches and Commander Keen 4–6's playful, funky .imf melodies introduced millions of PC gamers to what an AdLib/Sound Blaster card could really do.",
+      "Because .imf stores direct OPL2 chip writes, modern players reproduce Bobby Prince's exact original Sound Blaster timing down to the millisecond."
+    ],
+    "TechnicalQuirks": [
+      "Each 4-byte command writes a single OPL2 register index, data value, and 16-bit delay count—minimal CPU overhead for 286/386 DOS games.",
+      "Standard Apogee/Commander Keen .imf runs at 560 Hz, while Wolfenstein 3D .wlf runs at 700 Hz (and Bio Menace at 280 Hz).",
+      "Footer metadata in Type-1 IMF files can carry track titles and composer credits."
+    ],
+    "WhatToListenFor": [
+      "Punchy, playful early-1990s PC shareware basslines, brassy FM fanfares, and suspenseful dungeon synth grooves.",
+      "Ultra-snappy OPL2 note attacks driven by 560–700 Hz hardware register updates."
+    ]
+  },
+  {
+    "FormatKey": "dro",
+    "Extensions": [
+      ".dro",
+      ".raw",
+      ".rac"
+    ],
+    "DisplayName": "DOSBox Raw OPL & Rdos AdLib Capture",
+    "EraYear": "1994–2005",
+    "Creator": "DOSBox Team / Rdos",
+    "TargetHardware": "PC DOS Yamaha YM3812 OPL2 / Dual-OPL2 / YMF262 OPL3",
+    "CategoryKey": "Exotic",
+    "Summary": "Cycle-accurate raw OPL2 and OPL3 hardware register logs capturing authentic DOS game soundtracks directly from the virtual sound card.",
+    "HistoryStory": "When a DOS game uses an undocumented, encrypted, or game-specific music driver, recording the exact hardware port writes sent to the Yamaha OPL2 or OPL3 chip preserves the music with 100% fidelity. Rdos pioneered this technique in the mid-1990s with .raw/.rac AdLib captures, and the DOSBox emulator standardized .dro (DOSBox Raw OPL v1 & v2) to preserve single-OPL2, dual-OPL2 Sound Blaster Pro, and full stereo OPL3 soundtracks.",
+    "FestivalStories": [
+      "Game preservationists rely on .dro captures to archive obscure DOS shareware, RPGs, and adventure games whose custom drivers were never reverse-engineered.",
+      "A few kilobytes of logged OPL register writes recreate an entire Sound Blaster 16 stereo soundtrack without audio compression artifacts."
+    ],
+    "TechnicalQuirks": [
+      "Records exact hardware register writes and millisecond-accurate timing delays directly from ports 0x388–0x38B.",
+      "DRO v2 adds compact command-code tables and full support for stereo YMF262 OPL3 (18 channels and 4-operator FM pairs).",
+      "Zero audio loss: every pitch bend, feedback change, and vibrato is re-synthesized fresh on the OPL core."
+    ],
+    "WhatToListenFor": [
+      "Authentic DOS Sound Blaster / AdLib character, including true stereo OPL3 panning and richer 4-operator FM timbres in OPL3 captures.",
+      "Immediate, clean FM transients free of vintage analog sound-card noise."
+    ]
+  },
+  {
+    "FormatKey": "cmf",
+    "Extensions": [
+      ".cmf"
+    ],
+    "DisplayName": "Creative Music Format",
+    "EraYear": "1990",
+    "Creator": "Creative Labs",
+    "TargetHardware": "Sound Blaster 1.0 / 2.0 (Yamaha YM3812 OPL2 FM)",
+    "CategoryKey": "Exotic",
+    "Summary": "Creative Labs' official Sound Blaster FM music format combining MIDI-style sequencing with custom embedded OPL2 instrument patches.",
+    "HistoryStory": "Bundled with the original Sound Blaster cards in 1990, Creative Music Format (.cmf) paired familiar MIDI event streams with a custom bank of 16-byte Yamaha OPL2 FM instrument definitions right in the file header. It powered early Sound Blaster demonstration disks, DOS utilities, and classic early-1990s PC titles such as Jill of the Jungle and Kiloblaster.",
+    "FestivalStories": [
+      "For countless new Sound Blaster owners in 1990–1992, running PLAY.EXE on bundled .cmf showcase tracks was their very first taste of polyphonic PC sound beyond the internal PC speaker.",
+      "Early Epic MegaGames classics including Jill of the Jungle delivered their entire musical personality through .cmf."
+    ],
+    "TechnicalQuirks": [
+      "Starts with the CTMF signature followed by custom OPL2 operator patch tables and standard MIDI-like delta-timed note events.",
+      "Supports both 9-channel melodic OPL2 mode and 6-melodic + 5-rhythm percussion mode via dedicated controller messages.",
+      "Embeds optional title, composer, and remarks strings directly in the CTMF header."
+    ],
+    "WhatToListenFor": [
+      "Warm, nostalgic early-Sound-Blaster FM pianos, organ pads, and classic OPL2 rhythm-mode percussion.",
+      "Distinctive early-1990s DOS shareware melodies with crisp FM harmonics."
+    ]
+  },
+  {
+    "FormatKey": "lds",
+    "Extensions": [
+      ".lds"
+    ],
+    "DisplayName": "Loudness Sound System (Tyrian)",
+    "EraYear": "1995",
+    "Creator": "Andras Molnar / Alexander Brandon",
+    "TargetHardware": "PC DOS AdLib / Sound Blaster (Yamaha YM3812 OPL2 @ 70 Hz)",
+    "CategoryKey": "Exotic",
+    "Summary": "The expressive 70 Hz OPL2 FM engine made legendary by Alexander Brandon's high-energy soundtrack for Tyrian.",
+    "HistoryStory": "Built by Andras Molnar for the Hungarian Loudness Sound System, .lds unlocked lush, shimmering FM textures from the humble 9-channel Yamaha OPL2 chip. When composer Alexander Brandon scored the 1995 vertical shoot-'em-up Tyrian in .lds, he proved that late-era OPL2 synthesis could sound futuristic, cinematic, and impossibly catchy even alongside CD-audio games.",
+    "FestivalStories": [
+      "Tyrian's .lds soundtrack—including Asteroid Dance, Tyrian the Level, and Buy/Sell Music—is routinely ranked among the finest AdLib/OPL2 game scores ever written.",
+      "Every Tyrian song lives in just a few kilobytes of pure FM synthesis data yet overflows with soaring leads and driving sci-fi energy."
+    ],
+    "TechnicalQuirks": [
+      "Runs at 70 Hz (VGA vertical retrace rate) with per-instrument arpeggio tables, dual-channel detune chorusing, and dynamic vibrato.",
+      "Packs patterns and custom FM instrument banks into an ultra-compact binary format ideal for 1990s floppy/shareware distribution."
+    ],
+    "WhatToListenFor": [
+      "Thick, chorused twin-channel FM synth leads and pulsating 70 Hz sci-fi arpeggios.",
+      "Punchy, clean FM percussion and soaring melodic hooks characteristic of mid-1990s PC shooters."
+    ]
+  },
+  {
+    "FormatKey": "rol",
+    "Extensions": [
+      ".rol",
+      ".laa",
+      ".sci",
+      ".adl",
+      ".hsq",
+      ".rix",
+      ".xmi",
+      ".mus"
+    ],
+    "DisplayName": "Classic DOS Game AdLib & Compact MIDI Heritage",
+    "EraYear": "1987–1996",
+    "Creator": "AdLib, LucasArts, Sierra, Westwood, Miles & id Software",
+    "TargetHardware": "PC DOS (Yamaha OPL2 FM & Compact Game MIDI Engines)",
+    "CategoryKey": "Exotic",
+    "Summary": "The golden-age DOS game audio drivers behind Monkey Island, DOOM, Dune, King's Quest, System Shock, and The Legend of Sword and Fairy.",
+    "HistoryStory": "Long before standardized streaming audio, every legendary PC game studio engineered its own compact FM or MIDI sequencer format. AdLib's own Visual Composer (.rol) launched PC FM music in 1987; LucasArts crafted .laa for The Secret of Monkey Island and Loom; Sierra built .sci for King's Quest and Space Quest; Cryo's HERAD (.hsq) scored Dune; Westwood's .adl scored Dune II and Kyrandia; Softstar's .rix powered iconic Taiwanese RPGs; Miles Sound System's .xmi powered System Shock and Ultima; and id Software's DMX .mus powered DOOM and Heretic.",
+    "FestivalStories": [
+      "Michael Land's Caribbean-infused Monkey Island themes (.laa), Stéphane Picq's hypnotic Dune score (.hsq), and Bobby Prince's thrash-inspired DOOM anthems (.mus) defined an entire generation of PC gaming.",
+      "The AdPlug open-source preservation project united over 50 of these historic DOS game drivers under one roof so none of this musical history would be lost."
+    ],
+    "TechnicalQuirks": [
+      "Combines specialized FM instrument banks (such as AdLib STANDARD.BNK for .rol or custom embedded patches for .laa/.hsq/.rix) with tight real-time event streams.",
+      "DOOM's .mus and Miles' .xmi strip Standard MIDI down to ultra-compact byte streams engineered for low-RAM DOS playback on both OPL2 FM and wavetable synths.",
+      "Many formats embed dynamic interactive cue transitions for branching game scenes."
+    ],
+    "WhatToListenFor": [
+      "Unmistakable 1990s DOS adventure, RPG, and FPS compositions bursting with character despite tiny file sizes.",
+      "Distinct studio voicing styles—from Cryo's hypnotic desert FM textures to LucasArts' playful reggae and pirate harmonies."
+    ]
+  },
+  {
+    "FormatKey": "a2m",
+    "Extensions": [
+      ".a2m",
+      ".a2t",
+      ".sat",
+      ".sa2",
+      ".sop",
+      ".fmk"
+    ],
+    "DisplayName": "AdLib Tracker II & Scene OPL2/OPL3 Trackers",
+    "EraYear": "1994–2009",
+    "Creator": "Subz3ro / Surprise! Productions / sopepos",
+    "TargetHardware": "PC DOS Yamaha OPL2 & YMF262 OPL3 (18-Channel / 4-Op Stereo FM)",
+    "CategoryKey": "Exotic",
+    "Summary": "Advanced scene FM trackers unleashing the full 18-channel, stereo, and 4-operator synthesis power of Yamaha OPL3 alongside classic OPL2.",
+    "HistoryStory": "While early DOS games barely scratched the surface of the Sound Blaster 16's Yamaha YMF262 (OPL3) chip, demoscene tracker authors built powerhouse FM studios around it. Surprise! Productions released Surprise! AdLib Tracker (.sat/.sa2) in the mid-1990s, sopepos created Note Sequencer (.sop), FM Kingtracker produced .fmk, and Subz3ro's AdLib Tracker II (.a2m/.a2t) became the ultimate 18-channel OPL3 workstation—complete with 4-operator FM instruments, arpeggio/FM-register macros, and stereo panning.",
+    "FestivalStories": [
+      "AdLib Tracker II sparked a global modern OPL3 chiptune movement, proving that Yamaha's 4-operator FM mode and fast register macros can produce lush, studio-wide electronic music.",
+      "Surprise! AdLib Tracker (.sa2) was a staple of mid-1990s DOS cracktros and music disks across Europe."
+    ],
+    "TechnicalQuirks": [
+      "YMF262 OPL3 doubles OPL2 to 18 two-operator channels, 8 operator waveforms, true stereo panning (L/C/R), and up to six 4-operator FM synthesis channels.",
+      "AdLib Tracker II introduces per-instrument macro tables that modulate FM feedback, modulator total level, and waveform selection on every tick.",
+      "Tiny module files (.a2m/.a2t) use custom compression (LZW/LZSS/APACK) to store dense 18-channel stereo FM scores in just a few kilobytes."
+    ],
+    "WhatToListenFor": [
+      "Richer, warmer, and wider stereo FM timbres than 9-channel mono OPL2, especially silky 4-operator electric pianos and screaming lead synths.",
+      "Dynamic timbral sweeps where FM modulation depth opens and closes like a resonant synthesizer filter."
+    ]
+  },
+  {
+    "FormatKey": "sid",
+    "Extensions": [
+      ".sid",
+      ".psid",
+      ".rsid"
+    ],
+    "DisplayName": "Commodore 64 SID (MOS 6581 & 8580)",
+    "EraYear": "1982",
+    "Creator": "Bob Yannes (MOS Technology / Commodore)",
+    "TargetHardware": "Commodore 64 (MOS 6502/6510 CPU + SID 6581 / 8580 Synth Chip)",
+    "CategoryKey": "Console",
+    "Summary": "The Mona Lisa of home-computer audio: genuine 6502 machine code driving a 3-voice analog-filtered synthesizer on a single chip.",
+    "HistoryStory": "Designed in 1982 by synthesizer engineer Bob Yannes (who later co-founded Ensoniq), the MOS 6581 Sound Interface Device placed a genuine analog-filtered subtractive synthesizer inside every Commodore 64. Rather than storing notes in a fixed format, .sid (PSID/RSID) files contain real 6502 machine code routines that manipulate SID registers live. Decades later, the High Voltage SID Collection (HVSC) preserves over 60,000 compositions by legends such as Rob Hubbard, Martin Galway, Jeroen Tel, and Chris Hülsbeck.",
+    "FestivalStories": [
+      "Rob Hubbard's Commando and Monty on the Run, Martin Galway's Parallax and Arkanoid, and Jeroen Tel's Cybernoid II proved that three voices and an analog filter could rival full arcade cabinets.",
+      "European C64 demoparties like X and Revision still host fierce SID music competitions where composers push 8x-multispeed timer routines and digi-sample playback on 1982 hardware."
+    ],
+    "TechnicalQuirks": [
+      "3 hardware voices, each offering Triangle, Sawtooth, 12-bit Variable Pulse (PWM), and 23-bit LFSR Noise—plus nonlinear combined waveforms, Ring Modulation, and Hard Sync between voices!",
+      "Features a genuine resonant analog multimode filter (Low-Pass, Band-Pass, High-Pass): the earlier 6581 chip has a gritty, warm, nonlinear filter distortion and produces a DC-offset click exploited for 4-bit sampled 'digi' voices, while the later 8580 chip has a much cleaner, sharper filter.",
+      "European PAL (50 Hz) versus North American NTSC (60 Hz) clocks noticeably change both playback speed and tuning.",
+      "PSID/RSID headers embed title, composer, release year/group, recommended chip revision (6581 vs 8580), clock standard, and multiple subsongs."
+    ],
+    "WhatToListenFor": [
+      "Warm, organic PWM basslines and searing Hard Sync / Ring Mod leads that sweep dynamically across the analog filter.",
+      "The dramatic tonal shift when switching live between MOS 6581 (warm, dirty, resonant) and MOS 8580 (crisp, surgical) or PAL 50 Hz vs NTSC 60 Hz.",
+      "Lightning-fast single-voice arpeggio chords and clever 4-bit sampled drum/vocal tricks."
+    ]
+  },
+  {
+    "FormatKey": "spc",
+    "Extensions": [
+      ".spc"
+    ],
+    "DisplayName": "Super Nintendo (Sony SPC700 + S-DSP)",
+    "EraYear": "1990",
+    "Creator": "Ken Kutaragi (Sony / Nintendo)",
+    "TargetHardware": "Super Nintendo Entertainment System (SPC700 CPU + S-DSP + 64 KB RAM)",
+    "CategoryKey": "Console",
+    "Summary": "An exact 64 KB audio RAM snapshot of the Super Nintendo's warm, echo-drenched Sony S-DSP sound module.",
+    "HistoryStory": "Designed in secret by Sony engineer Ken Kutaragi (who would later create the PlayStation), the Super Nintendo's independent SPC700 + S-DSP audio subsystem revolutionized 16-bit console music. Instead of square waves or harsh FM, it played compressed sampled instruments across 8 hardware channels bathed in lush hardware echo. A .spc file captures the entire 64 KB audio RAM and chip register state at the moment a song starts, allowing bit-exact playback of classics like Chrono Trigger, Final Fantasy VI, Donkey Kong Country, and Super Metroid.",
+    "FestivalStories": [
+      "Composers Nobuo Uematsu, Yasunori Mitsuda, David Wise, and Koji Kondo fit entire orchestral symphonies, ambient jungles, and operatic choirs into just 64 KB of shared RAM for both code, samples, and echo buffers.",
+      "David Wise famously crafted Donkey Kong Country's Aquatic Ambience by squeezing shimmering, evolving synth waves through the S-DSP's hardware echo and Gaussian filter."
+    ],
+    "TechnicalQuirks": [
+      "Each .spc file is literally a complete 64 KB memory dump of the SNES sound CPU and 8-channel S-DSP state.",
+      "Samples use 4-bit BRR (Bit Rate Reduction ADPCM) compression filtered through 4-point Gaussian interpolation—the secret behind the SNES's famous warm, dreamy, slightly soft high-end.",
+      "Includes a programmable 8-tap FIR hardware Echo/Reverb unit (sharing the same 64 KB RAM!) and cross-channel Pitch Modulation for FM-like metallic textures.",
+      "ID666 and extended XID6 tags embed game title, track name, composer, dumper credit, and exact loop plus fade-out durations."
+    ],
+    "WhatToListenFor": [
+      "The signature warm, silky SNES high-frequency roll-off produced by 4-point Gaussian interpolation.",
+      "Deep, atmospheric 8-tap FIR hardware echo trails expanding tiny looped samples into grand concert halls.",
+      "Eight tightly orchestrated voices where soloing channels reveals how cleverly melodies, bass, and percussion share the 8-voice limit."
+    ]
+  },
+  {
+    "FormatKey": "nsf",
+    "Extensions": [
+      ".nsf",
+      ".nsfe"
+    ],
+    "DisplayName": "NES / Famicom Sound Format (2A03 + Expansion Chips)",
+    "EraYear": "1983 (Format: 1999)",
+    "Creator": "Nintendo / Ricoh · Kevin Horton (NSF Spec)",
+    "TargetHardware": "NES / Famicom (6502 CPU + Ricoh 2A03 APU + Expansion Cartridges)",
+    "CategoryKey": "Console",
+    "Summary": "The quintessential 8-bit console sound format, executing original 6502 game music drivers on the 5-channel Ricoh 2A03 and Japanese expansion chips.",
+    "HistoryStory": "When the Famicom launched in 1983 (and NES in 1985), its Ricoh 2A03 processor paired a 6502 core with a 5-channel Audio Processing Unit that defined '8-bit chiptune' for the entire world. In 1999, Kevin Horton formalized the .nsf format to run ripped 6502 music drivers directly; .nsfe later added per-subsong track titles, exact durations, fade times, and playlist ordering. Japanese Famicom cartridges even soldered extra sound chips inside the cartridge itself, expanding the console far beyond 5 channels.",
+    "FestivalStories": [
+      "Tim Follin's Solstice and Silver Surfer, Hirokazu Tanaka's Metroid, Koji Kondo's Super Mario Bros., and Sunsoft's Batman and Journey to Silius turned five modest channels into timeless music.",
+      "Japanese Konami cartridges like Castlevania III (Akumajou Densetsu) added the Konami VRC6 chip (+2 pulse + 1 sawtooth), while Sunsoft's Gimmick! added the Sunsoft 5B (AY-3-8910) for breathtaking 8-bit polyphony."
+    ],
+    "TechnicalQuirks": [
+      "5 core 2A03 channels: Pulse 1 & Pulse 2 (12.5%, 25%, 50%, 75% duty cycles + hardware pitch sweep), Triangle (a fixed-volume 16-step 4-bit quantized bass staircase!), Noise (15-bit LFSR switching between white noise and metallic periodic mode), and DPCM (1-bit delta-modulated drum/bass samples).",
+      "Supports legendary Famicom cartridge expansion chips: Konami VRC6, Konami VRC7 (6-ch OPLL FM), Famicom Disk System (FDS wavetable), Namco 163 (up to 8 programmable wavetable channels), MMC5, and Sunsoft 5B.",
+      "Single .nsf/.nsfe files typically hold an entire game's soundtrack and sound effects as selectable subsongs."
+    ],
+    "WhatToListenFor": [
+      "The warm, slightly buzzy 16-step quantized Triangle bassline—it has no hardware volume control, so composers mute it cleanly between notes for punchy groove.",
+      "Crisp duty-cycle switches on Pulse 1 & 2 shifting instantaneously from thin reedy 12.5% leads to hollow 50% square harmonies.",
+      "Thumping 1-bit DPCM bass kicks and Sunsoft-style sampled slap basses."
+    ]
+  },
+  {
+    "FormatKey": "gbs",
+    "Extensions": [
+      ".gbs"
+    ],
+    "DisplayName": "Game Boy Sound System",
+    "EraYear": "1989",
+    "Creator": "Nintendo / Sharp",
+    "TargetHardware": "Nintendo Game Boy / Game Boy Color (Sharp LR35902 4-Channel APU)",
+    "CategoryKey": "Console",
+    "Summary": "Energetic, razor-crisp handheld 4-channel chiptune music featuring a custom 32-sample 4-bit Wave RAM channel and hard stereo panning.",
+    "HistoryStory": "Powered by Sharp's LR35902 CPU/APU inside the 1989 Game Boy, .gbs rips execute genuine Game Boy machine code to reproduce handheld classics verbatim. Despite fitting in a pocket and running on AA batteries, the Game Boy offered something the NES lacked: hard stereo left/right/center panning on every channel and a freely programmable 32-sample, 4-bit Wave RAM channel.",
+    "FestivalStories": [
+      "Hip Tanaka's Tetris and Super Mario Land, Junichi Masuda's Pokémon Red/Blue, and Alberto José González's Smurfs/Tintin scores proved how bold and punchy four handheld channels could sound.",
+      "Years later, Johan Kotlinski's LSDj tracker turned real vintage Game Boys into live concert instruments for the global chiptune club scene."
+    ],
+    "TechnicalQuirks": [
+      "4 hardware channels: Pulse 1 (with hardware pitch sweep), Pulse 2 (4 duty cycles), Wave (32-sample 4-bit custom wavetable RAM), and Noise (7-bit/15-bit LFSR).",
+      "Per-channel hard stereo routing (Left, Right, Center, or Off) enables wide headphone choreography.",
+      "Stores full game soundtracks as multi-subsong containers with title, author, and copyright headers."
+    ],
+    "WhatToListenFor": [
+      "Punchy, gritty 4-bit Wave RAM basslines and vocal-like synth riffs.",
+      "Crisp hard-panned stereo echoes bouncing melodies between left and right ears.",
+      "Bright, high-energy metallic percussion sculpted from short-mode LFSR noise."
+    ]
+  },
+  {
+    "FormatKey": "vgm",
+    "Extensions": [
+      ".vgm",
+      ".vgz"
+    ],
+    "DisplayName": "Video Game Music (Universal Chip Register Archive)",
+    "EraYear": "2001–Present",
+    "Creator": "Dave / Valley Bell / VGMrips Community",
+    "TargetHardware": "30+ Console, Home Computer & Arcade Sound Chips (YM2612, YM2151, OPNA, PSG, QSound...)",
+    "CategoryKey": "Console",
+    "Summary": "The universal digital museum format logging sample-accurate hardware register streams for over 30 classic console and arcade sound chips.",
+    "HistoryStory": "Started in 2001 for Sega Master System and Mega Drive music and expanded by Valley Bell and the VGMrips preservation community, VGM (and gzip-compressed .vgz) acts as a universal time capsule for hardware video game audio. Instead of emulating dozens of obscure arcade CPUs, VGM logs every chip register command at exact 44.1 kHz sample timestamps—preserving Sega Genesis YM2612, Neo Geo YM2610, Japanese PC-98 YM2608 OPNA, Capcom QSound, Arcade YM2151 OPM, MSX, WonderSwan, and dozens more.",
+    "FestivalStories": [
+      "Yuzo Koshiro's Streets of Rage (YM2612), Masato Nakamura's Sonic the Hedgehog, and classic Japanese PC-98 / arcade FM soundtracks live on with cycle-exact fidelity in the global VGMrips archive.",
+      "GD3 metadata tags preserve both original Japanese titles/composer names and English translations side by side."
+    ],
+    "TechnicalQuirks": [
+      "Header specifies exact clock frequencies in Hz for every active sound chip in the file (for example YM2612 at 7.67 MHz + SN76489 PSG at 3.58 MHz) plus exact sample-accurate Loop Offset.",
+      "Supports over 30 distinct hardware sound chips, including simultaneous dual-chip arcade boards.",
+      "GD3 tags carry bilingual (English and original Japanese) track, game, system, and composer credits."
+    ],
+    "WhatToListenFor": [
+      "Iconic Sega Genesis/Mega Drive metallic FM slap basses, crunchy 8-bit DAC drum hits, and shimmering 4-operator Yamaha FM leads.",
+      "Distinctive hardware signatures across arcade and Japanese computer platforms—from warm PC-98 OPNA rhythm sections to bright SN76489 square harmonies."
+    ]
+  },
+  {
+    "FormatKey": "gym",
+    "Extensions": [
+      ".gym"
+    ],
+    "DisplayName": "Sega Genesis / Mega Drive YM2612 Log",
+    "EraYear": "1999",
+    "Creator": "Genecyst / Sega Emulation Scene",
+    "TargetHardware": "Sega Mega Drive / Genesis (Yamaha YM2612 OPN2 6-Ch FM + SN76489 PSG)",
+    "CategoryKey": "Console",
+    "Summary": "The pioneering 60 Hz Sega Mega Drive / Genesis chip-log format that preserved 16-bit Yamaha YM2612 FM and PSG soundtracks before VGM.",
+    "HistoryStory": "Created in 1999 alongside the classic Genecyst emulator, GYM (Genesis YM2612) was the first widely adopted format for capturing Sega Mega Drive / Genesis soundtracks directly from the Yamaha YM2612 FM chip and TI SN76489 PSG. Although later superseded by the sample-accurate VGM specification, thousands of classic Genesis rips and early-2000s game music packs still circulate in .gym.",
+    "FestivalStories": [
+      "Early-2000s Sega fans discovered GYM rips of Sonic the Hedgehog, Thunder Force IV, and Streets of Rage, marveling at 60 KB files reproducing full 16-bit FM soundtracks.",
+      "GYM's success directly inspired the creation of the universal multi-chip VGM standard."
+    ],
+    "TechnicalQuirks": [
+      "Logs YM2612 4-operator FM register writes (6 channels, with channel 6 switchable to 8-bit PCM DAC drums) plus 4-channel SN76489 PSG writes synced to 60 Hz frames.",
+      "Extended GYMX headers add song title, game name, publisher, dumper credit, loop start frame, and optional zlib compression."
+    ],
+    "WhatToListenFor": [
+      "Signature gritty Sega Genesis 4-operator FM electric guitars, slapping FM basslines, and punchy Channel 6 DAC drum samples.",
+      "Bright SN76489 square-wave countermelodies layered atop deep FM harmonies."
+    ]
+  },
+  {
+    "FormatKey": "ay",
+    "Extensions": [
+      ".ay"
+    ],
+    "DisplayName": "ZX Spectrum 128K & Amstrad CPC AY-3-8910",
+    "EraYear": "1985 (Format: 1997)",
+    "Creator": "General Instrument / Sinclair · Patrik Rak (EMUL Spec)",
+    "TargetHardware": "ZX Spectrum 128K & Amstrad CPC (Z80 CPU + AY-3-8910 / YM2149 PSG)",
+    "CategoryKey": "Console",
+    "Summary": "Executable Z80 machine-code chiptunes spanning classic British ZX Spectrum 128K / Amstrad CPC games and Eastern European AY demoscene art.",
+    "HistoryStory": "When the ZX Spectrum 128K added General Instrument's 3-channel AY-3-8910 PSG in 1985 (joining the Amstrad CPC), British game musicians and later a massive Eastern European ZX Spectrum demoscene turned three square channels and one noise generator into an expressive musical tradition. The .ay (ZXAYEMUL) format wraps real Z80 player code and song data so authentic game and demo soundtracks—including 1-bit Spectrum Beeper tricks—execute natively.",
+    "FestivalStories": [
+      "Tim Follin, Ben Daglish, and David Whittaker crafted legendary British 8-bit scores, while Russian and Eastern European ZX Spectrum parties like Chaos Constructions and DiHalt elevated AY tracking (Pro Tracker 3, Vortex Tracker) into high art.",
+      "Even the original 48K Spectrum's 1-bit speaker beeper survives inside .ay rips through ingenious pulse-width timing loops."
+    ],
+    "TechnicalQuirks": [
+      "Runs real Z80 machine code driving 3 square-wave channels, 1 shared noise generator, and 1 hardware envelope generator (or 1-bit Spectrum beeper).",
+      "Composers exploit the hardware envelope generator at pitched frequencies to synthesize rich harmonic basslines alongside square leads.",
+      "Supports multiple subsongs and embedded author/misc credits in the ZXAYEMUL header."
+    ],
+    "WhatToListenFor": [
+      "Melancholic, driving Eastern European ZX Spectrum melodies and razor-sharp 50 Hz chiptune arpeggios.",
+      "Rich buzzing envelope-generator basses paired with crisp bursts of shared-channel noise percussion."
+    ]
+  },
+  {
+    "FormatKey": "sap",
+    "Extensions": [
+      ".sap"
+    ],
+    "DisplayName": "Atari 8-Bit POKEY (Slight Atari Player)",
+    "EraYear": "1979 (Format: 1995)",
+    "Creator": "Doug Neubauer (Atari) · Adam Bienias (SAP)",
+    "TargetHardware": "Atari 400 / 800 / XL / XE (6502 CPU + 4-Channel / Dual POKEY)",
+    "CategoryKey": "Console",
+    "Summary": "Raw, unmistakable polynomial-counter synthesis from Atari's legendary 1979 POKEY chip, executing genuine 6502 Atari XL/XE music code.",
+    "HistoryStory": "Designed by Doug Neubauer for the Atari 400/800 in 1979, the POKEY (Pot Keyboard Integrated Circuit) was one of the first dedicated home-computer sound chips. Instead of pure square waves, POKEY generates pitches by clocking 4-, 5-, and 17-bit polynomial shift registers, giving Atari 8-bit music a gritty, growling, slightly detuned warmth unlike any other computer. The .sap format preserves real 6502 Atari music code with clean plain-text headers and supports dual-POKEY stereo mods.",
+    "FestivalStories": [
+      "Polish and European Atari XL/XE demoparties such as Silly Venture and Forever keep POKEY music thriving with modern tools like Raster Music Tracker (RMT).",
+      "Classic Atari 8-bit scores like Rob Hubbard's International Karate and Adam Gilmore's Draconus showed off POKEY's snarling distortion basses."
+    ],
+    "TechnicalQuirks": [
+      "4 independent polynomial-counter channels capable of pairing two 8-bit channels into one high-resolution 16-bit pitch channel for ultra-accurate bass and leads.",
+      "Hardware high-pass filters and multiple polynomial distortion modes produce signature growling, gritty 'POKEY bass' timbres.",
+      "Plain-text ASCII header tags (AUTHOR, NAME, DATE, SONGS, STEREO, FASTPLAY 100/200 Hz, NTSC/PAL) sit directly at the top of the file."
+    ],
+    "WhatToListenFor": [
+      "Unmistakable growling, dirty polynomial-distortion basslines that sound almost like an overdriven analog synth.",
+      "Crisp 16-bit paired-channel leads and blazing 100–200 Hz FASTPLAY percussion transients.",
+      "Wide dual-POKEY 8-channel stereo arrangements on STEREO-tagged files."
+    ]
+  },
+  {
+    "FormatKey": "hes",
+    "Extensions": [
+      ".hes"
+    ],
+    "DisplayName": "PC Engine / TurboGrafx-16 Sound",
+    "EraYear": "1987",
+    "Creator": "Hudson Soft / NEC",
+    "TargetHardware": "PC Engine / TurboGrafx-16 (HuC6280 6-Channel 5-Bit Wavetable)",
+    "CategoryKey": "Console",
+    "Summary": "Japanese 16-bit console audio's hidden gem: 6 full stereo channels of customizable 32-sample 5-bit wavetable synthesis.",
+    "HistoryStory": "While Nintendo's NES used square waves and Sega's Mega Drive leaned on Yamaha FM, Hudson Soft and NEC equipped the 1987 PC Engine (TurboGrafx-16) with the HuC6280—a fast 65C02-derived CPU housing 6 stereo channels of 32-sample, 5-bit programmable wavetable synthesis. The .hes (Hudson Entertainment Sound) format executes genuine HuC6280 game code to reproduce these silky, sparkling Japanese arcade-style soundtracks.",
+    "FestivalStories": [
+      "Iconic Japanese shooters and action games like Blazing Lazers (Gunhed), Soldier Blade, Bomberman, and Castlevania: Rondo of Blood (chip stages) showcased the HuC6280's sparkling wavetable clarity.",
+      "The PC Engine's built-in hardware LFO modulation between channels 1 and 2 allowed eerie vibratos and FM-like sound effects rarely heard on 1987 consoles."
+    ],
+    "TechnicalQuirks": [
+      "6 stereo channels, each playing its own freely programmable 32-sample 5-bit waveform with independent left/right volume controls.",
+      "Channels 5 and 6 can switch to hardware noise mode, while Channel 2 can frequency-modulate Channel 1 as a hardware LFO.",
+      "Capable of direct DDA (Direct D/A) streaming for punchy sampled drums and voices."
+    ],
+    "WhatToListenFor": [
+      "Bright, glassy, lush wavetable synth timbres sitting cleanly between 8-bit crispness and 16-bit warmth.",
+      "Sweeping stereo panning and tight, energetic Japanese shooter melodies across six rich voices."
+    ]
+  },
+  {
+    "FormatKey": "kss",
+    "Extensions": [
+      ".kss"
+    ],
+    "DisplayName": "MSX & Sega Master System Sound",
+    "EraYear": "1983–1988",
+    "Creator": "Microsoft / ASCII / Konami / Yamaha",
+    "TargetHardware": "MSX (AY-3-8910 + Konami SCC 5-Ch Wavetable + YM2413 OPLL FM)",
+    "CategoryKey": "Console",
+    "Summary": "Multi-chip 8-bit Japanese computer and console music combining PSG, Konami's lush 5-channel SCC wavetable, and Yamaha OPLL FM.",
+    "HistoryStory": "In Japan, Europe, and South America, the MSX computer standard grew into a multi-chip musical powerhouse. Starting from a 3-channel AY-3-8910 PSG, cartridges added the Yamaha YM2413 OPLL (9-channel FM) and Konami's legendary custom SCC (Sound Creative Chip), which packed 5 warm 32-byte wavetable channels right inside game cartridges like Nemesis 2, Salamander, and Snatcher. The .kss format executes Z80 code across MSX PSG, SCC, OPLL, MSX-AUDIO, and Sega Master System SN76489 hardware.",
+    "FestivalStories": [
+      "Konami Kukeiha Club's MSX SCC soundtracks for Space Manbow, Metal Gear 2: Solid Snake, and Nemesis 2 are revered worldwide as pinnacles of 8-bit Japanese composition.",
+      "Extended KSSX headers identify exact expansion chip combinations and multi-subsong banks."
+    ],
+    "TechnicalQuirks": [
+      "Supports simultaneous layered chip combinations: standard 3-ch PSG + 5-ch Konami SCC wavetable + 9-ch Yamaha YM2413 OPLL FM.",
+      "Konami's SCC gives composers 32-byte signed waveforms with warm, singing organ, brass, and string harmonics.",
+      "Also preserves Sega Master System and Game Gear SN76489 + FM-unit soundtracks."
+    ],
+    "WhatToListenFor": [
+      "Warm, velvety Konami SCC wavetable melodies floating over crisp PSG rhythms.",
+      "Shimmering 9-channel Yamaha OPLL FM harmonies and dramatic 1980s Japanese action-game progressions."
+    ]
+  },
+  {
+    "FormatKey": "fur",
+    "Extensions": [
+      ".fur"
+    ],
+    "DisplayName": "Furnace Tracker (Multi-Chip Modern Chiptune)",
+    "EraYear": "2021–Present",
+    "Creator": "tildearrow & Open-Source Chiptune Community",
+    "TargetHardware": "60+ Classic Hardware Sound Chips (Single or Multi-Chip Combined)",
+    "CategoryKey": "Exotic",
+    "Summary": "The flagship modern open-source chiptune tracker capable of driving over 60 authentic retro sound chips—even simultaneously in one song.",
+    "HistoryStory": "Launched by tildearrow in 2021 as an open-source successor to DefleMask, Furnace rapidly became the living center of global chiptune and demoscene music. Rather than targeting one platform, Furnace models more than 60 historical sound chips—from C64 SID, NES 2A03, and Sega YM2612 to SNES, PC Engine, Game Boy, POKEY, YM2149, OPL3, Amiga Paula, and obscure arcade boards—and lets composers mix multiple chips together in a single .fur file.",
+    "FestivalStories": [
+      "Modern chiptune battles, Battle of the Bits, and Revision demoparty chip entries routinely ship in .fur, blending historical accuracy with limitless cross-platform imagination.",
+      "Composers can pair a Commodore 64 SID bassline with a Sega Genesis FM lead and a Game Boy wavetable arp inside one compact tracker file."
+    ],
+    "TechnicalQuirks": [
+      "Stores full pattern matrices, per-chip instrument macros, custom wavetables, sample banks, composer comments, and exact target chip configurations.",
+      "Supports authentic single-chip hardware exports as well as wild multi-chip dream systems."
+    ],
+    "WhatToListenFor": [
+      "Authentic hardware chip character pushed by modern production polish, lush stereo depth, and daring multi-chip combinations."
+    ]
+  },
+  {
+    "FormatKey": "org",
+    "Extensions": [
+      ".org"
+    ],
+    "DisplayName": "Organya (Cave Story Synth Engine)",
+    "EraYear": "2004",
+    "Creator": "Daisuke \"Pixel\" Amaya",
+    "TargetHardware": "PC Indie Engine (8 Melody 256-Sample Wavetables + 8 Percussion)",
+    "CategoryKey": "Exotic",
+    "Summary": "The charming, hyper-compact indie wavetable synthesizer created by Daisuke \"Pixel\" Amaya for the cult classic Cave Story.",
+    "HistoryStory": "When solo developer Daisuke \"Pixel\" Amaya spent five years hand-crafting the landmark indie game Cave Story (Doukutsu Monogatari, 2004), he built his own sequencer and sound engine from scratch: Organya. With 100 precomputed 256-sample mathematical waveforms across 8 melody channels plus 8 short percussion channels, every unforgettable Cave Story theme weighs only 10 to 30 kilobytes.",
+    "FestivalStories": [
+      "Cave Story's Moonsong, Plantation, and Geothermal themes inspired a whole generation of independent game creators and spawned a dedicated Organya composing community.",
+      "Pixel later evolved Organya's ideas into PXTone Collage, allowing composers to hand-draw waveforms and harmonic envelopes."
+    ],
+    "TechnicalQuirks": [
+      "8 melody tracks choosing from 100 fixed 256-sample mathematical waveforms (with optional Pi fixed-length pluck mode) plus 8 dedicated drum tracks.",
+      "Pure event-based sequencing without embedded audio recordings keeps full multi-minute scores under 30 KB.",
+      "Built-in exact loop start and loop end bar pointers enable effortless infinite game playback."
+    ],
+    "WhatToListenFor": [
+      "Sweet, crystalline, slightly nostalgic indie wavetable melodies with bouncy plucked 'Pi' accompaniment notes.",
+      "Tight, playful percussion and heartfelt harmonic progressions built from simple mathematical waveforms."
+    ]
+  },
+  {
+    "FormatKey": "mid",
+    "Extensions": [
+      ".mid",
+      ".midi"
+    ],
+    "DisplayName": "Standard MIDI File (General MIDI & SoundFont)",
+    "EraYear": "1983",
+    "Creator": "Dave Smith & Ikutaro Kakehashi (Sequential Circuits / Roland / MMA)",
+    "TargetHardware": "16-Channel Polyphonic Event Sequencer + SoundFont (.sf2 / .sf3)",
+    "CategoryKey": "Midi",
+    "Summary": "The universal symbolic language of electronic music—timestamped note, velocity, and instrument events brought to life by live SoundFonts.",
+    "HistoryStory": "Unveiled at NAMM 1983 by Dave Smith and Ikutaro Kakehashi, MIDI (Musical Instrument Digital Interface) let synthesizers from rival makers speak one common digital protocol. Standard MIDI Files (.mid) became the soundtrack of 1990s Windows PCs, classic DOS/Windows 95 games, early GeoCities web pages, and studio composition. Because a .mid file stores musical instructions rather than recorded audio, swapping its SoundFont (.sf2) teleports the exact same composition across eras—from a 1993 Roland SC-55 canvas to an 8-bit chiptune bank or modern concert grand.",
+    "FestivalStories": [
+      "Countless 1990s PC classics—from DOOM and Duke Nukem 3D to Final Fantasy VII PC and Windows 95's legendary passport.mid and canyon.mid—made General MIDI part of global computer memory.",
+      "Tiny 15 KB .mid files circulated effortlessly over 28.8k dial-up modems years before MP3 streaming became practical."
+    ],
+    "TechnicalQuirks": [
+      "16 independent channels (with Channel 10 reserved by General MIDI for pitched percussion kits) carrying Note On/Off, Velocity, Pitch Bend, Modulation Wheel, Pan, Sustain, and Program Change events.",
+      "Supports multi-track Format 0 (single merged track), Format 1 (synchronous multi-track), and Format 2 sequences, plus tempo map changes and text/copyright/marker meta-events.",
+      "Acoustic character transforms completely depending on the loaded SoundFont (.sf2/.sf3) wavetable bank."
+    ],
+    "WhatToListenFor": [
+      "Dynamic expression from per-note velocity, pitch-bend slides, and channel-10 drum kits across all 16 channels.",
+      "How the same musical score shifts personality dramatically when switching SoundFont banks."
+    ]
+  },
+  {
+    "FormatKey": "kar",
+    "Extensions": [
+      ".kar"
+    ],
+    "DisplayName": "Karaoke MIDI (Synchronized Lyrics)",
+    "EraYear": "1992",
+    "Creator": "Tune 1000 / Soft Karaoke Community",
+    "TargetHardware": "16-Channel General MIDI + Syllable-Timed Lyric Meta-Events",
+    "CategoryKey": "Midi",
+    "Summary": "Standard MIDI extended with syllable-accurate lyric meta-events for synchronized sing-along playback across 16 live channels.",
+    "HistoryStory": "Popularized in the early 1990s by Tune 1000's Soft Karaoke player, .kar files are fully valid Standard MIDI Files carrying a dedicated 'Words' track of timestamped Text or Lyric meta-events. Using '/' for line breaks and '\\' for paragraph resets, .kar turned early multimedia PCs into living-room karaoke machines at a fraction of the size of modern video karaoke.",
+    "FestivalStories": [
+      "Throughout the 1990s and early 2000s, global fan communities transcribed tens of thousands of pop, rock, anime, and folk classics into tiny 30 KB .kar files complete with syllable timing.",
+      "Because the accompaniment is live 16-channel MIDI, singers could freely mute the lead melody channel or transpose pitch without audio degradation."
+    ],
+    "TechnicalQuirks": [
+      "Structurally identical to a Type-1 Standard MIDI File, embedding Soft Karaoke header tags (@KMIDI KARAOKE FILE, @T title/artist) and syllable-timed text meta-events.",
+      "Leading '/' marks a new lyric line and '\\' starts a fresh verse paragraph in real-time sync with the MIDI clock."
+    ],
+    "WhatToListenFor": [
+      "Crisp syllable-by-syllable vocal phrasing mirrored by a dedicated guide-melody MIDI instrument channel.",
+      "Full 16-channel accompaniment that stays crystal clear at any tempo or SoundFont choice."
+    ]
+  },
+  {
+    "FormatKey": "rmi",
+    "Extensions": [
+      ".rmi"
+    ],
+    "DisplayName": "RIFF MIDI Container",
+    "EraYear": "1991",
+    "Creator": "Microsoft / IBM",
+    "TargetHardware": "Windows Multimedia RIFF-Wrapped Standard MIDI",
+    "CategoryKey": "Midi",
+    "Summary": "Microsoft's classic Windows 3.1/95 RIFF multimedia wrapper packaging a Standard MIDI sequence with structured title and copyright metadata.",
+    "HistoryStory": "Introduced with Windows 3.1 Multimedia Extensions in 1991, RIFF MIDI (.rmi) wrapped a standard SMF MIDI stream inside the same chunked RIFF container format used by .wav and .avi files. This allowed Windows media tools to embed structured INFO metadata (title, artist, copyright, creation date) and even custom downloadable sound banks alongside the MIDI sequence.",
+    "FestivalStories": [
+      "Windows 95 and Windows 98 shipped iconic bundled .rmi tracks—such as Beethoven's Fur Elise and Bach's Brandenburg Concerto—that introduced millions to PC MIDI playback."
+    ],
+    "TechnicalQuirks": [
+      "RIFF RMID container encapsulating a complete MThd/MTrk Standard MIDI payload inside a 'data' chunk plus optional INFO metadata chunks.",
+      "Unwrapping the inner 'data' chunk exposes all 16 live MIDI channels, program changes, and markers directly."
+    ],
+    "WhatToListenFor": [
+      "Classic 1990s Windows multimedia MIDI arrangements brought to life through modern SoundFont synthesis."
+    ]
+  },
+  {
+    "FormatKey": "c2",
+    "Extensions": [
+      ".c2"
+    ],
+    "DisplayName": "Codec 2 (Ultra-Low-Bitrate Amateur Radio Speech)",
+    "EraYear": "2010–Present",
+    "Creator": "David Rowe (VK5DGR) & FreeDV Open-Source Project",
+    "TargetHardware": "Open-Source HF Amateur Radio Vocoder (450–3200 bps)",
+    "CategoryKey": "Telecom",
+    "Summary": "An extraordinary open-source digital voice vocoder compressing human speech down to 450–3200 bits per second—roughly 2,000x smaller than CD audio.",
+    "HistoryStory": "Developed in 2010 by Australian engineer and amateur radio operator David Rowe (VK5DGR), Codec 2 broke the patent monopoly on ultra-low-bitrate digital radio speech codecs. Built for weak-signal HF shortwave radio via FreeDV, Codec 2 shrinks an entire hour of intelligible human conversation into roughly 200 kilobytes—allowing clear voice communication across continents over narrow radio channels where conventional audio codecs fail completely.",
+    "FestivalStories": [
+      "Amateur radio operators worldwide use FreeDV and Codec 2 to hold clear digital voice contacts across oceans on low-power HF shortwave transceivers, even through heavy atmospheric static.",
+      "At 450 bps and 700C modes, each 40 ms speech frame fits inside just 18 to 28 raw bits—making Codec 2 one of the most dramatic signal-processing achievements in open-source audio."
+    ],
+    "TechnicalQuirks": [
+      "Does not store waveforms at all: analyzes speech in 20–40 ms frames into fundamental vocal-cord pitch (F0), Voiced/Unvoiced excitation flags, frame energy, and Line Spectral Pairs (LSP) or Mel formant models.",
+      "Supports selectable bitrate modes including 3200, 2400, 1600, 1400, 1300, 1200, 700C, 450, and 450PWB bits per second.",
+      "Headered .c2 files begin with the 0xC0 0xDE 0xC2 magic bytes storing exact codec version and mode ID."
+    ],
+    "WhatToListenFor": [
+      "Unmistakable harmonic vocoder clarity where every vowel and consonant is reconstructed mathematically from just a few dozen bits per frame.",
+      "The fascinating contrast between crisp voiced vowels (pure harmonic pitch F0) and airy unvoiced consonants (synthesized noise)."
+    ]
+  },
+  {
+    "FormatKey": "amr",
+    "Extensions": [
+      ".amr",
+      ".awb",
+      ".3gp",
+      ".3gpp",
+      ".gsm",
+      ".spx"
+    ],
+    "DisplayName": "Mobile & Radio Speech Codecs (AMR / 3GPP / GSM / Speex)",
+    "EraYear": "1992–2003",
+    "Creator": "3GPP / ETSI / Jean-Marc Valin (Xiph.Org)",
+    "TargetHardware": "2G/3G Cellular Handsets & Early VoIP (ACELP / RPE-LTP / CELP)",
+    "CategoryKey": "Telecom",
+    "Summary": "The voice-compression codecs of 2G/3G mobile phones, pocket voice memos, and early internet radio telephony.",
+    "HistoryStory": "Before smartphones carried gigabytes of storage and wideband Opus streaming, mobile networks squeezed human speech through razor-thin wireless channels using linear-predictive speech modeling. GSM 06.10 (.gsm) launched digital 2G cellular calls in 1992; 3GPP's Adaptive Multi-Rate Narrowband (.amr) and Wideband (.awb) inside .3gp containers powered millions of Nokia and Sony Ericsson voice memos and mobile videos; and Xiph.Org's open-source Speex (.spx) bridged early VoIP and game voice chat.",
+    "FestivalStories": [
+      "Countless early-2000s voice notes, phone recordings, and pocket concert clips survive exclusively as 4.75–12.2 kbps .amr and .3gp files.",
+      "Speex paved the open-source research path that later produced the modern Opus codec."
+    ],
+    "TechnicalQuirks": [
+      "Uses Algebraic Code-Excited Linear Prediction (ACELP/CELP) to model the human vocal tract as a time-varying filter excited by compact pulse codebooks.",
+      "Narrowband AMR-NB and GSM sample at 8 kHz (300–3400 Hz telephone band), whereas AMR-WB (.awb) doubles clarity to 16 kHz wideband speech.",
+      "Designed strictly for speech—music passed through ACELP takes on a surreal, liquid, metallic cellular texture."
+    ],
+    "WhatToListenFor": [
+      "The unmistakable warm, band-limited 300–3400 Hz 'mobile phone' speech texture.",
+      "Subtle bubbling ACELP vocal-tract artifacts whenever background music or room echo enters a narrowband speech recording."
+    ]
+  }
+]
