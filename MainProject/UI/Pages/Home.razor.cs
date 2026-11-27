@@ -3202,6 +3202,21 @@ public partial class Home
         SetTrackGainDb(track, next);
     }
 
+    void OnTrackRatingWheel(WheelEventArgs e, TrackItem track)
+    {
+        int step = e.DeltaY < 0 ? 1 : -1;
+        int next = Math.Clamp(track.Rating + step, 0, 5);
+        if (next == track.Rating) return;
+        PlaylistService.SetTrackRating(track, next);
+        ShowToast(next > 0 ? $"Puan: {new string('★', next)}" : "Puan temizlendi");
+    }
+
+    void OnNowTitleAuxClick(MouseEventArgs e)
+    {
+        if (e.Button == 1 && AudioEngine.CurrentTrack is { } cur)
+            OpenTrackInspector(cur);
+    }
+
     void AddUpNextToActivePlaylist()
     {
         if (ActivePlaylist is not { } pl || AudioEngine.UpNextQueue.Count == 0) return;

@@ -43,10 +43,11 @@
                             @onclick:stopPropagation="true"
                             @onclick="@(e => OnFormatBadgeClick(e, shCur))">@shCur.FormatBadge</button>
                     <span class="mcp-shade-title clickable"
-                          title="Tıkla: Parça adını kopyala · Shift+Tık: Dosya yolunu kopyala · Alt+Tık: Klasörde göster · Sağ Tık: Menü"
+                          title="Tıkla: Parça adını kopyala · Shift+Tık: Dosya yolunu kopyala · Alt+Tık: Klasörde göster · Orta Tık: Parça Bilgisi · Sağ Tık: Menü"
                           @onpointerdown:stopPropagation="true"
                           @onclick:stopPropagation="true"
                           @onclick="OnNowTitleClick"
+                          @onmouseup="OnNowTitleAuxClick"
                           @oncontextmenu:preventDefault="true"
                           @oncontextmenu:stopPropagation="true"
                           @oncontextmenu="OpenCurrentTrackContextMenu">@shCur.DisplayTitle</span>
@@ -613,7 +614,10 @@
                 }
                 <button type="button" class="mcp-vmode" title="Bu parçayı oynat" @onclick="@(() => PlayTrackFromActivePlaylistAsync(tr))">▶</button>
                 <button type="button" class="mcp-vmode" title="Sol Tık: Sıradaki Çal kuyruğuna ekle · Shift+Tık: Hemen Sonraki yap" @onclick="@(e => OnInspectorQueueClick(e, tr))">+Q</button>
-                <div class="mcp-insp-stars" title="Puan ver (aynı yıldıza tekrar tıkla: temizle)">
+                <div class="mcp-insp-stars"
+                     title="Tıkla veya Fare Tekerleği: ★0–★5 puan ver"
+                     @onwheel="@(e => OnTrackRatingWheel(e, tr))"
+                     @onwheel:preventDefault="true">
                     @for (int st = 1; st <= 5; st++)
                     {
                         int starVal = st;
@@ -864,11 +868,11 @@
         <div class="mcp-sc-item"><kbd>1 – 9</kbd><span>Çalan/seçiliyi listeye ekle</span></div>
         <div class="mcp-sc-item"><kbd>Ctrl+1..5</kbd><span>Parçaya ★1–★5 puan ver</span></div>
         <div class="mcp-sc-item"><kbd>Ctrl+K / H</kbd><span>Palet · Son Çalınanlar (60)</span></div>
-        <div class="mcp-sc-item"><kbd>T / X / V / ⇧S</kbd><span>Tracker · EQ · Görsel · Şerit</span></div>
+        <div class="mcp-sc-item"><kbd>T·X·V·C·⇧S</kbd><span>Tracker·EQ(+⇧/Alt)·Görsel·NFO</span></div>
         <div class="mcp-sc-item"><kbd>B / , / .</kbd><span>Yer imi (+Shift) / Atla</span></div>
-        <div class="mcp-sc-item"><kbd>[ / ] / \</kbd><span>A-B döngüsü A / B / Sil</span></div>
-        <div class="mcp-sc-item"><kbd>←→ / Shift+↑↓</kbd><span>Sar (±5/30s) · Hız ±0.05x</span></div>
-        <div class="mcp-sc-item"><kbd>0 / PgUp·PgDn</kbd><span>Başa sar · Liste değiştir</span></div>
+        <div class="mcp-sc-item"><kbd>[ / ] / \ / &lt;&gt;</kbd><span>A-B (+Ctrl:±0.5s · ×2/÷2)</span></div>
+        <div class="mcp-sc-item"><kbd>←→ / ⇧↑↓ / Bksp</kbd><span>Sar · Hız ±0.05x · 1.0x</span></div>
+        <div class="mcp-sc-item"><kbd>M / ⇧M / 0</kbd><span>Sessiz · DIM %25 · Başa sar</span></div>
         <div class="mcp-sc-item"><kbd>Ctrl+A / Z / Del</kbd><span>Tümü / Geri al / Kaldır</span></div>
         <div class="mcp-sc-item"><kbd>Ctrl+C / Ctrl+V</kbd><span>Kopyala (+Shift:Yol) · Yapıştır</span></div>
         <div class="mcp-sc-item"><kbd>Q / Shift+Q</kbd><span>Kuyruk / Yönetici modalı</span></div>
@@ -1005,8 +1009,9 @@
                                 title="Tıkla: @FormatCatalog.GetCategoryDisplayName(cur.Category) süz · Shift+Tık: Sadece @cur.FormatBadge süz"
                                 @onclick="@(e => OnFormatBadgeClick(e, cur))">@cur.FormatBadge</button>
                         <span class="mcp-now-title clickable"
-                              title="Tıkla: Parça adını kopyala · Shift+Tık: Dosya yolunu kopyala · Alt+Tık: Klasörde göster · Çift Tık: Parça Bilgisi"
+                              title="Tıkla: Parça adını kopyala · Shift+Tık: Dosya yolunu kopyala · Alt+Tık: Klasörde göster · Orta/Çift Tık: Parça Bilgisi"
                               @onclick="OnNowTitleClick"
+                              @onmouseup="OnNowTitleAuxClick"
                               @ondblclick="@(() => OpenTrackInspector(cur))">@cur.DisplayTitle</span>
                         @if (!string.IsNullOrWhiteSpace(cur.Artist))
                         {
@@ -1460,8 +1465,11 @@
                                 {
                                     int rVal = track.Rating;
                                     <button type="button" class="mcp-rating-tag clickable"
-                                            title="Puan: @rVal / 5 · Tıkla: ★@rVal+ parçaları süz"
+                                            title="Puan: @rVal / 5 · Sol Tık: ★@rVal+ süz · Fare Tekerleği: Puanı değiştir"
                                             @onclick:stopPropagation="true"
+                                            @onwheel="@(e => OnTrackRatingWheel(e, track))"
+                                            @onwheel:preventDefault="true"
+                                            @onwheel:stopPropagation="true"
                                             @onclick="@(() => ToggleRatingFilter(rVal))">★@rVal</button>
                                 }
                                 @if (MathF.Abs(track.GainDb) >= 0.1f)
