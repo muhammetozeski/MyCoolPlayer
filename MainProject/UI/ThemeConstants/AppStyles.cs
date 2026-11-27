@@ -10,7 +10,7 @@ namespace MyCoolPlayer.MainProject.Constants.ThemeConstants
         TintAccent
     }
 
-    /// <summary> Builds reusable CSS fragments — shadows, glows, the glass/acrylic surface block and the aurora backdrop — from the active theme tokens. </summary>
+    /// <summary> Builds reusable CSS fragments — shadows, glows, the glass/acrylic surface block, aurora backdrop, and central UI typography — from the active theme and settings. </summary>
     public static class AppStyles
     {
         /// <summary> Builds a CSS shadow string (x/y offset, blur radius, color, opacity); shared by both box-shadow and text-shadow. </summary>
@@ -32,36 +32,21 @@ namespace MyCoolPlayer.MainProject.Constants.ThemeConstants
         /// <summary> Translucent black darkening layer for image overlays and modal backdrops — one central "scrim" so every dimming surface stays consistent. </summary>
         public static string Scrim(float opacity) => Colors.Black.WithAlpha(opacity).ToRgbaHex(true);
 
-        /// <summary>
-        /// Darkness of the full-screen modal backdrop. A dark scrim (not a white film) so the layer reads as real
-        /// glass that mixes the colors behind it, rather than a misty white wash. Kept moderate so the blurred,
-        /// saturated page colors still show through as a dim glassy backdrop that makes the dark card pop.
-        /// </summary>
         const float BackdropScrimOpacity = 0.4f;
 
         /// <summary>
         /// Builds the CSS for the full-screen layer that sits BEHIND a modal card: a normal backdrop blur plus a
-        /// dark scrim and boosted saturation, so the whole viewport reads as color-mixing glass (never a foggy
-        /// white haze). This is the glass over the viewport, not the card's own surface. One central definition.
+        /// dark scrim and boosted saturation, so the whole viewport reads as color-mixing glass.
         /// </summary>
         public static string BuildBackdropFrost(int blur = AppMeasures.Blur.Normal)
             => $"background:{Scrim(BackdropScrimOpacity)};" +
                $"backdrop-filter:blur({blur}px) saturate(160%);-webkit-backdrop-filter:blur({blur}px) saturate(160%);";
 
-        /// <summary>
-        /// Opacity of the DARK frost layer painted under the <see cref="AcrylicLevel.Strong"/> surface tint.
-        /// Modal / dialog / error-card bodies need a dark, high-contrast surface so their light text stays
-        /// readable; stacking this deep film of the theme's background colour beneath the translucent tint makes
-        /// the card read as dark glass (still translucent, never an opaque cover, never a coloured tint).
-        /// </summary>
         const float StrongFrostDarkOpacity = 0.82f;
 
         /// <summary>
         /// Produces a full glass-morphism CSS declaration block: translucent background, blur, hairline
         /// border, and dual inset highlight/shadow that fakes the top-edge light reflection of real glass.
-        /// Always prefer this over hand-rolling backdrop-filter + rgba — it stays theme-correct.
-        /// The <see cref="AcrylicLevel.Strong"/> level (modal / dialog / error surfaces) additionally
-        /// stacks a pure-white frost under the surface tint so its content reads clearly.
         /// </summary>
         public static string BuildAcrylicStyle(AcrylicLevel level = AcrylicLevel.Normal, int blur = AppMeasures.Blur.Normal)
         {
@@ -74,9 +59,6 @@ namespace MyCoolPlayer.MainProject.Constants.ThemeConstants
                 _ => AppColors.SurfaceNormal
             };
 
-            // For the Strong level, paint the translucent surface tint OVER a deep dark film so modal/dialog/error
-            // cards read as dark glass — readability comes from a dark, high-contrast base under the tint (still
-            // translucent). Other levels keep the single thin tint that gives them their lighter frosted look.
             string background = level == AcrylicLevel.Strong
                 ? $"linear-gradient({bg.ToRgbaHex(true)}, {bg.ToRgbaHex(true)}), " +
                   $"linear-gradient({AppColors.BackgroundDeep.WithAlpha(StrongFrostDarkOpacity).ToRgbaHex(true)}, {AppColors.BackgroundDeep.WithAlpha(StrongFrostDarkOpacity).ToRgbaHex(true)})"
@@ -89,7 +71,7 @@ namespace MyCoolPlayer.MainProject.Constants.ThemeConstants
                    $"inset 0 -1px 0 {AppColors.GlassBorderBottom.ToRgbaHex(true)},{ShadowSoft};";
         }
 
-        /// <summary> The frosted bar surface shared by the top header and the bottom navigation: the central acrylic fill, rounded inner corners, and a single hairline on the edge facing the content (the other three borders are dropped because they sit on the screen edges). </summary>
+        /// <summary> The frosted bar surface shared by the top header and the bottom navigation. </summary>
         public static string BuildBarSurface(bool pinnedToBottom)
         {
             string innerEdge = pinnedToBottom
@@ -98,11 +80,7 @@ namespace MyCoolPlayer.MainProject.Constants.ThemeConstants
             return BuildAcrylicStyle(AcrylicLevel.Subtle, AppMeasures.Blur.Strong) + innerEdge + "border-left:none;border-right:none;";
         }
 
-        /// <summary>
-        /// Stacks the active theme's <see cref="Theme.AuroraStop"/>s as overlapping radial gradients on top of
-        /// a vertical base gradient. Three soft blooms give backdrop-filter blur the contrast it needs
-        /// to read as real frosted glass instead of a flat color.
-        /// </summary>
+        /// <summary> Stacks the active theme's AuroraStops as overlapping radial gradients on top of a vertical base gradient. </summary>
         public static string BuildAuroraBackground()
         {
             string radials = string.Join(", ", AppColors.AuroraStops.Select(s =>
@@ -110,5 +88,48 @@ namespace MyCoolPlayer.MainProject.Constants.ThemeConstants
             return $"background:{radials}, linear-gradient(180deg, {AppColors.BackgroundBase.ToRgbaHex(true)} 0%, {AppColors.BackgroundDeep.ToRgbaHex(true)} 100%);";
         }
 
+        public const float MinFontSizePx = 9.5f;
+        public const float MaxFontSizePx = 18.0f;
+        public const float DefaultFontSizePx = 12.0f;
+        public const float MinFontWeightOffset = -250f;
+        public const float MaxFontWeightOffset = 300f;
+        public const int MinEffectiveFontWeight = 200;
+        public const int MaxEffectiveFontWeight = 850;
+
+        /// <summary>Scale multiplier derived from the persisted UI base font size relative to the 12px default.</summary>
+        public static float UiFontScale =>
+            Math.Clamp(Settings.UiFontSizePx.Value, MinFontSizePx, MaxFontSizePx) / DefaultFontSizePx;
+
+        /// <summary>Scales a base CSS pixel size proportionally to the user's chosen UI font size.</summary>
+        public static string ScaleFontSize(double basePx)
+        {
+            double scaled = Math.Clamp(basePx * UiFontScale, 8.5, 28.0);
+            return $"{scaled.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}px";
+        }
+
+        /// <summary>
+        /// Applies the user's float font-weight offset (positive or negative) onto any element's natural weight,
+        /// clamped to a readable floor (200) and a sane upper ceiling (850).
+        /// </summary>
+        public static int ResolveFontWeight(int baseWeight)
+        {
+            float offset = Math.Clamp(Settings.UiFontWeightOffset.Value, MinFontWeightOffset, MaxFontWeightOffset);
+            return (int)Math.Clamp(MathF.Round(baseWeight + offset), MinEffectiveFontWeight, MaxEffectiveFontWeight);
+        }
+
+        /// <summary>Builds the active CSS font-family stack for the whole application or a preview entry.</summary>
+        public static string BuildUiFontFamily(string? familyOverride = null)
+        {
+            string raw = (familyOverride ?? Settings.UiFontFamily.Value ?? "Segoe UI").Trim();
+            if (string.IsNullOrEmpty(raw)) raw = "Segoe UI";
+            string safe = raw.Replace("\"", string.Empty).Replace(";", string.Empty);
+
+            // Windows installs Comic Sans under "Comic Sans MS"; alias "Comic Sans" so both render authentically
+            string comicFallback = string.Equals(safe, "Comic Sans", StringComparison.OrdinalIgnoreCase)
+                ? "\"Comic Sans MS\", "
+                : string.Empty;
+
+            return $"\"{safe}\", {comicFallback}\"Segoe UI\", \"Segoe UI Emoji\", \"Segoe UI Symbol\", -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif";
+        }
     }
 }

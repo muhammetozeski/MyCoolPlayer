@@ -130,4 +130,12 @@
   <s name="EditTitleArtistTitle">Edit Title &amp; Artist</s>
   <s name="NamedBookmarkTitleFormat">Named Bookmark · {0}</s>
   <s name="OperationFailedFormat">Operation failed ({0}): {1}</s>
+  <s name="TabTypography">Typography</s>
+  <s name="FontFamilyLabel">Font Family</s>
+  <s name="FontSizeLabel">Size</s>
+  <s name="FontWeightOffsetLabel">Weight</s>
+  <s name="FontSearchPlaceholder">Search fonts...</s>
+  <s name="FeaturedFontsLabel">Featured</s>
+  <s name="SystemFontsLabel">System Fonts</s>
+  <s name="ResetTypography">Reset</s>
 </strings>

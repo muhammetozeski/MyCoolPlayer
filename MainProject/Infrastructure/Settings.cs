@@ -69,6 +69,9 @@ public static class Settings
     public static readonly Setting<int> TrackerInterpolation = new(8); // 1=RAW Amiga/DOS, 2=Linear, 8=Sinc
     public static readonly Setting<string> AudioOutputDeviceId = new("");
     public static readonly Setting<float> CrossfadeSeconds = new(0f);
+    public static readonly Setting<string> UiFontFamily = new("Segoe UI");
+    public static readonly Setting<float> UiFontSizePx = new(12f);
+    public static readonly Setting<float> UiFontWeightOffset = new(0f);
 }
 
 public interface ISetting

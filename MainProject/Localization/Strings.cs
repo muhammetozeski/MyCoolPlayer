@@ -134,4 +134,12 @@ public static class Strings
     public static string EditTitleArtistTitle = "Başlık & Sanatçı Düzenle";
     public static string NamedBookmarkTitleFormat = "İsimli Yer İmi · {0}";
     public static string OperationFailedFormat = "İşlem başarısız ({0}): {1}";
+    public static string TabTypography = "Yazı Tipi";
+    public static string FontFamilyLabel = "Yazı Tipi";
+    public static string FontSizeLabel = "Boyut";
+    public static string FontWeightOffsetLabel = "Kalınlık";
+    public static string FontSearchPlaceholder = "Yazı tipi ara...";
+    public static string FeaturedFontsLabel = "Öne Çıkanlar";
+    public static string SystemFontsLabel = "Sistem Yazı Tipleri";
+    public static string ResetTypography = "Sıfırla";
 }

@@ -1,5 +1,8 @@
 @namespace MyCoolPlayer.MainProject.UI.Pages
 @{
+    string Fs(double px) => AppStyles.ScaleFontSize(px);
+    int Fw(int w) => AppStyles.ResolveFontWeight(w);
+
     string primary = AppColors.Primary.ToRgbaHex(true);
     string primaryLight = AppColors.PrimaryLight.ToRgbaHex(true);
     string accent = AppColors.Accent.ToRgbaHex(true);
@@ -105,10 +108,10 @@
 
     .mcp-hdr-drag:active { cursor: grabbing; }
     .mcp-hdr-ico { color: @primary; display: inline-flex; align-items: center; flex-shrink: 0; }
-    .mcp-hdr-title { font-size: 10.5px; font-weight: 700; letter-spacing: 0.75px; color: @textPrimary; white-space: nowrap; }
-    .mcp-hdr-sub { font-size: 11px; color: @textMuted; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .mcp-hdr-title { font-size: @Fs(10.5); font-weight: @Fw(700); letter-spacing: 0.75px; color: @textPrimary; white-space: nowrap; }
+    .mcp-hdr-sub { font-size: @Fs(11); color: @textMuted; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .mcp-hdr-pill {
-        font-size: 10px; font-weight: 600;
+        font-size: @Fs(10); font-weight: @Fw(600);
         padding: 1px 6px; border-radius: 3px;
         background: @surfNormal; color: @textSecondary;
         font-variant-numeric: tabular-nums; flex-shrink: 0;
@@ -147,7 +150,7 @@
         border: 1px solid @borderDef;
         background: @surfNormal;
         color: @textPrimary;
-        font-size: 10.5px; font-weight: 600;
+        font-size: @Fs(10.5); font-weight: @Fw(600);
         cursor: pointer;
         display: inline-flex; align-items: center; gap: 4px;
     }
@@ -167,8 +170,8 @@
         border: 1px solid @borderDef;
         background: @surfNormal;
         color: @textSecondary;
-        font-size: 11px;
-        font-weight: 500;
+        font-size: @Fs(11);
+        font-weight: @Fw(500);
         cursor: pointer;
         display: inline-flex;
         align-items: center;
@@ -180,7 +183,7 @@
 
     .mcp-btn:hover { background: @surfStrong; color: @textPrimary; border-color: @borderTop; }
     .mcp-btn.active { background: @surfTint; border-color: @primary; color: @primaryLight; }
-    .mcp-btn.primary { background: @primary; border-color: @primary; color: @textOnFill; font-weight: 600; }
+    .mcp-btn.primary { background: @primary; border-color: @primary; color: @textOnFill; font-weight: @Fw(600); }
     .mcp-btn.primary:hover { filter: brightness(1.08); color: @textOnFill; }
     .mcp-btn.editing { border-style: dashed; border-color: @accent; cursor: grab; }
 
@@ -199,14 +202,14 @@
         border-color: @primary;
         color: @textOnFill;
     }
-    .mcp-ab-txt { font-size: 10px; font-weight: 700; letter-spacing: 0.2px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .mcp-ab-txt { font-size: @Fs(10); font-weight: @Fw(700); letter-spacing: 0.2px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
     .mcp-btn-host { display: inline-flex; }
     .mcp-status-pill {
         height: 20px; padding: 0 6px; margin-left: 5px;
         border-radius: 3px; border: 1px solid @primary;
         background: @surfTint; color: @primaryLight;
-        font-size: 10px; font-weight: 700; cursor: pointer;
+        font-size: @Fs(10); font-weight: @Fw(700); cursor: pointer;
     }
     .mcp-status-pill.warn { border-color: @accent; color: @accent; background: @accentTint12; }
 
@@ -219,8 +222,8 @@
         background: @surfDark;
         border: 1px solid @primary;
         color: @textPrimary;
-        font-size: 11px;
-        font-weight: 600;
+        font-size: @Fs(11);
+        font-weight: @Fw(600);
         box-shadow: @shadowGhost;
         white-space: nowrap;
     }
@@ -287,17 +290,17 @@
         flex: 1; min-width: 0;
         display: flex; align-items: center; gap: 7px; overflow: hidden;
     }
-    .mcp-now-title { font-size: 12.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .mcp-now-title.muted { color: @textMuted; font-weight: 500; }
-    .mcp-now-artist { font-size: 11.5px; color: @primaryLight; white-space: nowrap; flex-shrink: 0; }
-    .mcp-now-meta { font-size: 10.5px; color: @textMuted; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .mcp-now-title { font-size: @Fs(12.5); font-weight: @Fw(700); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .mcp-now-title.muted { color: @textMuted; font-weight: @Fw(500); }
+    .mcp-now-artist { font-size: @Fs(11.5); color: @primaryLight; white-space: nowrap; flex-shrink: 0; }
+    .mcp-now-meta { font-size: @Fs(10.5); color: @textMuted; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
     .mcp-vmodes { display: flex; align-items: center; gap: 3px; flex-shrink: 0; }
     .mcp-vmode {
         height: 20px; padding: 0 7px;
         border-radius: 4px; border: 1px solid @borderDef;
         background: @surfDark; color: @textMuted;
-        font-size: 10px; font-weight: 600; cursor: pointer;
+        font-size: @Fs(10); font-weight: @Fw(600); cursor: pointer;
     }
     .mcp-vmode:hover { color: @textPrimary; background: @surfNormal; }
     .mcp-vmode.on { background: @surfTint; border-color: @primary; color: @primaryLight; }
@@ -314,17 +317,17 @@
     .mcp-err-bar {
         position: absolute; left: 5px; right: 5px; bottom: 5px;
         padding: 3px 8px; border-radius: 4px;
-        background: @error; color: @textOnFill; font-size: 10.5px;
+        background: @error; color: @textOnFill; font-size: @Fs(10.5);
         white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
 
     .mcp-seek-row { height: 18px; flex-shrink: 0; display: flex; align-items: center; gap: 8px; }
     .mcp-seek-slider { flex: 1; }
-    .mcp-time { font-size: 10.5px; font-variant-numeric: tabular-nums; color: @textSecondary; min-width: 38px; text-align: center; }
+    .mcp-time { font-size: @Fs(10.5); font-variant-numeric: tabular-nums; color: @textSecondary; min-width: 38px; text-align: center; }
     .mcp-time-btn { border: none; background: transparent; padding: 0; cursor: pointer; font-family: inherit; }
     .mcp-time-btn:hover { color: @primaryLight; }
     .mcp-ab-chip {
-        font-size: 10px; font-weight: 700; color: @accent; white-space: nowrap;
+        font-size: @Fs(10); font-weight: @Fw(700); color: @accent; white-space: nowrap;
         border: none; outline: none; background: transparent; padding: 1px 4px;
         border-radius: 3px; cursor: pointer; font-family: inherit;
     }
@@ -341,17 +344,17 @@
     .mcp-tr-right { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
     .mcp-vol-slider { width: 82px; }
     .mcp-vol-pct {
-        font-size: 10.5px; color: @textSecondary; min-width: 30px; text-align: right;
+        font-size: @Fs(10.5); color: @textSecondary; min-width: 30px; text-align: right;
         font-variant-numeric: tabular-nums; border: none; outline: none; background: transparent;
         padding: 1px 3px; border-radius: 3px; cursor: pointer; font-family: inherit;
     }
     .mcp-vol-pct:hover { background: @surfNormal; color: @textPrimary; }
-    .mcp-vol-pct.boost { color: @accent; font-weight: 700; }
+    .mcp-vol-pct.boost { color: @accent; font-weight: @Fw(700); }
     .mcp-vol-pct.muted { color: @errorSoft; text-decoration: line-through; opacity: 0.78; }
     .mcp-ico-btn.muted-on { color: @errorSoft; border-color: @errorSoft45; background: @errorTint12; }
-    .mcp-edit-hint { font-size: 10px; color: @accent; white-space: nowrap; }
+    .mcp-edit-hint { font-size: @Fs(10); color: @accent; white-space: nowrap; }
     .mcp-guid-chip {
-        font-family: Consolas, monospace; font-size: 10px; color: @textMuted;
+        font-family: Consolas, monospace; font-size: @Fs(10); color: @textMuted;
         padding: 2px 5px; border-radius: 3px; background: @surfDark; border: 1px solid @borderDef;
     }
 
@@ -381,12 +384,12 @@
     .mcp-search-input {
         flex: 1; min-width: 0;
         border: none; outline: none; background: transparent;
-        color: @textPrimary; font-size: 11.5px; font-family: inherit;
+        color: @textPrimary; font-size: @Fs(11.5); font-family: inherit;
     }
     .mcp-search-input::placeholder { color: @textMuted; }
     .mcp-search-clr {
         border: none; background: transparent; color: @textMuted;
-        font-size: 13px; line-height: 1; padding: 0 2px; cursor: pointer; flex-shrink: 0;
+        font-size: @Fs(13); line-height: 1; padding: 0 2px; cursor: pointer; flex-shrink: 0;
     }
     .mcp-search-clr:hover { color: @textPrimary; }
 
@@ -401,7 +404,7 @@
         flex: 1; min-width: 0; height: 24px;
         padding: 0 8px; border-radius: 4px;
         border: 1px solid @borderDef; background: @bgDeep;
-        color: @textPrimary; font-size: 11.5px; outline: none;
+        color: @textPrimary; font-size: @Fs(11.5); outline: none;
     }
     .mcp-raw-input:focus { border-color: @primary; }
 
@@ -423,28 +426,28 @@
         width: 20px; height: 20px;
         border-radius: 4px; border: 1px solid @borderDef;
         background: @surfDark; color: @textMuted;
-        font-size: 10px; font-weight: 700; cursor: pointer;
+        font-size: @Fs(10); font-weight: @Fw(700); cursor: pointer;
         padding: 0; flex-shrink: 0;
     }
     .mcp-slot.set { border-color: @accent; color: @accent; }
 
-    .mcp-pl-name { flex: 1; min-width: 0; font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .mcp-pl-cnt { font-size: 10.5px; color: @textMuted; font-variant-numeric: tabular-nums; display: inline-flex; gap: 4px; }
-    .mcp-miss-badge { color: @warning; font-weight: 800; }
+    .mcp-pl-name { flex: 1; min-width: 0; font-size: @Fs(12); font-weight: @Fw(600); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .mcp-pl-cnt { font-size: @Fs(10.5); color: @textMuted; font-variant-numeric: tabular-nums; display: inline-flex; gap: 4px; }
+    .mcp-miss-badge { color: @warning; font-weight: @Fw(800); }
 
     .mcp-pl-add {
         width: 20px; height: 20px;
         border-radius: 4px; border: 1px solid @borderDef;
         background: @surfDark; color: @textSecondary;
         cursor: pointer; padding: 0; flex-shrink: 0;
-        font-size: 12px; font-weight: 800; line-height: 1;
+        font-size: @Fs(12); font-weight: @Fw(800); line-height: 1;
         display: inline-flex; align-items: center; justify-content: center;
     }
     .mcp-pl-add:hover { background: @primary; border-color: @primary; color: @textOnFill; }
     .mcp-pl-add.in-pl { background: @successTint22; border-color: @success; color: @successSoft; }
     .mcp-pl-add.in-pl:hover { background: @errorTint28; border-color: @error; color: @errorLabel; }
     .mcp-rating-tag {
-        margin-left: 5px; font-size: 10px; font-weight: 800; color: @accent;
+        margin-left: 5px; font-size: @Fs(10); font-weight: @Fw(800); color: @accent;
         letter-spacing: 0.2px;
     }
     .mcp-rating-tag.clickable {
@@ -453,7 +456,7 @@
     }
     .mcp-rating-tag.clickable:hover { background: @accentTint18; }
     .mcp-note-tag {
-        margin-left: 6px; font-size: 10px; color: @primaryLight;
+        margin-left: 6px; font-size: @Fs(10); color: @primaryLight;
         background: @surfDark; border: 1px solid @borderDef; border-radius: 3px;
         padding: 0 5px; cursor: pointer; font-family: inherit; line-height: 1.4;
     }
@@ -469,14 +472,14 @@
     .mcp-stat-pill.jump:hover { background: @primary; color: @textOnFill; }
     .mcp-sc-grid {
         display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 3px 5px; margin: 0; font-size: 10px;
+        gap: 3px 5px; margin: 0; font-size: @Fs(10);
     }
     .mcp-sc-item {
         display: flex; align-items: center; gap: 5px;
         background: @surfDark; border: 1px solid @borderDef; border-radius: 4px; padding: 2px 5px;
     }
     .mcp-sc-item kbd {
-        font-family: Consolas, monospace; font-size: 9px; font-weight: 700;
+        font-family: Consolas, monospace; font-size: @Fs(9); font-weight: @Fw(700);
         color: @accent; background: @surfStrong; border: 1px solid @borderDef;
         border-radius: 3px; padding: 1px 4px; white-space: nowrap; flex-shrink: 0;
     }
@@ -484,7 +487,7 @@
     .mcp-trk-unmute {
         margin-left: auto; height: 18px; padding: 0 7px; border-radius: 3px;
         border: 1px solid @accent; background: @surfDark; color: @accent;
-        font-size: 10px; font-weight: 700; cursor: pointer;
+        font-size: @Fs(10); font-weight: @Fw(700); cursor: pointer;
     }
     .mcp-trk-unmute:hover { background: @accent; color: @textOnBright; }
     button.mcp-ch-vu {
@@ -493,7 +496,7 @@
     }
     button.mcp-ch-vu:hover { background: @surfNormal; border-color: @borderDef; }
     button.mcp-ch-vu.muted { opacity: 0.45; }
-    button.mcp-ch-vu.muted .mcp-ch-lbl { color: @error; font-weight: 800; }
+    button.mcp-ch-vu.muted .mcp-ch-lbl { color: @error; font-weight: @Fw(800); }
 
     /* Compact 22px Sortable Track Column Header */
     .mcp-tcol-hdr {
@@ -507,7 +510,7 @@
     }
     .mcp-col-btn {
         border: none; background: transparent; padding: 0;
-        color: @textMuted; font-size: 9.5px; font-weight: 700;
+        color: @textMuted; font-size: @Fs(9.5); font-weight: @Fw(700);
         text-transform: uppercase; letter-spacing: 0.4px;
         text-align: left; cursor: pointer; white-space: nowrap;
     }
@@ -523,15 +526,15 @@
         align-items: center;
         gap: 6px;
         padding: 0 6px;
-        font-size: 12px;
+        font-size: @Fs(12);
         border-radius: 4px;
         border-bottom: 1px solid @rowHairline;
         cursor: pointer;
     }
-    .mcp-tdur { font-size: 10.5px; color: @textMuted; text-align: right; font-variant-numeric: tabular-nums; }
+    .mcp-tdur { font-size: @Fs(10.5); color: @textMuted; text-align: right; font-variant-numeric: tabular-nums; }
     .mcp-trow:hover { background: @surfNormal; }
     .mcp-trow.selected { background: @surfStrong; box-shadow: inset 2px 0 0 @primary; }
-    .mcp-trow.playing { background: @surfTint; color: @primaryLight; font-weight: 600; }
+    .mcp-trow.playing { background: @surfTint; color: @primaryLight; font-weight: @Fw(600); }
     .mcp-trow.missing { color: @warning; opacity: 0.8; }
 
     .mcp-hdr-pill.sel {
@@ -542,7 +545,7 @@
     .mcp-filter-chip {
         height: 18px; padding: 0 7px; border-radius: 999px;
         border: 1px solid @accent; background: @surfDark; color: @accent;
-        font-size: 10px; font-weight: 700; cursor: pointer;
+        font-size: @Fs(10); font-weight: @Fw(700); cursor: pointer;
         display: inline-flex; align-items: center; gap: 3px;
     }
     .mcp-filter-chip:hover { background: @accent; color: @textOnBright; }
@@ -564,11 +567,11 @@
     .mcp-stat-box.clickable:not(:disabled) { cursor: pointer; }
     .mcp-stat-box.clickable:not(:disabled):hover { border-color: @primary; background: @surfTint; }
     .mcp-stat-box.clickable:disabled { opacity: 0.65; cursor: default; }
-    .mcp-stat-lbl { font-size: 10px; color: @textMuted; text-transform: uppercase; letter-spacing: 0.4px; }
-    .mcp-stat-box strong { font-size: 15px; color: @textPrimary; font-variant-numeric: tabular-nums; }
+    .mcp-stat-lbl { font-size: @Fs(10); color: @textMuted; text-transform: uppercase; letter-spacing: 0.4px; }
+    .mcp-stat-box strong { font-size: @Fs(15); color: @textPrimary; font-variant-numeric: tabular-nums; }
     .mcp-stats-cats { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
     .mcp-stat-pill {
-        font-size: 10.5px; font-weight: 700; padding: 3px 8px; border-radius: 4px;
+        font-size: @Fs(10.5); font-weight: @Fw(700); padding: 3px 8px; border-radius: 4px;
         background: @surfStrong; color: @textSecondary;
     }
     .mcp-stat-pill.ok { background: @successTint22; color: @successSoft; }
@@ -592,7 +595,7 @@
         position: absolute; bottom: 16px; transform: translateX(-50%);
         padding: 1px 6px; border-radius: 3px;
         background: @surfDark; border: 1px solid @primary; color: @textPrimary;
-        font-family: Consolas, monospace; font-size: 10px; font-weight: 700;
+        font-family: Consolas, monospace; font-size: @Fs(10); font-weight: @Fw(700);
         pointer-events: none; z-index: 20; white-space: nowrap;
         box-shadow: @shadowTip;
     }
@@ -640,7 +643,7 @@
     }
     .mcp-set-tab {
         height: 26px; border-radius: 4px; border: 1px solid @borderDef;
-        background: @surfDark; color: @textSecondary; font-size: 11px; font-weight: 700;
+        background: @surfDark; color: @textSecondary; font-size: @Fs(11); font-weight: @Fw(700);
         cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
     }
     .mcp-set-tab:hover { color: @textPrimary; border-color: @primary; }
@@ -651,7 +654,7 @@
     .mcp-set-link-btn {
         height: 18px; padding: 0 7px; border-radius: 3px;
         border: 1px solid @borderDef; background: @surfDark; color: @textSecondary;
-        font-size: 10px; font-weight: 700; cursor: pointer;
+        font-size: @Fs(10); font-weight: @Fw(700); cursor: pointer;
     }
     .mcp-set-link-btn:hover { border-color: @primary; color: @primaryLight; background: @surfTint; }
     .mcp-pal-list {
@@ -663,15 +666,15 @@
         width: 100%; text-align: left;
         padding: 6px 8px; border-radius: 4px;
         border: 1px solid transparent; background: transparent;
-        color: @textPrimary; font-size: 11.5px; cursor: pointer;
+        color: @textPrimary; font-size: @Fs(11.5); cursor: pointer;
     }
     .mcp-pal-item:hover, .mcp-pal-item.active { background: @surfTint; border-color: @primary; }
     .mcp-pal-kind {
-        font-size: 9px; font-weight: 800; padding: 1px 5px; border-radius: 3px;
+        font-size: @Fs(9); font-weight: @Fw(800); padding: 1px 5px; border-radius: 3px;
         background: @surfStrong; color: @accent; min-width: 44px; text-align: center; flex-shrink: 0;
     }
-    .mcp-pal-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .mcp-pal-sub { margin-left: auto; font-size: 10.5px; color: @textMuted; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%; }
+    .mcp-pal-title { font-weight: @Fw(600); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .mcp-pal-sub { margin-left: auto; font-size: @Fs(10.5); color: @textMuted; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%; }
     .mcp-hist-row { display: flex; align-items: center; gap: 5px; }
     .mcp-hist-row .mcp-pal-item { flex: 1; min-width: 0; }
 
@@ -683,25 +686,25 @@
     }
     .mcp-preset-load {
         border: none; background: transparent; color: @textPrimary;
-        font-size: 11px; font-weight: 600; padding: 3px 8px; cursor: pointer;
+        font-size: @Fs(11); font-weight: @Fw(600); padding: 3px 8px; cursor: pointer;
     }
     .mcp-preset-load:hover, .mcp-preset-load.on { background: @surfTint; color: @primaryLight; }
     .mcp-preset-del {
         border: none; border-left: 1px solid @borderDef; background: transparent;
-        color: @textMuted; font-size: 12px; padding: 3px 6px; cursor: pointer;
+        color: @textMuted; font-size: @Fs(12); padding: 3px 6px; cursor: pointer;
     }
     .mcp-preset-del:hover { background: @errorTint20; color: @error; }
     .mcp-insp-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
     .mcp-insp-title-wrap { display: flex; align-items: center; gap: 8px; min-width: 0; }
     .mcp-insp-cover { width: 34px; height: 34px; border-radius: 4px; object-fit: cover; border: 1px solid @borderDef; flex-shrink: 0; }
-    .mcp-insp-head h3 { margin: 0; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .mcp-insp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; margin-bottom: 8px; font-size: 11px; }
+    .mcp-insp-head h3 { margin: 0; font-size: @Fs(13.5); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .mcp-insp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; margin-bottom: 8px; font-size: @Fs(11); }
     .mcp-insp-row { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
     .mcp-insp-row.span2 { grid-column: span 2; }
-    .mcp-insp-row > span:first-child { font-size: 9.5px; color: @textMuted; text-transform: uppercase; letter-spacing: 0.4px; }
+    .mcp-insp-row > span:first-child { font-size: @Fs(9.5); color: @textMuted; text-transform: uppercase; letter-spacing: 0.4px; }
     .mcp-insp-val { color: @textSecondary; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .mcp-insp-path {
-        font-family: Consolas, monospace; font-size: 10px; color: @primaryLight;
+        font-family: Consolas, monospace; font-size: @Fs(10); color: @primaryLight;
         background: @surfDark; border: 1px solid @borderDef; border-radius: 4px;
         padding: 3px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block;
     }
@@ -713,7 +716,7 @@
     .mcp-insp-stars { display: inline-flex; align-items: center; gap: 1px; }
     .mcp-star-btn {
         border: none; outline: none; background: transparent; cursor: pointer;
-        padding: 0 1px; font-size: 13px; line-height: 1; color: @textMuted; opacity: 0.45;
+        padding: 0 1px; font-size: @Fs(13); line-height: 1; color: @textMuted; opacity: 0.45;
     }
     .mcp-star-btn:hover, .mcp-star-btn.lit { color: @accent; opacity: 1; }
     .mcp-bm-chip {
@@ -722,7 +725,7 @@
     }
     .mcp-bm-go, .mcp-bm-del {
         border: none; outline: none; background: transparent; color: @primaryLight;
-        font-family: inherit; font-size: 10px; font-weight: 700; cursor: pointer;
+        font-family: inherit; font-size: @Fs(10); font-weight: @Fw(700); cursor: pointer;
         padding: 2px 6px; line-height: 1.2;
     }
     .mcp-bm-go:hover { background: @primary; color: @textOnFill; }
@@ -740,7 +743,7 @@
         display: flex; align-items: center; gap: 6px;
         cursor: move;
     }
-    .mcp-shade-title { font-size: 12px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: @textPrimary; }
+    .mcp-shade-title { font-size: @Fs(12); font-weight: @Fw(700); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: @textPrimary; }
     .mcp-shade-title.muted { color: @textMuted; letter-spacing: 0.8px; }
     .mcp-shade-ctrls { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
 
@@ -748,12 +751,12 @@
         display: inline-flex; align-items: center; gap: 3px;
         height: 22px; padding: 0 4px; border-radius: 4px;
         background: @surfDark; border: 1px solid @borderDef;
-        font-size: 10.5px; font-weight: 700; color: @accent;
+        font-size: @Fs(10.5); font-weight: @Fw(700); color: @accent;
         font-variant-numeric: tabular-nums;
     }
     .mcp-subsong-pill button {
         border: none; background: transparent; color: @textSecondary;
-        cursor: pointer; padding: 0 3px; font-size: 13px; line-height: 1;
+        cursor: pointer; padding: 0 3px; font-size: @Fs(13); line-height: 1;
     }
     .mcp-subsong-pill button:hover { color: @textPrimary; }
 
@@ -765,7 +768,7 @@
     }
     .mcp-trow.playing .mcp-tplay { color: @primary; }
     .mcp-tname { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .mcp-tartist { color: @textSecondary; font-weight: 400; font-size: 11px; }
+    .mcp-tartist { color: @textSecondary; font-weight: @Fw(400); font-size: @Fs(11); }
     .mcp-tartist.clickable, .mcp-now-artist.clickable {
         background: transparent; border: none; padding: 0; font-family: inherit;
         cursor: pointer; text-align: left;
@@ -774,11 +777,11 @@
     .mcp-resume-chip {
         max-width: 240px; height: 20px; padding: 0 7px; border-radius: 3px;
         border: 1px solid @primary; background: @surfTint; color: @primaryLight;
-        font-size: 10.5px; font-weight: 600; font-family: inherit; cursor: pointer;
+        font-size: @Fs(10.5); font-weight: @Fw(600); font-family: inherit; cursor: pointer;
         white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 1;
     }
     .mcp-resume-chip:hover { filter: brightness(1.18); }
-    .mcp-tfolder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 10.5px; color: @textMuted; }
+    .mcp-tfolder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: @Fs(10.5); color: @textMuted; }
     .mcp-tfolder.clickable {
         background: transparent; border: none; padding: 0; font-family: inherit;
         text-align: left; cursor: pointer; max-width: 100%;
@@ -796,7 +799,7 @@
 
     .mcp-fmt-tag {
         display: inline-block;
-        font-size: 9px; font-weight: 800;
+        font-size: @Fs(9); font-weight: @Fw(800);
         padding: 1px 5px; border-radius: 3px;
         text-align: center; background: @surfStrong; color: @textSecondary;
         letter-spacing: 0.3px; flex-shrink: 0;
@@ -822,7 +825,7 @@
     .mcp-empty {
         flex: 1; height: 100%;
         display: flex; flex-direction: column; align-items: center; justify-content: center;
-        gap: 10px; padding: 18px; text-align: center; color: @textMuted; font-size: 12px;
+        gap: 10px; padding: 18px; text-align: center; color: @textMuted; font-size: @Fs(12);
     }
     .mcp-empty-ico { opacity: 0.45; }
     .mcp-empty-acts { display: flex; gap: 8px; }
@@ -831,25 +834,25 @@
     .mcp-tracker {
         flex: 1; min-height: 0;
         padding: 8px; display: flex; flex-direction: column; gap: 6px;
-        font-family: "Cascadia Code", Consolas, monospace; font-size: 11px;
+        font-family: "Cascadia Code", Consolas, monospace; font-size: @Fs(11);
         background: @bgDeep;
     }
     .mcp-trk-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: @primaryLight; }
-    .mcp-trk-type { color: @accent; font-weight: 700; }
+    .mcp-trk-type { color: @accent; font-weight: @Fw(700); }
     .mcp-trk-ord-ctl {
         display: inline-flex; align-items: center; gap: 3px;
         background: @surfDark; border: 1px solid @borderDef; border-radius: 3px; padding: 0 3px;
     }
     .mcp-trk-ord-ctl button {
-        border: none; background: transparent; color: @accent; font-weight: 800;
-        cursor: pointer; padding: 0 3px; line-height: 1; font-size: 13px;
+        border: none; background: transparent; color: @accent; font-weight: @Fw(800);
+        cursor: pointer; padding: 0 3px; line-height: 1; font-size: @Fs(13);
     }
     .mcp-trk-ord-ctl button:hover { color: @textOnFill; }
-    .mcp-trk-ord-ctl button.mcp-trk-ord-jump { font-size: 10px; font-weight: 700; color: @textPrimary; font-family: inherit; }
+    .mcp-trk-ord-ctl button.mcp-trk-ord-jump { font-size: @Fs(10); font-weight: @Fw(700); color: @textPrimary; font-family: inherit; }
     .mcp-trk-pill {
         height: 18px; padding: 0 6px; border-radius: 3px;
         border: 1px solid @borderDef; background: @surfDark; color: @textSecondary;
-        font-family: inherit; font-size: 10px; font-weight: 700; cursor: pointer;
+        font-family: inherit; font-size: @Fs(10); font-weight: @Fw(700); cursor: pointer;
     }
     .mcp-trk-pill:hover { border-color: @primary; color: @textPrimary; }
     .mcp-trk-pill.on { border-color: @accent; color: @accent; background: @surfTint; }
@@ -861,7 +864,7 @@
     .mcp-nfo-box {
         margin: 0; padding: 8px 10px; max-height: calc(100vh - 96px); overflow: auto;
         background: @bgDeep; border: 1px solid @borderDef; border-radius: 4px;
-        font-family: "Cascadia Mono", Consolas, monospace; font-size: 10.5px; line-height: 1.25;
+        font-family: "Cascadia Mono", Consolas, monospace; font-size: @Fs(10.5); line-height: 1.25;
         color: @textPrimary; white-space: pre;
     }
     .mcp-lrc-box {
@@ -872,36 +875,36 @@
     .mcp-lrc-row {
         display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
         border: none; border-radius: 4px; background: transparent; color: @textSecondary;
-        padding: 4px 8px; font-size: 11.5px; cursor: pointer;
+        padding: 4px 8px; font-size: @Fs(11.5); cursor: pointer;
     }
     .mcp-lrc-row:hover { background: @surfNormal; color: @textPrimary; }
-    .mcp-lrc-row.cur { background: @surfTint; color: @primaryLight; font-weight: 700; }
-    .mcp-lrc-ts { font-family: Consolas, monospace; font-size: 10px; color: @accent; min-width: 38px; }
+    .mcp-lrc-row.cur { background: @surfTint; color: @primaryLight; font-weight: @Fw(700); }
+    .mcp-lrc-ts { font-family: Consolas, monospace; font-size: @Fs(10); color: @accent; min-width: 38px; }
     .mcp-trk-vus { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 5px; }
     .mcp-ch-vu { display: flex; align-items: center; gap: 4px; }
-    .mcp-ch-lbl { font-size: 9.5px; color: @textMuted; width: 18px; }
+    .mcp-ch-lbl { font-size: @Fs(9.5); color: @textMuted; width: 18px; }
     .mcp-ch-bar { flex: 1; height: 5px; background: @surfNormal; border-radius: 2px; overflow: hidden; }
     .mcp-ch-fill { height: 100%; background: @primary; transition: width 0.06s linear; }
     .mcp-trk-matrix { flex: 1; min-height: 0; overflow: auto; border: 1px solid @borderDef; border-radius: 4px; background: @surfDark; padding: 4px; }
-    .mcp-trk-row { display: flex; gap: 5px; padding: 1px 4px; white-space: nowrap; color: @textMuted; font-size: 10.5px; }
-    .mcp-trk-row.cur { background: @surfTint; color: @textPrimary; font-weight: 700; border-radius: 2px; }
+    .mcp-trk-row { display: flex; gap: 5px; padding: 1px 4px; white-space: nowrap; color: @textMuted; font-size: @Fs(10.5); }
+    .mcp-trk-row.cur { background: @surfTint; color: @textPrimary; font-weight: @Fw(700); border-radius: 2px; }
     .mcp-rnum { color: @accent; width: 18px; flex-shrink: 0; }
     .mcp-rcell { min-width: 82px; display: inline-flex; gap: 3px; }
-    .mcp-tn { color: @primaryLight; font-weight: 700; }
+    .mcp-tn { color: @primaryLight; font-weight: @Fw(700); }
     .mcp-ti { color: @accent; }
     .mcp-te { color: @successSoft; }
     .mcp-td { color: @textMuted; opacity: 0.55; }
     .mcp-trk-notes {
         margin: 0; padding: 6px 8px; max-height: 76px; overflow-y: auto;
         background: @surfDark; border: 1px solid @borderDef; border-radius: 4px;
-        color: @textSecondary; font-size: 10.5px; white-space: pre-wrap;
+        color: @textSecondary; font-size: @Fs(10.5); white-space: pre-wrap;
     }
 
     /* ==================== 10-BAND EQ (Custom Studio Faders) ==================== */
     .mcp-eq { flex: 1; min-height: 0; padding: 6px 9px; display: flex; flex-direction: column; gap: 4px; }
     .mcp-eq-top { display: flex; align-items: center; gap: 3px; flex-wrap: wrap; }
-    .mcp-eq-top .mcp-btn { height: 22px; padding: 0 7px; font-size: 10px; }
-    .mcp-eq-top .mcp-vmode { height: 20px; padding: 0 5px; font-size: 9.5px; }
+    .mcp-eq-top .mcp-btn { height: 22px; padding: 0 7px; font-size: @Fs(10); }
+    .mcp-eq-top .mcp-vmode { height: 20px; padding: 0 5px; font-size: @Fs(9.5); }
     .mcp-eq-curve {
         height: 24px; flex-shrink: 0; border-radius: 4px;
         background: @surfDark; border: 1px solid @borderDef; overflow: hidden;
@@ -915,8 +918,8 @@
     .mcp-eq-dot { fill: @accent; }
     .mcp-eq-bands { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; align-items: center; }
     .mcp-eq-col { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 1px; }
-    .mcp-eq-db { font-size: 9.5px; color: @primaryLight; font-variant-numeric: tabular-nums; line-height: 1.1; }
-    .mcp-eq-hz { font-size: 9.5px; color: @textMuted; line-height: 1.1; }
+    .mcp-eq-db { font-size: @Fs(9.5); color: @primaryLight; font-variant-numeric: tabular-nums; line-height: 1.1; }
+    .mcp-eq-hz { font-size: @Fs(9.5); color: @textMuted; line-height: 1.1; }
     .mcp-eq-slider {
         -webkit-appearance: none;
         appearance: none;
@@ -945,35 +948,35 @@
     }
     .mcp-eq-ctl { flex: 1; display: flex; align-items: center; gap: 5px; min-width: 0; }
     .mcp-eq-width { display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; }
-    .mcp-eq-ctl-lbl { font-size: 9.5px; font-weight: 700; text-transform: uppercase; color: @textMuted; white-space: nowrap; }
+    .mcp-eq-ctl-lbl { font-size: @Fs(9.5); font-weight: @Fw(700); text-transform: uppercase; color: @textMuted; white-space: nowrap; }
     .mcp-eq-mini { flex: 1; min-width: 44px; max-width: 84px; }
-    .mcp-eq-ctl-val { font-size: 10px; font-variant-numeric: tabular-nums; color: @primaryLight; min-width: 30px; text-align: right; }
+    .mcp-eq-ctl-val { font-size: @Fs(10); font-variant-numeric: tabular-nums; color: @primaryLight; min-width: 30px; text-align: right; }
 
     /* ==================== INDEPENDENT SETTINGS WINDOW ==================== */
     .mcp-settings { padding: 8px 12px; display: flex; flex-direction: column; gap: 8px; }
     .mcp-set-sec { display: flex; flex-direction: column; gap: 5px; padding-bottom: 7px; border-bottom: 1px solid @borderDef; }
     .mcp-set-sec:last-child { border-bottom: none; padding-bottom: 0; }
-    .mcp-set-title { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: @textMuted; }
+    .mcp-set-title { font-size: @Fs(10); font-weight: @Fw(700); text-transform: uppercase; letter-spacing: 0.5px; color: @textMuted; }
     .mcp-set-row { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
     .mcp-select {
         flex: 1; min-width: 180px; height: 24px; padding: 0 7px;
         border-radius: 4px; border: 1px solid @borderDef;
-        background: @bgDeep; color: @textPrimary; font-size: 11px; outline: none;
+        background: @bgDeep; color: @textPrimary; font-size: @Fs(11); outline: none;
     }
     .mcp-select:focus { border-color: @primary; }
-    .mcp-set-lbl { font-size: 11.5px; color: @textSecondary; }
+    .mcp-set-lbl { font-size: @Fs(11.5); color: @textSecondary; }
     .mcp-theme-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
     .mcp-theme-card {
         height: 30px; padding: 0 9px;
         display: flex; align-items: center; gap: 8px;
         border-radius: 5px; border: 1px solid @borderDef;
         background: @surfDark; color: @textSecondary;
-        font-size: 11.5px; font-weight: 500; cursor: pointer;
+        font-size: @Fs(11.5); font-weight: @Fw(500); cursor: pointer;
     }
     .mcp-theme-card:hover { background: @surfNormal; color: @textPrimary; }
-    .mcp-theme-card.active { border-color: @primary; background: @surfTint; color: @textPrimary; font-weight: 600; }
+    .mcp-theme-card.active { border-color: @primary; background: @surfTint; color: @textPrimary; font-weight: @Fw(600); }
     .mcp-swatch { width: 11px; height: 11px; border-radius: 3px; flex-shrink: 0; }
-    .mcp-chk { display: flex; align-items: center; gap: 7px; font-size: 11.5px; color: @textPrimary; cursor: pointer; }
+    .mcp-chk { display: flex; align-items: center; gap: 7px; font-size: @Fs(11.5); color: @textPrimary; cursor: pointer; }
     .mcp-chk input { accent-color: @primary; cursor: pointer; }
 
     /* ==================== SMART STUDIO CONTEXT MENU (CorePopup) ==================== */
@@ -993,7 +996,7 @@
     }
     .mcp-ctx-hdr {
         padding: 4px 8px 5px 8px;
-        font-size: 10px; font-weight: 700;
+        font-size: @Fs(10); font-weight: @Fw(700);
         color: @textMuted;
         white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
         border-bottom: 1px solid @borderDef;
@@ -1001,7 +1004,7 @@
     }
     .mcp-ctx-section {
         padding: 4px 8px 2px 8px;
-        font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;
+        font-size: @Fs(9.5); font-weight: @Fw(700); text-transform: uppercase; letter-spacing: 0.5px;
         color: @textMuted;
     }
     .mcp-ctx-sep { height: 1px; background: @borderDef; margin: 3px 4px; }
@@ -1013,7 +1016,7 @@
         border-radius: 4px;
         background: transparent;
         color: @textPrimary;
-        font-size: 11.5px;
+        font-size: @Fs(11.5);
         text-align: left;
         cursor: pointer;
         display: flex;
@@ -1022,19 +1025,19 @@
         gap: 10px;
     }
     .mcp-ctx-item:hover:not(:disabled) { background: @surfTint; color: @primaryLight; }
-    .mcp-ctx-item.checked::before { content: "✓"; color: @primaryLight; font-weight: 700; margin-right: 4px; }
+    .mcp-ctx-item.checked::before { content: "✓"; color: @primaryLight; font-weight: @Fw(700); margin-right: 4px; }
     .mcp-ctx-item.danger { color: @errorLabel; }
     .mcp-ctx-item.danger:hover:not(:disabled) { background: @error; color: @textOnFill; }
     .mcp-ctx-item:disabled { opacity: 0.35; cursor: default; }
     .mcp-ctx-label { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .mcp-ctx-key { font-size: 10px; color: @textMuted; flex-shrink: 0; }
+    .mcp-ctx-key { font-size: @Fs(10); color: @textMuted; flex-shrink: 0; }
 
     /* ==================== OVERLAY DIALOGS & TOAST ==================== */
     .mcp-toast {
         position: fixed; right: 10px; bottom: 10px;
         padding: 5px 11px; border-radius: 4px;
         background: @surfDark; border: 1px solid @primary; color: @textPrimary;
-        font-size: 11px; font-weight: 600; z-index: 9600; pointer-events: none;
+        font-size: @Fs(11); font-weight: @Fw(600); z-index: 9600; pointer-events: none;
     }
     .mcp-overlay {
         position: fixed; inset: 0; z-index: 9700;
@@ -1047,9 +1050,45 @@
         background: @surfDark; border: 1px solid @borderTop;
         display: flex; flex-direction: column; gap: 9px;
     }
-    .mcp-dialog h3 { margin: 0; font-size: 13.5px; }
-    .mcp-dialog-sub { font-size: 12px; font-weight: 600; color: @primaryLight; }
-    .mcp-dialog p { margin: 0; font-size: 11.5px; color: @textSecondary; }
-    .mcp-path-code { display: block; padding: 6px 8px; border-radius: 4px; background: @bgDeep; color: @textSecondary; font-size: 10.5px; word-break: break-all; }
+    .mcp-dialog h3 { margin: 0; font-size: @Fs(13.5); }
+    .mcp-dialog-sub { font-size: @Fs(12); font-weight: @Fw(600); color: @primaryLight; }
+    .mcp-dialog p { margin: 0; font-size: @Fs(11.5); color: @textSecondary; }
+    .mcp-path-code { display: block; padding: 6px 8px; border-radius: 4px; background: @bgDeep; color: @textSecondary; font-size: @Fs(10.5); word-break: break-all; }
     .mcp-dialog-acts { display: flex; justify-content: flex-end; gap: 6px; }
+
+    /* ==================== TYPOGRAPHY SETTINGS TAB ==================== */
+    .mcp-font-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .mcp-font-preview {
+        padding: 7px 10px; border-radius: 5px;
+        background: @bgDeep; border: 1px solid @borderDef;
+        color: @textPrimary; font-size: @Fs(12.5); font-weight: @Fw(500);
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .mcp-font-picker-sec { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+    .mcp-font-search { height: 24px !important; font-size: @Fs(11) !important; }
+    .mcp-font-list {
+        max-height: 265px; overflow-y: auto;
+        display: flex; flex-direction: column; gap: 5px;
+        padding-right: 3px;
+    }
+    .mcp-font-group {
+        font-size: @Fs(10); font-weight: @Fw(700); letter-spacing: 0.4px;
+        text-transform: uppercase; color: @primaryLight;
+        padding: 2px 2px 0;
+    }
+    .mcp-font-group.sep {
+        margin-top: 4px; padding-top: 6px;
+        border-top: 1px solid @borderDef;
+        color: @textMuted;
+    }
+    .mcp-font-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+    .mcp-font-item {
+        height: 26px; padding: 0 8px; border-radius: 4px;
+        border: 1px solid @borderDef; background: @surfSubtle; color: @textPrimary;
+        font-size: @Fs(12); font-weight: @Fw(500); text-align: left; cursor: pointer;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .mcp-font-item.featured { border-color: @borderTop; background: @surfNormal; }
+    .mcp-font-item:hover { border-color: @primaryLight; background: @surfTint; }
+    .mcp-font-item.active { border-color: @primary; background: @surfTint; color: @primaryLight; font-weight: @Fw(700); }
 </style>

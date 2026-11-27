@@ -924,5 +924,80 @@ public partial class Home
         if (e.Button == 1)
             ToggleAlwaysOnTop();
     }
+
+    string FontSearchQuery = string.Empty;
+
+    List<string> GetFilteredFeaturedFonts()
+    {
+        string q = FontSearchQuery.Trim();
+        return string.IsNullOrEmpty(q)
+            ? [.. SystemFontService.FeaturedFonts]
+            : SystemFontService.FeaturedFonts.Where(f => f.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
+    }
+
+    List<string> GetFilteredSystemFonts()
+    {
+        string q = FontSearchQuery.Trim();
+        var all = SystemFontService.GetOtherSystemFonts();
+        return string.IsNullOrEmpty(q)
+            ? [.. all]
+            : all.Where(f => f.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
+    }
+
+    void SelectUiFontFamily(string family)
+    {
+        if (string.IsNullOrWhiteSpace(family)) return;
+        AppSettings.UiFontFamily.Value = family.Trim();
+        ApplicationServices.SaveSettings();
+        Events.MainEvents.Trigger("OnThemeChanged");
+        ShowToast($"{Strings.FontFamilyLabel}: {AppSettings.UiFontFamily.Value}");
+    }
+
+    void OnUiFontSizeInput(ChangeEventArgs e)
+    {
+        if (float.TryParse(e.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out float sz))
+        {
+            AppSettings.UiFontSizePx.Value = MathF.Round(Math.Clamp(sz, AppStyles.MinFontSizePx, AppStyles.MaxFontSizePx) * 2f) / 2f;
+            ApplicationServices.SaveSettings();
+            Events.MainEvents.Trigger("OnThemeChanged");
+        }
+    }
+
+    void ResetUiFontSize()
+    {
+        AppSettings.UiFontSizePx.Value = AppStyles.DefaultFontSizePx;
+        ApplicationServices.SaveSettings();
+        Events.MainEvents.Trigger("OnThemeChanged");
+        ShowToast($"{Strings.FontSizeLabel}: {AppStyles.DefaultFontSizePx:0} px");
+    }
+
+    void OnUiFontWeightInput(ChangeEventArgs e)
+    {
+        if (float.TryParse(e.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out float offset))
+        {
+            AppSettings.UiFontWeightOffset.Value = Math.Clamp(offset, AppStyles.MinFontWeightOffset, AppStyles.MaxFontWeightOffset);
+            ApplicationServices.SaveSettings();
+            Events.MainEvents.Trigger("OnThemeChanged");
+        }
+    }
+
+    void ResetUiFontWeight()
+    {
+        AppSettings.UiFontWeightOffset.Value = 0f;
+        ApplicationServices.SaveSettings();
+        Events.MainEvents.Trigger("OnThemeChanged");
+        ShowToast($"{Strings.FontWeightOffsetLabel}: 0");
+    }
+
+    void ResetAllTypography()
+    {
+        AppSettings.UiFontFamily.Value = "Segoe UI";
+        AppSettings.UiFontSizePx.Value = AppStyles.DefaultFontSizePx;
+        AppSettings.UiFontWeightOffset.Value = 0f;
+        FontSearchQuery = string.Empty;
+        ApplicationServices.SaveSettings();
+        Events.MainEvents.Trigger("OnThemeChanged");
+        ShowToast($"{Strings.FontFamilyLabel}: Segoe UI (12 px)");
+    }
     #endregion
 }

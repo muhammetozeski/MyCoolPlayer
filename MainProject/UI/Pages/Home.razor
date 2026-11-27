@@ -1814,6 +1814,7 @@
         <div class="mcp-settings-shell">
             <div class="mcp-set-tabs">
                 <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"mcp-set-tab {(ActiveSettingsTab == 0 ? "on" : "")}")" OnClick="@(() => ActiveSettingsTab = 0)">@Strings.TabAppearanceSpeed</CoreButton>
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"mcp-set-tab {(ActiveSettingsTab == 3 ? "on" : "")}")" OnClick="@(() => ActiveSettingsTab = 3)">@Strings.TabTypography</CoreButton>
                 <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"mcp-set-tab {(ActiveSettingsTab == 1 ? "on" : "")}")" OnClick="@(() => ActiveSettingsTab = 1)">@Strings.TabAudioMidiGuid</CoreButton>
                 <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"mcp-set-tab {(ActiveSettingsTab == 2 ? "on" : "")}")" OnClick="@(() => ActiveSettingsTab = 2)">@Strings.TabWindowsProfiles</CoreButton>
             </div>
@@ -2030,6 +2031,103 @@
                             <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"mcp-btn {(IsShellIntegrated ? "primary" : "")}")" OnClick="ToggleWindowsShellIntegration">
                                 @AppIcons.FolderOpen(13)<span>@(IsShellIntegrated ? Strings.ShellIntegrateOff : Strings.ShellIntegrateOn)</span>
                             </CoreButton>
+                        </div>
+                    </div>
+                }
+                else if (ActiveSettingsTab == 3)
+                {
+                    @{
+                        var featuredFonts = GetFilteredFeaturedFonts();
+                        var systemFonts = GetFilteredSystemFonts();
+                        string activeFont = AppSettings.UiFontFamily.Value;
+                        float curSize = Math.Clamp(AppSettings.UiFontSizePx.Value, AppStyles.MinFontSizePx, AppStyles.MaxFontSizePx);
+                        float curWeightOff = Math.Clamp(AppSettings.UiFontWeightOffset.Value, AppStyles.MinFontWeightOffset, AppStyles.MaxFontWeightOffset);
+                    }
+
+                    <div class="mcp-set-sec">
+                        <div class="mcp-font-head">
+                            <span class="mcp-set-title">@Strings.FontFamilyLabel: @activeFont</span>
+                            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-vmode" OnClick="ResetAllTypography">@Strings.ResetTypography</CoreButton>
+                        </div>
+                        <div class="mcp-font-preview">
+                            MyCoolPlayer · 01-Neon-Passage.xm — 03:42 · ★5
+                        </div>
+                    </div>
+
+                    <div class="mcp-set-sec">
+                        <div class="mcp-set-row">
+                            <span class="mcp-set-lbl">@Strings.FontSizeLabel (@($"{curSize:0.#} px"))</span>
+                            <CoreSlider Min="@AppStyles.MinFontSizePx.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                        Max="@AppStyles.MaxFontSizePx.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                        Step="0.5"
+                                        Value="@curSize.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                        OnInput="OnUiFontSizeInput"
+                                        OnDoubleClick="ResetUiFontSize"
+                                        title="Çift Tık: 12 px varsayılana sıfırla"
+                                        CustomClass="mcp-slider mcp-seek-slider" />
+                        </div>
+                        <div class="mcp-set-row">
+                            <span class="mcp-set-lbl">@Strings.FontWeightOffsetLabel (@($"{curWeightOff:+0;-0;0}"))</span>
+                            <CoreSlider Min="@AppStyles.MinFontWeightOffset.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                        Max="@AppStyles.MaxFontWeightOffset.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                        Step="25"
+                                        Value="@curWeightOff.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                        OnInput="OnUiFontWeightInput"
+                                        OnDoubleClick="ResetUiFontWeight"
+                                        title="Mevcut kalınlığa +/- ekler (200–850 sınır) · Çift Tık: 0"
+                                        CustomClass="mcp-slider mcp-seek-slider" />
+                        </div>
+                    </div>
+
+                    <div class="mcp-set-sec mcp-font-picker-sec">
+                        <div class="mcp-inline-bar">
+                            <CoreInput IsGrouped="false"
+                                       Placeholder="@Strings.FontSearchPlaceholder"
+                                       Value="@FontSearchQuery"
+                                       ValueChanged="@(v => FontSearchQuery = v ?? string.Empty)"
+                                       CustomClass="mcp-raw-input mcp-font-search" />
+                            @if (!string.IsNullOrEmpty(FontSearchQuery))
+                            {
+                                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-search-clr" title="Temizle" OnClick="@(() => FontSearchQuery = string.Empty)">×</CoreButton>
+                            }
+                        </div>
+
+                        <div class="mcp-font-list mcp-scroll">
+                            @if (featuredFonts.Count > 0)
+                            {
+                                <div class="mcp-font-group">@Strings.FeaturedFontsLabel</div>
+                                <div class="mcp-font-grid">
+                                    @foreach (string fn in featuredFonts)
+                                    {
+                                        string captured = fn;
+                                        bool isSel = string.Equals(activeFont, captured, StringComparison.OrdinalIgnoreCase);
+                                        <button type="button"
+                                                class="mcp-font-item featured @(isSel ? "active" : "")"
+                                                style="font-family:@AppStyles.BuildUiFontFamily(captured);"
+                                                @onclick="@(() => SelectUiFontFamily(captured))">
+                                            @captured
+                                        </button>
+                                    }
+                                </div>
+                            }
+
+                            @if (systemFonts.Count > 0)
+                            {
+                                <div class="mcp-font-group sep">@Strings.SystemFontsLabel (@systemFonts.Count)</div>
+                                <div class="mcp-font-grid">
+                                    @foreach (string fn in systemFonts)
+                                    {
+                                        string captured = fn;
+                                        bool isSel = string.Equals(activeFont, captured, StringComparison.OrdinalIgnoreCase);
+                                        <button type="button"
+                                                class="mcp-font-item @(isSel ? "active" : "")"
+                                                style="font-family:@AppStyles.BuildUiFontFamily(captured);"
+                                                @onclick="@(() => SelectUiFontFamily(captured))">
+                                            @captured
+                                        </button>
+                                    }
+                                </div>
+                            }
                         </div>
                     </div>
                 }
