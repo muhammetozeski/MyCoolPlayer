@@ -590,6 +590,8 @@ public static class PlaylistService
             "artist" => [.. playlist.Tracks.OrderBy(t => t.Artist ?? string.Empty, StringComparer.CurrentCultureIgnoreCase).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
             "format" => [.. playlist.Tracks.OrderBy(t => t.FormatBadge, StringComparer.OrdinalIgnoreCase).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
             "format-desc" => [.. playlist.Tracks.OrderByDescending(t => t.FormatBadge, StringComparer.OrdinalIgnoreCase).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
+            "category" => [.. playlist.Tracks.OrderBy(t => t.Category).ThenBy(t => t.FormatBadge, StringComparer.OrdinalIgnoreCase).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
+            "category-desc" => [.. playlist.Tracks.OrderByDescending(t => t.Category).ThenBy(t => t.FormatBadge, StringComparer.OrdinalIgnoreCase).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
             "folder" => [.. playlist.Tracks.OrderBy(t => t.FolderName, StringComparer.CurrentCultureIgnoreCase).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
             "folder-desc" => [.. playlist.Tracks.OrderByDescending(t => t.FolderName, StringComparer.CurrentCultureIgnoreCase).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
             "plays" => [.. playlist.Tracks.OrderByDescending(t => t.PlayCount).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
@@ -722,6 +724,8 @@ public static class PlaylistService
             "long" => ("Uzun Parçalar (4+ dk)", allUnique.Where(t => t.DurationSeconds >= 240 && !t.IsMissing).OrderByDescending(t => t.DurationSeconds).ToList()),
             "short" => ("Kısa Parçalar (< 2 dk)", allUnique.Where(t => t.DurationSeconds > 0 && t.DurationSeconds < 120 && !t.IsMissing).OrderBy(t => t.DurationSeconds).ToList()),
             "lossless" => ("Kayıpsız Arşiv (FLAC/WAV)", allUnique.Where(t => t.Category == AudioFormatCategory.Lossless && !t.IsMissing).OrderBy(t => t.DisplayTitle).ToList()),
+            "recent-files" => ("En Yeni Dosyalar (Son 30)", allUnique.Where(t => !t.IsMissing && GetTrackLastWriteTicks(t) > 0).OrderByDescending(GetTrackLastWriteTicks).Take(30).ToList()),
+            "no-artist" => ("Sanatçısız Parçalar", allUnique.Where(t => string.IsNullOrWhiteSpace(t.Artist) && !t.IsMissing).OrderBy(t => t.DisplayTitle).ToList()),
             _ => ("Akıllı Seçki", [])
         };
 

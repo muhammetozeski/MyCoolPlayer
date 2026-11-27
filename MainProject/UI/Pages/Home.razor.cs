@@ -606,6 +606,8 @@ public partial class Home
             ContextMenuItem.Cmd("Hiç Dinlenmemişler", () => CreateSmartPlaylistFromMenu("unplayed")),
             ContextMenuItem.Cmd("Kısa Parçalar (< 2 dk)", () => CreateSmartPlaylistFromMenu("short")),
             ContextMenuItem.Cmd("Kayıpsız Arşiv (FLAC/WAV)", () => CreateSmartPlaylistFromMenu("lossless")),
+            ContextMenuItem.Cmd("En Yeni Dosyalar (Son 30)", () => CreateSmartPlaylistFromMenu("recent-files")),
+            ContextMenuItem.Cmd("Sanatçısız Parçalar", () => CreateSmartPlaylistFromMenu("no-artist")),
             ContextMenuItem.Sep(),
             ContextMenuItem.Section("Playlistleri Sırala"),
             ContextMenuItem.Cmd("Kısayol [1–9] Üstte", () => { PlaylistService.SortPlaylists("hotkey"); ShowToast("Playlistler kısayol sırasına dizildi"); }),
@@ -979,6 +981,8 @@ public partial class Home
         items.Add(ContextMenuItem.Cmd("Uzun Parçalar (4+ dk)", () => CreateSmartPlaylistFromMenu("long")));
         items.Add(ContextMenuItem.Cmd("Kısa Parçalar (< 2 dk)", () => CreateSmartPlaylistFromMenu("short")));
         items.Add(ContextMenuItem.Cmd("Kayıpsız Arşiv (FLAC/WAV)", () => CreateSmartPlaylistFromMenu("lossless")));
+        items.Add(ContextMenuItem.Cmd("En Yeni Dosyalar (Son 30)", () => CreateSmartPlaylistFromMenu("recent-files")));
+        items.Add(ContextMenuItem.Cmd("Sanatçısız Parçalar", () => CreateSmartPlaylistFromMenu("no-artist")));
         if (pl.Tracks.Select(t => t.Category).Distinct().Count() >= 2)
         {
             items.Add(ContextMenuItem.Cmd("Kategorilere Göre Alt-Listelere Böl", () =>
@@ -1587,6 +1591,11 @@ public partial class Home
             new("KOMUT", "Uzun Parçalar (4+ dk)", "4 dakika ve üzeri uzun parçaları topla", () => { CreateSmartPlaylistFromMenu("long"); return Task.CompletedTask; }),
             new("KOMUT", "Kısa Parçalar (< 2 dk)", "2 dakikadan kısa hızlı parçaları topla", () => { CreateSmartPlaylistFromMenu("short"); return Task.CompletedTask; }),
             new("KOMUT", "Kayıpsız Arşiv (FLAC/WAV)", "Tüm FLAC/WAV/WV/APE kayıpsız parçaları topla", () => { CreateSmartPlaylistFromMenu("lossless"); return Task.CompletedTask; }),
+            new("KOMUT", "En Yeni Dosyalar (Son 30)", "Diskteki en yeni 30 müzik dosyasını topla", () => { CreateSmartPlaylistFromMenu("recent-files"); return Task.CompletedTask; }),
+            new("KOMUT", "Sanatçısız Parçalar", "Sanatçı etiketi boş olan parçaları düzenleme listesinde topla", () => { CreateSmartPlaylistFromMenu("no-artist"); return Task.CompletedTask; }),
+            new("KOMUT", "EQ Ayarını Panoya Kopyala", "10-band EQ, Preamp, Denge ve Genişliği MCP-EQ olarak kopyala", () => { CopyEqToClipboard(); return Task.CompletedTask; }),
+            new("KOMUT", "Panodan EQ Yapıştır", "Panodaki MCP-EQ:... ayarını canlı uygula", PasteEqFromClipboardAsync),
+            new("KOMUT", "EQ Otomatik Headroom (Clipping Önle)", "En yüksek EQ bandına göre Preamp'ı otomatik dengele", () => { ApplyEqAutoHeadroom(); return Task.CompletedTask; }),
             new("KOMUT", "MIDI SoundFont Klasörünü Aç (.sf2)", "Özel .sf2 SoundFont eklemek için klasörü Explorer'da aç", () => { OpenSoundFontsFolder(); return Task.CompletedTask; }),
             new("KOMUT", "Playlistleri Kısayol [1–9] Sırasına Diz", "1–9 kısayol atanmış listeleri en üste al", () => { PlaylistService.SortPlaylists("hotkey"); ShowToast("Playlistler kısayol sırasına dizildi"); return Task.CompletedTask; }),
             new("KOMUT", "Playlistleri A–Z Sırala", "Tüm playlistleri alfabetik sırala", () => { PlaylistService.SortPlaylists("name-asc"); ShowToast("Playlistler A–Z sıralandı"); return Task.CompletedTask; }),
@@ -1786,6 +1795,7 @@ public partial class Home
             ContextMenuItem.Cmd("Otomatik Headroom (Clipping Önle)", ApplyEqAutoHeadroom),
             ContextMenuItem.Cmd("Eğriyi Yumuşat (×0.5)", () => ScaleEqCurve(0.5f)),
             ContextMenuItem.Cmd("Eğriyi Güçlendir (×1.25)", () => ScaleEqCurve(1.25f)),
+            ContextMenuItem.Cmd("Eğriyi Tersine Çevir (±)", InvertEqCurve),
             ContextMenuItem.Cmd("EQ Ayarını Panoya Kopyala", CopyEqToClipboard),
             ContextMenuItem.CmdAsync("Panodan EQ Yapıştır", PasteEqFromClipboardAsync),
             ContextMenuItem.Cmd("Tüm EQ Ayarlarını Sıfırla (Flat / 0 dB / C)", ResetAllEqSettings),
@@ -1835,6 +1845,13 @@ public partial class Home
     {
         AudioEngine.Equalizer.ScaleAllGains(factor);
         ShowToast(factor < 1f ? $"EQ eğrisi yumuşatıldı (×{factor:0.##})" : $"EQ eğrisi güçlendirildi (×{factor:0.##})");
+        StateHasChanged();
+    }
+
+    void InvertEqCurve()
+    {
+        AudioEngine.Equalizer.InvertCurve();
+        ShowToast("EQ eğrisi tersine çevrildi (±)");
         StateHasChanged();
     }
 
@@ -3697,6 +3714,7 @@ public partial class Home
             "title" => ActiveTrackSortKey == "title-asc" ? "title-desc" : "title-asc",
             "folder" => ActiveTrackSortKey == "folder" ? "folder-desc" : "folder",
             "format" => ActiveTrackSortKey == "format" ? "format-desc" : "format",
+            "category" => ActiveTrackSortKey == "category" ? "category-desc" : "category",
             "duration" => ActiveTrackSortKey == "duration" ? "duration-asc" : "duration",
             "size" => ActiveTrackSortKey == "size-desc" ? "size-asc" : "size-desc",
             "date" => ActiveTrackSortKey == "date-desc" ? "date-asc" : "date-desc",
@@ -3720,6 +3738,7 @@ public partial class Home
             ContextMenuItem.Cmd("Dosya Boyutu (Büyük / Küçük)", () => SortActiveByColumn("size"), isChecked: ActiveTrackSortKey is "size-desc" or "size-asc"),
             ContextMenuItem.Cmd("Dosya Tarihi (En Yeni / En Eski)", () => SortActiveByColumn("date"), isChecked: ActiveTrackSortKey is "date-desc" or "date-asc"),
             ContextMenuItem.Cmd("Format / Tür", () => SortActiveByColumn("format"), isChecked: ActiveTrackSortKey is "format" or "format-desc"),
+            ContextMenuItem.Cmd("Kategoriye Göre Grupla", () => SortActiveByColumn("category"), isChecked: ActiveTrackSortKey is "category" or "category-desc"),
             ContextMenuItem.Cmd("★ Puan", () => SortActiveByColumn("rating"), isChecked: ActiveTrackSortKey is "rating" or "rating-asc"),
             ContextMenuItem.Cmd("▶ Çalma Sayısı", () => SortActiveByColumn("plays"), isChecked: ActiveTrackSortKey is "plays" or "plays-asc"),
             ContextMenuItem.Sep(),

@@ -113,6 +113,19 @@ public sealed class EqualizerDsp
         SaveToSettings();
     }
 
+    /// <summary>Inverts all 10 EQ band gains (+dB ↔ -dB) for quick corrective/reference comparison.</summary>
+    public void InvertCurve()
+    {
+        for (int i = 0; i < 10; i++)
+        {
+            float inv = Math.Clamp(-_gainsDb[i], -12f, 12f);
+            _gainsDb[i] = inv;
+            UpdateBand(i, inv);
+        }
+        ActivePreset = "Custom";
+        SaveToSettings();
+    }
+
     /// <summary>Sets PreampDb negatively to compensate the highest positive EQ band and prevent digital clipping.</summary>
     public float ApplyAutoHeadroom()
     {

@@ -1358,7 +1358,9 @@
                     <button type="button" class="mcp-col-btn right @(ActiveTrackSortKey is "duration" or "duration-asc" or "size-desc" or "size-asc" ? "on" : "")"
                             title="Sol Tık: Süre (↓/↑) · Shift+Tık: Dosya Boyutu (↓/↑)"
                             @onclick="@(e => SortActiveByColumn(e.ShiftKey ? "size" : "duration"))">@(ActiveTrackSortKey == "size-desc" ? "Boyut ▾" : ActiveTrackSortKey == "size-asc" ? "Boyut ▴" : ActiveTrackSortKey == "duration" ? "Süre ▾" : ActiveTrackSortKey == "duration-asc" ? "Süre ▴" : "Süre")</button>
-                    <button type="button" class="mcp-col-btn center @(ActiveTrackSortKey is "format" or "format-desc" ? "on" : "")" @onclick="@(() => SortActiveByColumn("format"))">Tür @(ActiveTrackSortKey == "format" ? "▴" : ActiveTrackSortKey == "format-desc" ? "▾" : "")</button>
+                    <button type="button" class="mcp-col-btn center @(ActiveTrackSortKey is "format" or "format-desc" or "category" or "category-desc" ? "on" : "")"
+                            title="Sol Tık: Format / Uzantı · Shift+Tık: Kategoriye Göre Grupla"
+                            @onclick="@(e => SortActiveByColumn(e.ShiftKey ? "category" : "format"))">@(ActiveTrackSortKey == "category" ? "Kat ▴" : ActiveTrackSortKey == "category-desc" ? "Kat ▾" : ActiveTrackSortKey == "format" ? "Tür ▴" : ActiveTrackSortKey == "format-desc" ? "Tür ▾" : "Tür")</button>
                     <button type="button" class="mcp-col-btn right @(ActiveTrackSortKey is "rating" or "rating-asc" or "plays" or "plays-asc" ? "on" : "")"
                             title="Sol Tık: ★ Puan (↓/↑) · Sağ Tık / Shift+Tık: Çalma Sayısı (↓/↑)"
                             @onclick="@(e => SortActiveByColumn(e.ShiftKey ? "plays" : "rating"))"
