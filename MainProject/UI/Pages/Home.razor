@@ -1755,7 +1755,10 @@
                            class="mcp-slider mcp-eq-mini" />
                     <button type="button" class="mcp-eq-ctl-val clickable" title="Tıkla: Merkez (C) sıfırla · Tekerlek: ±5%" @onclick="ResetStereoBalance">@FormatStereoBalance(AudioEngine.Equalizer.Balance)</button>
                 </div>
-                <div class="mcp-eq-width">
+                <div class="mcp-eq-width"
+                     title="Stereo Genişlik / Amiga Crossfeed · Fare Tekerleği: Önceki/Sonraki"
+                     @onwheel="OnStereoWidthWheel"
+                     @onwheel:preventDefault="true">
                     @foreach (var sw in StereoWidthPresets)
                     {
                         float wVal = sw.Width;

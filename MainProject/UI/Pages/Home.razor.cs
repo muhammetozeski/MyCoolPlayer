@@ -667,6 +667,7 @@ public partial class Home
             ContextMenuItem.Sep(),
             ContextMenuItem.CmdAsync("Tüm Playlistleri GUID ile Onar", RepairAllPlaylistsAsync),
             ContextMenuItem.Cmd("Tüm Playlistlerde Yinelenenleri Temizle", DeduplicateAllPlaylists),
+            ContextMenuItem.Cmd("Tüm Playlistlerde Eksikleri Temizle", RemoveMissingAllPlaylists),
             ContextMenuItem.CmdAsync("Tüm Playlistlerde Eksikleri Raporla (.txt)...", ExportAllMissingReportAsync),
             ContextMenuItem.Cmd("Tüm Playlist Özetini Kopyala (Markdown)", CopyAllPlaylistsOverviewMarkdown, disabled: PlaylistService.Playlists.Count == 0),
             ContextMenuItem.CmdAsync("Tüm Playlistleri .m3u8 Klasörüne Aktar...", ExportAllPlaylistsM3u8Async),
@@ -1621,6 +1622,7 @@ public partial class Home
             new("KOMUT", "Pencereleri Hizala", "Tüm modülleri düzenli yerleştir", () => { ArrangeWindows(); return Task.CompletedTask; }),
             new("KOMUT", "Tüm Playlistleri GUID ile Onar", "Taşınan dosyaları ⧇ kimliğiyle bul", RepairAllPlaylistsAsync),
             new("KOMUT", "Tüm Playlistlerde Yinelenenleri Temizle", "Her playlistteki yinelenen kayıtları Ctrl+Z güvenliğiyle temizle", () => { DeduplicateAllPlaylists(); return Task.CompletedTask; }),
+            new("KOMUT", "Tüm Playlistlerde Eksikleri Temizle", "Diskte bulunamayan kırık kayıtları Ctrl+Z güvenliğiyle temizle", () => { RemoveMissingAllPlaylists(); return Task.CompletedTask; }),
             new("KOMUT", "Kütüphane & Dinleme Özeti", "Toplam parça, GUID kapsamı ve en çok dinlenenler", () => { OpenLibraryOverviewModal(); return Task.CompletedTask; }),
             new("KOMUT", "Son Çalınanlar Geçmişi (Ctrl+H)", "Oturumda dinlenen son 60 parça", () => { HistoryModalOpen = true; return Task.CompletedTask; }),
             new("KOMUT", "Sıradaki Çal Kuyruk Yöneticisi (Shift+Q)", $"Kuyruktaki {AudioEngine.UpNextQueue.Count} parçayı sırala veya listeye çevir", () => { UpNextModalOpen = true; return Task.CompletedTask; }),
@@ -3582,6 +3584,17 @@ public partial class Home
         ShowToast(delta < 0 ? $"Yukarı taşındı (#{target + 1})" : $"Aşağı taşındı (#{target + 1})");
     }
 
+    void MoveSelectedTracksToEdge(bool toTop)
+    {
+        if (ActivePlaylist is null || ActivePlaylist.Tracks.Count < 2) return;
+        var targets = PlaylistService.SelectedTracks.Count > 0
+            ? PlaylistService.SelectedTracks.ToList()
+            : (SelectedTrack is { } sel ? [sel] : []);
+        if (targets.Count == 0) return;
+        if (PlaylistService.MoveTracksToEdge(ActivePlaylist, targets, toTop))
+            ShowToast(toTop ? "En üste taşındı (Ctrl+Z)" : "En alta taşındı (Ctrl+Z)");
+    }
+
     Task OnTrackRowDblClickAsync(MouseEventArgs e, TrackItem track)
     {
         if (e.ShiftKey)
@@ -3995,6 +4008,26 @@ public partial class Home
     {
         var (lists, total) = PlaylistService.RemoveDuplicatesAllPlaylists();
         ShowToast(total > 0 ? $"{lists} listeden {total} yinelenen kaldırıldı (Ctrl+Z)" : "Hiçbir playlistte yinelenen yok");
+    }
+
+    void RemoveMissingAllPlaylists()
+    {
+        var (lists, total) = PlaylistService.RemoveMissingAllPlaylists();
+        ShowToast(total > 0 ? $"{lists} listeden {total} eksik parça temizlendi (Ctrl+Z)" : "Hiçbir playlistte eksik parça yok");
+    }
+
+    void OnStereoWidthWheel(WheelEventArgs e)
+    {
+        int curIdx = 2; // default 100%
+        float bestDiff = float.MaxValue;
+        for (int i = 0; i < StereoWidthPresets.Length; i++)
+        {
+            float d = MathF.Abs(AudioEngine.Equalizer.StereoWidth - StereoWidthPresets[i].Width);
+            if (d < bestDiff) { bestDiff = d; curIdx = i; }
+        }
+        int nextIdx = Math.Clamp(curIdx + (e.DeltaY < 0 ? 1 : -1), 0, StereoWidthPresets.Length - 1);
+        if (nextIdx != curIdx)
+            SetStereoWidth(StereoWidthPresets[nextIdx].Width);
     }
 
     async Task AddAudioFilesAsync()
@@ -4750,10 +4783,12 @@ public partial class Home
                 StepActivePlaylist(+1);
                 break;
             case "AltArrowUp":
-                MoveSelectedTrackBy(-1);
+                if (shift) MoveSelectedTracksToEdge(toTop: true);
+                else MoveSelectedTrackBy(-1);
                 break;
             case "AltArrowDown":
-                MoveSelectedTrackBy(+1);
+                if (shift) MoveSelectedTracksToEdge(toTop: false);
+                else MoveSelectedTrackBy(+1);
                 break;
             case "AltEnter":
                 if ((SelectedTrack ?? AudioEngine.CurrentTrack) is { } altInsp)
@@ -4800,7 +4835,11 @@ public partial class Home
                     else { ToggleShuffle(); ShowToast(AudioEngine.Shuffle ? "Karıştır: Açık" : "Karıştır: Kapalı"); }
                 }
                 else if (key is "t" or "T") ToggleWindow(LayoutService.PanelTracker);
-                else if (key is "x" or "X") ToggleWindow(LayoutService.PanelEq);
+                else if (key is "x" or "X")
+                {
+                    if (shift) ToggleEqBypass();
+                    else ToggleWindow(LayoutService.PanelEq);
+                }
                 else if (key is "l" or "L") { CycleRepeat(); ShowToast(AudioEngine.Repeat switch { RepeatMode.All => Strings.RepeatAll, RepeatMode.One => Strings.RepeatOne, _ => Strings.RepeatOff }); }
                 else if (key is "i" or "I")
                 {

@@ -664,6 +664,18 @@ public static class PlaylistService
         return removed;
     }
 
+    /// <summary>Removes missing tracks across ALL playlists (recording Undo snapshots for each modified list).</summary>
+    public static (int PlaylistsCleaned, int TotalRemoved) RemoveMissingAllPlaylists()
+    {
+        int lists = 0, total = 0;
+        foreach (var pl in _playlists)
+        {
+            int n = RemoveMissingTracks(pl);
+            if (n > 0) { lists++; total += n; }
+        }
+        return (lists, total);
+    }
+
     /// <summary>Parses "Artist - Title" from a single track's filename and syncs across all matching playlist entries.</summary>
     public static bool ParseSingleTrackArtistFromFilename(TrackItem track)
     {
