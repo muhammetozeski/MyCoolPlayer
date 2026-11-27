@@ -696,7 +696,7 @@
                 <div class="mcp-insp-badges">
                     @if (!string.IsNullOrWhiteSpace(tr.Note))
                     {
-                        var noteTags = ExtractHashTagsFromNote(tr.Note);
+                        var noteTags = TrackSearchService.ExtractHashTags(tr.Note);
                         @if (noteTags.Count > 0)
                         {
                             @foreach (string tg in noteTags)

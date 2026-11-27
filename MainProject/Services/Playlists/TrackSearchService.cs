@@ -1,0 +1,308 @@
+using System.Globalization;
+using MyCoolPlayer.MainProject.DataModels;
+using MyCoolPlayer.MainProject.Services.Audio;
+
+namespace MyCoolPlayer.MainProject.Services.Playlists;
+
+/// <summary>
+/// Stateless track search query evaluator and metadata token helper shared across UI panels and playlist curation flows.
+/// Supports operators such as <c>fmt:</c>, <c>ext:</c>, <c>cat:</c>, <c>artist:</c>, <c>title:</c>, <c>note:</c>,
+/// <c>folder:</c>, <c>r&gt;=</c>, <c>pc&gt;=</c>, <c>dur&gt;</c>, <c>size&lt;</c>, <c>age&lt;</c>, <c>pl:</c>,
+/// <c>has:bm/note/guid/gain/artist/rating/plays/sidecar</c>, <c>missing</c>, <c>unplayed</c>, and <c>-</c> negation.
+/// </summary>
+public static class TrackSearchService
+{
+    const bool IsLogEnabled = true;
+
+    /// <summary>Evaluates whether <paramref name="track"/> matches all space-separated tokens in <paramref name="query"/>.</summary>
+    public static bool MatchesQuery(TrackItem track, string query)
+    {
+        if (string.IsNullOrWhiteSpace(query)) return true;
+        foreach (string rawTok in query.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            bool negate = rawTok.Length > 1 && rawTok[0] == '-';
+            string tok = negate ? rawTok[1..] : rawTok;
+            bool hit = MatchesSingleToken(track, tok);
+            if (negate ? hit : !hit) return false;
+        }
+        return true;
+    }
+
+    /// <summary>Extracts distinct <c>#tag</c> tokens from a track note.</summary>
+    public static List<string> ExtractHashTags(string? note)
+    {
+        if (string.IsNullOrWhiteSpace(note)) return [];
+        List<string> tags = [];
+        HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+        foreach (string w in note.Split([' ', '\t', '\r', '\n', ',', ';', '|'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (w.Length > 1 && w[0] == '#')
+            {
+                string clean = w.TrimEnd('.', '!', '?', ':', ')');
+                if (clean.Length > 1 && seen.Add(clean)) tags.Add(clean);
+            }
+        }
+        return tags;
+    }
+
+    /// <summary>Returns the file size in bytes if the track exists on disk, or <c>-1</c> if unavailable.</summary>
+    public static long TryGetFileSize(TrackItem track)
+    {
+        if (track.IsMissing || string.IsNullOrWhiteSpace(track.FilePath)) return -1;
+        try
+        {
+            return File.Exists(track.FilePath) ? new FileInfo(track.FilePath).Length : -1;
+        }
+        catch (Exception ex)
+        {
+            Log($"TrackSearchService.TryGetFileSize failed for '{track.FilePath}': {ex.Message}", isRun: IsLogEnabled);
+            return -1;
+        }
+    }
+
+    /// <summary>Checks whether a sibling <c>.lrc</c>, <c>.nfo</c>, or <c>.txt</c> sidecar exists next to the audio file.</summary>
+    public static bool HasSidecarFile(TrackItem track)
+    {
+        if (track.IsMissing || string.IsNullOrWhiteSpace(track.FilePath)) return false;
+        try
+        {
+            return File.Exists(Path.ChangeExtension(track.FilePath, ".lrc"))
+                || File.Exists(Path.ChangeExtension(track.FilePath, ".nfo"))
+                || File.Exists(Path.ChangeExtension(track.FilePath, ".txt"));
+        }
+        catch (Exception ex)
+        {
+            Log($"TrackSearchService.HasSidecarFile failed for '{track.FilePath}': {ex.Message}", isRun: IsLogEnabled);
+            return false;
+        }
+    }
+
+    /// <summary>Returns the file age in days based on UTC last-write timestamp, or <c>-1</c> if unavailable.</summary>
+    public static double TryGetAgeDays(TrackItem track)
+    {
+        if (track.IsMissing || string.IsNullOrWhiteSpace(track.FilePath)) return -1;
+        try
+        {
+            return File.Exists(track.FilePath)
+                ? Math.Max(0, (DateTime.UtcNow - File.GetLastWriteTimeUtc(track.FilePath)).TotalDays)
+                : -1;
+        }
+        catch (Exception ex)
+        {
+            Log($"TrackSearchService.TryGetAgeDays failed for '{track.FilePath}': {ex.Message}", isRun: IsLogEnabled);
+            return -1;
+        }
+    }
+
+    /// <summary>Parses a duration expression such as <c>3m</c>, <c>90s</c>, or <c>2:30</c> into seconds.</summary>
+    public static bool TryParseDurationSeconds(string raw, out double seconds)
+    {
+        seconds = 0;
+        if (string.IsNullOrWhiteSpace(raw)) return false;
+        string s = raw.Trim();
+        if (s.Contains(':'))
+        {
+            string[] parts = s.Split(':');
+            if (parts.Length == 2
+                && double.TryParse(parts[0], CultureInfo.InvariantCulture, out double mm)
+                && double.TryParse(parts[1], CultureInfo.InvariantCulture, out double ss))
+            {
+                seconds = mm * 60 + ss;
+                return seconds >= 0;
+            }
+            return false;
+        }
+        if (s.EndsWith('m') || s.EndsWith('M'))
+        {
+            if (double.TryParse(s[..^1], CultureInfo.InvariantCulture, out double m))
+            {
+                seconds = m * 60;
+                return seconds >= 0;
+            }
+            return false;
+        }
+        if (s.EndsWith('s') || s.EndsWith('S'))
+            s = s[..^1];
+        return double.TryParse(s, CultureInfo.InvariantCulture, out seconds) && seconds >= 0;
+    }
+
+    /// <summary>Parses a human-readable age token (<c>7d</c>, <c>2w</c>, <c>3m</c>, <c>1y</c>, <c>12h</c>) into days.</summary>
+    public static bool TryParseAgeDays(string raw, out double days)
+    {
+        days = 0;
+        if (string.IsNullOrWhiteSpace(raw)) return false;
+        string s = raw.Trim().ToLowerInvariant();
+        double mult = 1.0;
+        if (s.EndsWith('y')) { mult = 365.0; s = s[..^1]; }
+        else if (s.EndsWith('m')) { mult = 30.0; s = s[..^1]; }
+        else if (s.EndsWith('w')) { mult = 7.0; s = s[..^1]; }
+        else if (s.EndsWith('h')) { mult = 1.0 / 24.0; s = s[..^1]; }
+        else if (s.EndsWith('d') || s.EndsWith('g')) { s = s[..^1]; }
+        if (double.TryParse(s, CultureInfo.InvariantCulture, out double val) && val >= 0)
+        {
+            days = val * mult;
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>Parses a size token (<c>200kb</c>, <c>5mb</c>, <c>1gb</c>) into bytes.</summary>
+    public static bool TryParseByteSize(string raw, out long bytes)
+    {
+        bytes = 0;
+        if (string.IsNullOrWhiteSpace(raw)) return false;
+        string s = raw.Trim().ToLowerInvariant();
+        double mult = 1;
+        if (s.EndsWith("gb")) { mult = 1024d * 1024 * 1024; s = s[..^2]; }
+        else if (s.EndsWith("mb")) { mult = 1024d * 1024; s = s[..^2]; }
+        else if (s.EndsWith("kb")) { mult = 1024d; s = s[..^2]; }
+        else if (s.EndsWith('g')) { mult = 1024d * 1024 * 1024; s = s[..^1]; }
+        else if (s.EndsWith('m')) { mult = 1024d * 1024; s = s[..^1]; }
+        else if (s.EndsWith('k')) { mult = 1024d; s = s[..^1]; }
+        else if (s.EndsWith('b')) { s = s[..^1]; }
+        if (double.TryParse(s, CultureInfo.InvariantCulture, out double val) && val >= 0)
+        {
+            bytes = (long)Math.Round(val * mult);
+            return true;
+        }
+        return false;
+    }
+
+    static bool MatchesSingleToken(TrackItem t, string tok)
+    {
+        if (tok.StartsWith("fmt:", StringComparison.OrdinalIgnoreCase) || tok.StartsWith("ext:", StringComparison.OrdinalIgnoreCase))
+        {
+            string want = tok[4..].TrimStart('.');
+            return want.Length == 0 || t.Extension.TrimStart('.').Equals(want, StringComparison.OrdinalIgnoreCase);
+        }
+        if (tok.StartsWith("cat:", StringComparison.OrdinalIgnoreCase))
+        {
+            string want = tok[4..].Trim();
+            if (want.Length == 0) return true;
+            return t.Category.ToString().Contains(want, StringComparison.OrdinalIgnoreCase) ||
+                   FormatCatalog.GetCategoryDisplayName(t.Category).Contains(want, StringComparison.OrdinalIgnoreCase);
+        }
+        if (tok.StartsWith("artist:", StringComparison.OrdinalIgnoreCase))
+        {
+            string want = tok[7..].Trim();
+            return want.Length == 0 || (t.Artist?.Contains(want, StringComparison.OrdinalIgnoreCase) ?? false);
+        }
+        if (tok.StartsWith("title:", StringComparison.OrdinalIgnoreCase))
+        {
+            string want = tok[6..].Trim();
+            return want.Length == 0 || t.DisplayTitle.Contains(want, StringComparison.OrdinalIgnoreCase);
+        }
+        if (tok.StartsWith("note:", StringComparison.OrdinalIgnoreCase))
+        {
+            string want = tok[5..].Trim();
+            return want.Length == 0 ? !string.IsNullOrWhiteSpace(t.Note) : (t.Note?.Contains(want, StringComparison.OrdinalIgnoreCase) ?? false);
+        }
+        if (tok.Equals("dur:0", StringComparison.OrdinalIgnoreCase))
+            return t.DurationSeconds <= 0.1;
+        if (tok.StartsWith("folder:", StringComparison.OrdinalIgnoreCase))
+        {
+            string want = tok[7..].Trim();
+            return want.Length == 0 || t.FolderName.Contains(want, StringComparison.OrdinalIgnoreCase);
+        }
+        if (tok.StartsWith("bm>=", StringComparison.OrdinalIgnoreCase) && int.TryParse(tok[4..], out int minBm))
+            return t.Bookmarks.Count >= minBm;
+        if (tok.StartsWith("bm>", StringComparison.OrdinalIgnoreCase) && int.TryParse(tok[3..], out int gtBm))
+            return t.Bookmarks.Count > gtBm;
+        if (tok.StartsWith("gain>", StringComparison.OrdinalIgnoreCase) && float.TryParse(tok[5..], CultureInfo.InvariantCulture, out float gtGain))
+            return t.GainDb > gtGain;
+        if (tok.StartsWith("gain<", StringComparison.OrdinalIgnoreCase) && float.TryParse(tok[5..], CultureInfo.InvariantCulture, out float ltGain))
+            return t.GainDb < ltGain;
+        if (tok.StartsWith("r>=", StringComparison.OrdinalIgnoreCase) && int.TryParse(tok[3..], out int minR))
+            return t.Rating >= minR;
+        if (tok.StartsWith("r<=", StringComparison.OrdinalIgnoreCase) && int.TryParse(tok[3..], out int maxR))
+            return t.Rating <= maxR;
+        if (tok.StartsWith("r>", StringComparison.OrdinalIgnoreCase) && int.TryParse(tok[2..], out int gtR))
+            return t.Rating > gtR;
+        if (tok.StartsWith("r:", StringComparison.OrdinalIgnoreCase) && int.TryParse(tok[2..], out int eqR))
+            return t.Rating == eqR;
+        if (tok.StartsWith('★') && int.TryParse(tok[1..], out int starMin))
+            return t.Rating >= starMin;
+        if (tok.StartsWith("pc>=", StringComparison.OrdinalIgnoreCase) && int.TryParse(tok[4..], out int minPc))
+            return t.PlayCount >= minPc;
+        if (tok.StartsWith("pc>", StringComparison.OrdinalIgnoreCase) && int.TryParse(tok[3..], out int gtPc))
+            return t.PlayCount > gtPc;
+        if (tok.StartsWith("pc<=", StringComparison.OrdinalIgnoreCase) && int.TryParse(tok[4..], out int maxPc))
+            return t.PlayCount <= maxPc;
+        if (tok.StartsWith("pc:", StringComparison.OrdinalIgnoreCase) && int.TryParse(tok[3..], out int eqPc))
+            return t.PlayCount == eqPc;
+        if (tok.StartsWith("dur>=", StringComparison.OrdinalIgnoreCase) && TryParseDurationSeconds(tok[5..], out double minDur))
+            return t.DurationSeconds > 0 && t.DurationSeconds >= minDur;
+        if (tok.StartsWith("dur>", StringComparison.OrdinalIgnoreCase) && TryParseDurationSeconds(tok[4..], out double gtDur))
+            return t.DurationSeconds > 0 && t.DurationSeconds > gtDur;
+        if (tok.StartsWith("dur<=", StringComparison.OrdinalIgnoreCase) && TryParseDurationSeconds(tok[5..], out double maxDur))
+            return t.DurationSeconds > 0 && t.DurationSeconds <= maxDur;
+        if (tok.StartsWith("dur<", StringComparison.OrdinalIgnoreCase) && TryParseDurationSeconds(tok[4..], out double ltDur))
+            return t.DurationSeconds > 0 && t.DurationSeconds < ltDur;
+        if (tok.StartsWith("size>=", StringComparison.OrdinalIgnoreCase) && TryParseByteSize(tok[6..], out long minBytes))
+            return TryGetFileSize(t) >= minBytes;
+        if (tok.StartsWith("size>", StringComparison.OrdinalIgnoreCase) && TryParseByteSize(tok[5..], out long gtBytes))
+            return TryGetFileSize(t) > gtBytes;
+        if (tok.StartsWith("size<=", StringComparison.OrdinalIgnoreCase) && TryParseByteSize(tok[6..], out long maxBytes))
+        {
+            long sz = TryGetFileSize(t);
+            return sz >= 0 && sz <= maxBytes;
+        }
+        if (tok.StartsWith("size<", StringComparison.OrdinalIgnoreCase) && TryParseByteSize(tok[5..], out long ltBytes))
+        {
+            long sz = TryGetFileSize(t);
+            return sz >= 0 && sz < ltBytes;
+        }
+        if (tok.StartsWith("age<=", StringComparison.OrdinalIgnoreCase) && TryParseAgeDays(tok[5..], out double maxAgeD))
+        {
+            double age = TryGetAgeDays(t);
+            return age >= 0 && age <= maxAgeD;
+        }
+        if (tok.StartsWith("age<", StringComparison.OrdinalIgnoreCase) && TryParseAgeDays(tok[4..], out double ltAgeD))
+        {
+            double age = TryGetAgeDays(t);
+            return age >= 0 && age < ltAgeD;
+        }
+        if (tok.StartsWith("age>=", StringComparison.OrdinalIgnoreCase) && TryParseAgeDays(tok[5..], out double minAgeD))
+            return TryGetAgeDays(t) >= minAgeD;
+        if (tok.StartsWith("age>", StringComparison.OrdinalIgnoreCase) && TryParseAgeDays(tok[4..], out double gtAgeD))
+            return TryGetAgeDays(t) > gtAgeD;
+        if (tok.StartsWith("pl>=", StringComparison.OrdinalIgnoreCase) && int.TryParse(tok[4..], out int minPl))
+            return PlaylistService.GetPlaylistsContaining(t).Count >= minPl;
+        if (tok.StartsWith("pl<=", StringComparison.OrdinalIgnoreCase) && int.TryParse(tok[4..], out int maxPl))
+            return PlaylistService.GetPlaylistsContaining(t).Count <= maxPl;
+        if (tok.StartsWith("pl>", StringComparison.OrdinalIgnoreCase) && int.TryParse(tok[3..], out int gtPl))
+            return PlaylistService.GetPlaylistsContaining(t).Count > gtPl;
+        if (tok.StartsWith("pl<", StringComparison.OrdinalIgnoreCase) && int.TryParse(tok[3..], out int ltPl))
+            return PlaylistService.GetPlaylistsContaining(t).Count < ltPl;
+        if (tok.StartsWith("pl:", StringComparison.OrdinalIgnoreCase) && int.TryParse(tok[3..], out int eqPl))
+            return PlaylistService.GetPlaylistsContaining(t).Count == eqPl;
+        if (tok.StartsWith("bm:", StringComparison.OrdinalIgnoreCase) && int.TryParse(tok[3..], out int eqBm))
+            return t.Bookmarks.Count == eqBm;
+        if (tok.Equals("has:bm", StringComparison.OrdinalIgnoreCase))
+            return t.Bookmarks.Count > 0;
+        if (tok.Equals("has:note", StringComparison.OrdinalIgnoreCase))
+            return !string.IsNullOrWhiteSpace(t.Note);
+        if (tok.Equals("has:guid", StringComparison.OrdinalIgnoreCase))
+            return !string.IsNullOrWhiteSpace(t.TrackGuid);
+        if (tok.Equals("has:gain", StringComparison.OrdinalIgnoreCase))
+            return MathF.Abs(t.GainDb) >= 0.1f;
+        if (tok.Equals("has:artist", StringComparison.OrdinalIgnoreCase))
+            return !string.IsNullOrWhiteSpace(t.Artist);
+        if (tok.Equals("has:rating", StringComparison.OrdinalIgnoreCase) || tok.Equals("rated", StringComparison.OrdinalIgnoreCase))
+            return t.Rating > 0;
+        if (tok.Equals("has:plays", StringComparison.OrdinalIgnoreCase) || tok.Equals("played", StringComparison.OrdinalIgnoreCase))
+            return t.PlayCount > 0;
+        if (tok.Equals("has:sidecar", StringComparison.OrdinalIgnoreCase))
+            return HasSidecarFile(t);
+        if (tok.Equals("missing", StringComparison.OrdinalIgnoreCase) || tok.Equals("is:missing", StringComparison.OrdinalIgnoreCase))
+            return t.IsMissing;
+        if (tok.Equals("unplayed", StringComparison.OrdinalIgnoreCase))
+            return t.PlayCount <= 0;
+
+        return t.DisplayTitle.Contains(tok, StringComparison.OrdinalIgnoreCase) ||
+               (t.Artist?.Contains(tok, StringComparison.OrdinalIgnoreCase) ?? false) ||
+               (t.Note?.Contains(tok, StringComparison.OrdinalIgnoreCase) ?? false) ||
+               t.FileName.Contains(tok, StringComparison.OrdinalIgnoreCase) ||
+               t.FolderName.Contains(tok, StringComparison.OrdinalIgnoreCase);
+    }
+}
