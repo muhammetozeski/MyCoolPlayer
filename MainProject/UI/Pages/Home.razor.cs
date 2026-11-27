@@ -1042,6 +1042,8 @@ public partial class Home
         items.Add(ContextMenuItem.Cmd("Kayıpsız Arşiv (FLAC/WAV)", () => CreateSmartPlaylistFromMenu("lossless")));
         items.Add(ContextMenuItem.Cmd("En Yeni Dosyalar (Son 30)", () => CreateSmartPlaylistFromMenu("recent-files")));
         items.Add(ContextMenuItem.Cmd("Sanatçısız Parçalar", () => CreateSmartPlaylistFromMenu("no-artist")));
+        items.Add(ContextMenuItem.Cmd("Yalnızca Tek Listedekiler", () => CreateSmartPlaylistFromMenu("unique-only")));
+        items.Add(ContextMenuItem.Cmd("Tüm Eksik Parçalar", () => CreateSmartPlaylistFromMenu("all-missing")));
         if (pl.Tracks.Select(t => t.Category).Distinct().Count() >= 2)
         {
             items.Add(ContextMenuItem.Cmd("Kategorilere Göre Alt-Listelere Böl", () =>
@@ -1668,6 +1670,8 @@ public partial class Home
             new("KOMUT", "Kayıpsız Arşiv (FLAC/WAV)", "Tüm FLAC/WAV/WV/APE kayıpsız parçaları topla", () => { CreateSmartPlaylistFromMenu("lossless"); return Task.CompletedTask; }),
             new("KOMUT", "En Yeni Dosyalar (Son 30)", "Diskteki en yeni 30 müzik dosyasını topla", () => { CreateSmartPlaylistFromMenu("recent-files"); return Task.CompletedTask; }),
             new("KOMUT", "Sanatçısız Parçalar", "Sanatçı etiketi boş olan parçaları düzenleme listesinde topla", () => { CreateSmartPlaylistFromMenu("no-artist"); return Task.CompletedTask; }),
+            new("KOMUT", "Yalnızca Tek Listedekiler", "Sadece tek bir playlistte bulunan benzersiz parçaları topla", () => { CreateSmartPlaylistFromMenu("unique-only"); return Task.CompletedTask; }),
+            new("KOMUT", "Tüm Eksik Parçalar", "Tüm playlistlerdeki diskte bulunamayan parçaları onarım listesinde topla", () => { CreateSmartPlaylistFromMenu("all-missing"); return Task.CompletedTask; }),
             new("KOMUT", "EQ Ayarını Panoya Kopyala", "10-band EQ, Preamp, Denge ve Genişliği MCP-EQ olarak kopyala", () => { CopyEqToClipboard(); return Task.CompletedTask; }),
             new("KOMUT", "Panodan EQ Yapıştır", "Panodaki MCP-EQ:... ayarını canlı uygula", PasteEqFromClipboardAsync),
             new("KOMUT", "EQ Otomatik Headroom (Clipping Önle)", "En yüksek EQ bandına göre Preamp'ı otomatik dengele", () => { ApplyEqAutoHeadroom(); return Task.CompletedTask; }),
@@ -2237,6 +2241,13 @@ public partial class Home
     void OnEqBandWheel(int band, WheelEventArgs e)
     {
         float delta = e.DeltaY < 0 ? 0.5f : -0.5f;
+        if (e.ShiftKey)
+        {
+            AudioEngine.Equalizer.Enabled = true;
+            AudioEngine.Equalizer.ShiftAllGains(delta);
+            ShowToast($"Tüm EQ bantları: {delta:+0.#;-0.#} dB");
+            return;
+        }
         float next = MathF.Round(Math.Clamp(AudioEngine.Equalizer.GetGain(band) + delta, -12f, 12f) * 2f) / 2f;
         AudioEngine.Equalizer.Enabled = true;
         AudioEngine.Equalizer.SetGain(band, next);
@@ -3355,10 +3366,27 @@ public partial class Home
         RefreshFilteredTracks();
     }
 
+    int _recentSearchCursor = -1;
+
     async Task OnTrackSearchKeyDown(KeyboardEventArgs e)
     {
+        if (e.Key == "ArrowUp" || e.Key == "ArrowDown")
+        {
+            var recent = PlaylistService.RecentSearches;
+            if (recent.Count == 0) return;
+            if (e.Key == "ArrowUp")
+                _recentSearchCursor = Math.Min(_recentSearchCursor + 1, recent.Count - 1);
+            else
+                _recentSearchCursor = _recentSearchCursor <= 0 ? -1 : _recentSearchCursor - 1;
+            string nextQuery = _recentSearchCursor >= 0 ? recent[_recentSearchCursor] : string.Empty;
+            SearchQuery = nextQuery;
+            PlaylistService.SetTrackSearchQuery(nextQuery);
+            RefreshFilteredTracks();
+            return;
+        }
         if (e.Key == "Escape")
         {
+            _recentSearchCursor = -1;
             if (!string.IsNullOrEmpty(SearchQuery))
             {
                 PlaylistService.RecordRecentSearch(SearchQuery);
@@ -3368,6 +3396,7 @@ public partial class Home
         }
         if (e.Key == "Enter")
         {
+            _recentSearchCursor = -1;
             PlaylistService.RecordRecentSearch(SearchQuery);
             if (e.ShiftKey && FilteredTracks.Count > 0)
             {

@@ -755,12 +755,16 @@ public static class PlaylistService
     public static PlaylistDocument? CreateSmartPlaylist(string kind)
     {
         HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, int> plCount = new(StringComparer.OrdinalIgnoreCase);
         List<TrackItem> allUnique = [];
         foreach (var pl in _playlists)
         {
+            HashSet<string> seenInThisPl = new(StringComparer.OrdinalIgnoreCase);
             foreach (var t in pl.Tracks)
             {
                 string key = !string.IsNullOrWhiteSpace(t.TrackGuid) ? t.TrackGuid : t.FilePath;
+                if (seenInThisPl.Add(key))
+                    plCount[key] = plCount.TryGetValue(key, out int c) ? c + 1 : 1;
                 if (seen.Add(key)) allUnique.Add(t);
             }
         }
@@ -781,6 +785,8 @@ public static class PlaylistService
             "lossless" => ("Kayıpsız Arşiv (FLAC/WAV)", allUnique.Where(t => t.Category == AudioFormatCategory.Lossless && !t.IsMissing).OrderBy(t => t.DisplayTitle).ToList()),
             "recent-files" => ("En Yeni Dosyalar (Son 30)", allUnique.Where(t => !t.IsMissing && GetTrackLastWriteTicks(t) > 0).OrderByDescending(GetTrackLastWriteTicks).Take(30).ToList()),
             "no-artist" => ("Sanatçısız Parçalar", allUnique.Where(t => string.IsNullOrWhiteSpace(t.Artist) && !t.IsMissing).OrderBy(t => t.DisplayTitle).ToList()),
+            "all-missing" => ("Tüm Eksik Parçalar", allUnique.Where(t => t.IsMissing).OrderBy(t => t.DisplayTitle).ToList()),
+            "unique-only" => ("Yalnızca Tek Listedekiler", allUnique.Where(t => !t.IsMissing && plCount.GetValueOrDefault(!string.IsNullOrWhiteSpace(t.TrackGuid) ? t.TrackGuid : t.FilePath) == 1).OrderBy(t => t.DisplayTitle).ToList()),
             _ => ("Akıllı Seçki", [])
         };
 

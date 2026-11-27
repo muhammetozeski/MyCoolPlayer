@@ -135,6 +135,19 @@ public sealed class EqualizerDsp
         SaveToSettings();
     }
 
+    /// <summary>Shifts all 10 EQ band gains together by <paramref name="deltaDb"/> while preserving curve shape.</summary>
+    public void ShiftAllGains(float deltaDb)
+    {
+        for (int i = 0; i < 10; i++)
+        {
+            float shifted = MathF.Round(Math.Clamp(_gainsDb[i] + deltaDb, -12f, 12f) * 2f) / 2f;
+            _gainsDb[i] = shifted;
+            UpdateBand(i, shifted);
+        }
+        ActivePreset = "Custom";
+        SaveToSettings();
+    }
+
     /// <summary>Inverts all 10 EQ band gains (+dB ↔ -dB) for quick corrective/reference comparison.</summary>
     public void InvertCurve()
     {
