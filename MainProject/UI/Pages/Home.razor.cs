@@ -767,6 +767,7 @@ public partial class Home
                 ? ContextMenuItem.Cmd($"Seçili {selected.Count} Parçayı Kuyruğa Ekle", () => { AudioEngine.EnqueueUpNextRange(selected); ShowToast($"{selected.Count} parça kuyruğa eklendi"); })
                 : ContextMenuItem.Cmd("Kuyruğa Ekle (Sıranın Sonuna)", () => { AudioEngine.EnqueueUpNext(track); ShowToast($"Kuyruğa eklendi: {track.DisplayTitle}"); }),
             ContextMenuItem.Cmd("Parça Bilgisi & GUID...", () => OpenTrackInspector(track)),
+            ContextMenuItem.Cmd("Başlık / Sanatçı Düzenle...", () => StartEditTrackMetadata(track), disabled: selected is not null),
             selected is not null
                 ? ContextMenuItem.Cmd($"Seçili {selected.Count} Parçaya Not / #Etiket Ekle...", () => StartBatchEditTrackNotes(selected))
                 : ContextMenuItem.Cmd("Not / Etiket Düzenle...", () => StartEditTrackNote(track)),
@@ -967,6 +968,7 @@ public partial class Home
             ContextMenuItem.Cmd("Yalnızca Mevcut Parçaları Klonla", () => { var clean = PlaylistService.CloneExistingTracksOnly(pl); if (clean is not null) { PlaylistService.SetActivePlaylist(clean); ShowToast($"'{clean.Name}' oluşturuldu ({clean.Tracks.Count} parça)"); } else ShowToast("Mevcut parça bulunamadı"); }, disabled: pl.MissingCount == 0),
             ContextMenuItem.Cmd("Kısayol Tuşu Değiştir (1–9)", () => CycleHotkeySlot(pl), pl.HotkeySlot.HasValue ? $"[{pl.HotkeySlot}]" : "Yok"),
             ContextMenuItem.Cmd("Kısayol Tuşunu Kaldır", () => PlaylistService.SetHotkeySlot(pl, null), disabled: !pl.HotkeySlot.HasValue),
+            ContextMenuItem.Cmd("Kısayolları [1–9] Sırayla Otomatik Ata", () => { int n = PlaylistService.AutoAssignHotkeySlots(); ShowToast($"İlk {n} playliste [1–{n}] kısayolları atandı"); }),
             ContextMenuItem.Cmd("↑ Playlisti Yukarı Taşı", () => PlaylistService.MovePlaylist(pl, -1), disabled: PlaylistService.Playlists.Count < 2),
             ContextMenuItem.Cmd("↓ Playlisti Aşağı Taşı", () => PlaylistService.MovePlaylist(pl, +1), disabled: PlaylistService.Playlists.Count < 2),
             ContextMenuItem.Sep(),
@@ -1129,6 +1131,7 @@ public partial class Home
         List<ContextMenuItem> items =
         [
             ContextMenuItem.Cmd("Parça Bilgisi & GUID...", () => OpenTrackInspector(cur), "I"),
+            ContextMenuItem.Cmd("Başlık / Sanatçı Düzenle...", () => StartEditTrackMetadata(cur)),
             ContextMenuItem.Cmd("Not / #Etiket Düzenle...", () => StartEditTrackNote(cur), "E"),
             ContextMenuItem.Cmd("Bu Saniyeye Yer İmi Ekle", AddCurrentTrackBookmark, "B", disabled: !AudioEngine.CanSeek || AudioEngine.Duration <= TimeSpan.Zero),
             ContextMenuItem.Cmd("İsimli Yer İmi Ekle...", OpenNamedBookmarkDialog, "Shift+B", disabled: !AudioEngine.CanSeek || AudioEngine.Duration <= TimeSpan.Zero),
@@ -1691,6 +1694,7 @@ public partial class Home
             new("KOMUT", "EQ Otomatik Headroom (Clipping Önle)", "En yüksek EQ bandına göre Preamp'ı otomatik dengele", () => { ApplyEqAutoHeadroom(); return Task.CompletedTask; }),
             new("KOMUT", "MIDI SoundFont Klasörünü Aç (.sf2)", "Özel .sf2 SoundFont eklemek için klasörü Explorer'da aç", () => { OpenSoundFontsFolder(); return Task.CompletedTask; }),
             new("KOMUT", "Playlistleri Kısayol [1–9] Sırasına Diz", "1–9 kısayol atanmış listeleri en üste al", () => { PlaylistService.SortPlaylists("hotkey"); ShowToast("Playlistler kısayol sırasına dizildi"); return Task.CompletedTask; }),
+            new("KOMUT", "Kısayolları [1–9] Sırayla Otomatik Ata", "İlk 9 playliste mevcut sırasıyla [1]–[9] kısayol tuşlarını ata", () => { int n = PlaylistService.AutoAssignHotkeySlots(); ShowToast($"İlk {n} playliste [1–{n}] kısayolları atandı"); return Task.CompletedTask; }),
             new("KOMUT", "Playlistleri A–Z Sırala", "Tüm playlistleri alfabetik sırala", () => { PlaylistService.SortPlaylists("name-asc"); ShowToast("Playlistler A–Z sıralandı"); return Task.CompletedTask; }),
             new("KOMUT", Strings.BatchStampGuidLabel, "Tüm playlistlerde ⧇ ADS + Comment damgala", BatchStampAllPlaylistsAsync),
             new("KOMUT", "Aktif Playlist Süre & Sanatçı Tara", "Eksik süre ve sanatçı etiketlerini doldur", EnrichActivePlaylistMetadataAsync),
@@ -2502,6 +2506,39 @@ public partial class Home
         ClearTrackFilters();
         SearchQuery = string.Empty;
         ShowToast($"'{created.Name}' oluşturuldu ({created.Tracks.Count} parça)");
+    }
+
+    TrackItem? MetaEditingTrack { get; set; }
+    string MetaEditTitle { get; set; } = string.Empty;
+    string MetaEditArtist { get; set; } = string.Empty;
+
+    void StartEditTrackMetadata(TrackItem track)
+    {
+        MetaEditingTrack = track;
+        MetaEditTitle = track.DisplayTitle;
+        MetaEditArtist = track.Artist ?? string.Empty;
+    }
+
+    void CancelEditTrackMetadata() => MetaEditingTrack = null;
+
+    void OnMetaEditKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") ConfirmEditTrackMetadata();
+        else if (e.Key == "Escape") CancelEditTrackMetadata();
+    }
+
+    void ConfirmEditTrackMetadata()
+    {
+        if (MetaEditingTrack is not { } tr) return;
+        PlaylistService.SetTrackTitleAndArtist(tr, MetaEditTitle, MetaEditArtist);
+        MetaEditingTrack = null;
+        ShowToast($"Güncellendi: {tr.DisplayTitle}{(string.IsNullOrWhiteSpace(tr.Artist) ? "" : $" · {tr.Artist}")}");
+    }
+
+    void OnSubsongAuxClick(MouseEventArgs e)
+    {
+        if (e.Button == 1 && AudioEngine.SubsongCount > 1 && AudioEngine.SelectSubsong(0))
+            ShowToast("Alt-Parça: 1/" + AudioEngine.SubsongCount);
     }
 
     void StartEditTrackNote(TrackItem track) { NoteEditingTargets = null; NoteEditingTrack = track; NoteEditValue = track.Note ?? string.Empty; }
@@ -3862,6 +3899,7 @@ public partial class Home
     {
         if (ActiveContextMenu is not null) { ActiveContextMenu = null; return; }
         if (NamedBookmarkTrack is not null) { NamedBookmarkTrack = null; return; }
+        if (MetaEditingTrack is not null) { CancelEditTrackMetadata(); return; }
         if (NoteEditingTrack is not null || NoteEditingTargets is not null) { CancelEditTrackNote(); return; }
         if (RenamingPlaylist is not null) { CancelRenamePlaylist(); return; }
         if (InspectedTrack is not null) { CloseTrackInspector(); return; }

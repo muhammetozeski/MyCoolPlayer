@@ -841,6 +841,31 @@
     </div>
 </CoreModal>
 
+<!-- ==================== TEMPLATE CoreModal: EDIT TRACK TITLE & ARTIST ==================== -->
+<CoreModal IsVisible="@(MetaEditingTrack is not null)"
+           Appearance="ControlAppearance.Compact"
+           ContentClass="mcp-dialog"
+           OnBackdropClick="CancelEditTrackMetadata">
+    <h3>Başlık &amp; Sanatçı Düzenle</h3>
+    <p class="mcp-muted">@MetaEditingTrack?.FileName</p>
+    <CoreInput IsGrouped="false"
+               Placeholder="Parça Başlığı (boş bırak: dosya adı)"
+               Value="@MetaEditTitle"
+               ValueChanged="@(v => MetaEditTitle = v ?? string.Empty)"
+               CustomClass="mcp-raw-input"
+               @onkeydown="OnMetaEditKeyDown" />
+    <CoreInput IsGrouped="false"
+               Placeholder="Sanatçı / Grup (opsiyonel)"
+               Value="@MetaEditArtist"
+               ValueChanged="@(v => MetaEditArtist = v ?? string.Empty)"
+               CustomClass="mcp-raw-input"
+               @onkeydown="OnMetaEditKeyDown" />
+    <div class="mcp-dialog-acts">
+        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="CancelEditTrackMetadata">@Strings.Cancel</CoreButton>
+        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="ConfirmEditTrackMetadata">@Strings.Save</CoreButton>
+    </div>
+</CoreModal>
+
 <!-- ==================== TEMPLATE CoreModal: NAMED BOOKMARK (SHIFT+B) ==================== -->
 <CoreModal IsVisible="@(NamedBookmarkTrack is not null)"
            Appearance="ControlAppearance.Compact"
@@ -1192,9 +1217,10 @@
                         @if (AudioEngine.SubsongCount > 1)
                         {
                             <span class="mcp-subsong-pill"
-                                  title="Alt-Parça (Subsong) değiştir · Fare Tekerleği: Önceki/Sonraki"
+                                  title="Alt-Parça (Subsong) değiştir · Tekerlek: Önceki/Sonraki · Orta Tık: 1. Alt-Parça"
                                   @onwheel="OnSubsongWheel"
-                                  @onwheel:preventDefault="true">
+                                  @onwheel:preventDefault="true"
+                                  @onmouseup="OnSubsongAuxClick">
                                 <button type="button" @onclick="@(() => AudioEngine.StepSubsong(-1))">‹</button>
                                 <button type="button" class="mcp-subsong-jump" title="Tıkla: Doğrudan bir alt-parçaya (Subsong) atla" @onclick="OpenSubsongPickerMenu">@(AudioEngine.CurrentSubsong + 1)/@AudioEngine.SubsongCount</button>
                                 <button type="button" @onclick="@(() => AudioEngine.StepSubsong(+1))">›</button>

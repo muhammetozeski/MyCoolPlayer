@@ -391,6 +391,25 @@ public static class PlaylistService
     public static PlaylistDocument? GetByHotkeySlot(int slot) =>
         _playlists.FirstOrDefault(p => p.HotkeySlot == slot);
 
+    /// <summary>Assigns sequential hotkey slots [1..9] to the first 9 playlists in current order and clears the rest.</summary>
+    public static int AutoAssignHotkeySlots()
+    {
+        int assigned = 0;
+        for (int i = 0; i < _playlists.Count; i++)
+        {
+            int? target = i < 9 ? i + 1 : null;
+            if (_playlists[i].HotkeySlot != target)
+            {
+                _playlists[i].HotkeySlot = target;
+                SavePlaylist(_playlists[i]);
+            }
+            if (target.HasValue) assigned++;
+        }
+        NotifyChanged();
+        try { ActiveSelectionChanged?.Invoke(); } catch { }
+        return assigned;
+    }
+
     /// <summary>Sorts the playlist list itself by hotkey slot, alphabetical name, track count, total duration, or missing tracks.</summary>
     public static void SortPlaylists(string mode)
     {
@@ -1450,6 +1469,34 @@ public static class PlaylistService
                 bool same = string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase) ||
                     (!string.IsNullOrWhiteSpace(track.TrackGuid) && string.Equals(t.TrackGuid, track.TrackGuid, StringComparison.OrdinalIgnoreCase));
                 if (same) { t.Note = clean; dirty = true; }
+            }
+            if (dirty) SavePlaylist(pl);
+        }
+        NotifyChanged();
+    }
+
+    /// <summary>Updates display Title and Artist across all playlists containing this track (stored losslessly in .mcppl without altering the audio file).</summary>
+    public static void SetTrackTitleAndArtist(TrackItem track, string? title, string? artist)
+    {
+        string cleanTitle = string.IsNullOrWhiteSpace(title)
+            ? Path.GetFileNameWithoutExtension(track.FilePath)
+            : title.Trim();
+        string? cleanArtist = string.IsNullOrWhiteSpace(artist) ? null : artist.Trim();
+        track.Title = cleanTitle;
+        track.Artist = cleanArtist;
+        foreach (var pl in _playlists)
+        {
+            bool dirty = false;
+            foreach (var t in pl.Tracks)
+            {
+                bool same = string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase) ||
+                    (!string.IsNullOrWhiteSpace(track.TrackGuid) && string.Equals(t.TrackGuid, track.TrackGuid, StringComparison.OrdinalIgnoreCase));
+                if (same)
+                {
+                    t.Title = cleanTitle;
+                    t.Artist = cleanArtist;
+                    dirty = true;
+                }
             }
             if (dirty) SavePlaylist(pl);
         }
