@@ -1606,13 +1606,15 @@
                 {
                     int bandIdx = b;
                     float gain = AudioEngine.Equalizer.GetGain(bandIdx);
-                    <div class="mcp-eq-col">
-                        <button type="button" class="mcp-eq-db clickable" title="Tıkla: 0 dB sıfırla" @onclick="@(() => ResetEqBand(bandIdx))">@($"{gain:+0.#;-0.#;0}")</button>
+                    <div class="mcp-eq-col"
+                         @onwheel="@(e => OnEqBandWheel(bandIdx, e))"
+                         @onwheel:preventDefault="true">
+                        <button type="button" class="mcp-eq-db clickable" title="Tıkla: 0 dB sıfırla · Tekerlek: ±0.5 dB" @onclick="@(() => ResetEqBand(bandIdx))">@($"{gain:+0.#;-0.#;0}")</button>
                         <input type="range" min="-12" max="12" step="0.5"
                                value="@gain.ToString(System.Globalization.CultureInfo.InvariantCulture)"
                                @oninput="@(e => OnEqBandInput(bandIdx, e))"
                                @ondblclick="@(() => ResetEqBand(bandIdx))"
-                               title="Çift Tık: 0 dB"
+                               title="Çift Tık: 0 dB · Tekerlek: ±0.5 dB"
                                class="mcp-eq-slider" />
                         <span class="mcp-eq-hz">@EqualizerDsp.BandLabels[bandIdx]</span>
                     </div>
@@ -1620,30 +1622,30 @@
             </div>
 
             <div class="mcp-eq-foot">
-                <div class="mcp-eq-ctl">
+                <div class="mcp-eq-ctl" @onwheel="OnEqPreampWheel" @onwheel:preventDefault="true">
                     <span class="mcp-eq-ctl-lbl">@Strings.PreampLabel</span>
                     <input type="range" min="-6" max="6" step="0.5"
                            value="@AudioEngine.Equalizer.PreampDb.ToString(System.Globalization.CultureInfo.InvariantCulture)"
                            @oninput="OnEqPreampInput"
                            @ondblclick="@(() => ResetEqPreamp())"
-                           title="Çift Tık: 0 dB"
+                           title="Çift Tık: 0 dB · Tekerlek: ±0.5 dB"
                            class="mcp-slider mcp-eq-mini" />
                     <button type="button" class="mcp-eq-ctl-val clickable"
-                            title="Sol Tık: 0 dB sıfırla · Sağ Tık: Otomatik Headroom (clipping önle)"
+                            title="Sol Tık: 0 dB sıfırla · Sağ Tık: Otomatik Headroom (clipping önle) · Tekerlek: ±0.5 dB"
                             @onclick="ResetEqPreamp"
                             @oncontextmenu:preventDefault="true"
                             @oncontextmenu:stopPropagation="true"
                             @oncontextmenu="ApplyEqAutoHeadroom">@($"{AudioEngine.Equalizer.PreampDb:+0.#;-0.#;0} dB")</button>
                 </div>
-                <div class="mcp-eq-ctl">
+                <div class="mcp-eq-ctl" @onwheel="OnStereoBalanceWheel" @onwheel:preventDefault="true">
                     <span class="mcp-eq-ctl-lbl">@Strings.BalanceLabel</span>
                     <input type="range" min="-1" max="1" step="0.05"
                            value="@AudioEngine.Equalizer.Balance.ToString(System.Globalization.CultureInfo.InvariantCulture)"
                            @oninput="OnStereoBalanceInput"
                            @ondblclick="@(() => ResetStereoBalance())"
-                           title="Çift Tık: Merkez (C)"
+                           title="Çift Tık: Merkez (C) · Tekerlek: ±5%"
                            class="mcp-slider mcp-eq-mini" />
-                    <button type="button" class="mcp-eq-ctl-val clickable" title="Tıkla: Merkez (C) sıfırla" @onclick="ResetStereoBalance">@FormatStereoBalance(AudioEngine.Equalizer.Balance)</button>
+                    <button type="button" class="mcp-eq-ctl-val clickable" title="Tıkla: Merkez (C) sıfırla · Tekerlek: ±5%" @onclick="ResetStereoBalance">@FormatStereoBalance(AudioEngine.Equalizer.Balance)</button>
                 </div>
                 <div class="mcp-eq-width">
                     @foreach (var sw in StereoWidthPresets)

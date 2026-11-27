@@ -607,6 +607,36 @@ public static class AudioEngine
         return prevIdx >= 0 && prevIdx < _queue.Count ? _queue[prevIdx] : null;
     }
 
+    /// <summary>Returns up to maxCount upcoming tracks (priority Up Next first, then sequential queue).</summary>
+    public static List<(TrackItem Track, int UpNextIndex, int QueueIndex)> PeekUpcomingTracks(int maxCount = 6)
+    {
+        List<(TrackItem, int, int)> list = [];
+        for (int i = 0; i < _upNext.Count && list.Count < maxCount; i++)
+            list.Add((_upNext[i], i, -1));
+        if (_queue.Count > 0)
+        {
+            for (int step = 1; step <= _queue.Count && list.Count < maxCount; step++)
+            {
+                int qIdx = _queueIndex + step;
+                if (qIdx >= _queue.Count)
+                {
+                    if (Repeat == RepeatMode.All) qIdx %= _queue.Count;
+                    else break;
+                }
+                if (qIdx == _queueIndex) break;
+                list.Add((_queue[qIdx], -1, qIdx));
+            }
+        }
+        return list;
+    }
+
+    public static Task JumpToQueueIndexAsync(int queueIndex)
+    {
+        if (queueIndex < 0 || queueIndex >= _queue.Count) return Task.CompletedTask;
+        _queueIndex = queueIndex;
+        return PlayTrackAsync(_queue[_queueIndex]);
+    }
+
     /// <summary>Places a track at the very front of the priority Up Next queue.</summary>
     public static void PlayNextInQueue(TrackItem track)
     {

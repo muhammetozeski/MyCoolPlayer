@@ -528,6 +528,36 @@ public partial class Home
             items.Add(ContextMenuItem.CmdAsync("Koleksiyondan Rastgele Keşfet", PlayRandomDiscoveryAsync, "R"));
             items.Add(ContextMenuItem.Sep());
         }
+        else if (btn.ActionId == "next")
+        {
+            var upcoming = AudioEngine.PeekUpcomingTracks(6);
+            if (upcoming.Count > 0)
+            {
+                items.Add(ContextMenuItem.Section("Sıradaki Parçaya Atla"));
+                for (int ui = 0; ui < upcoming.Count; ui++)
+                {
+                    var u = upcoming[ui];
+                    string prefix = u.UpNextIndex >= 0 ? $"Q{u.UpNextIndex + 1}." : $"{ui + 1}.";
+                    items.Add(ContextMenuItem.CmdAsync($"{prefix} {u.Track.DisplayTitle}", () =>
+                        u.UpNextIndex >= 0 ? AudioEngine.PlayFromUpNextAtAsync(u.UpNextIndex) : AudioEngine.JumpToQueueIndexAsync(u.QueueIndex), u.Track.FormatBadge));
+                }
+                items.Add(ContextMenuItem.Sep());
+            }
+        }
+        else if (btn.ActionId == "prev")
+        {
+            var hist = AudioEngine.HistoryEntries.Take(6).ToList();
+            if (hist.Count > 0)
+            {
+                items.Add(ContextMenuItem.Section("Son Çalınanlara Dön"));
+                foreach (var he in hist)
+                {
+                    var tr = he.Track;
+                    items.Add(ContextMenuItem.CmdAsync($"{he.PlayedAt:HH:mm} · {tr.DisplayTitle}", () => AudioEngine.PlayTrackAsync(tr), tr.FormatBadge));
+                }
+                items.Add(ContextMenuItem.Sep());
+            }
+        }
 
         items.AddRange([
             ContextMenuItem.Cmd("Bu Butonu Kopyala", () => { LayoutService.MoveOrCloneButton(zoneId, btn.InstanceId, zoneId, LayoutService.GetZoneButtons(zoneId).FindIndex(x => x.InstanceId == btn.InstanceId) + 1, copy: true); ShowToast("Buton kopyalandı"); }),
@@ -575,6 +605,7 @@ public partial class Home
             ContextMenuItem.Cmd("Parça Sayısına Göre", () => { PlaylistService.SortPlaylists("count-desc"); ShowToast("Playlistler parça sayısına göre sıralandı"); }),
             ContextMenuItem.Sep(),
             ContextMenuItem.CmdAsync("Tüm Playlistleri GUID ile Onar", RepairAllPlaylistsAsync),
+            ContextMenuItem.CmdAsync("Tüm Playlistlerde Eksikleri Raporla (.txt)...", ExportAllMissingReportAsync),
             ContextMenuItem.CmdAsync("Tüm Playlistleri .m3u8 Klasörüne Aktar...", ExportAllPlaylistsM3u8Async),
             ContextMenuItem.Cmd(Strings.BackupWorkspaceLabel, CreateWorkspaceBackupZip)
         ];
@@ -1940,6 +1971,15 @@ public partial class Home
         }
     }
 
+    void OnEqBandWheel(int band, WheelEventArgs e)
+    {
+        float delta = e.DeltaY < 0 ? 0.5f : -0.5f;
+        float next = MathF.Round(Math.Clamp(AudioEngine.Equalizer.GetGain(band) + delta, -12f, 12f) * 2f) / 2f;
+        AudioEngine.Equalizer.Enabled = true;
+        AudioEngine.Equalizer.SetGain(band, next);
+        AudioEngine.Equalizer.SaveToSettings();
+    }
+
     void OnEqPreampInput(ChangeEventArgs e)
     {
         if (float.TryParse(e.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out float db))
@@ -1947,6 +1987,14 @@ public partial class Home
             AudioEngine.Equalizer.PreampDb = Math.Clamp(db, -6f, 6f);
             AudioEngine.Equalizer.SaveToSettings();
         }
+    }
+
+    void OnEqPreampWheel(WheelEventArgs e)
+    {
+        float delta = e.DeltaY < 0 ? 0.5f : -0.5f;
+        float next = MathF.Round(Math.Clamp(AudioEngine.Equalizer.PreampDb + delta, -6f, 6f) * 2f) / 2f;
+        AudioEngine.Equalizer.PreampDb = next;
+        AudioEngine.Equalizer.SaveToSettings();
     }
 
     void ResetEqPreamp()
@@ -1962,6 +2010,24 @@ public partial class Home
             AudioEngine.Equalizer.Balance = Math.Clamp(val, -1f, 1f);
             AudioEngine.Equalizer.SaveToSettings();
         }
+    }
+
+    void OnStereoBalanceWheel(WheelEventArgs e)
+    {
+        float delta = e.DeltaY < 0 ? 0.05f : -0.05f;
+        float next = MathF.Round(Math.Clamp(AudioEngine.Equalizer.Balance + delta, -1f, 1f) * 20f) / 20f;
+        AudioEngine.Equalizer.Balance = next;
+        AudioEngine.Equalizer.SaveToSettings();
+    }
+
+    async Task ExportAllMissingReportAsync()
+    {
+        if (WindowHostBridge.PickSaveFileAsync is null) return;
+        string? target = await WindowHostBridge.PickSaveFileAsync($"MyCoolPlayer_tum_eksikler_{DateTime.Now:yyyyMMdd}", ".txt");
+        if (string.IsNullOrWhiteSpace(target)) return;
+        var (lists, total) = PlaylistService.ExportAllMissingReport(target);
+        ShowToast(total > 0 ? $"{lists} listede {total} eksik raporlandı: {Path.GetFileName(target)}" : "Hiçbir playlistte eksik parça yok");
+        if (total > 0) WindowHostBridge.OpenInExplorer?.Invoke(target);
     }
 
     void ResetStereoBalance()

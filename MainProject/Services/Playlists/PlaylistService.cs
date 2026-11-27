@@ -1578,6 +1578,38 @@ public static class PlaylistService
         return missing.Count;
     }
 
+    /// <summary>Exports missing tracks across ALL playlists grouped by playlist name.</summary>
+    public static (int PlaylistsWithMissing, int TotalMissing) ExportAllMissingReport(string targetPath)
+    {
+        var groups = _playlists
+            .Select(p => (Playlist: p, Missing: p.Tracks.Where(t => t.IsMissing).ToList()))
+            .Where(x => x.Missing.Count > 0)
+            .ToList();
+        if (groups.Count == 0) return (0, 0);
+
+        int total = groups.Sum(g => g.Missing.Count);
+        var sb = new StringBuilder();
+        sb.AppendLine("MyCoolPlayer Toplu Eksik Parça Raporu (Tüm Playlistler)");
+        sb.AppendLine($"Tarih: {DateTime.Now:yyyy-MM-dd HH:mm:ss} | Liste: {groups.Count} | Toplam Eksik: {total}");
+        sb.AppendLine(new string('=', 72));
+        foreach (var g in groups)
+        {
+            sb.AppendLine();
+            sb.AppendLine($"[{g.Playlist.Name}] ({g.Missing.Count} / {g.Playlist.Tracks.Count} eksik)");
+            sb.AppendLine(new string('-', 72));
+            for (int i = 0; i < g.Missing.Count; i++)
+            {
+                var t = g.Missing[i];
+                string guid = string.IsNullOrWhiteSpace(t.TrackGuid) ? "(GUID yok)" : TrackIdentityService.FormatDelimitedGuid(t.TrackGuid);
+                sb.AppendLine($"{i + 1,3}. {t.DisplayTitle}");
+                sb.AppendLine($"     Yol : {t.FilePath}");
+                sb.AppendLine($"     GUID: {guid}");
+            }
+        }
+        File.WriteAllText(targetPath, sb.ToString(), new UTF8Encoding(false));
+        return (groups.Count, total);
+    }
+
     public static string FormatPlaylistAsText(PlaylistDocument playlist)
     {
         var sb = new StringBuilder();
