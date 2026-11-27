@@ -330,6 +330,17 @@
                 }
             </div>
         }
+        @if (st.FolderCounts.Count > 0)
+        {
+            <div class="mcp-stats-cats">
+                @foreach (var kv in st.FolderCounts.OrderByDescending(x => x.Value).Take(4))
+                {
+                    string fld = kv.Key;
+                    <button type="button" class="mcp-stat-pill jump" title="Tıkla: '@fld' klasörüne göre süz"
+                            @onclick="@(() => { PlaylistService.SetActivePlaylist(spl); ClearTrackFilters(); SearchQuery = "folder:" + fld; ClosePlaylistStatsModal(); })">📁 @fld: @kv.Value</button>
+                }
+            </div>
+        }
     <div class="mcp-dialog-acts">
         <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="ClosePlaylistStatsModal">@Strings.Ok</CoreButton>
     </div>
@@ -1571,7 +1582,12 @@
                            @ondblclick="@(() => ResetEqPreamp())"
                            title="Çift Tık: 0 dB"
                            class="mcp-slider mcp-eq-mini" />
-                    <button type="button" class="mcp-eq-ctl-val clickable" title="Tıkla: 0 dB sıfırla" @onclick="ResetEqPreamp">@($"{AudioEngine.Equalizer.PreampDb:+0.#;-0.#;0} dB")</button>
+                    <button type="button" class="mcp-eq-ctl-val clickable"
+                            title="Sol Tık: 0 dB sıfırla · Sağ Tık: Otomatik Headroom (clipping önle)"
+                            @onclick="ResetEqPreamp"
+                            @oncontextmenu:preventDefault="true"
+                            @oncontextmenu:stopPropagation="true"
+                            @oncontextmenu="ApplyEqAutoHeadroom">@($"{AudioEngine.Equalizer.PreampDb:+0.#;-0.#;0} dB")</button>
                 </div>
                 <div class="mcp-eq-ctl">
                     <span class="mcp-eq-ctl-lbl">@Strings.BalanceLabel</span>

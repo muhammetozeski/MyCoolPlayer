@@ -31,7 +31,8 @@ public static class PlaylistService
         int GuidStampedTracks,
         TimeSpan TotalDuration,
         Dictionary<AudioFormatCategory, int> CategoryCounts,
-        Dictionary<string, int> ExtensionCounts);
+        Dictionary<string, int> ExtensionCounts,
+        Dictionary<string, int> FolderCounts);
 
     public sealed record BatchGuidAuditResult(int TotalChecked, int NewlyStamped, int AlreadyStamped, int Missing);
     public sealed record UncategorizedScanResult(int ScannedFiles, int UncategorizedCount, PlaylistDocument? CreatedPlaylist);
@@ -1458,6 +1459,7 @@ public static class PlaylistService
     {
         Dictionary<AudioFormatCategory, int> cats = [];
         Dictionary<string, int> exts = new(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, int> folders = new(StringComparer.OrdinalIgnoreCase);
         int missing = 0;
         int guidCount = 0;
         double totalSec = 0;
@@ -1470,9 +1472,11 @@ public static class PlaylistService
             cats[t.Category] = cats.TryGetValue(t.Category, out int c) ? c + 1 : 1;
             string badge = string.IsNullOrWhiteSpace(t.FormatBadge) ? "?" : t.FormatBadge;
             exts[badge] = exts.TryGetValue(badge, out int ec) ? ec + 1 : 1;
+            if (!string.IsNullOrWhiteSpace(t.FolderName))
+                folders[t.FolderName] = folders.TryGetValue(t.FolderName, out int fc) ? fc + 1 : 1;
         }
 
-        return new PlaylistStats(playlist.Tracks.Count, missing, guidCount, TimeSpan.FromSeconds(totalSec), cats, exts);
+        return new PlaylistStats(playlist.Tracks.Count, missing, guidCount, TimeSpan.FromSeconds(totalSec), cats, exts, folders);
     }
 
     public static void ExportMcppl(PlaylistDocument playlist, string targetPath)

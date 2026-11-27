@@ -1546,7 +1546,7 @@ public partial class Home
                 AudioEngine.Equalizer.SaveToSettings();
             }, isChecked: AudioEngine.Equalizer.Enabled),
             ContextMenuItem.Cmd("A/B Bypass (Ham Sesle Karşılaştır)", ToggleEqBypass, isChecked: AudioEngine.Equalizer.Bypassed),
-            ContextMenuItem.Cmd("Otomatik Headroom (Clipping Önle)", () => { float p = AudioEngine.Equalizer.ApplyAutoHeadroom(); ShowToast($"Otomatik Headroom: Preamp {p:+0.#;-0.#;0} dB"); }),
+            ContextMenuItem.Cmd("Otomatik Headroom (Clipping Önle)", ApplyEqAutoHeadroom),
             ContextMenuItem.Cmd("Tüm EQ Ayarlarını Sıfırla (Flat / 0 dB / C)", ResetAllEqSettings),
             ContextMenuItem.Sep(),
             ContextMenuItem.Section("Ön Ayarlar")
@@ -1572,6 +1572,12 @@ public partial class Home
         items.Add(ContextMenuItem.Sep());
         items.Add(ContextMenuItem.Cmd("Pencereyi Gizle", CloseCurrentWindow));
         OpenContextMenu(e, "10-Band EQ", items);
+    }
+
+    void ApplyEqAutoHeadroom()
+    {
+        float p = AudioEngine.Equalizer.ApplyAutoHeadroom();
+        ShowToast($"Otomatik Headroom: Preamp {p:+0.#;-0.#;0} dB");
     }
 
     void ResetAllEqSettings()
@@ -2619,6 +2625,8 @@ public partial class Home
             ContextMenuItem.Cmd("Ses telafili parçalar (has:gain)", () => AppendSearchOperator("has:gain")),
             ContextMenuItem.Cmd("Yükseltilmiş ses (gain>0)", () => AppendSearchOperator("gain>0"), "gain>"),
             ContextMenuItem.Cmd("GUID damgalılar (has:guid)", () => AppendSearchOperator("has:guid")),
+            ContextMenuItem.Cmd("Sanatçısız parçalar (-has:artist)", () => AppendSearchOperator("-has:artist")),
+            ContextMenuItem.Cmd("Eksik dosyalar (missing)", () => AppendSearchOperator("missing")),
             ContextMenuItem.Sep(),
             ContextMenuItem.Cmd("Aramayı Temizle", () => { SearchQuery = string.Empty; ShowToast("Arama temizlendi"); }, disabled: string.IsNullOrWhiteSpace(SearchQuery))
         ];
@@ -3844,6 +3852,10 @@ public partial class Home
             return !string.IsNullOrWhiteSpace(t.TrackGuid);
         if (tok.Equals("has:gain", StringComparison.OrdinalIgnoreCase))
             return MathF.Abs(t.GainDb) >= 0.1f;
+        if (tok.Equals("has:artist", StringComparison.OrdinalIgnoreCase))
+            return !string.IsNullOrWhiteSpace(t.Artist);
+        if (tok.Equals("missing", StringComparison.OrdinalIgnoreCase) || tok.Equals("is:missing", StringComparison.OrdinalIgnoreCase))
+            return t.IsMissing;
         if (tok.Equals("unplayed", StringComparison.OrdinalIgnoreCase))
             return t.PlayCount <= 0;
 
