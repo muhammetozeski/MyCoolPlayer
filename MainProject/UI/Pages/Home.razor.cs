@@ -749,6 +749,20 @@ public partial class Home
         items.Add(selected is not null
             ? ContextMenuItem.CmdAsync($"Seçili {selected.Count} Parçayı Klasöre Kopyala...", () => CopyTracksToFolderAsync(selected))
             : ContextMenuItem.CmdAsync("Dosyayı Klasöre Kopyala...", () => CopyTracksToFolderAsync([track]), disabled: !File.Exists(track.FilePath)));
+        if (selected is not null)
+            items.Add(ContextMenuItem.Cmd($"Seçili {selected.Count} Parçadan Yeni Playlist", () => CreatePlaylistFromSelectedTracks(selected)));
+        items.Add(selected is not null
+            ? ContextMenuItem.CmdAsync($"Seçili {selected.Count} Parçanın Sesini Ölç (-14 dBFS)", () => AnalyzeTracksLoudnessAsync(selected), disabled: IsAnalyzingLoudness)
+            : ContextMenuItem.CmdAsync("Parça Sesini Ölç (-14 dBFS)", () => AnalyzeInspectedTrackLoudnessAsync(track), disabled: IsAnalyzingLoudness || !File.Exists(track.FilePath)));
+        if ((selected is not null && selected.Any(t => MathF.Abs(t.GainDb) >= 0.1f)) || MathF.Abs(track.GainDb) >= 0.1f)
+        {
+            var gainTargets = selected ?? [track];
+            items.Add(ContextMenuItem.Cmd(selected is not null ? $"Seçili {selected.Count} Ses Telafisini Sıfırla (0 dB)" : "Ses Telafisini Sıfırla (0 dB)", () =>
+            {
+                foreach (var gt in gainTargets) PlaylistService.SetTrackGain(gt, 0f);
+                ShowToast(gainTargets.Count == 1 ? "Ses telafisi: 0 dB" : $"{gainTargets.Count} parçanın ses telafisi sıfırlandı");
+            }));
+        }
         items.Add(ContextMenuItem.CmdAsync("Parçayı .wav Olarak Dönüştür...", () => ExportTrackToWavAsync(track, null, null)));
         var memberLists = PlaylistService.GetPlaylistsContaining(track);
         if (memberLists.Count >= 2)
@@ -760,7 +774,6 @@ public partial class Home
             }, danger: true));
         }
         items.Add(ContextMenuItem.Cmd("Klasörde Göster", () => WindowHostBridge.OpenInExplorer?.Invoke(track.FilePath)));
-        items.Add(ContextMenuItem.Cmd("Dosya Yolunu Kopyala", () => { WindowHostBridge.CopyTextToClipboard?.Invoke(track.FilePath); ShowToast("Yol kopyalandı"); }));
         items.Add(ContextMenuItem.Sep());
         items.Add(ContextMenuItem.Cmd("Tümünü Seç", () => { PlaylistService.SelectAllTracks(FilteredTracks); ShowToast($"{FilteredTracks.Count} parça seçildi"); }, "Ctrl+A"));
         if (PlaylistService.SelectedTracks.Count > 1)
@@ -1719,8 +1732,9 @@ public partial class Home
 
     void OnVolumeWheel(WheelEventArgs e)
     {
-        float delta = e.DeltaY < 0 ? 0.05f : -0.05f;
-        AudioEngine.Volume = Math.Clamp(AudioEngine.Volume + delta, 0f, 1.5f);
+        float step = e.ShiftKey ? 0.01f : 0.05f;
+        float delta = e.DeltaY < 0 ? step : -step;
+        AudioEngine.Volume = MathF.Round(Math.Clamp(AudioEngine.Volume + delta, 0f, 1.5f), 2);
         ApplicationServices.SaveSettings();
     }
 
@@ -1734,7 +1748,8 @@ public partial class Home
     void OnSeekWheel(WheelEventArgs e)
     {
         if (!AudioEngine.CanSeek || AudioEngine.Duration <= TimeSpan.Zero) return;
-        double deltaSec = e.DeltaY < 0 ? 5.0 : -5.0;
+        double step = e.ShiftKey ? 1.0 : 5.0;
+        double deltaSec = e.DeltaY < 0 ? step : -step;
         AudioEngine.Seek(AudioEngine.Position + TimeSpan.FromSeconds(deltaSec));
     }
 
@@ -2224,6 +2239,41 @@ public partial class Home
             IsAnalyzingLoudness = false;
             StateHasChanged();
         }
+    }
+
+    async Task AnalyzeTracksLoudnessAsync(List<TrackItem> targets)
+    {
+        if (IsAnalyzingLoudness || targets.Count == 0) return;
+        IsAnalyzingLoudness = true;
+        ShowToast($"{targets.Count} seçili parça ölçülüyor (-14 dBFS)...");
+        StateHasChanged();
+        int updated = 0;
+        try
+        {
+            foreach (var t in targets)
+            {
+                if (!File.Exists(t.FilePath)) continue;
+                var res = await TrackLoudnessService.AnalyzeAsync(t.FilePath);
+                if (res is null) continue;
+                PlaylistService.SetTrackGain(t, res.RecommendedGainDb);
+                updated++;
+            }
+            ShowToast($"Ses analizi: {updated}/{targets.Count} seçili parça dengelendi");
+        }
+        finally
+        {
+            IsAnalyzingLoudness = false;
+            StateHasChanged();
+        }
+    }
+
+    void CreatePlaylistFromSelectedTracks(List<TrackItem> tracks)
+    {
+        if (tracks.Count == 0) return;
+        string baseName = ActivePlaylist is { } ap ? $"{ap.Name} Seçki" : "Seçili Parçalar";
+        var created = PlaylistService.CreatePlaylistFromTracks(baseName, tracks);
+        PlaylistService.SetActivePlaylist(created);
+        ShowToast($"'{created.Name}' oluşturuldu ({created.Tracks.Count} parça)");
     }
 
     void ToggleSkipSilence()
