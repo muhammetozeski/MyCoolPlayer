@@ -15,6 +15,6 @@ Bu fihrist, `MyCoolPlayer` projesinin kalıcı mimari ve teknik bilgi giriş nok
 
 ## MyCoolPlayer Çekirdek Alt Sistemleri
 
-- [Ses-Motoru-Ve-Dekoderler.md](Ses-Motoru-Ve-Dekoderler.md): Kalıcı 48 kHz IEEE Float `IWaveProvider` ses hattı, 10-band EQ, oynatma hızı, dekoder yedekleme zinciri ve yerel ikili yükleme kuralları için okunur.
+- [Ses-Motoru-Ve-Dekoderler.md](Ses-Motoru-Ve-Dekoderler.md): Kalıcı 48 kHz IEEE Float `IWaveProvider` ses hattı, 10-band EQ, 13 modlu matematiksel dalga görselleştirici, yetenek tabanlı dekoder sözleşmeleri, sıfır WAV-dump canlı retro motor zinciri ve yerel/yönetilen ikili yükleme kuralları için okunur.
 - [Playlist-Ve-Guid-Kimlik-Sistemi.md](Playlist-Ve-Guid-Kimlik-Sistemi.md): `⧇<guid>⧇` NTFS ADS + Comment damgalama politikası, eksik parça onarımı ve parse hatası almaz `.mcppl` biçimi için okunur.
 - [Cercevesiz-Pencere-Ve-Surukleme-Mimarisi.md](Cercevesiz-Pencere-Ve-Surukleme-Mimarisi.md): Sıfır çerçeveli `WS_POPUP` çoklu yüzeyler, `GWLP_HWNDPARENT`, `DeferWindowPos` grup sürükleme, pencereler arası pointer sürükleme ve Debug API için okunur.
