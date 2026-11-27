@@ -74,6 +74,7 @@ public partial class Home
         set => PlaylistService.SetTrackSearchQuery(value);
     }
     string PlaylistSearchQuery { get; set; } = string.Empty;
+    string HistorySearchQuery { get; set; } = string.Empty;
     string NewPlaylistName { get; set; } = string.Empty;
     bool ShowNewPlaylistInput { get; set; }
     bool IsRepairing { get; set; }
@@ -2358,11 +2359,22 @@ public partial class Home
     void CreatePlaylistFromHistory()
     {
         if (AudioEngine.HistoryEntries.Count == 0) return;
-        var tracks = AudioEngine.HistoryEntries.Select(e => e.Track).ToList();
+        var tracks = GetFilteredHistoryEntries().Select(e => e.Track).ToList();
+        if (tracks.Count == 0) return;
         var created = PlaylistService.CreatePlaylistFromTracks($"Oturum Geçmişi ({DateTime.Now:HH:mm})", tracks);
         PlaylistService.SetActivePlaylist(created);
         HistoryModalOpen = false;
         ShowToast($"'{created.Name}' oluşturuldu ({created.Tracks.Count} parça)");
+    }
+
+    IEnumerable<AudioEngine.PlaybackHistoryEntry> GetFilteredHistoryEntries()
+    {
+        string q = HistorySearchQuery.Trim();
+        if (q.Length == 0) return AudioEngine.HistoryEntries;
+        return AudioEngine.HistoryEntries.Where(e =>
+            e.Track.DisplayTitle.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+            (e.Track.Artist?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false) ||
+            e.Track.FormatBadge.Contains(q, StringComparison.OrdinalIgnoreCase));
     }
 
     void OpenSearchOperatorsContextMenu(MouseEventArgs e)

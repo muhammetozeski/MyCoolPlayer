@@ -408,8 +408,19 @@
     }
     else
     {
+        <div class="mcp-inline-bar">
+            <CoreInput IsGrouped="false"
+                       Placeholder="Geçmişte ara (parça, sanatçı, format)..."
+                       Value="@HistorySearchQuery"
+                       ValueChanged="@(v => HistorySearchQuery = v ?? string.Empty)"
+                       CustomClass="mcp-raw-input" />
+            @if (!string.IsNullOrEmpty(HistorySearchQuery))
+            {
+                <button type="button" class="mcp-search-clr" title="Temizle" @onclick="@(() => HistorySearchQuery = string.Empty)">×</button>
+            }
+        </div>
         <div class="mcp-pal-list">
-            @foreach (var entry in AudioEngine.HistoryEntries)
+            @foreach (var entry in GetFilteredHistoryEntries())
             {
                 var captured = entry.Track;
                 <div class="mcp-hist-row">
@@ -458,8 +469,9 @@
                     <button type="button" class="mcp-pal-item" @onclick="@(() => { UpNextModalOpen = false; _ = AudioEngine.PlayFromUpNextAtAsync(idx); })">
                         <span class="mcp-pal-kind">@(idx + 1)</span>
                         <span class="mcp-pal-title">@qt.DisplayTitle</span>
-                        <span class="mcp-pal-sub">@qt.FormatBadge</span>
+                        <span class="mcp-pal-sub">@qt.FormatBadge@(qt.DurationSeconds > 0 ? $" · {qt.FormattedDuration}" : "")</span>
                     </button>
+                    <button type="button" class="mcp-tiny" title="En Üste Al (Hemen Sonraki)" disabled="@(idx == 0)" @onclick="@(() => AudioEngine.MoveUpNext(idx, 0))">⤒</button>
                     <button type="button" class="mcp-tiny" title="Yukarı" disabled="@(idx == 0)" @onclick="@(() => AudioEngine.MoveUpNext(idx, idx - 1))">@AppIcons.ArrowUp(11)</button>
                     <button type="button" class="mcp-tiny" title="Aşağı" disabled="@(idx == AudioEngine.UpNextQueue.Count - 1)" @onclick="@(() => AudioEngine.MoveUpNext(idx, idx + 1))">@AppIcons.ArrowDown(11)</button>
                     <button type="button" class="mcp-tiny danger" title="Çıkar" @onclick="@(() => AudioEngine.RemoveFromUpNext(idx))">@AppIcons.Close(11)</button>
@@ -601,6 +613,7 @@
                 </div>
             }
             <div class="mcp-dialog-acts">
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="@(() => ExportTrackToWavAsync(tr, null, null))">.wav Aktar</CoreButton>
                 <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="RefreshInspectedTrackMetadata">Etiketleri Yenile</CoreButton>
                 <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="RestampInspectedTrack">GUID Damgala</CoreButton>
                 <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="@(() => WindowHostBridge.OpenInExplorer?.Invoke(tr.FilePath))">Klasörde Göster</CoreButton>
