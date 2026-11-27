@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using MyCoolPlayer.MainProject.DataModels;
+using MyCoolPlayer.MainProject.Services.Audio.Capabilities;
 using MyCoolPlayer.MainProject.Services.Audio.Decoders;
 using MyCoolPlayer.MainProject.Services.Identity;
 using NAudio.CoreAudioApi;
@@ -160,6 +161,8 @@ public static class AudioEngine
     {
         if (_activeStream is null || _activeStream.SubsongCount <= 1) return false;
         if (!_activeStream.SelectSubsong(index)) return false;
+        if (_activeStream is ILoopPolicyStream loopStream)
+            loopStream.ApplyLoopPolicy(BuildLoopPolicyFromSettings());
         ActiveComment = _activeStream.EmbeddedComment;
         LoopA = null;
         LoopB = null;
@@ -209,6 +212,191 @@ public static class AudioEngine
         return ok;
     }
     public static TrackerSnapshot? GetTrackerSnapshot() => _activeStream?.GetTrackerSnapshot();
+
+    #region Capability Facade (Culture, Hardware, Chip Mixer, Telemetry, Rich Tracker, Loop Policy)
+
+    /// <summary>Immutable snapshot of the active stream's smart loop policy state for UI binding.</summary>
+    /// <param name="NaturallyLoops">True when the active track naturally repeats.</param>
+    /// <param name="IntroDuration">Non-repeating intro length if declared by the format.</param>
+    /// <param name="LoopDuration">Repeating loop cycle length if declared by the format.</param>
+    /// <param name="EmbeddedFadeDuration">Format-embedded fade-out length if present.</param>
+    /// <param name="CompletedLoops">Number of completed loop iterations.</param>
+    /// <param name="IsFadingOut">True while executing the smart fade-out tail.</param>
+    /// <param name="ActiveLoopPolicy">Active loop termination policy mode.</param>
+    /// <param name="HasReachedPolicyEnd">True once the active loop policy reached end-of-stream.</param>
+    /// <param name="LoopStatusBadge">Concise human-readable status badge.</param>
+    public sealed record LoopPolicyStateSnapshot(
+        bool NaturallyLoops,
+        TimeSpan? IntroDuration,
+        TimeSpan? LoopDuration,
+        TimeSpan? EmbeddedFadeDuration,
+        int CompletedLoops,
+        bool IsFadingOut,
+        LoopPolicyMode ActiveLoopPolicy,
+        bool HasReachedPolicyEnd,
+        string LoopStatusBadge);
+
+    /// <summary>Returns rich cultural and technical metadata from the active decoder when supported.</summary>
+    /// <returns>Current <see cref="RichCultureSnapshot"/> or null.</returns>
+    public static RichCultureSnapshot? GetRichCultureMetadata() =>
+        _activeStream is IRichCultureMetadata meta ? meta.GetCultureMetadata() : null;
+
+    /// <summary>Returns live hardware emulation options exposed by the active decoder.</summary>
+    /// <returns>Ordered hardware option specifications, or an empty list if unsupported.</returns>
+    public static IReadOnlyList<HardwareOptionSpec> GetHardwareOptions() =>
+        _activeStream is IChipHardwareOptions hw ? hw.GetHardwareOptions() : [];
+
+    /// <summary>Applies a hardware emulation option value to the active decoder and refreshes engine state.</summary>
+    /// <param name="optionId">Stable option identifier.</param>
+    /// <param name="value">Invariant string value.</param>
+    /// <returns>True when the option was applied.</returns>
+    public static bool ApplyHardwareOption(string optionId, string value)
+    {
+        if (_activeStream is not IChipHardwareOptions hw) return false;
+        bool ok = hw.ApplyHardwareOption(optionId, value);
+        if (ok)
+        {
+            ActiveDecoderName = _activeStream.DecoderName;
+            ActiveComment = _activeStream.EmbeddedComment;
+            NotifyStateChanged();
+        }
+        return ok;
+    }
+
+    /// <summary>Returns live per-channel chip mixer entries from the active decoder.</summary>
+    /// <returns>Ordered channel descriptors, or an empty list if unsupported.</returns>
+    public static IReadOnlyList<ChipChannelInfo> GetChipChannels() =>
+        _activeStream is IChipChannelStream chip ? chip.GetChipChannels() : [];
+
+    /// <summary>Current count of active chip or synthesizer voices sounding simultaneously.</summary>
+    public static int ActiveChipVoiceCount =>
+        _activeStream is IChipChannelStream chip ? chip.ActiveVoiceCount : 0;
+
+    /// <summary>True when the active decoder exposes isolated per-channel scope buffers for Corrscope.</summary>
+    public static bool SupportsPerChannelScope =>
+        _activeStream is IChipChannelStream { SupportsPerChannelScope: true };
+
+    /// <summary>Sample rate in hertz of per-channel scope audio.</summary>
+    public static int ScopeSampleRate =>
+        _activeStream is IChipChannelStream chip ? chip.ScopeSampleRate : AppConstants.MasterSampleRate;
+
+    /// <summary>Mutes or unmutes a single chip channel on the active decoder.</summary>
+    /// <param name="channelIndex">Zero-based channel index.</param>
+    /// <param name="muted">True to mute; false to unmute.</param>
+    public static void SetChipChannelMute(int channelIndex, bool muted)
+    {
+        if (_activeStream is not IChipChannelStream chip) return;
+        chip.SetChipChannelMute(channelIndex, muted);
+        NotifyStateChanged();
+    }
+
+    /// <summary>Toggles solo isolation on a single chip channel.</summary>
+    /// <param name="channelIndex">Zero-based channel index.</param>
+    public static void ToggleChipChannelSolo(int channelIndex)
+    {
+        if (_activeStream is not IChipChannelStream chip) return;
+        chip.ToggleChipChannelSolo(channelIndex);
+        NotifyStateChanged();
+    }
+
+    /// <summary>Inverts mute state across all chip channels.</summary>
+    public static void InvertChipChannelMute()
+    {
+        if (_activeStream is not IChipChannelStream chip) return;
+        chip.InvertChipChannelMute();
+        NotifyStateChanged();
+    }
+
+    /// <summary>Unmutes all chip channels and clears solo isolation.</summary>
+    public static void ResetChipChannelMutes()
+    {
+        if (_activeStream is not IChipChannelStream chip) return;
+        chip.ResetChipChannelMutes();
+        NotifyStateChanged();
+    }
+
+    /// <summary>Copies recent non-destructive mono scope samples for a specific hardware channel.</summary>
+    /// <param name="channelIndex">Zero-based channel index.</param>
+    /// <param name="destination">Destination span for mono PCM samples.</param>
+    /// <returns>Number of samples copied.</returns>
+    public static int CopyChannelScope(int channelIndex, Span<float> destination) =>
+        _activeStream is IChipChannelStream chip ? chip.CopyChannelScope(channelIndex, destination) : 0;
+
+    /// <summary>Pulls a lazy live mathematical wave and register telemetry snapshot from the active decoder.</summary>
+    /// <returns>Current telemetry snapshot or null when unsupported.</returns>
+    public static MathWaveTelemetrySnapshot? GetMathWaveTelemetry() =>
+        _activeStream is IMathWaveTelemetry telemetry ? telemetry.GetMathWaveTelemetry() : null;
+
+    /// <summary>Captures an uncapped rich tracker pattern snapshot from the active decoder.</summary>
+    /// <returns>Rich tracker snapshot or null when unsupported.</returns>
+    public static TrackerRichSnapshot? GetRichTrackerSnapshot() =>
+        _activeStream is ITrackerStream tracker ? tracker.GetRichTrackerSnapshot() : null;
+
+    /// <summary>True when the active tracker stream supports muting individual instruments.</summary>
+    public static bool SupportsInstrumentMute =>
+        _activeStream is ITrackerStream { SupportsInstrumentMute: true };
+
+    /// <summary>True when the active tracker stream supports live instrument audition notes.</summary>
+    public static bool SupportsAudition =>
+        _activeStream is ITrackerStream { SupportsAudition: true };
+
+    /// <summary>Mutes or unmutes a single tracker instrument or sample.</summary>
+    /// <param name="instrumentIndex">Zero-based instrument index.</param>
+    /// <param name="muted">True to mute; false to unmute.</param>
+    public static void SetInstrumentMute(int instrumentIndex, bool muted)
+    {
+        if (_activeStream is not ITrackerStream tracker) return;
+        tracker.SetInstrumentMute(instrumentIndex, muted);
+        NotifyStateChanged();
+    }
+
+    /// <summary>Triggers a brief live audition note on a tracker instrument or sample.</summary>
+    /// <param name="instrumentIndex">Zero-based instrument index.</param>
+    /// <param name="midiNote">MIDI note number (defaults to 60).</param>
+    public static void PlayAuditionNote(int instrumentIndex, int midiNote = 60)
+    {
+        if (_activeStream is ITrackerStream tracker)
+            tracker.PlayAuditionNote(instrumentIndex, midiNote);
+    }
+
+    /// <summary>Returns the current loop policy state of the active stream, if it supports loop policies.</summary>
+    /// <returns>Immutable loop policy state snapshot or null.</returns>
+    public static LoopPolicyStateSnapshot? GetLoopPolicyState()
+    {
+        if (_activeStream is not ILoopPolicyStream lp) return null;
+        return new LoopPolicyStateSnapshot(
+            lp.NaturallyLoops,
+            lp.IntroDuration,
+            lp.LoopDuration,
+            lp.EmbeddedFadeDuration,
+            lp.CompletedLoops,
+            lp.IsFadingOut,
+            lp.ActiveLoopPolicy,
+            lp.HasReachedPolicyEnd,
+            lp.LoopStatusBadge);
+    }
+
+    /// <summary>Builds a <see cref="LoopPolicyConfig"/> from the current persisted user settings.</summary>
+    /// <returns>Validated loop policy configuration.</returns>
+    public static LoopPolicyConfig BuildLoopPolicyFromSettings() => new(
+        Mode: (LoopPolicyMode)Math.Clamp(Settings.LoopPolicyMode.Value, 0, 2),
+        TargetLoops: Math.Clamp(Settings.LoopTargetCount.Value, 1, 16),
+        MaxDurationSeconds: Math.Clamp(Settings.LoopMaxMinutes.Value, 1, 30) * 60,
+        FadeOutSeconds: Math.Clamp(Settings.LoopFadeSeconds.Value, 1, 15),
+        PreferEmbeddedFade: Settings.LoopPreferEmbeddedFade.Value);
+
+    /// <summary>Applies the current persisted loop policy settings immediately to the active stream.</summary>
+    public static void UpdateLoopPolicyFromSettings()
+    {
+        if (_activeStream is ILoopPolicyStream lp)
+        {
+            lp.ApplyLoopPolicy(BuildLoopPolicyFromSettings());
+            NotifyStateChanged();
+        }
+    }
+
+    #endregion
+
     public static TrackSidecarDocument? ActiveSidecar { get; private set; }
     public static byte[]? ActiveWaveformBins { get; private set; }
     static CancellationTokenSource? _waveCts;
@@ -281,10 +469,10 @@ public static class AudioEngine
 
     public static bool SetTrackerInterpolation(int taps)
     {
-        int valid = taps is 1 or 2 or 8 ? taps : 8;
+        int valid = taps is 1 or 2 or 4 or 8 ? taps : 8;
         Settings.TrackerInterpolation.Value = valid;
         ApplicationServices.SaveSettings();
-        if (_activeStream is Decoders.OpenMptStream ompt)
+        if (_activeStream is OpenMptStream ompt)
             return ompt.SetInterpolation(valid);
         return true;
     }
@@ -313,12 +501,16 @@ public static class AudioEngine
     public static void Shutdown()
     {
         var loadCts = Interlocked.Exchange(ref _loadCts, null);
-        try { loadCts?.Cancel(); } catch { }
-        try { loadCts?.Dispose(); } catch { }
+        try { loadCts?.Cancel(); }
+        catch (Exception ex) { Log($"AudioEngine.Shutdown loadCts cancel failed: {ex.Message}", isRun: IsLogEnabled); }
+        try { loadCts?.Dispose(); }
+        catch (Exception ex) { Log($"AudioEngine.Shutdown loadCts dispose failed: {ex.Message}", isRun: IsLogEnabled); }
 
         var waveCts = Interlocked.Exchange(ref _waveCts, null);
-        try { waveCts?.Cancel(); } catch { }
-        try { waveCts?.Dispose(); } catch { }
+        try { waveCts?.Cancel(); }
+        catch (Exception ex) { Log($"AudioEngine.Shutdown waveCts cancel failed: {ex.Message}", isRun: IsLogEnabled); }
+        try { waveCts?.Dispose(); }
+        catch (Exception ex) { Log($"AudioEngine.Shutdown waveCts dispose failed: {ex.Message}", isRun: IsLogEnabled); }
 
         IsPlaying = false;
         IsLoading = false;
@@ -333,8 +525,10 @@ public static class AudioEngine
         {
             if (_outputDevice is not null)
             {
-                try { _outputDevice.Stop(); } catch { }
-                try { _outputDevice.Dispose(); } catch { }
+                try { _outputDevice.Stop(); }
+                catch (Exception ex) { Log($"AudioEngine.Shutdown output stop failed: {ex.Message}", isRun: IsLogEnabled); }
+                try { _outputDevice.Dispose(); }
+                catch (Exception ex) { Log($"AudioEngine.Shutdown output dispose failed: {ex.Message}", isRun: IsLogEnabled); }
                 _outputDevice = null;
             }
         }
@@ -390,8 +584,10 @@ public static class AudioEngine
             }
             catch (Exception ex)
             {
-                try { wasapi?.Dispose(); } catch { }
-                try { selected?.Dispose(); } catch { }
+                try { wasapi?.Dispose(); }
+                catch (Exception dispEx) { Log($"WASAPI fallback cleanup dispose failed: {dispEx.Message}", isRun: IsLogEnabled); }
+                try { selected?.Dispose(); }
+                catch (Exception dispEx) { Log($"Preferred MMDevice cleanup dispose failed: {dispEx.Message}", isRun: IsLogEnabled); }
                 Log($"WASAPI init failed ({ex.Message}); falling back to WaveOutEvent.", isRun: IsLogEnabled);
                 WaveOutEvent? waveOut = null;
                 try
@@ -403,7 +599,8 @@ public static class AudioEngine
                 }
                 catch
                 {
-                    try { waveOut?.Dispose(); } catch { }
+                    try { waveOut?.Dispose(); }
+                    catch (Exception dispEx) { Log($"WaveOutEvent cleanup dispose failed: {dispEx.Message}", isRun: IsLogEnabled); }
                     throw;
                 }
             }
@@ -443,7 +640,8 @@ public static class AudioEngine
         track.IsMissing = false;
         long gen = Interlocked.Increment(ref _loadGeneration);
         var prevLoadCts = Interlocked.Exchange(ref _loadCts, new CancellationTokenSource());
-        try { prevLoadCts?.Cancel(); } catch (ObjectDisposedException) { }
+        try { prevLoadCts?.Cancel(); }
+        catch (ObjectDisposedException ex) { Log($"Previous load cancellation token already disposed: {ex.Message}", isRun: IsLogEnabled); }
         prevLoadCts?.Dispose();
         var cts = _loadCts!;
 
@@ -488,6 +686,10 @@ public static class AudioEngine
                 return false;
             }
 
+            // Apply live smart loop policy ONLY for active playback (never on offline factory opens)
+            if (newStream is ILoopPolicyStream loopStream)
+                loopStream.ApplyLoopPolicy(BuildLoopPolicyFromSettings());
+
             _activeStream = newStream;
             IAudioTrackStream? previous = MasterPipe.SwapStream(newStream, playing: true, crossfadeSeconds: useCrossfade ? crossfadeSec : 0f);
             if (previous is not null)
@@ -509,7 +711,8 @@ public static class AudioEngine
             ActiveSidecar = TrackSidecarService.TryLoadForTrack(track.FilePath);
             ActiveWaveformBins = WaveformPeakService.TryGetCached(track.FilePath);
             var prevWaveCts = Interlocked.Exchange(ref _waveCts, null);
-            try { prevWaveCts?.Cancel(); } catch (ObjectDisposedException) { }
+            try { prevWaveCts?.Cancel(); }
+            catch (ObjectDisposedException ex) { Log($"Previous waveform cancellation token already disposed: {ex.Message}", isRun: IsLogEnabled); }
             prevWaveCts?.Dispose();
             if (ActiveWaveformBins is null)
             {
@@ -528,7 +731,10 @@ public static class AudioEngine
                             NotifyStateChanged();
                         }
                     }
-                    catch (OperationCanceledException) { }
+                    catch (OperationCanceledException)
+                    {
+                        Log($"Waveform background compute cancelled for '{Path.GetFileName(wavePath)}'.", isRun: IsLogEnabled);
+                    }
                     catch (Exception ex) { Log($"Waveform background task failed: {ex.Message}", isRun: IsLogEnabled); }
                 });
             }
@@ -1061,8 +1267,9 @@ public static class AudioEngine
         if (IsPlaying && LoopA is { } a && LoopB is { } b && Position >= b)
             Seek(a);
 
-        // Optional smart dead-silence skipper (trailing dead air near track end)
-        if (Settings.SkipSilenceEnabled.Value && IsPlaying && !IsLoading && Duration.TotalSeconds > 12.0 && LoopA is null)
+        // Optional smart dead-silence skipper (bypassed when active stream runs under Infinite loop policy)
+        bool isInfiniteLoop = _activeStream is ILoopPolicyStream { ActiveLoopPolicy: LoopPolicyMode.Infinite };
+        if (Settings.SkipSilenceEnabled.Value && !isInfiniteLoop && IsPlaying && !IsLoading && Duration.TotalSeconds > 12.0 && LoopA is null)
         {
             if (LastPcmRms < 0.002f)
             {
@@ -1271,7 +1478,7 @@ public static class AudioEngine
                             }
                         }
 
-                        if (read == 0 && _current.IsEnded)
+                        if ((_current is ILoopPolicyStream lp && lp.HasReachedPolicyEnd) || (read == 0 && _current.IsEnded))
                         {
                             _endNotified = true;
                             _playing = false;
