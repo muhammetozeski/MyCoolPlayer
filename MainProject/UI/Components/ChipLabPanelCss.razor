@@ -1,0 +1,900 @@
+@namespace MyCoolPlayer.MainProject.UI.Components
+@inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
+@{
+    string Fs(double px) => AppStyles.ScaleFontSize(px);
+    int Fw(int weight) => AppStyles.ResolveFontWeight(weight);
+
+    string primary = AppColors.Primary.ToRgbaHex(true);
+    string primaryLight = AppColors.PrimaryLight.ToRgbaHex(true);
+    string accent = AppColors.Accent.ToRgbaHex(true);
+    string error = AppColors.Error.ToRgbaHex(true);
+    string cyan = AppColors.TelemetryCyan.ToRgbaHex(true);
+    string amber = AppColors.TelemetryAmber.ToRgbaHex(true);
+    string emerald = AppColors.TelemetryEmerald.ToRgbaHex(true);
+    string magenta = AppColors.TelemetryMagenta.ToRgbaHex(true);
+    string dim = AppColors.TelemetryDim.ToRgbaHex(true);
+
+    string textPrimary = AppColors.TextPrimary.ToRgbaHex(true);
+    string textSecondary = AppColors.TextSecondary.ToRgbaHex(true);
+    string textMuted = AppColors.TextMuted.ToRgbaHex(true);
+    string textOnFill = AppColors.TextOnFilledSurface.ToRgbaHex(true);
+    string textOnBright = AppColors.TextOnBrightAccent.ToRgbaHex(true);
+
+    string surfSubtle = AppColors.SurfaceSubtle.ToRgbaHex(true);
+    string surfNormal = AppColors.SurfaceNormal.ToRgbaHex(true);
+    string surfStrong = AppColors.SurfaceStrong.ToRgbaHex(true);
+    string surfDark = AppColors.SurfaceDarken.ToRgbaHex(true);
+    string surfTint = AppColors.SurfaceTintPrimary.ToRgbaHex(true);
+    string controlBg = AppColors.Control.ToRgbaHex(true);
+    string controlBorder = AppColors.ControlBorder.ToRgbaHex(true);
+    string borderDef = AppColors.GlassBorderDefault.ToRgbaHex(true);
+    string borderTop = AppColors.GlassBorderTop.ToRgbaHex(true);
+
+    string cyanTint = AppColors.TelemetryCyan.WithAlpha(0.16f).ToRgbaHex(true);
+    string cyanSoft = AppColors.TelemetryCyan.WithAlpha(0.08f).ToRgbaHex(true);
+    string cyanBorder = AppColors.TelemetryCyan.WithAlpha(0.42f).ToRgbaHex(true);
+    string amberTint = AppColors.TelemetryAmber.WithAlpha(0.16f).ToRgbaHex(true);
+    string amberSoft = AppColors.TelemetryAmber.WithAlpha(0.08f).ToRgbaHex(true);
+    string amberBorder = AppColors.TelemetryAmber.WithAlpha(0.45f).ToRgbaHex(true);
+    string emeraldTint = AppColors.TelemetryEmerald.WithAlpha(0.16f).ToRgbaHex(true);
+    string emeraldSoft = AppColors.TelemetryEmerald.WithAlpha(0.08f).ToRgbaHex(true);
+    string emeraldBorder = AppColors.TelemetryEmerald.WithAlpha(0.42f).ToRgbaHex(true);
+    string magentaTint = AppColors.TelemetryMagenta.WithAlpha(0.16f).ToRgbaHex(true);
+    string magentaSoft = AppColors.TelemetryMagenta.WithAlpha(0.08f).ToRgbaHex(true);
+    string magentaBorder = AppColors.TelemetryMagenta.WithAlpha(0.42f).ToRgbaHex(true);
+    string dimTint = AppColors.TelemetryDim.WithAlpha(0.14f).ToRgbaHex(true);
+    string dimBorder = AppColors.TelemetryDim.WithAlpha(0.35f).ToRgbaHex(true);
+    string errorTint = AppColors.Error.WithAlpha(0.18f).ToRgbaHex(true);
+    string errorBorder = AppColors.Error.WithAlpha(0.48f).ToRgbaHex(true);
+    string rowStripe = AppColors.TextOnFilledSurface.WithAlpha(0.03f).ToRgbaHex(true);
+    string fxGlow = AppStyles.GetGlow(AppColors.TelemetryAmber, 0.32f);
+}
+<style>
+    .@(ChipLabPanelClasses.Root) {
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+        min-height: 0;
+        height: @(AppMeasures.Percent.Full)%;
+        background: @surfSubtle;
+        color: @textPrimary;
+        overflow: hidden;
+        user-select: text;
+    }
+
+    .@(ChipLabPanelClasses.Header) {
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: @(AppMeasures.Space.Px8)px;
+        padding: @(AppMeasures.Space.Px8)px @(AppMeasures.Space.Px12)px;
+        background: @surfDark;
+        border-bottom: @(AppMeasures.Border.Thin)px solid @borderDef;
+    }
+
+    .@(ChipLabPanelClasses.HeaderLeft) {
+        display: flex;
+        flex-direction: column;
+        gap: @(AppMeasures.Space.Px2)px;
+        min-width: 0;
+        flex: 1;
+    }
+
+    .@(ChipLabPanelClasses.EngineTitle) {
+        font-size: @Fs(AppMeasures.Font.Small);
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+        letter-spacing: @(AppMeasures.Tracking.Wide)px;
+        color: @cyan;
+        text-transform: uppercase;
+    }
+
+    .@(ChipLabPanelClasses.TrackSubtitle) {
+        font-size: @Fs(AppMeasures.Font.Small);
+        color: @textSecondary;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .@(ChipLabPanelClasses.HeaderControls) {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: @(AppMeasures.Space.Px6)px;
+    }
+
+    .@(ChipLabPanelClasses.VoiceBadge) {
+        padding: @(AppMeasures.Space.Px2)px @(AppMeasures.Space.Px8)px;
+        border-radius: @(AppMeasures.Radius.Pill)px;
+        background: @emeraldTint;
+        border: @(AppMeasures.Border.Thin)px solid @emeraldBorder;
+        color: @emerald;
+        font-family: @AppMeasures.Font.MonoStack;
+        font-size: @Fs(AppMeasures.Font.XSmall);
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+        font-variant-numeric: tabular-nums;
+    }
+
+    .@(ChipLabPanelClasses.ViewSwitch) {
+        display: inline-flex;
+        align-items: center;
+        gap: @(AppMeasures.Space.Px2)px;
+        padding: @(AppMeasures.Space.Px2)px;
+        border-radius: @(AppMeasures.Radius.Px6)px;
+        background: @surfNormal;
+        border: @(AppMeasures.Border.Thin)px solid @borderDef;
+    }
+
+    .@(ChipLabPanelClasses.ViewButton) {
+        min-height: @(AppMeasures.Size.Px22)px;
+        padding: @(AppMeasures.Space.Px2)px @(AppMeasures.Space.Px8)px;
+        border-radius: @(AppMeasures.Radius.Px4)px;
+        color: @textSecondary;
+        font-size: @Fs(AppMeasures.Font.XSmall);
+        font-weight: @Fw(AppMeasures.Weight.Medium);
+        transition: background @(AppMeasures.Duration.Instant)s, color @(AppMeasures.Duration.Instant)s;
+    }
+
+    .@(ChipLabPanelClasses.ViewButton):hover {
+        background: @surfStrong;
+        color: @textPrimary;
+    }
+
+    .@(ChipLabPanelClasses.ViewButtonActive) {
+        background: @primary;
+        color: @textOnFill;
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+    }
+
+    .@(ChipLabPanelClasses.ActionButton) {
+        min-height: @(AppMeasures.Size.Px24)px;
+        padding: @(AppMeasures.Space.Px4)px @(AppMeasures.Space.Px8)px;
+        border-radius: @(AppMeasures.Radius.Px6)px;
+        border: @(AppMeasures.Border.Thin)px solid @amberBorder;
+        background: @amberTint;
+        color: @amber;
+        font-size: @Fs(AppMeasures.Font.XSmall);
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+        white-space: nowrap;
+        transition: background @(AppMeasures.Duration.Instant)s, color @(AppMeasures.Duration.Instant)s;
+    }
+
+    .@(ChipLabPanelClasses.ActionButton):hover {
+        background: @amber;
+        color: @textOnBright;
+    }
+
+    .@(ChipLabPanelClasses.BodyScroll) {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        overflow-x: hidden;
+        padding: @(AppMeasures.Space.Px10)px @(AppMeasures.Space.Px12)px;
+    }
+
+    .@(ChipLabPanelClasses.BodyScroll)::-webkit-scrollbar,
+    .@(ChipLabPanelClasses.TableScroll)::-webkit-scrollbar,
+    .@(ChipLabPanelClasses.PListScroll)::-webkit-scrollbar {
+        width: @(AppMeasures.Space.Px6)px;
+        height: @(AppMeasures.Space.Px6)px;
+    }
+
+    .@(ChipLabPanelClasses.BodyScroll)::-webkit-scrollbar-thumb,
+    .@(ChipLabPanelClasses.TableScroll)::-webkit-scrollbar-thumb,
+    .@(ChipLabPanelClasses.PListScroll)::-webkit-scrollbar-thumb {
+        background: @surfStrong;
+        border-radius: @(AppMeasures.Radius.Px4)px;
+    }
+
+    .@(ChipLabPanelClasses.Stack) {
+        display: flex;
+        flex-direction: column;
+        gap: @(AppMeasures.Space.Px10)px;
+    }
+
+    .@(ChipLabPanelClasses.SectionCard) {
+        display: flex;
+        flex-direction: column;
+        gap: @(AppMeasures.Space.Px8)px;
+        padding: @(AppMeasures.Space.Px10)px @(AppMeasures.Space.Px12)px;
+        border-radius: @(AppMeasures.Radius.Small)px;
+        background: @surfNormal;
+        border: @(AppMeasures.Border.Thin)px solid @borderDef;
+    }
+
+    .@(ChipLabPanelClasses.SectionHeader) {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: @(AppMeasures.Space.Px8)px;
+    }
+
+    .@(ChipLabPanelClasses.SectionTitle) {
+        font-size: @Fs(AppMeasures.Font.Small);
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+        letter-spacing: @(AppMeasures.Tracking.Normal)px;
+        color: @textPrimary;
+        text-transform: uppercase;
+    }
+
+    .@(ChipLabPanelClasses.SectionSubtitle) {
+        font-size: @Fs(AppMeasures.Font.XSmall);
+        color: @textMuted;
+    }
+
+    .@(ChipLabPanelClasses.SectionActions) {
+        display: flex;
+        align-items: center;
+        gap: @(AppMeasures.Space.Px6)px;
+        flex-wrap: wrap;
+    }
+
+    .@(ChipLabPanelClasses.EmptyHint) {
+        font-size: @Fs(AppMeasures.Font.Small);
+        line-height: @AppMeasures.LineHeight.Snug;
+        color: @textMuted;
+    }
+
+    .@(ChipLabPanelClasses.CanvasHost) {
+        border-radius: @(AppMeasures.Radius.Small)px;
+        background: @surfDark;
+        border: @(AppMeasures.Border.Thin)px solid @borderDef;
+        overflow: hidden;
+        min-height: @(AppMeasures.Size.Px180)px;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .@(ChipLabPanelClasses.BlocksGrid) {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(@(AppMeasures.Size.Px260)px, 1fr));
+        gap: @(AppMeasures.Space.Px10)px;
+    }
+
+    .@(ChipLabPanelClasses.VisualBlock) {
+        display: flex;
+        flex-direction: column;
+        gap: @(AppMeasures.Space.Px8)px;
+        padding: @(AppMeasures.Space.Px10)px;
+        border-radius: @(AppMeasures.Radius.Small)px;
+        background: @surfNormal;
+        border: @(AppMeasures.Border.Thin)px solid @borderDef;
+        min-width: 0;
+    }
+
+    .@(ChipLabPanelClasses.VisualBlockWide) {
+        grid-column: 1 / -1;
+    }
+
+    .@(ChipLabPanelClasses.BlockHeader) {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: @(AppMeasures.Space.Px6)px;
+    }
+
+    .@(ChipLabPanelClasses.BlockTitle) {
+        font-size: @Fs(AppMeasures.Font.Small);
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+        color: @textPrimary;
+    }
+
+    .@(ChipLabPanelClasses.BadgeRow) {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: @(AppMeasures.Space.Px4)px;
+    }
+
+    .@(ChipLabPanelClasses.BadgeCyan),
+    .@(ChipLabPanelClasses.BadgeAmber),
+    .@(ChipLabPanelClasses.BadgeEmerald),
+    .@(ChipLabPanelClasses.BadgeMagenta),
+    .@(ChipLabPanelClasses.BadgeDim) {
+        display: inline-flex;
+        align-items: center;
+        padding: @(AppMeasures.Space.Px2)px @(AppMeasures.Space.Px6)px;
+        border-radius: @(AppMeasures.Radius.Px4)px;
+        font-family: @AppMeasures.Font.MonoStack;
+        font-size: @Fs(AppMeasures.Font.XSmall);
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+        font-variant-numeric: tabular-nums;
+        border: @(AppMeasures.Border.Thin)px solid transparent;
+    }
+
+    .@(ChipLabPanelClasses.BadgeCyan) { background: @cyanTint; border-color: @cyanBorder; color: @cyan; }
+    .@(ChipLabPanelClasses.BadgeAmber) { background: @amberTint; border-color: @amberBorder; color: @amber; }
+    .@(ChipLabPanelClasses.BadgeEmerald) { background: @emeraldTint; border-color: @emeraldBorder; color: @emerald; }
+    .@(ChipLabPanelClasses.BadgeMagenta) { background: @magentaTint; border-color: @magentaBorder; color: @magenta; }
+    .@(ChipLabPanelClasses.BadgeDim) { background: @dimTint; border-color: @dimBorder; color: @dim; }
+    .@(ChipLabPanelClasses.BadgeGlow) { box-shadow: @fxGlow; }
+
+    .@(ChipLabPanelClasses.SvgFrame) {
+        width: @(AppMeasures.Percent.Full)%;
+        display: block;
+        border-radius: @(AppMeasures.Radius.Px6)px;
+        background: @surfDark;
+        border: @(AppMeasures.Border.Thin)px solid @borderDef;
+    }
+
+    .@(ChipLabPanelClasses.PListScroll) {
+        max-height: @(AppMeasures.Size.Px110)px;
+        overflow-y: auto;
+        border-radius: @(AppMeasures.Radius.Px6)px;
+        background: @surfDark;
+        border: @(AppMeasures.Border.Thin)px solid @borderDef;
+        padding: @(AppMeasures.Space.Px4)px;
+        display: flex;
+        flex-direction: column;
+        gap: @(AppMeasures.Space.Px2)px;
+    }
+
+    .@(ChipLabPanelClasses.PListRow) {
+        font-family: @AppMeasures.Font.MonoStack;
+        font-size: @Fs(AppMeasures.Font.XSmall);
+        color: @textSecondary;
+        padding: @(AppMeasures.Space.Px2)px @(AppMeasures.Space.Px6)px;
+        border-radius: @(AppMeasures.Radius.Px4)px;
+        white-space: pre;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .@(ChipLabPanelClasses.PListRowActive) {
+        background: @amberTint;
+        color: @amber;
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+    }
+
+    .@(ChipLabPanelClasses.BitLegend) {
+        display: flex;
+        flex-wrap: wrap;
+        gap: @(AppMeasures.Space.Px6)px;
+    }
+
+    .@(ChipLabPanelClasses.BitLegendItem) {
+        display: inline-flex;
+        align-items: center;
+        gap: @(AppMeasures.Space.Px4)px;
+        font-size: @Fs(AppMeasures.Font.XSmall);
+        color: @textSecondary;
+    }
+
+    .@(ChipLabPanelClasses.BitLegendDot) {
+        width: @(AppMeasures.Space.Px8)px;
+        height: @(AppMeasures.Space.Px8)px;
+        border-radius: @(AppMeasures.Radius.Px2)px;
+    }
+
+    .@(ChipLabPanelClasses.BitGrid) {
+        display: flex;
+        flex-wrap: wrap;
+        gap: @(AppMeasures.Space.Px2)px;
+        padding: @(AppMeasures.Space.Px6)px;
+        border-radius: @(AppMeasures.Radius.Px6)px;
+        background: @surfDark;
+        border: @(AppMeasures.Border.Thin)px solid @borderDef;
+    }
+
+    .@(ChipLabPanelClasses.BitCell) {
+        width: @(AppMeasures.Size.Px16)px;
+        height: @(AppMeasures.Size.Px20)px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: @(AppMeasures.Radius.Px2)px;
+        border: @(AppMeasures.Border.Thin)px solid transparent;
+        font-family: @AppMeasures.Font.MonoStack;
+        font-size: @Fs(AppMeasures.Font.XSmall);
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+        font-variant-numeric: tabular-nums;
+    }
+
+    .@(ChipLabPanelClasses.BitCellZero) { opacity: @AppMeasures.Opacity.Dim; }
+    .@(ChipLabPanelClasses.BitCellOne) { opacity: 1; }
+    .@(ChipLabPanelClasses.BitRoleVoicing).@(ChipLabPanelClasses.BitCellOne) { background: @cyanTint; border-color: @cyanBorder; color: @cyan; }
+    .@(ChipLabPanelClasses.BitRoleVoicing).@(ChipLabPanelClasses.BitCellZero) { background: @cyanSoft; color: @cyan; }
+    .@(ChipLabPanelClasses.BitRolePitch).@(ChipLabPanelClasses.BitCellOne) { background: @amberTint; border-color: @amberBorder; color: @amber; }
+    .@(ChipLabPanelClasses.BitRolePitch).@(ChipLabPanelClasses.BitCellZero) { background: @amberSoft; color: @amber; }
+    .@(ChipLabPanelClasses.BitRoleEnergy).@(ChipLabPanelClasses.BitCellOne) { background: @emeraldTint; border-color: @emeraldBorder; color: @emerald; }
+    .@(ChipLabPanelClasses.BitRoleEnergy).@(ChipLabPanelClasses.BitCellZero) { background: @emeraldSoft; color: @emerald; }
+    .@(ChipLabPanelClasses.BitRoleFormant).@(ChipLabPanelClasses.BitCellOne) { background: @magentaTint; border-color: @magentaBorder; color: @magenta; }
+    .@(ChipLabPanelClasses.BitRoleFormant).@(ChipLabPanelClasses.BitCellZero) { background: @magentaSoft; color: @magenta; }
+    .@(ChipLabPanelClasses.BitRoleSpare) { background: @dimTint; border-color: @dimBorder; color: @dim; }
+
+    .@(ChipLabPanelClasses.PianoList) {
+        display: flex;
+        flex-direction: column;
+        gap: @(AppMeasures.Space.Px4)px;
+    }
+
+    .@(ChipLabPanelClasses.PianoRow) {
+        display: grid;
+        grid-template-columns: minmax(@(AppMeasures.Size.Px120)px, @(AppMeasures.Size.Px180)px) @(AppMeasures.Size.Px40)px minmax(0, 1fr);
+        align-items: center;
+        gap: @(AppMeasures.Space.Px6)px;
+        padding: @(AppMeasures.Space.Px2)px @(AppMeasures.Space.Px6)px;
+        border-radius: @(AppMeasures.Radius.Px4)px;
+        background: @surfDark;
+        border: @(AppMeasures.Border.Thin)px solid @borderDef;
+    }
+
+    .@(ChipLabPanelClasses.PianoMeta) {
+        display: flex;
+        align-items: center;
+        gap: @(AppMeasures.Space.Px6)px;
+        min-width: 0;
+    }
+
+    .@(ChipLabPanelClasses.PianoChannelId) {
+        font-family: @AppMeasures.Font.MonoStack;
+        font-size: @Fs(AppMeasures.Font.XSmall);
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+        color: @cyan;
+        flex-shrink: 0;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .@(ChipLabPanelClasses.PianoProgram) {
+        font-size: @Fs(AppMeasures.Font.XSmall);
+        color: @textSecondary;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        min-width: 0;
+    }
+
+    .@(ChipLabPanelClasses.PianoBendTrack) {
+        position: relative;
+        height: @(AppMeasures.Space.Px6)px;
+        border-radius: @(AppMeasures.Radius.Px4)px;
+        background: @surfNormal;
+        overflow: hidden;
+    }
+
+    .@(ChipLabPanelClasses.PianoBendThumb) {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        width: @(AppMeasures.Size.Px4)px;
+        border-radius: @(AppMeasures.Radius.Px2)px;
+        background: @amber;
+        transform: translateX(-@(AppMeasures.Percent.Half)%);
+    }
+
+    .@(ChipLabPanelClasses.PianoKeysSvg) {
+        width: @(AppMeasures.Percent.Full)%;
+        height: @(AppMeasures.Size.Px14)px;
+        display: block;
+        border-radius: @(AppMeasures.Radius.Px2)px;
+        background: @surfSubtle;
+    }
+
+    .@(ChipLabPanelClasses.KaraokeBox) {
+        padding: @(AppMeasures.Space.Px8)px @(AppMeasures.Space.Px10)px;
+        border-radius: @(AppMeasures.Radius.Px6)px;
+        background: @surfDark;
+        border: @(AppMeasures.Border.Thin)px solid @borderDef;
+        font-family: @AppMeasures.Font.MonoStack;
+        font-size: @Fs(AppMeasures.Font.Small);
+        line-height: @AppMeasures.LineHeight.Snug;
+        overflow-wrap: anywhere;
+    }
+
+    .@(ChipLabPanelClasses.KaraokePast) { color: @textMuted; }
+    .@(ChipLabPanelClasses.KaraokeCurrent) {
+        background: @cyanTint;
+        color: @cyan;
+        font-weight: @Fw(AppMeasures.Weight.Bold);
+        padding: 0 @(AppMeasures.Space.Px2)px;
+        border-radius: @(AppMeasures.Radius.Px2)px;
+    }
+    .@(ChipLabPanelClasses.KaraokeUpcoming) { color: @textSecondary; }
+
+    .@(ChipLabPanelClasses.MeterGrid) {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(@(AppMeasures.Size.Px100)px, 1fr));
+        gap: @(AppMeasures.Space.Px6)px;
+    }
+
+    .@(ChipLabPanelClasses.MeterItem) {
+        display: flex;
+        flex-direction: column;
+        gap: @(AppMeasures.Space.Px2)px;
+    }
+
+    .@(ChipLabPanelClasses.MeterLabelRow) {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: @Fs(AppMeasures.Font.XSmall);
+        color: @textSecondary;
+        font-family: @AppMeasures.Font.MonoStack;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .@(ChipLabPanelClasses.MeterTrack) {
+        height: @(AppMeasures.Space.Px6)px;
+        border-radius: @(AppMeasures.Radius.Px4)px;
+        background: @surfDark;
+        overflow: hidden;
+    }
+
+    .@(ChipLabPanelClasses.MeterFillCyan) { height: @(AppMeasures.Percent.Full)%; background: @cyan; }
+    .@(ChipLabPanelClasses.MeterFillAmber) { height: @(AppMeasures.Percent.Full)%; background: @amber; }
+    .@(ChipLabPanelClasses.MeterFillMagenta) { height: @(AppMeasures.Percent.Full)%; background: @magenta; }
+    .@(ChipLabPanelClasses.MeterFillEmerald) { height: @(AppMeasures.Percent.Full)%; background: @emerald; }
+
+    .@(ChipLabPanelClasses.EnvelopeHero) {
+        display: flex;
+        align-items: center;
+        gap: @(AppMeasures.Space.Px12)px;
+        padding: @(AppMeasures.Space.Px8)px @(AppMeasures.Space.Px10)px;
+        border-radius: @(AppMeasures.Radius.Px6)px;
+        background: @surfDark;
+        border: @(AppMeasures.Border.Thin)px solid @borderDef;
+    }
+
+    .@(ChipLabPanelClasses.EnvelopeGlyph) {
+        font-family: @AppMeasures.Font.MonoStack;
+        font-size: @Fs(AppMeasures.Font.Large);
+        font-weight: @Fw(AppMeasures.Weight.Bold);
+        color: @cyan;
+        letter-spacing: @(AppMeasures.Tracking.Wide)px;
+        white-space: pre;
+    }
+
+    .@(ChipLabPanelClasses.EnvelopeStats) {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: @(AppMeasures.Space.Px4)px;
+    }
+
+    .@(ChipLabPanelClasses.EquationBox) {
+        padding: @(AppMeasures.Space.Px6)px @(AppMeasures.Space.Px8)px;
+        border-radius: @(AppMeasures.Radius.Px6)px;
+        background: @surfDark;
+        border: @(AppMeasures.Border.Thin)px solid @cyanBorder;
+        font-family: @AppMeasures.Font.MonoStack;
+        font-size: @Fs(AppMeasures.Font.Small);
+        color: @cyan;
+        overflow-x: auto;
+        white-space: nowrap;
+    }
+
+    .@(ChipLabPanelClasses.FmOpGrid) {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(@(AppMeasures.Size.Px140)px, 1fr));
+        gap: @(AppMeasures.Space.Px6)px;
+    }
+
+    .@(ChipLabPanelClasses.FmOpCard) {
+        display: flex;
+        flex-direction: column;
+        gap: @(AppMeasures.Space.Px4)px;
+        padding: @(AppMeasures.Space.Px6)px @(AppMeasures.Space.Px8)px;
+        border-radius: @(AppMeasures.Radius.Px6)px;
+        background: @surfDark;
+        border: @(AppMeasures.Border.Thin)px solid @borderDef;
+    }
+
+    .@(ChipLabPanelClasses.FmOpHeader) {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: @(AppMeasures.Space.Px4)px;
+        font-size: @Fs(AppMeasures.Font.XSmall);
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+        color: @textPrimary;
+    }
+
+    .@(ChipLabPanelClasses.FmOpMeta) {
+        font-family: @AppMeasures.Font.MonoStack;
+        font-size: @Fs(AppMeasures.Font.XSmall);
+        color: @textSecondary;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .@(ChipLabPanelClasses.TableScroll) {
+        max-height: @(AppMeasures.Size.Px320)px;
+        overflow: auto;
+        border-radius: @(AppMeasures.Radius.Px6)px;
+        background: @surfDark;
+        border: @(AppMeasures.Border.Thin)px solid @borderDef;
+    }
+
+    .@(ChipLabPanelClasses.TelemetryTable) {
+        width: @(AppMeasures.Percent.Full)%;
+        border-collapse: collapse;
+        font-family: @AppMeasures.Font.MonoStack;
+        font-size: @Fs(AppMeasures.Font.XSmall);
+        font-variant-numeric: tabular-nums;
+    }
+
+    .@(ChipLabPanelClasses.TelemetryTable) th {
+        position: sticky;
+        top: 0;
+        z-index: @AppMeasures.ZLayer.Base;
+        background: @surfNormal;
+        color: @cyan;
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+        text-align: left;
+        padding: @(AppMeasures.Space.Px6)px @(AppMeasures.Space.Px8)px;
+        border-bottom: @(AppMeasures.Border.Thin)px solid @borderDef;
+        white-space: nowrap;
+    }
+
+    .@(ChipLabPanelClasses.TelemetryTable) td {
+        padding: @(AppMeasures.Space.Px4)px @(AppMeasures.Space.Px8)px;
+        color: @textPrimary;
+        border-bottom: @(AppMeasures.Border.Thin)px solid @rowStripe;
+        white-space: nowrap;
+    }
+
+    .@(ChipLabPanelClasses.TelemetryTable) tr:nth-child(even) td {
+        background: @rowStripe;
+    }
+
+    .@(ChipLabPanelClasses.MixerList) {
+        display: flex;
+        flex-direction: column;
+        gap: @(AppMeasures.Space.Px4)px;
+    }
+
+    .@(ChipLabPanelClasses.MixerRow) {
+        display: grid;
+        grid-template-columns: @(AppMeasures.Size.Px28)px minmax(@(AppMeasures.Size.Px100)px, 1.2fr) @(AppMeasures.Size.Px48)px @(AppMeasures.Size.Px64)px minmax(@(AppMeasures.Size.Px70)px, 1fr) auto;
+        align-items: center;
+        gap: @(AppMeasures.Space.Px6)px;
+        padding: @(AppMeasures.Space.Px4)px @(AppMeasures.Space.Px8)px;
+        border-radius: @(AppMeasures.Radius.Px6)px;
+        background: @surfDark;
+        border: @(AppMeasures.Border.Thin)px solid @borderDef;
+    }
+
+    .@(ChipLabPanelClasses.MixerRowMuted) {
+        opacity: @AppMeasures.Opacity.Dim;
+        border-color: @errorBorder;
+    }
+
+    .@(ChipLabPanelClasses.MixerRowSoloed) {
+        border-color: @amberBorder;
+        background: @amberSoft;
+    }
+
+    .@(ChipLabPanelClasses.MixerIndex) {
+        font-family: @AppMeasures.Font.MonoStack;
+        font-size: @Fs(AppMeasures.Font.XSmall);
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+        color: @textMuted;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .@(ChipLabPanelClasses.MixerNameCol) {
+        display: flex;
+        align-items: center;
+        gap: @(AppMeasures.Space.Px6)px;
+        min-width: 0;
+    }
+
+    .@(ChipLabPanelClasses.MixerName) {
+        font-size: @Fs(AppMeasures.Font.Small);
+        font-weight: @Fw(AppMeasures.Weight.Medium);
+        color: @textPrimary;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .@(ChipLabPanelClasses.MixerNote) {
+        font-family: @AppMeasures.Font.MonoStack;
+        font-size: @Fs(AppMeasures.Font.XSmall);
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+        color: @cyan;
+        text-align: center;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .@(ChipLabPanelClasses.MixerFreq) {
+        font-family: @AppMeasures.Font.MonoStack;
+        font-size: @Fs(AppMeasures.Font.XSmall);
+        color: @textMuted;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .@(ChipLabPanelClasses.MixerVuPair) {
+        display: flex;
+        flex-direction: column;
+        gap: @(AppMeasures.Space.Px2)px;
+    }
+
+    .@(ChipLabPanelClasses.MixerVuTrack) {
+        height: @(AppMeasures.Size.Px4)px;
+        border-radius: @(AppMeasures.Radius.Px2)px;
+        background: @surfNormal;
+        overflow: hidden;
+    }
+
+    .@(ChipLabPanelClasses.MixerVuFill) {
+        height: @(AppMeasures.Percent.Full)%;
+        background: linear-gradient(90deg, @emerald 0%, @cyan 65%, @amber 100%);
+    }
+
+    .@(ChipLabPanelClasses.MixerButton) {
+        min-width: @(AppMeasures.Size.Px22)px;
+        min-height: @(AppMeasures.Size.Px22)px;
+        padding: 0 @(AppMeasures.Space.Px6)px;
+        border-radius: @(AppMeasures.Radius.Px4)px;
+        border: @(AppMeasures.Border.Thin)px solid @borderDef;
+        background: @surfNormal;
+        color: @textSecondary;
+        font-family: @AppMeasures.Font.MonoStack;
+        font-size: @Fs(AppMeasures.Font.XSmall);
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+        transition: background @(AppMeasures.Duration.Instant)s, border-color @(AppMeasures.Duration.Instant)s, color @(AppMeasures.Duration.Instant)s;
+    }
+
+    .@(ChipLabPanelClasses.MixerButton):hover {
+        background: @surfStrong;
+        color: @textPrimary;
+    }
+
+    .@(ChipLabPanelClasses.MixerButtonMuteOn) {
+        background: @errorTint;
+        border-color: @errorBorder;
+        color: @error;
+    }
+
+    .@(ChipLabPanelClasses.MixerButtonSoloOn) {
+        background: @amberTint;
+        border-color: @amberBorder;
+        color: @amber;
+    }
+
+    .@(ChipLabPanelClasses.SmallActionButton) {
+        min-height: @(AppMeasures.Size.Px22)px;
+        padding: @(AppMeasures.Space.Px2)px @(AppMeasures.Space.Px8)px;
+        border-radius: @(AppMeasures.Radius.Px4)px;
+        border: @(AppMeasures.Border.Thin)px solid @borderDef;
+        background: @surfDark;
+        color: @textSecondary;
+        font-size: @Fs(AppMeasures.Font.XSmall);
+        font-weight: @Fw(AppMeasures.Weight.Medium);
+    }
+
+    .@(ChipLabPanelClasses.SmallActionButton):hover {
+        background: @surfStrong;
+        border-color: @borderTop;
+        color: @textPrimary;
+    }
+
+    .@(ChipLabPanelClasses.HardwareGroups) {
+        display: flex;
+        flex-direction: column;
+        gap: @(AppMeasures.Space.Px10)px;
+    }
+
+    .@(ChipLabPanelClasses.HardwareGroup) {
+        display: flex;
+        flex-direction: column;
+        gap: @(AppMeasures.Space.Px6)px;
+        padding: @(AppMeasures.Space.Px8)px;
+        border-radius: @(AppMeasures.Radius.Px6)px;
+        background: @surfDark;
+        border: @(AppMeasures.Border.Thin)px solid @borderDef;
+    }
+
+    .@(ChipLabPanelClasses.HardwareGroupTitle) {
+        font-size: @Fs(AppMeasures.Font.XSmall);
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+        letter-spacing: @(AppMeasures.Tracking.Wide)px;
+        color: @primaryLight;
+        text-transform: uppercase;
+    }
+
+    .@(ChipLabPanelClasses.HardwareRow) {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: @(AppMeasures.Space.Px8)px;
+        padding: @(AppMeasures.Space.Px4)px 0;
+        border-top: @(AppMeasures.Border.Thin)px solid @rowStripe;
+    }
+
+    .@(ChipLabPanelClasses.HardwareLabelCol) {
+        display: flex;
+        align-items: center;
+        gap: @(AppMeasures.Space.Px6)px;
+        min-width: @(AppMeasures.Size.Px120)px;
+    }
+
+    .@(ChipLabPanelClasses.HardwareLabel) {
+        font-size: @Fs(AppMeasures.Font.Small);
+        font-weight: @Fw(AppMeasures.Weight.Medium);
+        color: @textPrimary;
+    }
+
+    .@(ChipLabPanelClasses.RestartBadge) {
+        padding: 0 @(AppMeasures.Space.Px4)px;
+        border-radius: @(AppMeasures.Radius.Px4)px;
+        background: @amberTint;
+        border: @(AppMeasures.Border.Thin)px solid @amberBorder;
+        color: @amber;
+        font-size: @Fs(AppMeasures.Font.XSmall);
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+    }
+
+    .@(ChipLabPanelClasses.HardwareControlCol) {
+        display: flex;
+        align-items: center;
+        flex: 1;
+        justify-content: flex-end;
+        min-width: @(AppMeasures.Size.Px140)px;
+    }
+
+    .@(ChipLabPanelClasses.ChoicePills) {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: @(AppMeasures.Space.Px4)px;
+    }
+
+    .@(ChipLabPanelClasses.ChoicePill) {
+        min-height: @(AppMeasures.Size.Px22)px;
+        padding: @(AppMeasures.Space.Px2)px @(AppMeasures.Space.Px8)px;
+        border-radius: @(AppMeasures.Radius.Px4)px;
+        border: @(AppMeasures.Border.Thin)px solid @borderDef;
+        background: @surfNormal;
+        color: @textSecondary;
+        font-size: @Fs(AppMeasures.Font.XSmall);
+        font-weight: @Fw(AppMeasures.Weight.Medium);
+    }
+
+    .@(ChipLabPanelClasses.ChoicePill):hover {
+        background: @surfStrong;
+        color: @textPrimary;
+    }
+
+    .@(ChipLabPanelClasses.ChoicePillActive) {
+        background: @surfTint;
+        border-color: @primary;
+        color: @primaryLight;
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+    }
+
+    .@(ChipLabPanelClasses.HardwareSelect) {
+        min-height: @(AppMeasures.Size.Px24)px;
+        padding: @(AppMeasures.Space.Px2)px @(AppMeasures.Space.Px8)px;
+        border-radius: @(AppMeasures.Radius.Px4)px;
+        border: @(AppMeasures.Border.Thin)px solid @controlBorder;
+        background: @controlBg;
+        color: @textPrimary;
+        font-size: @Fs(AppMeasures.Font.Small);
+        max-width: @(AppMeasures.Size.Px220)px;
+    }
+
+    .@(ChipLabPanelClasses.RangeRow) {
+        display: flex;
+        align-items: center;
+        gap: @(AppMeasures.Space.Px8)px;
+        width: @(AppMeasures.Percent.Full)%;
+        max-width: @(AppMeasures.Size.Px220)px;
+    }
+
+    .@(ChipLabPanelClasses.RangeReadout) {
+        min-width: @(AppMeasures.Size.Px48)px;
+        text-align: right;
+        font-family: @AppMeasures.Font.MonoStack;
+        font-size: @Fs(AppMeasures.Font.XSmall);
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+        color: @cyan;
+        font-variant-numeric: tabular-nums;
+    }
+</style>

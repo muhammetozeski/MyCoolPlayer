@@ -1,0 +1,658 @@
+@namespace MyCoolPlayer.MainProject.UI.Components
+@inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
+@{
+    string Fs(double px) => AppStyles.ScaleFontSize(px);
+    int Fw(int weight) => AppStyles.ResolveFontWeight(weight);
+
+    string primary = AppColors.Primary.ToRgbaHex(true);
+    string primaryLight = AppColors.PrimaryLight.ToRgbaHex(true);
+    string accent = AppColors.Accent.ToRgbaHex(true);
+    string warning = AppColors.Warning.ToRgbaHex(true);
+    string cyan = AppColors.TelemetryCyan.ToRgbaHex(true);
+    string amber = AppColors.TelemetryAmber.ToRgbaHex(true);
+    string emerald = AppColors.TelemetryEmerald.ToRgbaHex(true);
+    string textPrimary = AppColors.TextPrimary.ToRgbaHex(true);
+    string textSecondary = AppColors.TextSecondary.ToRgbaHex(true);
+    string textMuted = AppColors.TextMuted.ToRgbaHex(true);
+    string textOnFill = AppColors.TextOnFilledSurface.ToRgbaHex(true);
+    string textOnBright = AppColors.TextOnBrightAccent.ToRgbaHex(true);
+    string surfSubtle = AppColors.SurfaceSubtle.ToRgbaHex(true);
+    string surfNormal = AppColors.SurfaceNormal.ToRgbaHex(true);
+    string surfStrong = AppColors.SurfaceStrong.ToRgbaHex(true);
+    string surfDark = AppColors.SurfaceDarken.ToRgbaHex(true);
+    string surfTint = AppColors.SurfaceTintPrimary.ToRgbaHex(true);
+    string borderDef = AppColors.GlassBorderDefault.ToRgbaHex(true);
+    string borderTop = AppColors.GlassBorderTop.ToRgbaHex(true);
+
+    string cyanTint = AppColors.TelemetryCyan.WithAlpha(0.14f).ToRgbaHex(true);
+    string cyanBorder = AppColors.TelemetryCyan.WithAlpha(0.38f).ToRgbaHex(true);
+    string amberTint = AppColors.TelemetryAmber.WithAlpha(0.14f).ToRgbaHex(true);
+    string amberBorder = AppColors.TelemetryAmber.WithAlpha(0.42f).ToRgbaHex(true);
+    string emeraldTint = AppColors.TelemetryEmerald.WithAlpha(0.16f).ToRgbaHex(true);
+    string emeraldBorder = AppColors.TelemetryEmerald.WithAlpha(0.42f).ToRgbaHex(true);
+    string warningTint = AppColors.Warning.WithAlpha(0.13f).ToRgbaHex(true);
+    string warningBorder = AppColors.Warning.WithAlpha(0.42f).ToRgbaHex(true);
+    string accentTint = AppColors.Accent.WithAlpha(0.15f).ToRgbaHex(true);
+    string primaryTint = AppColors.Primary.WithAlpha(0.16f).ToRgbaHex(true);
+}
+<style>
+    .@(CulturePanelClasses.Root) {
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+        min-height: 0;
+        height: @(AppMeasures.Percent.Full)%;
+        background: @surfSubtle;
+        color: @textPrimary;
+        overflow: hidden;
+        user-select: text;
+    }
+
+    .@(CulturePanelClasses.EmptyState) {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        gap: @(AppMeasures.Space.Px8)px;
+        padding: @(AppMeasures.Space.Px24)px;
+    }
+
+    .@(CulturePanelClasses.EmptyTitle) {
+        font-size: @Fs(AppMeasures.Font.Normal);
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+        letter-spacing: @(AppMeasures.Tracking.Wide)px;
+        color: @textPrimary;
+    }
+
+    .@(CulturePanelClasses.EmptyHint) {
+        max-width: @(AppMeasures.Size.Px400)px;
+        font-size: @Fs(AppMeasures.Font.Small);
+        line-height: @AppMeasures.LineHeight.Normal;
+        color: @textMuted;
+    }
+
+    .@(CulturePanelClasses.Header) {
+        flex-shrink: 0;
+        display: flex;
+        flex-direction: column;
+        gap: @(AppMeasures.Space.Px8)px;
+        padding: @(AppMeasures.Space.Px10)px @(AppMeasures.Space.Px12)px;
+        background: @surfDark;
+        border-bottom: @(AppMeasures.Border.Thin)px solid @borderDef;
+    }
+
+    .@(CulturePanelClasses.HeaderTop) {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: @(AppMeasures.Space.Px8)px;
+        flex-wrap: wrap;
+    }
+
+    .@(CulturePanelClasses.HeaderIdentity) {
+        display: flex;
+        flex-direction: column;
+        gap: @(AppMeasures.Space.Px2)px;
+        min-width: 0;
+        flex: 1;
+    }
+
+    .@(CulturePanelClasses.TrackTitle) {
+        font-size: @Fs(AppMeasures.Font.Normal);
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+        color: @textPrimary;
+        line-height: @AppMeasures.LineHeight.Tight;
+        overflow-wrap: anywhere;
+    }
+
+    .@(CulturePanelClasses.TrackArtist) {
+        font-size: @Fs(AppMeasures.Font.Small);
+        font-weight: @Fw(AppMeasures.Weight.Semibold);
+        color: @textSecondary;
+        overflow-wrap: anywhere;
+    }
+
+    .@(CulturePanelClasses.ActionButton) {
+        min-height: @(AppMeasures.Size.Px24)px;
+        padding: @(AppMeasures.Space.Px4)px @(AppMeasures.Space.Px10)px;
+        border-radius: @(AppMeasures.Radius.Px6)px;
+        border: @(AppMeasures.Border.Thin)px solid @cyanBorder;
+        background: @cyanTint;
+        color: @cyan;
+        font-size: @Fs(AppMeasures.Font.XSmall);
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+        letter-spacing: @(AppMeasures.Tracking.Normal)px;
+        white-space: nowrap;
+        transition: background @(AppMeasures.Duration.Instant)s, border-color @(AppMeasures.Duration.Instant)s, color @(AppMeasures.Duration.Instant)s;
+    }
+
+    .@(CulturePanelClasses.ActionButton):hover {
+        background: @cyan;
+        border-color: @cyan;
+        color: @textOnBright;
+    }
+
+    .@(CulturePanelClasses.MetaRow) {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: @(AppMeasures.Space.Px6)px;
+    }
+
+    .@(CulturePanelClasses.MetaBadge) {
+        display: inline-flex;
+        align-items: center;
+        gap: @(AppMeasures.Space.Px4)px;
+        padding: @(AppMeasures.Space.Px2)px @(AppMeasures.Space.Px8)px;
+        border-radius: @(AppMeasures.Radius.Px4)px;
+        background: @surfNormal;
+        border: @(AppMeasures.Border.Thin)px solid @borderDef;
+        font-size: @Fs(AppMeasures.Font.XSmall);
+        line-height: @AppMeasures.LineHeight.Tight;
+    }
+
+    .@(CulturePanelClasses.MetaLabel) {
+        color: @textMuted;
+        font-weight: @Fw(AppMeasures.Weight.Medium);
+    }
+
+    .@(CulturePanelClasses.MetaValue) {
+        color: @textPrimary;
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+    }
+
+    .@(CulturePanelClasses.TabBar) {
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: @(AppMeasures.Space.Px4)px;
+        padding: @(AppMeasures.Space.Px6)px @(AppMeasures.Space.Px12)px;
+        background: @surfNormal;
+        border-bottom: @(AppMeasures.Border.Thin)px solid @borderDef;
+    }
+
+    .@(CulturePanelClasses.TabButton) {
+        min-height: @(AppMeasures.Size.Px24)px;
+        padding: @(AppMeasures.Space.Px4)px @(AppMeasures.Space.Px8)px;
+        border-radius: @(AppMeasures.Radius.Px4)px;
+        border: @(AppMeasures.Border.Thin)px solid transparent;
+        background: transparent;
+        color: @textSecondary;
+        font-size: @Fs(AppMeasures.Font.Small);
+        font-weight: @Fw(AppMeasures.Weight.Medium);
+        display: inline-flex;
+        align-items: center;
+        gap: @(AppMeasures.Space.Px4)px;
+        transition: background @(AppMeasures.Duration.Instant)s, color @(AppMeasures.Duration.Instant)s, border-color @(AppMeasures.Duration.Instant)s;
+    }
+
+    .@(CulturePanelClasses.TabButton):hover {
+        background: @surfStrong;
+        color: @textPrimary;
+    }
+
+    .@(CulturePanelClasses.TabButtonActive) {
+        background: @surfTint;
+        border-color: @primary;
+        color: @primaryLight;
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+    }
+
+    .@(CulturePanelClasses.TabCount) {
+        padding: 0 @(AppMeasures.Space.Px4)px;
+        border-radius: @(AppMeasures.Radius.Pill)px;
+        background: @primaryTint;
+        color: @primaryLight;
+        font-size: @Fs(AppMeasures.Font.XSmall);
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+        font-variant-numeric: tabular-nums;
+    }
+
+    .@(CulturePanelClasses.BodyScroll) {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        overflow-x: hidden;
+        padding: @(AppMeasures.Space.Px10)px @(AppMeasures.Space.Px12)px;
+    }
+
+    .@(CulturePanelClasses.BodyScroll)::-webkit-scrollbar,
+    .@(CulturePanelClasses.PreScroll)::-webkit-scrollbar {
+        width: @(AppMeasures.Space.Px6)px;
+        height: @(AppMeasures.Space.Px6)px;
+    }
+
+    .@(CulturePanelClasses.BodyScroll)::-webkit-scrollbar-thumb,
+    .@(CulturePanelClasses.PreScroll)::-webkit-scrollbar-thumb {
+        background: @surfStrong;
+        border-radius: @(AppMeasures.Radius.Px4)px;
+    }
+
+    .@(CulturePanelClasses.Stack) {
+        display: flex;
+        flex-direction: column;
+        gap: @(AppMeasures.Space.Px10)px;
+    }
+
+    .@(CulturePanelClasses.Card) {
+        display: flex;
+        flex-direction: column;
+        gap: @(AppMeasures.Space.Px8)px;
+        padding: @(AppMeasures.Space.Px10)px @(AppMeasures.Space.Px12)px;
+        border-radius: @(AppMeasures.Radius.Small)px;
+        background: @surfNormal;
+        border: @(AppMeasures.Border.Thin)px solid @borderDef;
+    }
+
+    .@(CulturePanelClasses.CardAccent) {
+        background: @cyanTint;
+        border-color: @cyanBorder;
+    }
+
+    .@(CulturePanelClasses.CardWarning) {
+        background: @warningTint;
+        border-color: @warningBorder;
+    }
+
+    .@(CulturePanelClasses.CardHeader) {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: @(AppMeasures.Space.Px8)px;
+        flex-wrap: wrap;
+    }
+
+    .@(CulturePanelClasses.CardTitle) {
+        font-size: @Fs(AppMeasures.Font.Small);
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+        letter-spacing: @(AppMeasures.Tracking.Normal)px;
+        color: @textPrimary;
+        text-transform: uppercase;
+    }
+
+    .@(CulturePanelClasses.CardSubtitle) {
+        font-size: @Fs(AppMeasures.Font.XSmall);
+        color: @textMuted;
+    }
+
+    .@(CulturePanelClasses.Prose) {
+        margin: 0;
+        font-size: @Fs(AppMeasures.Font.Small);
+        line-height: @AppMeasures.LineHeight.Normal;
+        color: @textSecondary;
+        white-space: pre-line;
+    }
+
+    .@(CulturePanelClasses.BulletList) {
+        margin: 0;
+        padding-left: @(AppMeasures.Space.Px16)px;
+        display: flex;
+        flex-direction: column;
+        gap: @(AppMeasures.Space.Px6)px;
+    }
+
+    .@(CulturePanelClasses.BulletItem) {
+        font-size: @Fs(AppMeasures.Font.Small);
+        line-height: @AppMeasures.LineHeight.Snug;
+        color: @textSecondary;
+    }
+
+    .@(CulturePanelClasses.MiracleFlow) {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: @(AppMeasures.Space.Px8)px;
+    }
+
+    .@(CulturePanelClasses.MiracleSize) {
+        font-family: @AppMeasures.Font.MonoStack;
+        font-size: @Fs(AppMeasures.Font.Normal);
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+        color: @textPrimary;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .@(CulturePanelClasses.MiracleArrow) {
+        color: @cyan;
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+    }
+
+    .@(CulturePanelClasses.MiracleRatioBadge) {
+        padding: @(AppMeasures.Space.Px2)px @(AppMeasures.Space.Px8)px;
+        border-radius: @(AppMeasures.Radius.Pill)px;
+        background: @emeraldTint;
+        border: @(AppMeasures.Border.Thin)px solid @emeraldBorder;
+        color: @emerald;
+        font-family: @AppMeasures.Font.MonoStack;
+        font-size: @Fs(AppMeasures.Font.Small);
+        font-weight: @Fw(AppMeasures.Weight.Bold);
+        font-variant-numeric: tabular-nums;
+    }
+
+    .@(CulturePanelClasses.MiracleBars) {
+        display: flex;
+        flex-direction: column;
+        gap: @(AppMeasures.Space.Px4)px;
+    }
+
+    .@(CulturePanelClasses.MiracleBarTrack) {
+        height: @(AppMeasures.Space.Px6)px;
+        border-radius: @(AppMeasures.Radius.Px4)px;
+        background: @surfDark;
+        overflow: hidden;
+    }
+
+    .@(CulturePanelClasses.MiracleBarEncoded) {
+        height: @(AppMeasures.Percent.Full)%;
+        border-radius: @(AppMeasures.Radius.Px4)px;
+        background: @emerald;
+        min-width: @(AppMeasures.Space.Px4)px;
+    }
+
+    .@(CulturePanelClasses.MiracleBarDecoded) {
+        width: @(AppMeasures.Percent.Full)%;
+        height: @(AppMeasures.Percent.Full)%;
+        border-radius: @(AppMeasures.Radius.Px4)px;
+        background: @cyan;
+    }
+
+    .@(CulturePanelClasses.MiracleHeadline) {
+        font-size: @Fs(AppMeasures.Font.Small);
+        line-height: @AppMeasures.LineHeight.Snug;
+        color: @textPrimary;
+    }
+
+    .@(CulturePanelClasses.LoopModesRow) {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: @(AppMeasures.Space.Px6)px;
+    }
+
+    .@(CulturePanelClasses.ModeButton) {
+        min-height: @(AppMeasures.Size.Px24)px;
+        padding: @(AppMeasures.Space.Px4)px @(AppMeasures.Space.Px10)px;
+        border-radius: @(AppMeasures.Radius.Px4)px;
+        border: @(AppMeasures.Border.Thin)px solid @borderDef;
+        background: @surfDark;
+        color: @textSecondary;
+        font-size: @Fs(AppMeasures.Font.Small);
+        font-weight: @Fw(AppMeasures.Weight.Medium);
+        transition: background @(AppMeasures.Duration.Instant)s, border-color @(AppMeasures.Duration.Instant)s, color @(AppMeasures.Duration.Instant)s;
+    }
+
+    .@(CulturePanelClasses.ModeButton):hover {
+        background: @surfStrong;
+        border-color: @borderTop;
+        color: @textPrimary;
+    }
+
+    .@(CulturePanelClasses.ModeButtonActive) {
+        background: @primary;
+        border-color: @primary;
+        color: @textOnFill;
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+    }
+
+    .@(CulturePanelClasses.StatusBadge) {
+        padding: @(AppMeasures.Space.Px2)px @(AppMeasures.Space.Px8)px;
+        border-radius: @(AppMeasures.Radius.Pill)px;
+        background: @surfDark;
+        border: @(AppMeasures.Border.Thin)px solid @borderDef;
+        color: @textSecondary;
+        font-family: @AppMeasures.Font.MonoStack;
+        font-size: @Fs(AppMeasures.Font.XSmall);
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+        font-variant-numeric: tabular-nums;
+    }
+
+    .@(CulturePanelClasses.StatusBadgeFading) {
+        background: @amberTint;
+        border-color: @amberBorder;
+        color: @amber;
+    }
+
+    .@(CulturePanelClasses.StatusBadgeNatural) {
+        background: @emeraldTint;
+        border-color: @emeraldBorder;
+        color: @emerald;
+    }
+
+    .@(CulturePanelClasses.LoopControlsGrid) {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(@(AppMeasures.Size.Px140)px, 1fr));
+        gap: @(AppMeasures.Space.Px10)px;
+    }
+
+    .@(CulturePanelClasses.SliderControl) {
+        display: flex;
+        flex-direction: column;
+        gap: @(AppMeasures.Space.Px4)px;
+    }
+
+    .@(CulturePanelClasses.SliderHeader) {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: @(AppMeasures.Space.Px6)px;
+    }
+
+    .@(CulturePanelClasses.SliderLabel) {
+        font-size: @Fs(AppMeasures.Font.XSmall);
+        color: @textSecondary;
+    }
+
+    .@(CulturePanelClasses.SliderReadout) {
+        font-family: @AppMeasures.Font.MonoStack;
+        font-size: @Fs(AppMeasures.Font.XSmall);
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+        color: @primaryLight;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .@(CulturePanelClasses.LoopCheckRow) {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: @(AppMeasures.Space.Px8)px;
+    }
+
+    .@(CulturePanelClasses.ChipGrid) {
+        display: flex;
+        flex-wrap: wrap;
+        gap: @(AppMeasures.Space.Px6)px;
+    }
+
+    .@(CulturePanelClasses.SelectorChip) {
+        min-height: @(AppMeasures.Size.Px24)px;
+        padding: @(AppMeasures.Space.Px4)px @(AppMeasures.Space.Px8)px;
+        border-radius: @(AppMeasures.Radius.Px6)px;
+        border: @(AppMeasures.Border.Thin)px solid @borderDef;
+        background: @surfDark;
+        color: @textSecondary;
+        font-size: @Fs(AppMeasures.Font.Small);
+        font-weight: @Fw(AppMeasures.Weight.Medium);
+        display: inline-flex;
+        align-items: center;
+        gap: @(AppMeasures.Space.Px6)px;
+        transition: background @(AppMeasures.Duration.Instant)s, border-color @(AppMeasures.Duration.Instant)s, color @(AppMeasures.Duration.Instant)s;
+    }
+
+    .@(CulturePanelClasses.SelectorChip):hover {
+        background: @surfStrong;
+        border-color: @borderTop;
+        color: @textPrimary;
+    }
+
+    .@(CulturePanelClasses.SelectorChipActive) {
+        background: @accentTint;
+        border-color: @accent;
+        color: @accent;
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+    }
+
+    .@(CulturePanelClasses.SelectorMeta) {
+        font-family: @AppMeasures.Font.MonoStack;
+        font-size: @Fs(AppMeasures.Font.XSmall);
+        opacity: @AppMeasures.Opacity.Soft;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .@(CulturePanelClasses.FieldGrid) {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(@(AppMeasures.Size.Px180)px, 1fr));
+        gap: @(AppMeasures.Space.Px8)px;
+    }
+
+    .@(CulturePanelClasses.FieldCell) {
+        display: flex;
+        flex-direction: column;
+        gap: @(AppMeasures.Space.Px2)px;
+        padding: @(AppMeasures.Space.Px6)px @(AppMeasures.Space.Px8)px;
+        border-radius: @(AppMeasures.Radius.Px6)px;
+        background: @surfDark;
+        border: @(AppMeasures.Border.Thin)px solid @borderDef;
+        min-width: 0;
+    }
+
+    .@(CulturePanelClasses.FieldLabel) {
+        font-size: @Fs(AppMeasures.Font.XSmall);
+        color: @textMuted;
+        font-weight: @Fw(AppMeasures.Weight.Medium);
+    }
+
+    .@(CulturePanelClasses.FieldValue) {
+        font-size: @Fs(AppMeasures.Font.Small);
+        color: @textPrimary;
+        font-weight: @Fw(AppMeasures.Weight.Medium);
+        overflow-wrap: anywhere;
+    }
+
+    .@(CulturePanelClasses.Monospace) {
+        font-family: @AppMeasures.Font.MonoStack;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .@(CulturePanelClasses.PreToolbar) {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: @(AppMeasures.Space.Px8)px;
+        flex-wrap: wrap;
+    }
+
+    .@(CulturePanelClasses.PreScroll) {
+        max-height: @(AppMeasures.Size.Px420)px;
+        overflow: auto;
+        border-radius: @(AppMeasures.Radius.Px6)px;
+        background: @surfDark;
+        border: @(AppMeasures.Border.Thin)px solid @borderDef;
+        padding: @(AppMeasures.Space.Px10)px;
+    }
+
+    .@(CulturePanelClasses.PreBlock) {
+        margin: 0;
+        font-family: @AppMeasures.Font.MonoStack;
+        font-size: @Fs(AppMeasures.Font.Small);
+        line-height: 1.15;
+        white-space: pre;
+        tab-size: 4;
+        color: @textPrimary;
+    }
+
+    .@(CulturePanelClasses.PreBlockWrapped) {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        line-height: @AppMeasures.LineHeight.Snug;
+    }
+
+    .@(CulturePanelClasses.LyricsBanner) {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: @(AppMeasures.Space.Px8)px;
+        padding: @(AppMeasures.Space.Px8)px @(AppMeasures.Space.Px10)px;
+        border-radius: @(AppMeasures.Radius.Small)px;
+        background: @amberTint;
+        border: @(AppMeasures.Border.Thin)px solid @amberBorder;
+    }
+
+    .@(CulturePanelClasses.LyricsContainer) {
+        display: flex;
+        flex-direction: column;
+        gap: @(AppMeasures.Space.Px4)px;
+    }
+
+    .@(CulturePanelClasses.LyricLine) {
+        display: flex;
+        align-items: baseline;
+        gap: @(AppMeasures.Space.Px8)px;
+        padding: @(AppMeasures.Space.Px4)px @(AppMeasures.Space.Px8)px;
+        border-radius: @(AppMeasures.Radius.Px6)px;
+        border: @(AppMeasures.Border.Thin)px solid transparent;
+        transition: background @(AppMeasures.Duration.Instant)s, border-color @(AppMeasures.Duration.Instant)s;
+    }
+
+    .@(CulturePanelClasses.LyricLineParagraph) {
+        margin-top: @(AppMeasures.Space.Px8)px;
+    }
+
+    .@(CulturePanelClasses.LyricLineActive) {
+        background: @cyanTint;
+        border-color: @cyanBorder;
+    }
+
+    .@(CulturePanelClasses.LyricLinePast) {
+        opacity: @AppMeasures.Opacity.Muted;
+    }
+
+    .@(CulturePanelClasses.LyricSeekButton) {
+        padding: @(AppMeasures.Space.Px2)px @(AppMeasures.Space.Px4)px;
+        border-radius: @(AppMeasures.Radius.Px4)px;
+        color: @textMuted;
+        font-family: @AppMeasures.Font.MonoStack;
+        font-size: @Fs(AppMeasures.Font.XSmall);
+        font-variant-numeric: tabular-nums;
+        flex-shrink: 0;
+    }
+
+    .@(CulturePanelClasses.LyricSeekButton):hover {
+        background: @surfStrong;
+        color: @cyan;
+    }
+
+    .@(CulturePanelClasses.LyricTime) {
+        font-family: @AppMeasures.Font.MonoStack;
+        font-size: @Fs(AppMeasures.Font.XSmall);
+        color: @textMuted;
+        font-variant-numeric: tabular-nums;
+        flex-shrink: 0;
+    }
+
+    .@(CulturePanelClasses.LyricText) {
+        font-size: @Fs(AppMeasures.Font.Normal);
+        line-height: @AppMeasures.LineHeight.Snug;
+        color: @textSecondary;
+        flex: 1;
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .@(CulturePanelClasses.LyricSyllablePast) {
+        color: @textPrimary;
+        font-weight: @Fw(AppMeasures.Weight.Medium);
+    }
+
+    .@(CulturePanelClasses.LyricSyllableCurrent) {
+        color: @cyan;
+        font-weight: @Fw(AppMeasures.Weight.Bold);
+    }
+
+    .@(CulturePanelClasses.LyricSyllableUpcoming) {
+        color: @textMuted;
+    }
+</style>
