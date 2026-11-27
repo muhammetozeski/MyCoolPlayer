@@ -4057,6 +4057,10 @@ public partial class Home
         switch (code)
         {
             case "F1": ShortcutsModalOpen = !ShortcutsModalOpen; break;
+            case "F2":
+                if (ActivePlaylist is { } plToRename && !CommandPaletteOpen && !ShortcutsModalOpen && !HistoryModalOpen && InspectedTrack is null)
+                    StartRenamePlaylist(plToRename);
+                break;
             case "Space": TogglePlayPause(); break;
             case "Enter":
                 if (!CommandPaletteOpen && !ShortcutsModalOpen && !HistoryModalOpen && InspectedTrack is null && SelectedTrack is { } selToPlay)

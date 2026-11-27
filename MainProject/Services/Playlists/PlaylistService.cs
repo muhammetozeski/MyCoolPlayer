@@ -30,6 +30,7 @@ public static class PlaylistService
         int MissingTracks,
         int GuidStampedTracks,
         TimeSpan TotalDuration,
+        long TotalBytes,
         Dictionary<AudioFormatCategory, int> CategoryCounts,
         Dictionary<string, int> ExtensionCounts,
         Dictionary<string, int> FolderCounts);
@@ -43,6 +44,7 @@ public static class PlaylistService
         int HighRatedCount,
         int TotalPlays,
         TimeSpan TotalDuration,
+        long TotalBytes,
         Dictionary<AudioFormatCategory, int> CategoryCounts,
         Dictionary<string, int> ExtensionCounts,
         Dictionary<string, int> FolderCounts,
@@ -1049,6 +1051,7 @@ public static class PlaylistService
         List<TrackItem> unique = [];
         int guidCovered = 0, highRated = 0, totalPlays = 0;
         double totalSec = 0;
+        long totalBytes = 0;
         Dictionary<AudioFormatCategory, int> cats = [];
         Dictionary<string, int> exts = new(StringComparer.OrdinalIgnoreCase);
         Dictionary<string, int> folders = new(StringComparer.OrdinalIgnoreCase);
@@ -1064,6 +1067,10 @@ public static class PlaylistService
                 if (t.Rating >= 4) highRated++;
                 totalPlays += Math.Max(0, t.PlayCount);
                 if (t.DurationSeconds > 0) totalSec += t.DurationSeconds;
+                if (!t.IsMissing)
+                {
+                    try { if (File.Exists(t.FilePath)) totalBytes += new FileInfo(t.FilePath).Length; } catch { }
+                }
                 cats[t.Category] = cats.TryGetValue(t.Category, out int c) ? c + 1 : 1;
                 string badge = t.FormatBadge;
                 if (!string.IsNullOrWhiteSpace(badge))
@@ -1081,7 +1088,7 @@ public static class PlaylistService
 
         return new LibraryOverviewStats(
             _playlists.Count, unique.Count, guidCovered, highRated, totalPlays,
-            TimeSpan.FromSeconds(totalSec), cats, exts, folders, top);
+            TimeSpan.FromSeconds(totalSec), totalBytes, cats, exts, folders, top);
     }
 
     public static TrackCueBookmark AddTrackBookmark(TrackItem track, double seconds, string? label = null)
@@ -1480,12 +1487,17 @@ public static class PlaylistService
         int missing = 0;
         int guidCount = 0;
         double totalSec = 0;
+        long totalBytes = 0;
 
         foreach (var t in playlist.Tracks)
         {
             if (t.IsMissing) missing++;
             if (!string.IsNullOrWhiteSpace(t.TrackGuid)) guidCount++;
             if (t.DurationSeconds > 0) totalSec += t.DurationSeconds;
+            if (!t.IsMissing)
+            {
+                try { if (File.Exists(t.FilePath)) totalBytes += new FileInfo(t.FilePath).Length; } catch { }
+            }
             cats[t.Category] = cats.TryGetValue(t.Category, out int c) ? c + 1 : 1;
             string badge = string.IsNullOrWhiteSpace(t.FormatBadge) ? "?" : t.FormatBadge;
             exts[badge] = exts.TryGetValue(badge, out int ec) ? ec + 1 : 1;
@@ -1493,7 +1505,7 @@ public static class PlaylistService
                 folders[t.FolderName] = folders.TryGetValue(t.FolderName, out int fc) ? fc + 1 : 1;
         }
 
-        return new PlaylistStats(playlist.Tracks.Count, missing, guidCount, TimeSpan.FromSeconds(totalSec), cats, exts, folders);
+        return new PlaylistStats(playlist.Tracks.Count, missing, guidCount, TimeSpan.FromSeconds(totalSec), totalBytes, cats, exts, folders);
     }
 
     public static void ExportMcppl(PlaylistDocument playlist, string targetPath)

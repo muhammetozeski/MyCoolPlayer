@@ -593,7 +593,7 @@ window.mcpVisualizer = (() => {
                 dotNetRef.invokeMethodAsync("HandleGlobalKey", "Alt" + e.code, e.key, false, e.shiftKey);
                 return;
             }
-            if (isDigit || isRatingKey || isCtrlShortcut || isAbKey || isNavEnter || isSingleKey || e.code === "F1" || e.code === "Space" || e.code === "Delete" || e.code === "Escape" || e.code === "Home" || e.code === "End" || e.code === "PageUp" || e.code === "PageDown" || e.code === "ArrowRight" || e.code === "ArrowLeft" || e.code === "ArrowUp" || e.code === "ArrowDown") {
+            if (isDigit || isRatingKey || isCtrlShortcut || isAbKey || isNavEnter || isSingleKey || e.code === "F1" || e.code === "F2" || e.code === "Space" || e.code === "Delete" || e.code === "Escape" || e.code === "Home" || e.code === "End" || e.code === "PageUp" || e.code === "PageDown" || e.code === "ArrowRight" || e.code === "ArrowLeft" || e.code === "ArrowUp" || e.code === "ArrowDown") {
                 e.preventDefault();
                 dotNetRef.invokeMethodAsync("HandleGlobalKey", e.code, e.key, e.ctrlKey, e.shiftKey);
             }

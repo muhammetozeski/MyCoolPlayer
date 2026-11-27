@@ -316,7 +316,7 @@
                 <span class="mcp-stat-lbl">Eksik</span>
                 <strong>@st.MissingTracks</strong>
             </button>
-            <div class="mcp-stat-box"><span class="mcp-stat-lbl">Toplam Süre</span><strong>@(st.TotalDuration.TotalHours >= 1 ? st.TotalDuration.ToString(@"hh\:mm\:ss") : st.TotalDuration.ToString(@"mm\:ss"))</strong></div>
+            <div class="mcp-stat-box"><span class="mcp-stat-lbl">Süre &amp; Boyut</span><strong>@(st.TotalDuration.TotalHours >= 1 ? st.TotalDuration.ToString(@"hh\:mm\:ss") : st.TotalDuration.ToString(@"mm\:ss"))@(st.TotalBytes > 0 ? $" · {FormatFileSize(st.TotalBytes)}" : "")</strong></div>
         </div>
         @if (st.CategoryCounts.Count > 0)
         {
@@ -366,7 +366,7 @@
     {
         <div class="mcp-insp-head">
             <h3>Kütüphane &amp; Dinleme Özeti</h3>
-            <span class="mcp-fmt-tag cat-1">@lib.PlaylistCount Liste · @lib.UniqueTrackCount Parça</span>
+            <span class="mcp-fmt-tag cat-1">@lib.PlaylistCount Liste · @lib.UniqueTrackCount Parça@(lib.TotalBytes > 0 ? $" · {FormatFileSize(lib.TotalBytes)}" : "")</span>
         </div>
         <div class="mcp-stats-grid four">
             <div class="mcp-stat-box"><span class="mcp-stat-lbl">Tekil Parça</span><strong>@lib.UniqueTrackCount</strong></div>
