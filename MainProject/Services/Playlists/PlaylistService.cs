@@ -1481,7 +1481,7 @@ public static class PlaylistService
         string cleanTitle = string.IsNullOrWhiteSpace(title)
             ? Path.GetFileNameWithoutExtension(track.FilePath)
             : title.Trim();
-        string? cleanArtist = string.IsNullOrWhiteSpace(artist) ? null : artist.Trim();
+        string cleanArtist = string.IsNullOrWhiteSpace(artist) ? string.Empty : artist.Trim();
         track.Title = cleanTitle;
         track.Artist = cleanArtist;
         foreach (var pl in _playlists)

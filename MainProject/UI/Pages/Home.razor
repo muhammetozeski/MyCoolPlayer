@@ -632,6 +632,8 @@
                                 @onclick="@(() => { int next = tr.Rating == starVal ? 0 : starVal; PlaylistService.SetTrackRating(tr, next); ShowToast(next > 0 ? $"Puan: {new string('★', next)}" : "Puan temizlendi"); })">★</button>
                     }
                 </div>
+                <button type="button" class="mcp-vmode" title="Başlık / Sanatçı düzenle"
+                        @onclick="@(() => StartEditTrackMetadata(tr))">Ad</button>
                 <button type="button" class="mcp-vmode" title="Not / #etiket düzenle (E)"
                         @onclick="@(() => StartEditTrackNote(tr))">Not</button>
                 <button type="button" class="mcp-fmt-tag cat-@((int)tr.Category) clickable"
@@ -1403,6 +1405,7 @@
                                ValueChanged="OnSearchChanged"
                                CustomClass="mcp-search-input"
                                @onkeydown="OnTrackSearchKeyDown"
+                               @ondblclick="OnTrackSearchDblClick"
                                @onblur="@(() => PlaylistService.RecordRecentSearch(SearchQuery))" />
                     @if (!string.IsNullOrEmpty(SearchQuery))
                     {

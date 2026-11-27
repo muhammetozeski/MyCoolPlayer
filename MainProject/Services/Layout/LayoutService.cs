@@ -101,7 +101,9 @@ public static class LayoutService
         ["ab-wav"] = new("ab-wav", "A-B .wav", "Export A-B .wav", ShowText: true),
         ["random-active"] = new("random-active", "Listeden Rastgele", "Random in List"),
         ["dim"] = new("dim", "DIM %25", "Studio DIM", ShowText: true),
-        ["eq-cycle"] = new("eq-cycle", "EQ Ön Ayar", "Cycle EQ", ShowText: true)
+        ["eq-cycle"] = new("eq-cycle", "EQ Ön Ayar", "Cycle EQ", ShowText: true),
+        ["speed-reset"] = new("speed-reset", "Hız 1.0x", "Speed 1.0x", ShowText: true),
+        ["skip-silence"] = new("skip-silence", "Sessiz Atla", "Skip Silence", ShowText: true)
     };
 
     static WorkspaceLayoutConfig _config = BuildDefaultConfig(120, 80, 1600, 900);

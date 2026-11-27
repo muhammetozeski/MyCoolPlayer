@@ -95,6 +95,8 @@ public static class AppIcons
         "history" => Undo(13),
         "dim" => VolumeLow(13),
         "eq-cycle" => Equalizer(13),
+        "speed-reset" => Bolt(13),
+        "skip-silence" => Next(13),
         "queue-mgr" => ListMusic(13),
         "named-bookmark" => Bookmark(13),
         "analyze-loudness" => Equalizer(13),

@@ -2039,6 +2039,8 @@ public partial class Home
         "mute" => AudioEngine.IsMuted,
         "dim" => AudioEngine.IsDimmed,
         "eq-cycle" => AudioEngine.Equalizer.Enabled && !AudioEngine.Equalizer.Bypassed,
+        "speed-reset" => MathF.Abs(AudioEngine.PlaybackSpeed - 1.0f) > 0.01f,
+        "skip-silence" => AppSettings.SkipSilenceEnabled.Value,
         "toggle-playlists" => IsWindowOpen(LayoutService.PanelPlaylists),
         "toggle-tracks" => IsWindowOpen(LayoutService.PanelTracks),
         "toggle-tracker" => IsWindowOpen(LayoutService.PanelTracker),
@@ -2093,6 +2095,8 @@ public partial class Home
         "random-active" => PlayRandomInActivePlaylistAsync(),
         "dim" => RunAction(ToggleDim),
         "eq-cycle" => RunAction(() => CycleEqPreset(1)),
+        "speed-reset" => RunAction(() => SetPlaybackSpeed(1.0f)),
+        "skip-silence" => RunAction(ToggleSkipSilence),
         "reverse-pl" => RunAction(() => { if (ActivePlaylist is { } ap) { PlaylistService.SortTracks(ap, "reverse"); ShowToast($"'{ap.Name}' sırası tersine çevrildi (Ctrl+Z)"); } }),
         _ => Task.CompletedTask
     };
@@ -3494,6 +3498,17 @@ public partial class Home
 
     int _recentSearchCursor = -1;
 
+    void OnTrackSearchDblClick()
+    {
+        if (!string.IsNullOrEmpty(SearchQuery)) return;
+        var recent = PlaylistService.RecentSearches;
+        if (recent.Count == 0) return;
+        _recentSearchCursor = 0;
+        SearchQuery = recent[0];
+        PlaylistService.SetTrackSearchQuery(recent[0]);
+        RefreshFilteredTracks();
+    }
+
     async Task OnTrackSearchKeyDown(KeyboardEventArgs e)
     {
         if (e.Key == "ArrowUp" || e.Key == "ArrowDown")
@@ -3785,6 +3800,8 @@ public partial class Home
             ContextMenuItem.Sep(),
             ContextMenuItem.Cmd("Yer imi olanlar (has:bm)", () => AppendSearchOperator("has:bm")),
             ContextMenuItem.Cmd("Not/etiketli parçalar (has:note)", () => AppendSearchOperator("has:note")),
+            ContextMenuItem.Cmd("Puanlanmış parçalar (has:rating)", () => AppendSearchOperator("has:rating")),
+            ContextMenuItem.Cmd("En az 1 kez dinlenenler (has:plays)", () => AppendSearchOperator("has:plays")),
             ContextMenuItem.Cmd("Ses telafili parçalar (has:gain)", () => AppendSearchOperator("has:gain")),
             ContextMenuItem.Cmd("Yükseltilmiş ses (gain>0)", () => AppendSearchOperator("gain>0"), "gain>"),
             ContextMenuItem.Cmd("GUID damgalılar (has:guid)", () => AppendSearchOperator("has:guid")),
