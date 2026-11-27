@@ -96,10 +96,10 @@
             }
             else if (ActivePanelId == LayoutService.PanelPlaylists)
             {
-                <button type="button" class="mcp-hdr-pill clickable" title="Tıkla: Kütüphane &amp; Dinleme Özeti"
+                <button type="button" class="mcp-hdr-pill clickable" title="Tıkla: Kütüphane &amp; Dinleme Özeti (@PlaylistService.Playlists.Count liste, @PlaylistService.Playlists.Sum(p => p.Tracks.Count) kayıt)"
                         @onpointerdown:stopPropagation="true"
                         @onclick:stopPropagation="true"
-                        @onclick="OpenLibraryOverviewModal">@PlaylistService.Playlists.Count</button>
+                        @onclick="OpenLibraryOverviewModal">@PlaylistService.Playlists.Count · @PlaylistService.Playlists.Sum(p => p.Tracks.Count)</button>
             }
         </div>
 
@@ -1055,7 +1055,11 @@
     {
         <div class="mcp-col">
             <div class="mcp-toolbar tracks-tb">
-                <div class="mcp-search-box" title="Ara veya operatör kullan: fmt:xm  r>=4  has:bm  has:note  has:guid  unplayed  -hariç">
+                <div class="mcp-search-box"
+                     title="Ara veya sağ tıkla operatör ekle: fmt:xm  r>=4  dur>3m  pc>=3  has:bm  has:note  has:gain  unplayed  -hariç"
+                     @oncontextmenu:preventDefault="true"
+                     @oncontextmenu:stopPropagation="true"
+                     @oncontextmenu="OpenSearchOperatorsContextMenu">
                     <span class="mcp-search-ico">@AppIcons.Search(12)</span>
                     <CoreInput IsGrouped="false"
                                Placeholder="@Strings.SearchPlaceholder"

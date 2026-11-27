@@ -2313,6 +2313,53 @@ public partial class Home
         ShowToast($"'{created.Name}' oluşturuldu ({created.Tracks.Count} parça)");
     }
 
+    void OpenSearchOperatorsContextMenu(MouseEventArgs e)
+    {
+        List<ContextMenuItem> items =
+        [
+            ContextMenuItem.Section("Akıllı Arama Operatörü Ekle"),
+            ContextMenuItem.Cmd("Uzantı filtresi (fmt:xm)", () => AppendSearchOperator("fmt:xm"), "fmt:"),
+            ContextMenuItem.Cmd("Yüksek puanlılar (r>=4)", () => AppendSearchOperator("r>=4"), "r>="),
+            ContextMenuItem.Cmd("Uzun parçalar (dur>3m)", () => AppendSearchOperator("dur>3m"), "dur>"),
+            ContextMenuItem.Cmd("Kısa parçalar (dur<2m)", () => AppendSearchOperator("dur<2m"), "dur<"),
+            ContextMenuItem.Cmd("Sık dinlenenler (pc>=3)", () => AppendSearchOperator("pc>=3"), "pc>="),
+            ContextMenuItem.Cmd("Hiç dinlenmemişler (unplayed)", () => AppendSearchOperator("unplayed"), "pc:0"),
+            ContextMenuItem.Sep(),
+            ContextMenuItem.Cmd("Yer imi olanlar (has:bm)", () => AppendSearchOperator("has:bm")),
+            ContextMenuItem.Cmd("Not/etiketli parçalar (has:note)", () => AppendSearchOperator("has:note")),
+            ContextMenuItem.Cmd("Ses telafili parçalar (has:gain)", () => AppendSearchOperator("has:gain")),
+            ContextMenuItem.Cmd("GUID damgalılar (has:guid)", () => AppendSearchOperator("has:guid")),
+            ContextMenuItem.Sep(),
+            ContextMenuItem.Cmd("Aramayı Temizle", () => { SearchQuery = string.Empty; ShowToast("Arama temizlendi"); }, disabled: string.IsNullOrWhiteSpace(SearchQuery))
+        ];
+        OpenContextMenu(e, "Akıllı Arama Operatörleri", items);
+    }
+
+    void AppendSearchOperator(string op)
+    {
+        string cur = SearchQuery.Trim();
+        var tokens = cur.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
+        int existingIdx = tokens.FindIndex(t => string.Equals(t, op, StringComparison.OrdinalIgnoreCase));
+        if (existingIdx >= 0)
+            tokens.RemoveAt(existingIdx);
+        else
+            tokens.Add(op);
+        SearchQuery = string.Join(' ', tokens);
+        ShowToast(string.IsNullOrEmpty(SearchQuery) ? "Arama temizlendi" : $"Süzgeç: {SearchQuery}");
+    }
+
+    void StepActivePlaylist(int delta)
+    {
+        var list = PlaylistService.Playlists;
+        if (list.Count < 2) return;
+        int curIdx = ActivePlaylist is null ? 0 : list.ToList().IndexOf(ActivePlaylist);
+        if (curIdx < 0) curIdx = 0;
+        int nextIdx = (curIdx + delta + list.Count) % list.Count;
+        var next = list[nextIdx];
+        PlaylistService.SetActivePlaylist(next);
+        ShowToast($"Playlist: {next.Name} ({next.Tracks.Count})");
+    }
+
     void HandleEscapeKey()
     {
         if (ActiveContextMenu is not null) { ActiveContextMenu = null; return; }
@@ -3159,6 +3206,12 @@ public partial class Home
                 break;
             case "Home":
                 if (AudioEngine.CanSeek) { AudioEngine.Seek(TimeSpan.Zero); ShowToast("Başa sarıldı (00:00)"); }
+                break;
+            case "PageUp":
+                StepActivePlaylist(-1);
+                break;
+            case "PageDown":
+                StepActivePlaylist(+1);
                 break;
             case "Escape":
                 HandleEscapeKey();

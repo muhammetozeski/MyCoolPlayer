@@ -533,7 +533,7 @@ window.mcpVisualizer = (() => {
             const isAbKey = !e.ctrlKey && !e.altKey && (e.key === "[" || e.key === "]" || e.key === "\\" || e.key === "," || e.key === ".");
             const isNavEnter = e.code === "Enter" && !e.ctrlKey && !e.altKey && tag !== "button" && tag !== "a";
             const isSingleKey = !e.ctrlKey && !e.altKey && "mMnNpPbBgGrRjJkKqQsSlLiIeE".includes(e.key) && e.key.length === 1;
-            if (isDigit || isRatingKey || isCtrlShortcut || isAbKey || isNavEnter || isSingleKey || e.code === "F1" || e.code === "Space" || e.code === "Delete" || e.code === "Escape" || e.code === "Home" || e.code === "ArrowRight" || e.code === "ArrowLeft" || e.code === "ArrowUp" || e.code === "ArrowDown") {
+            if (isDigit || isRatingKey || isCtrlShortcut || isAbKey || isNavEnter || isSingleKey || e.code === "F1" || e.code === "Space" || e.code === "Delete" || e.code === "Escape" || e.code === "Home" || e.code === "PageUp" || e.code === "PageDown" || e.code === "ArrowRight" || e.code === "ArrowLeft" || e.code === "ArrowUp" || e.code === "ArrowDown") {
                 e.preventDefault();
                 dotNetRef.invokeMethodAsync("HandleGlobalKey", e.code, e.key, e.ctrlKey, e.shiftKey);
             }
