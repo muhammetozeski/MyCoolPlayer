@@ -1,0 +1,54 @@
+@namespace MyCoolPlayer.MainProject.UI.Elements.Buttons
+@inherits CoreElement
+@if (NeedsTooltip(AdditionalAttributes))
+{
+    <CoreTooltip Text="@Description(AdditionalAttributes)" Anchor="@DomElement" Flat="true" Id="@DescriptionId">@Button()</CoreTooltip>
+}
+else
+{
+    @Button()
+}
+<CoreButtonCss />
+@code {
+    /// <summary>
+    /// Desktop studio button built above CoreElement and CoreButtonClasses/CoreButtonCss,
+    /// adding rich mouse interaction (Shift/Alt click, middle-click, context menu, wheel, double-click)
+    /// without bloating the general-purpose CoreButton contract.
+    /// </summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public EventCallback<MouseEventArgs> OnClick { get; set; }
+    [Parameter] public EventCallback<MouseEventArgs> OnDoubleClick { get; set; }
+    [Parameter] public EventCallback<MouseEventArgs> OnMouseUp { get; set; }
+    [Parameter] public EventCallback<MouseEventArgs> OnContextMenu { get; set; }
+    [Parameter] public EventCallback<WheelEventArgs> OnWheel { get; set; }
+    [Parameter] public bool StopClickPropagation { get; set; }
+    [Parameter] public bool StopPointerDownPropagation { get; set; }
+    [Parameter] public bool PreventContextMenuDefault { get; set; }
+    [Parameter] public bool StopContextMenuPropagation { get; set; }
+    [Parameter] public bool PreventWheelDefault { get; set; }
+    [Parameter] public bool StopWheelPropagation { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public string CustomClass { get; set; } = "";
+    [Parameter] public string? Style { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    string CssClass => $"{CoreButtonClasses.Base} {CoreButtonClasses.Appearance(ControlAppearance.Bare)} {CustomClass}";
+
+    RenderFragment Button() => @<button @attributes="HtmlAttributes(AdditionalAttributes)"
+                                        @ref="NativeElement"
+                                        type="button"
+                                        class="@CssClass"
+                                        style="@WithPosition(Style)"
+                                        disabled="@Disabled"
+                                        @onclick:stopPropagation="@StopClickPropagation"
+                                        @onclick="OnClick"
+                                        @onpointerdown:stopPropagation="@StopPointerDownPropagation"
+                                        @ondblclick="OnDoubleClick"
+                                        @onmouseup="OnMouseUp"
+                                        @oncontextmenu:preventDefault="@PreventContextMenuDefault"
+                                        @oncontextmenu:stopPropagation="@StopContextMenuPropagation"
+                                        @oncontextmenu="OnContextMenu"
+                                        @onwheel:preventDefault="@PreventWheelDefault"
+                                        @onwheel:stopPropagation="@StopWheelPropagation"
+                                        @onwheel="OnWheel">@ChildContent</button>;
+}

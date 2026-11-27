@@ -1,0 +1,36 @@
+@inherits CoreElement
+<label class="@LabelClass" style="@NativeStyle(AdditionalAttributes)">
+    <input @attributes="HtmlAttributes(AdditionalAttributes)"
+           @ref="NativeElement"
+           type="checkbox"
+           checked="@Checked"
+           disabled="@Disabled"
+           @onchange="HandleChange" />
+    @if (ChildContent is not null)
+    {
+        <span>@ChildContent</span>
+    }
+    else if (!string.IsNullOrEmpty(Label))
+    {
+        <span>@Label</span>
+    }
+</label>
+<CoreCheckBoxCss />
+@code {
+    [Parameter] public bool Checked { get; set; }
+    [Parameter] public EventCallback<bool> CheckedChanged { get; set; }
+    [Parameter] public string Label { get; set; } = "";
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public string CustomClass { get; set; } = "";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    string LabelClass => $"core-checkbox {CustomClass}";
+
+    async Task HandleChange(ChangeEventArgs e)
+    {
+        bool next = e.Value is bool b ? b : string.Equals(e.Value?.ToString(), "true", StringComparison.OrdinalIgnoreCase);
+        Checked = next;
+        if (CheckedChanged.HasDelegate) await CheckedChanged.InvokeAsync(next);
+    }
+}

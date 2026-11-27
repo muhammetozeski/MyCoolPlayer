@@ -156,6 +156,36 @@ namespace MyCoolPlayer.MainProject.Constants.ThemeConstants
         /// <inheritdoc cref="AppTheme.Warning"/>
         public static Color Warning => ThemeManager.Current.Warning;
 
+        /// <inheritdoc cref="AppTheme.ErrorSoft"/>
+        public static Color ErrorSoft => ThemeManager.Current.ErrorSoft;
+
+        /// <inheritdoc cref="AppTheme.ErrorLabel"/>
+        public static Color ErrorLabel => ThemeManager.Current.ErrorLabel;
+
+        /// <inheritdoc cref="AppTheme.SuccessSoft"/>
+        public static Color SuccessSoft => ThemeManager.Current.SuccessSoft;
+
+        /// <inheritdoc cref="AppTheme.TextOnBrightAccent"/>
+        public static Color TextOnBrightAccent => ThemeManager.Current.TextOnBrightAccent;
+
+        /// <inheritdoc cref="AppTheme.CategoryKeygen"/>
+        public static Color CategoryKeygen => ThemeManager.Current.CategoryKeygen;
+
+        /// <inheritdoc cref="AppTheme.CategoryConsole"/>
+        public static Color CategoryConsole => ThemeManager.Current.CategoryConsole;
+
+        /// <inheritdoc cref="AppTheme.CategoryExotic"/>
+        public static Color CategoryExotic => ThemeManager.Current.CategoryExotic;
+
+        /// <inheritdoc cref="AppTheme.CategoryMidi"/>
+        public static Color CategoryMidi => ThemeManager.Current.CategoryMidi;
+
+        /// <inheritdoc cref="AppTheme.CategoryTelecom"/>
+        public static Color CategoryTelecom => ThemeManager.Current.CategoryTelecom;
+
+        /// <inheritdoc cref="AppTheme.CategoryLossless"/>
+        public static Color CategoryLossless => ThemeManager.Current.CategoryLossless;
+
 
 
 

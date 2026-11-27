@@ -1,0 +1,41 @@
+@inherits CoreElement
+@if (NeedsTooltip(AdditionalAttributes))
+{
+    <CoreTooltip Text="@Description(AdditionalAttributes)" Flat="true" Anchor="@DomElement" Id="@DescriptionId" ShowOnFocus="false">@RangeInput()</CoreTooltip>
+}
+else
+{
+    @RangeInput()
+}
+<CoreSliderCss />
+@code {
+    [Parameter] public string Min { get; set; } = "0";
+    [Parameter] public string Max { get; set; } = "100";
+    [Parameter] public string Step { get; set; } = "1";
+    [Parameter] public string Value { get; set; } = "0";
+    [Parameter] public bool Vertical { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public string CustomClass { get; set; } = "";
+    [Parameter] public EventCallback<ChangeEventArgs> OnInput { get; set; }
+    [Parameter] public EventCallback<ChangeEventArgs> OnChange { get; set; }
+    [Parameter] public EventCallback<MouseEventArgs> OnDoubleClick { get; set; }
+    [Parameter] public EventCallback<PointerEventArgs> OnPointerDown { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    string SliderClass => $"{(Vertical ? "core-slider-v" : "core-slider")} {CustomClass}";
+
+    RenderFragment RangeInput() => @<input @attributes="HtmlAttributes(AdditionalAttributes)"
+                                          @ref="NativeElement"
+                                          type="range"
+                                          min="@Min"
+                                          max="@Max"
+                                          step="@Step"
+                                          value="@Value"
+                                          disabled="@Disabled"
+                                          style="@NativeStyle(AdditionalAttributes)"
+                                          class="@SliderClass"
+                                          @oninput="OnInput"
+                                          @onchange="OnChange"
+                                          @ondblclick="OnDoubleClick"
+                                          @onpointerdown="OnPointerDown" />;
+}

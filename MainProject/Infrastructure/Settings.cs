@@ -47,7 +47,6 @@ public static class Settings
     public static readonly Setting<bool> WriteGuidToComment = new(true);
     public static readonly Setting<bool> WriteGuidToNtfsAds = new(true);
     public static readonly Setting<string> SelectedSoundFont = new("TimGM6mb.sf2");
-    public static readonly Setting<string> MusicFolders = new("");
     public static readonly Setting<string> LastOpenedFolder = new("");
     public static readonly Setting<bool> AlwaysOnTop = new(false);
     public static readonly Setting<bool> MinimizeToTray = new(false);

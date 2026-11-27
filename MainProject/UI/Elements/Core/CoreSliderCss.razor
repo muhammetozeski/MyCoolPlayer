@@ -1,0 +1,48 @@
+<style>
+    :where(.core-slider) {
+        -webkit-appearance: none;
+        appearance: none;
+        height: 4px;
+        border-radius: 2px;
+        background: @AppColors.SurfaceStrong.ToRgbaHex(true);
+        outline: none;
+        cursor: pointer;
+        margin: 0;
+    }
+    :where(.core-slider)::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 11px;
+        height: 11px;
+        border-radius: 50%;
+        background: @AppColors.Primary.ToRgbaHex(true);
+        border: 1.5px solid @AppColors.TextOnFilledSurface.ToRgbaHex(true);
+        cursor: pointer;
+        transition: transform 0.08s;
+    }
+    :where(.core-slider)::-webkit-slider-thumb:hover { transform: scale(1.18); }
+    :where(.core-slider):disabled { opacity: 0.35; cursor: default; }
+
+    :where(.core-slider-v) {
+        -webkit-appearance: none;
+        appearance: none;
+        writing-mode: vertical-lr;
+        direction: rtl;
+        height: 58px;
+        width: 4px;
+        border-radius: 2px;
+        background: @AppColors.SurfaceStrong.ToRgbaHex(true);
+        outline: none;
+        cursor: pointer;
+    }
+    :where(.core-slider-v)::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 14px;
+        height: 8px;
+        border-radius: 2px;
+        background: @AppColors.Primary.ToRgbaHex(true);
+        border: 1px solid @AppColors.TextOnFilledSurface.ToRgbaHex(true);
+        cursor: ns-resize;
+    }
+</style>

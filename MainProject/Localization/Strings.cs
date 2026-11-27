@@ -121,4 +121,5 @@ public static class Strings
     public static string WindowOpacityLabel = "Pencere Opaklığı";
     public static string MinimizeToTrayLabel = "Küçültürken sistem tepsisine (Tray) gizle";
     public static string HideToTrayLabel = "Sistem Tepsisine Gizle";
+    public static string SkipSilenceLabel = "Parça sonu sessizliği atla (ölü sessizlikte sonrakine geç)";
 }

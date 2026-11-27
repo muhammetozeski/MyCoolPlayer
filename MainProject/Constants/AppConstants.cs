@@ -40,7 +40,6 @@ namespace MyCoolPlayer.MainProject.Constants
             public static string TrackIdentityIndex => Path.Combine(AppPaths.UserData, "IdentityData", "TrackIdentityIndex.json");
             public static string PlaylistsDirectory => Path.Combine(AppPaths.UserData, "Playlists");
             public static string LayoutConfigFile => Path.Combine(AppPaths.UserData, "LayoutData", "LayoutConfig.json");
-            public static string LibraryCacheFile => Path.Combine(AppPaths.UserCache, "LibraryCache.json");
             public static string RetroRenderCacheDirectory => Path.Combine(AppPaths.AppCache, "RetroRenderCache");
         }
     }

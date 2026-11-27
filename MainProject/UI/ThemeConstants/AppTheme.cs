@@ -108,6 +108,38 @@ namespace MyCoolPlayer.MainProject.Constants.ThemeConstants
         /// <summary> Caution amber — warning toasts, "are you sure?" prompts, attention prompts. </summary>
         public required Color Warning { get; init; }
 
+        /// <summary> Lighter error tint for muted/danger icon states on dark surfaces. </summary>
+        public Color ErrorSoft { get; init; } = Color.FromRgba("#F87171");
+
+        /// <summary> Pale danger label text for destructive menu items on dark surfaces. </summary>
+        public Color ErrorLabel { get; init; } = Color.FromRgba("#FCA5A5");
+
+        /// <summary> Soft success highlight text for active playlist membership and sidecar pills. </summary>
+        public Color SuccessSoft { get; init; } = Color.FromRgba("#4ADE80");
+
+        /// <summary> High-contrast dark ink rendered on bright accent/success pill fills. </summary>
+        public Color TextOnBrightAccent => BackgroundDeep;
+
+        // Product-specific audio culture category accents (overridable per palette).
+
+        /// <summary> Keygen / Tracker category highlight (.xm, .it, .s3m, .mod). </summary>
+        public Color CategoryKeygen { get; init; } = Color.FromRgba("#4ADE80");
+
+        /// <summary> Console / Chiptune category highlight (.spc, .sid, .nsf, .vgm, .ym). </summary>
+        public Color CategoryConsole { get; init; } = Color.FromRgba("#C4B5FD");
+
+        /// <summary> Exotic / Demoscene category highlight (.v2m, .ahx, .fc14, .sc68, .d00). </summary>
+        public Color CategoryExotic { get; init; } = Color.FromRgba("#FCD34D");
+
+        /// <summary> MIDI synthesis category highlight (.mid, .midi). </summary>
+        public Color CategoryMidi { get; init; } = Color.FromRgba("#7DD3FC");
+
+        /// <summary> Telecom / Ultra-low bitrate category highlight (.c2, .amr, .awb). </summary>
+        public Color CategoryTelecom { get; init; } = Color.FromRgba("#FDA4AF");
+
+        /// <summary> Lossless studio category highlight (.flac, .wav, .ape, .wv). </summary>
+        public Color CategoryLossless { get; init; } = Color.FromRgba("#6EE7B7");
+
 // Composite assets — gradient lists and backdrop stops.
 
         /// <summary> Optional named-surface gradient pairs for custom cards and palette tooling. </summary>

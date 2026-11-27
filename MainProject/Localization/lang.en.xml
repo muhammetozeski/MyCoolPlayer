@@ -117,4 +117,5 @@
   <s name="WindowOpacityLabel">Window Opacity</s>
   <s name="MinimizeToTrayLabel">Minimize to system tray</s>
   <s name="HideToTrayLabel">Hide to System Tray</s>
+  <s name="SkipSilenceLabel">Skip end-of-track silence (advance on dead air)</s>
 </strings>

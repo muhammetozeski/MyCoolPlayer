@@ -31,17 +31,15 @@
                 @oncontextmenu:stopPropagation="true"
                 @oncontextmenu="@(e => OpenHeaderContextMenu(e))">
             <div class="mcp-shade-drag" @onpointerdown="BeginDragCurrentWindow" @ondblclick="TogglePlayerShadeMode" title="Sürükle: Taşı · Çift Tık: Genişlet">
-                <button type="button" class="mcp-ico-btn" title="Komut &amp; Parça Paleti (Ctrl+K)"
-                        @onpointerdown:stopPropagation="true"
-                        @onclick:stopPropagation="true"
-                        @onclick="OpenCommandPalette">@AppIcons.Bolt(13)</button>
+                <StudioButton CustomClass="mcp-ico-btn" title="Komut &amp; Parça Paleti (Ctrl+K)"
+                              StopPointerDownPropagation="true" StopClickPropagation="true"
+                              OnClick="@(_ => OpenCommandPalette())">@AppIcons.Bolt(13)</StudioButton>
                 @if (AudioEngine.CurrentTrack is { } shCur)
                 {
-                    <button type="button" class="mcp-fmt-tag cat-@((int)shCur.Category) clickable"
-                            title="Tıkla: @FormatCatalog.GetCategoryDisplayName(shCur.Category) süz · Shift+Tık: Sadece @shCur.FormatBadge süz"
-                            @onpointerdown:stopPropagation="true"
-                            @onclick:stopPropagation="true"
-                            @onclick="@(e => OnFormatBadgeClick(e, shCur))">@shCur.FormatBadge</button>
+                    <StudioButton CustomClass="@($"mcp-fmt-tag cat-{(int)shCur.Category} clickable")"
+                                  title="@($"Tıkla: {FormatCatalog.GetCategoryDisplayName(shCur.Category)} süz · Shift+Tık: Sadece {shCur.FormatBadge} süz")"
+                                  StopPointerDownPropagation="true" StopClickPropagation="true"
+                                  OnClick="@(e => OnFormatBadgeClick(e, shCur))">@shCur.FormatBadge</StudioButton>
                     <span class="mcp-shade-title clickable"
                           title="Tıkla: Parça adını kopyala · Shift+Tık: Dosya yolunu kopyala · Alt+Tık: Klasörde göster · Orta Tık: Parça Bilgisi · Sağ Tık: Menü"
                           @onpointerdown:stopPropagation="true"
@@ -57,35 +55,25 @@
                     <span class="mcp-shade-title muted">MYCOOLPLAYER</span>
                 }
             </div>
-            <button type="button" class="mcp-time mcp-time-btn"
-                    title="Sol Tık: Toplam / Kalan süre · Tekerlek: ±5 sn sar (Shift: ±1 sn) · Sağ Tık: Menü &amp; Kopyala"
-                    @onclick="ToggleRemainingTimeDisplay"
-                    @onwheel="OnSeekWheel"
-                    @onwheel:preventDefault="true"
-                    @onwheel:stopPropagation="true"
-                    @oncontextmenu:preventDefault="true"
-                    @oncontextmenu:stopPropagation="true"
-                    @oncontextmenu="OpenRightTimeContextMenu">@TrackItem.FormatTime(DisplayPosition) / @FormatRightDurationText()</button>
+            <StudioButton CustomClass="mcp-time mcp-time-btn"
+                          title="Sol Tık: Toplam / Kalan süre · Tekerlek: ±5 sn sar (Shift: ±1 sn) · Sağ Tık: Menü &amp; Kopyala"
+                          OnClick="@(_ => ToggleRemainingTimeDisplay())"
+                          OnWheel="OnSeekWheel" PreventWheelDefault="true" StopWheelPropagation="true"
+                          OnContextMenu="OpenRightTimeContextMenu" PreventContextMenuDefault="true" StopContextMenuPropagation="true">@TrackItem.FormatTime(DisplayPosition) / @FormatRightDurationText()</StudioButton>
             @if (AudioEngine.UpNextQueue.Count > 0)
             {
-                <button type="button" class="mcp-status-pill queue" title="@BuildUpNextTooltip()"
-                        @onclick="@(() => UpNextModalOpen = true)"
-                        @onmouseup="OnUpNextPillAuxClick"
-                        @oncontextmenu:preventDefault="true"
-                        @oncontextmenu:stopPropagation="true"
-                        @oncontextmenu="@(e => OpenUpNextContextMenu(e))">Q:@AudioEngine.UpNextQueue.Count</button>
+                <StudioButton CustomClass="mcp-status-pill queue" title="@BuildUpNextTooltip()"
+                              OnClick="@(_ => { UpNextModalOpen = true; })"
+                              OnMouseUp="OnUpNextPillAuxClick"
+                              OnContextMenu="@(e => OpenUpNextContextMenu(e))" PreventContextMenuDefault="true" StopContextMenuPropagation="true">Q:@AudioEngine.UpNextQueue.Count</StudioButton>
             }
             @if (AudioEngine.LoopA is { } shLa)
             {
-                <button type="button" class="mcp-ab-chip" title="Sol Tık: A noktasına sar · Tekerlek: ±2 sn · Shift+Tekerlek: ×2/÷2 · Orta/Sağ Tık: Temizle"
-                        @onclick="@(() => AudioEngine.Seek(shLa))"
-                        @onmouseup="OnAbChipAuxClick"
-                        @onwheel="OnAbChipWheel"
-                        @onwheel:preventDefault="true"
-                        @onwheel:stopPropagation="true"
-                        @oncontextmenu:preventDefault="true"
-                        @oncontextmenu:stopPropagation="true"
-                        @oncontextmenu="@(() => AudioEngine.ClearAbLoop())">A-B</button>
+                <StudioButton CustomClass="mcp-ab-chip" title="Sol Tık: A noktasına sar · Tekerlek: ±2 sn · Shift+Tekerlek: ×2/÷2 · Orta/Sağ Tık: Temizle"
+                              OnClick="@(_ => AudioEngine.Seek(shLa))"
+                              OnMouseUp="OnAbChipAuxClick"
+                              OnWheel="OnAbChipWheel" PreventWheelDefault="true" StopWheelPropagation="true"
+                              OnContextMenu="@(_ => AudioEngine.ClearAbLoop())" PreventContextMenuDefault="true" StopContextMenuPropagation="true">A-B</StudioButton>
             }
             <div class="mcp-shade-ctrls">
                 <span @oncontextmenu:preventDefault="true" @oncontextmenu:stopPropagation="true" @oncontextmenu="@(e => OpenShadeTransportMenu(e, "prev"))">
@@ -122,50 +110,37 @@
                       @onpointerdown:stopPropagation="true"
                       @ondblclick:stopPropagation="true"
                       @ondblclick="@(() => StartRenamePlaylist(ActivePlaylist))">@ActivePlaylist.Name</span>
-                <button type="button" class="mcp-hdr-pill clickable" title="@($"{BuildFilteredHeaderTooltip()} · Sağ Tık: İstatistik özetini kopyala")"
-                        @onpointerdown:stopPropagation="true"
-                        @onclick:stopPropagation="true"
-                        @onclick="@(() => OpenPlaylistStatsModal(ActivePlaylist))"
-                        @oncontextmenu:preventDefault="true"
-                        @oncontextmenu:stopPropagation="true"
-                        @oncontextmenu="@(() => CopyPlaylistStatsSummary(ActivePlaylist))">@FilteredTracks.Count@(FormatFilteredTotalDuration() is { Length: > 0 } totDur ? $" · {totDur}" : "")</button>
+                <StudioButton CustomClass="mcp-hdr-pill clickable" title="@($"{BuildFilteredHeaderTooltip()} · Sağ Tık: İstatistik özetini kopyala")"
+                              StopPointerDownPropagation="true" StopClickPropagation="true"
+                              OnClick="@(_ => OpenPlaylistStatsModal(ActivePlaylist))"
+                              OnContextMenu="@(_ => CopyPlaylistStatsSummary(ActivePlaylist))" PreventContextMenuDefault="true" StopContextMenuPropagation="true">@FilteredTracks.Count@(FormatFilteredTotalDuration() is { Length: > 0 } totDur ? $" · {totDur}" : "")</StudioButton>
                 @if (ActivePlaylist.MissingCount > 0 && !OnlyMissingFilter)
                 {
-                    <button type="button" class="mcp-filter-chip" title="Sol Tık: Yalnızca eksik parçaları göster · Sağ Tık: GUID ile onar"
-                            @onpointerdown:stopPropagation="true"
-                            @onclick:stopPropagation="true"
-                            @onclick="@(() => SetMissingOnlyFilter(true))"
-                            @oncontextmenu:preventDefault="true"
-                            @oncontextmenu:stopPropagation="true"
-                            @oncontextmenu="RepairActivePlaylistAsync">!@ActivePlaylist.MissingCount</button>
+                    <StudioButton CustomClass="mcp-filter-chip" title="Sol Tık: Yalnızca eksik parçaları göster · Sağ Tık: GUID ile onar"
+                                  StopPointerDownPropagation="true" StopClickPropagation="true"
+                                  OnClick="@(_ => SetMissingOnlyFilter(true))"
+                                  OnContextMenu="@(_ => RepairActivePlaylistAsync())" PreventContextMenuDefault="true" StopContextMenuPropagation="true">!@ActivePlaylist.MissingCount</StudioButton>
                 }
                 @if (PlaylistService.SelectedTracks.Count > 1)
                 {
-                    <button type="button" class="mcp-hdr-pill sel" title="Sol Tık: Çoklu seçimi temizle · Sağ Tık: Toplu işlemler menüsü"
-                            @onpointerdown:stopPropagation="true"
-                            @onclick:stopPropagation="true"
-                            @onclick="@(() => PlaylistService.ClearTrackSelection())"
-                            @oncontextmenu:preventDefault="true"
-                            @oncontextmenu:stopPropagation="true"
-                            @oncontextmenu="OpenSelectionSummaryContextMenu">@FormatSelectionSummary() ×</button>
+                    <StudioButton CustomClass="mcp-hdr-pill sel" title="Sol Tık: Çoklu seçimi temizle · Sağ Tık: Toplu işlemler menüsü"
+                                  StopPointerDownPropagation="true" StopClickPropagation="true"
+                                  OnClick="@(_ => PlaylistService.ClearTrackSelection())"
+                                  OnContextMenu="OpenSelectionSummaryContextMenu" PreventContextMenuDefault="true" StopContextMenuPropagation="true">@FormatSelectionSummary() ×</StudioButton>
                 }
                 @if (HasActiveTrackFilter)
                 {
-                    <button type="button" class="mcp-filter-chip" title="Sol Tık: Filtreyi temizle · Sağ Tık: Süzülen @FilteredTracks.Count parçadan yeni playlist oluştur"
-                            @onpointerdown:stopPropagation="true"
-                            @onclick:stopPropagation="true"
-                            @onclick="ClearTrackFilters"
-                            @oncontextmenu:preventDefault="true"
-                            @oncontextmenu:stopPropagation="true"
-                            @oncontextmenu="CreatePlaylistFromFilteredTracks">@ActiveTrackFilterLabel ×</button>
+                    <StudioButton CustomClass="mcp-filter-chip" title="@($"Sol Tık: Filtreyi temizle · Sağ Tık: Süzülen {FilteredTracks.Count} parçadan yeni playlist oluştur")"
+                                  StopPointerDownPropagation="true" StopClickPropagation="true"
+                                  OnClick="@(_ => ClearTrackFilters())"
+                                  OnContextMenu="@(_ => CreatePlaylistFromFilteredTracks())" PreventContextMenuDefault="true" StopContextMenuPropagation="true">@ActiveTrackFilterLabel ×</StudioButton>
                 }
             }
             else if (ActivePanelId == LayoutService.PanelPlaylists)
             {
-                <button type="button" class="mcp-hdr-pill clickable" title="Tıkla: Kütüphane &amp; Dinleme Özeti (@PlaylistService.Playlists.Count liste, @PlaylistService.Playlists.Sum(p => p.Tracks.Count) kayıt)"
-                        @onpointerdown:stopPropagation="true"
-                        @onclick:stopPropagation="true"
-                        @onclick="OpenLibraryOverviewModal">@PlaylistService.Playlists.Count · @PlaylistService.Playlists.Sum(p => p.Tracks.Count)</button>
+                <StudioButton CustomClass="mcp-hdr-pill clickable" title="@($"Tıkla: Kütüphane & Dinleme Özeti ({PlaylistService.Playlists.Count} liste, {PlaylistService.Playlists.Sum(p => p.Tracks.Count)} kayıt)")"
+                              StopPointerDownPropagation="true" StopClickPropagation="true"
+                              OnClick="@(_ => OpenLibraryOverviewModal())">@PlaylistService.Playlists.Count · @PlaylistService.Playlists.Sum(p => p.Tracks.Count)</StudioButton>
             }
         </div>
 
@@ -1180,13 +1155,13 @@
                             : Math.Min(100, aPct + 1.2);
                         <div class="mcp-ab-band" style="left:@(aPct.ToString("F2", System.Globalization.CultureInfo.InvariantCulture))%;width:@(Math.Max(0.8, bPct - aPct).ToString("F2", System.Globalization.CultureInfo.InvariantCulture))%;"></div>
                     }
-                    <input type="range" min="0" max="1000" step="1"
-                           value="@SeekSliderValue"
-                           @onpointerdown="OnSeekPointerDown"
-                           @oninput="OnSeekInput"
-                           title="Tıkla/Sürükle: Sar · Shift+Tık: A–B döngüsü koy · Alt+Tık: Bu ana yer imi (⚑) ekle"
-                           disabled="@(!AudioEngine.CanSeek || AudioEngine.Duration <= TimeSpan.Zero)"
-                           class="mcp-slider mcp-seek-slider" />
+                    <CoreSlider Min="0" Max="1000" Step="1"
+                                Value="@SeekSliderValue.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                OnPointerDown="OnSeekPointerDown"
+                                OnInput="OnSeekInput"
+                                title="Tıkla/Sürükle: Sar · Shift+Tık: A–B döngüsü koy · Alt+Tık: Bu ana yer imi (⚑) ekle"
+                                Disabled="@(!AudioEngine.CanSeek || AudioEngine.Duration <= TimeSpan.Zero)"
+                                CustomClass="mcp-slider mcp-seek-slider" />
                     @if (AudioEngine.CurrentTrack is { Bookmarks.Count: > 0 } curBm && AudioEngine.Duration.TotalSeconds > 0.5)
                     {
                         @foreach (var bm in curBm.Bookmarks)
@@ -1194,34 +1169,26 @@
                             var capBm = bm;
                             double pct = Math.Clamp(bm.Seconds / AudioEngine.Duration.TotalSeconds * 100.0, 0, 100);
                             double sec = bm.Seconds;
-                            <button type="button" class="mcp-cue-mark"
-                                    style="left:@(pct.ToString("F2", System.Globalization.CultureInfo.InvariantCulture))%;"
-                                    title="Yer İmi: @bm.Label (Sol Tık: Atla · Sağ Tık: A–B &amp; Menü)"
-                                    @onclick:stopPropagation="true"
-                                    @onclick="@(() => AudioEngine.Seek(TimeSpan.FromSeconds(sec)))"
-                                    @oncontextmenu:preventDefault="true"
-                                    @oncontextmenu:stopPropagation="true"
-                                    @oncontextmenu="@(e => OpenCueBookmarkContextMenu(e, curBm, capBm))"></button>
+                            <StudioButton CustomClass="mcp-cue-mark"
+                                          Style="@($"left:{pct.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)}%;")"
+                                          title="@($"Yer İmi: {bm.Label} (Sol Tık: Atla · Sağ Tık: A–B & Menü)")"
+                                          StopClickPropagation="true"
+                                          OnClick="@(_ => AudioEngine.Seek(TimeSpan.FromSeconds(sec)))"
+                                          OnContextMenu="@(e => OpenCueBookmarkContextMenu(e, curBm, capBm))" PreventContextMenuDefault="true" StopContextMenuPropagation="true" />
                         }
                     }
                 </div>
-                <button type="button" class="mcp-time mcp-time-btn"
-                        title="Sol Tık: Toplam / Kalan süre · Sağ Tık: Menü &amp; Kopyala"
-                        @onclick="ToggleRemainingTimeDisplay"
-                        @oncontextmenu:preventDefault="true"
-                        @oncontextmenu:stopPropagation="true"
-                        @oncontextmenu="OpenRightTimeContextMenu">@FormatRightDurationText()</button>
+                <StudioButton CustomClass="mcp-time mcp-time-btn"
+                              title="Sol Tık: Toplam / Kalan süre · Sağ Tık: Menü &amp; Kopyala"
+                              OnClick="@(_ => ToggleRemainingTimeDisplay())"
+                              OnContextMenu="OpenRightTimeContextMenu" PreventContextMenuDefault="true" StopContextMenuPropagation="true">@FormatRightDurationText()</StudioButton>
                 @if (AudioEngine.LoopA is { } la)
                 {
-                    <button type="button" class="mcp-ab-chip"
-                            title="Sol Tık: A noktasına sar · Shift+Tık: A-B .wav klip · Tekerlek: ±2 sn kaydır · Shift+Tekerlek: ×2/÷2 · Sağ Tık: Temizle"
-                            @onclick="@(e => OnAbChipClickAsync(e, la))"
-                            @onwheel="OnAbChipWheel"
-                            @onwheel:preventDefault="true"
-                            @onwheel:stopPropagation="true"
-                            @oncontextmenu:preventDefault="true"
-                            @oncontextmenu:stopPropagation="true"
-                            @oncontextmenu="@(() => { AudioEngine.ClearAbLoop(); ShowToast("A-B döngüsü temizlendi"); })">A @TrackItem.FormatTime(la)@(AudioEngine.LoopB is { } lb ? $" → B {TrackItem.FormatTime(lb)}" : " …")</button>
+                    <StudioButton CustomClass="mcp-ab-chip"
+                                  title="Sol Tık: A noktasına sar · Shift+Tık: A-B .wav klip · Tekerlek: ±2 sn kaydır · Shift+Tekerlek: ×2/÷2 · Sağ Tık: Temizle"
+                                  OnClick="@(e => OnAbChipClickAsync(e, la))"
+                                  OnWheel="OnAbChipWheel" PreventWheelDefault="true" StopWheelPropagation="true"
+                                  OnContextMenu="@(_ => { AudioEngine.ClearAbLoop(); ShowToast("A-B döngüsü temizlendi"); })" PreventContextMenuDefault="true" StopContextMenuPropagation="true">A @TrackItem.FormatTime(la)@(AudioEngine.LoopB is { } lb ? $" → B {TrackItem.FormatTime(lb)}" : " …")</StudioButton>
                 }
             </div>
 
@@ -1237,18 +1204,16 @@
                         @if (AudioEngine.CurrentTrack is { TrackGuid: { Length: > 0 } g } curTrack)
                         {
                             string fullGuid = TrackIdentityService.FormatDelimitedGuid(g);
-                            <button type="button" class="mcp-guid-chip" title="Sol Tık: Parça Bilgisi · Orta Tık: GUID Doğrula/Damgala · Sağ Tık: @fullGuid kopyala"
-                                    @onclick="@(() => OpenTrackInspector(curTrack))"
-                                    @onmouseup="@(e => OnGuidChipAuxClick(e, curTrack))"
-                                    @oncontextmenu:preventDefault="true"
-                                    @oncontextmenu:stopPropagation="true"
-                                    @oncontextmenu="@(() => { WindowHostBridge.CopyTextToClipboard?.Invoke(fullGuid); ShowToast($"GUID kopyalandı: {fullGuid}"); })">⧇@g[..6]</button>
+                            <StudioButton CustomClass="mcp-guid-chip" title="@($"Sol Tık: Parça Bilgisi · Orta Tık: GUID Doğrula/Damgala · Sağ Tık: {fullGuid} kopyala")"
+                                          OnClick="@(_ => OpenTrackInspector(curTrack))"
+                                          OnMouseUp="@(e => OnGuidChipAuxClick(e, curTrack))"
+                                          OnContextMenu="@(_ => { WindowHostBridge.CopyTextToClipboard?.Invoke(fullGuid); ShowToast($"GUID kopyalandı: {fullGuid}"); })" PreventContextMenuDefault="true" StopContextMenuPropagation="true">⧇@g[..6]</StudioButton>
                         }
                         @if (AudioEngine.ActiveSidecar is { } sc)
                         {
-                            <button type="button" class="mcp-status-pill sidecar"
-                                    title="@(sc.GetActiveLine(DisplayPosition) ?? Path.GetFileName(sc.FilePath))"
-                                    @onclick="@(() => SidecarModalOpen = true)">@sc.Kind</button>
+                            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-status-pill sidecar"
+                                        title="@(sc.GetActiveLine(DisplayPosition) ?? Path.GetFileName(sc.FilePath))"
+                                        OnClick="@(() => { SidecarModalOpen = true; })">@sc.Kind</CoreButton>
                         }
                         @if (AudioEngine.SubsongCount > 1)
                         {
@@ -1257,42 +1222,34 @@
                                   @onwheel="OnSubsongWheel"
                                   @onwheel:preventDefault="true"
                                   @onmouseup="OnSubsongAuxClick">
-                                <button type="button" @onclick="@(() => AudioEngine.StepSubsong(-1))">‹</button>
-                                <button type="button" class="mcp-subsong-jump" title="Tıkla: Doğrudan bir alt-parçaya (Subsong) atla" @onclick="OpenSubsongPickerMenu">@(AudioEngine.CurrentSubsong + 1)/@AudioEngine.SubsongCount</button>
-                                <button type="button" @onclick="@(() => AudioEngine.StepSubsong(+1))">›</button>
+                                <CoreButton Appearance="ControlAppearance.Bare" OnClick="@(() => AudioEngine.StepSubsong(-1))">‹</CoreButton>
+                                <StudioButton CustomClass="mcp-subsong-jump" title="Tıkla: Doğrudan bir alt-parçaya (Subsong) atla" OnClick="OpenSubsongPickerMenu">@(AudioEngine.CurrentSubsong + 1)/@AudioEngine.SubsongCount</StudioButton>
+                                <CoreButton Appearance="ControlAppearance.Bare" OnClick="@(() => AudioEngine.StepSubsong(+1))">›</CoreButton>
                             </span>
                         }
                         @if (AudioEngine.UpNextQueue.Count > 0)
                         {
-                            <button type="button" class="mcp-status-pill queue"
-                                    title="@BuildUpNextTooltip()"
-                                    @onclick="@(() => UpNextModalOpen = true)"
-                                    @onmouseup="OnUpNextPillAuxClick"
-                                    @oncontextmenu:preventDefault="true"
-                                    @oncontextmenu:stopPropagation="true"
-                                    @oncontextmenu="@(e => OpenUpNextContextMenu(e))">Q:@AudioEngine.UpNextQueue.Count</button>
+                            <StudioButton CustomClass="mcp-status-pill queue"
+                                          title="@BuildUpNextTooltip()"
+                                          OnClick="@(_ => { UpNextModalOpen = true; })"
+                                          OnMouseUp="OnUpNextPillAuxClick"
+                                          OnContextMenu="@(e => OpenUpNextContextMenu(e))" PreventContextMenuDefault="true" StopContextMenuPropagation="true">Q:@AudioEngine.UpNextQueue.Count</StudioButton>
                         }
                         @if (MathF.Abs(AudioEngine.PlaybackSpeed - 1.0f) > 0.01f)
                         {
-                            <button type="button" class="mcp-status-pill"
-                                    title="Sol Tık: 1.0x sıfırla · Tekerlek: ±0.05x · Sağ Tık: Hız seç"
-                                    @onclick="@(() => SetPlaybackSpeed(1.0f))"
-                                    @onwheel="OnSpeedWheel"
-                                    @onwheel:preventDefault="true"
-                                    @oncontextmenu:preventDefault="true"
-                                    @oncontextmenu:stopPropagation="true"
-                                    @oncontextmenu="OpenSpeedContextMenu">@($"{AudioEngine.PlaybackSpeed:0.##}x")</button>
+                            <StudioButton CustomClass="mcp-status-pill"
+                                          title="Sol Tık: 1.0x sıfırla · Tekerlek: ±0.05x · Sağ Tık: Hız seç"
+                                          OnClick="@(_ => SetPlaybackSpeed(1.0f))"
+                                          OnWheel="OnSpeedWheel" PreventWheelDefault="true"
+                                          OnContextMenu="OpenSpeedContextMenu" PreventContextMenuDefault="true" StopContextMenuPropagation="true">@($"{AudioEngine.PlaybackSpeed:0.##}x")</StudioButton>
                         }
                         @if (AudioEngine.SleepTimerRemaining is { } rem)
                         {
-                            <button type="button" class="mcp-status-pill warn"
-                                    title="Sol Tık: İptal · Tekerlek: ±5 dk (Shift: ±1 dk) · Sağ Tık: +10 dk uzat"
-                                    @onclick="@(() => SetSleepTimer(null))"
-                                    @onwheel="OnSleepTimerWheel"
-                                    @onwheel:preventDefault="true"
-                                    @oncontextmenu:preventDefault="true"
-                                    @oncontextmenu:stopPropagation="true"
-                                    @oncontextmenu="@(() => ExtendSleepTimer(10))">@($"{(int)rem.TotalMinutes:D2}:{rem.Seconds:D2}")</button>
+                            <StudioButton CustomClass="mcp-status-pill warn"
+                                          title="Sol Tık: İptal · Tekerlek: ±5 dk (Shift: ±1 dk) · Sağ Tık: +10 dk uzat"
+                                          OnClick="@(_ => SetSleepTimer(null))"
+                                          OnWheel="OnSleepTimerWheel" PreventWheelDefault="true"
+                                          OnContextMenu="@(_ => ExtendSleepTimer(10))" PreventContextMenuDefault="true" StopContextMenuPropagation="true">@($"{(int)rem.TotalMinutes:D2}:{rem.Seconds:D2}")</StudioButton>
                         }
                         @if (AudioEngine.StopAfterCurrentTrack)
                         {
@@ -1314,16 +1271,15 @@
                     <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"mcp-ico-btn {(AudioEngine.IsMuted ? "muted-on" : "")}")" OnClick="ToggleMute" title="@Strings.Mute">
                         @AppIcons.ForAction("mute", false, AudioEngine.IsMuted, AudioEngine.Volume)
                     </CoreButton>
-                    <input type="range" min="0" max="150" step="1"
-                           value="@((int)Math.Round(AudioEngine.Volume * 100))"
-                           @oninput="OnVolumeInput"
-                           @ondblclick="ResetVolumeQuick"
-                           title="Çift Tık: %100 / %85 sıfırla"
-                           class="mcp-slider mcp-vol-slider" />
-                    <button type="button"
-                            class="mcp-vol-pct @((AudioEngine.IsMuted || AudioEngine.IsDimmed) ? "muted" : (AudioEngine.Volume > 1.005f ? "boost" : ""))"
-                            title="@(AudioEngine.IsDimmed ? "DIM Aktif (Alt+Tık / Shift+M: Eski Sese Dön) · Sağ Tık: Hızlı seviyeler" : "Sol Tık: %100 / %85 sıfırla · Shift+Tık: %125 Preamp Boost · Alt+Tık: DIM (%25) · Sağ Tık: Hızlı seviyeler")"
-                            @onclick="OnVolumePctClick">@($"{(int)Math.Round(AudioEngine.Volume * 100)}%")</button>
+                    <CoreSlider Min="0" Max="150" Step="1"
+                                Value="@(((int)Math.Round(AudioEngine.Volume * 100)).ToString(System.Globalization.CultureInfo.InvariantCulture))"
+                                OnInput="OnVolumeInput"
+                                OnDoubleClick="ResetVolumeQuick"
+                                title="Çift Tık: %100 / %85 sıfırla"
+                                CustomClass="mcp-slider mcp-vol-slider" />
+                    <StudioButton CustomClass="@($"mcp-vol-pct {((AudioEngine.IsMuted || AudioEngine.IsDimmed) ? "muted" : (AudioEngine.Volume > 1.005f ? "boost" : ""))}")"
+                                  title="@(AudioEngine.IsDimmed ? "DIM Aktif (Alt+Tık / Shift+M: Eski Sese Dön) · Sağ Tık: Hızlı seviyeler" : "Sol Tık: %100 / %85 sıfırla · Shift+Tık: %125 Preamp Boost · Alt+Tık: DIM (%25) · Sağ Tık: Hızlı seviyeler")"
+                                  OnClick="OnVolumePctClick">@($"{(int)Math.Round(AudioEngine.Volume * 100)}%")</StudioButton>
                 </div>
             </div>
         </div>
@@ -1623,57 +1579,44 @@
                           title="Pattern Sırası (ORD) · Fare Tekerleği: Önceki/Sonraki"
                           @onwheel="OnTrackerOrderWheel"
                           @onwheel:preventDefault="true">
-                        <button type="button" title="Önceki Pattern (ORD)" @onclick="@(() => StepTrackerOrder(-1))">‹</button>
-                        <button type="button" class="mcp-trk-ord-jump" title="Sol Tık: Order seç · Sağ Tık: ORD 00 başa sar"
-                                @onclick="OpenTrackerOrderPickerMenu"
-                                @oncontextmenu:preventDefault="true"
-                                @oncontextmenu:stopPropagation="true"
-                                @oncontextmenu="@(() => { if (AudioEngine.JumpTrackerOrder(0)) { LiveTracker = AudioEngine.GetTrackerSnapshot(); ShowToast("Pattern başa sarıldı: ORD 00"); } })">ORD @trk.CurrentOrder.ToString("D2")/@trk.TotalOrders.ToString("D2")</button>
-                        <button type="button" title="Sonraki Pattern (ORD)" @onclick="@(() => StepTrackerOrder(+1))">›</button>
+                        <CoreButton Appearance="ControlAppearance.Bare" title="Önceki Pattern (ORD)" OnClick="@(() => StepTrackerOrder(-1))">‹</CoreButton>
+                        <StudioButton CustomClass="mcp-trk-ord-jump" title="Sol Tık: Order seç · Sağ Tık: ORD 00 başa sar"
+                                      OnClick="OpenTrackerOrderPickerMenu"
+                                      OnContextMenu="@(_ => { if (AudioEngine.JumpTrackerOrder(0)) { LiveTracker = AudioEngine.GetTrackerSnapshot(); ShowToast("Pattern başa sarıldı: ORD 00"); } })" PreventContextMenuDefault="true" StopContextMenuPropagation="true">ORD @trk.CurrentOrder.ToString("D2")/@trk.TotalOrders.ToString("D2")</StudioButton>
+                        <CoreButton Appearance="ControlAppearance.Bare" title="Sonraki Pattern (ORD)" OnClick="@(() => StepTrackerOrder(+1))">›</CoreButton>
                     </span>
                     <span>PAT @trk.CurrentPattern.ToString("D2")</span>
                     <span>ROW @trk.CurrentRow.ToString("D2")/@trk.PatternRows</span>
                     <span>@($"{trk.Bpm:F0}") BPM</span>
                     <span>SPD @trk.Speed</span>
                     <span>@trk.ChannelCount CH</span>
-                    <button type="button" class="mcp-trk-pill @(Math.Abs(trk.TempoFactor - 1.0) > 0.02 ? "on" : "")"
-                            title="Tracker Tempo · Sol Tık: Döngü · Tekerlek: ±0.05x · Sağ Tık: 1.0x"
-                            @onclick="CycleTrackerTempo"
-                            @onwheel="OnTrackerTempoWheel"
-                            @onwheel:preventDefault="true"
-                            @oncontextmenu:preventDefault="true"
-                            @oncontextmenu:stopPropagation="true"
-                            @oncontextmenu="@(() => SetTrackerTempo(1.0))">TMP @($"{trk.TempoFactor:0.##}x")</button>
-                    <button type="button" class="mcp-trk-pill @(Math.Abs(trk.PitchFactor - 1.0) > 0.02 ? "on" : "")"
-                            title="Tracker Pitch · Sol Tık: Döngü · Tekerlek: ±0.05x · Sağ Tık: 1.0x"
-                            @onclick="CycleTrackerPitch"
-                            @onwheel="OnTrackerPitchWheel"
-                            @onwheel:preventDefault="true"
-                            @oncontextmenu:preventDefault="true"
-                            @oncontextmenu:stopPropagation="true"
-                            @oncontextmenu="@(() => SetTrackerPitch(1.0))">PCH @($"{trk.PitchFactor:0.##}x")</button>
-                    <button type="button" class="mcp-trk-pill @(AppSettings.TrackerInterpolation.Value != 8 ? "on" : "")"
-                            title="OpenMPT Örnekleme Filtresi · Sol Tık / Tekerlek: RAW / LIN / SINC · Sağ Tık: SINC"
-                            @onclick="CycleTrackerInterpolation"
-                            @onwheel="OnTrackerInterpWheel"
-                            @onwheel:preventDefault="true"
-                            @oncontextmenu:preventDefault="true"
-                            @oncontextmenu:stopPropagation="true"
-                            @oncontextmenu="@(() => SetTrackerInterpolation(8))">@FormatTrackerInterp(AppSettings.TrackerInterpolation.Value)</button>
+                    <StudioButton CustomClass="@($"mcp-trk-pill {(Math.Abs(trk.TempoFactor - 1.0) > 0.02 ? "on" : "")}")"
+                                  title="Tracker Tempo · Sol Tık: Döngü · Tekerlek: ±0.05x · Sağ Tık: 1.0x"
+                                  OnClick="@(_ => CycleTrackerTempo())"
+                                  OnWheel="OnTrackerTempoWheel" PreventWheelDefault="true"
+                                  OnContextMenu="@(_ => SetTrackerTempo(1.0))" PreventContextMenuDefault="true" StopContextMenuPropagation="true">TMP @($"{trk.TempoFactor:0.##}x")</StudioButton>
+                    <StudioButton CustomClass="@($"mcp-trk-pill {(Math.Abs(trk.PitchFactor - 1.0) > 0.02 ? "on" : "")}")"
+                                  title="Tracker Pitch · Sol Tık: Döngü · Tekerlek: ±0.05x · Sağ Tık: 1.0x"
+                                  OnClick="@(_ => CycleTrackerPitch())"
+                                  OnWheel="OnTrackerPitchWheel" PreventWheelDefault="true"
+                                  OnContextMenu="@(_ => SetTrackerPitch(1.0))" PreventContextMenuDefault="true" StopContextMenuPropagation="true">PCH @($"{trk.PitchFactor:0.##}x")</StudioButton>
+                    <StudioButton CustomClass="@($"mcp-trk-pill {(AppSettings.TrackerInterpolation.Value != 8 ? "on" : "")}")"
+                                  title="OpenMPT Örnekleme Filtresi · Sol Tık / Tekerlek: RAW / LIN / SINC · Sağ Tık: SINC"
+                                  OnClick="@(_ => CycleTrackerInterpolation())"
+                                  OnWheel="OnTrackerInterpWheel" PreventWheelDefault="true"
+                                  OnContextMenu="@(_ => SetTrackerInterpolation(8))" PreventContextMenuDefault="true" StopContextMenuPropagation="true">@FormatTrackerInterp(AppSettings.TrackerInterpolation.Value)</StudioButton>
                     @if (!string.IsNullOrWhiteSpace(trk.EmbeddedComments) && trk.SampleNames is { Length: > 0 })
                     {
-                        <button type="button" class="mcp-trk-pill @(ShowTrackerSamples ? "on" : "")"
-                                title="Gömülü Yorumlar (MSG) ile Sample Adları (SMP) arasında geçiş yap"
-                                @onclick="@(() => ShowTrackerSamples = !ShowTrackerSamples)">@(ShowTrackerSamples ? "SMP" : "MSG")</button>
+                        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"mcp-trk-pill {(ShowTrackerSamples ? "on" : "")}")"
+                                    title="Gömülü Yorumlar (MSG) ile Sample Adları (SMP) arasında geçiş yap"
+                                    OnClick="@(() => { ShowTrackerSamples = !ShowTrackerSamples; })">@(ShowTrackerSamples ? "SMP" : "MSG")</CoreButton>
                     }
                     @if (trk.ChannelMuted is not null && trk.ChannelMuted.Any(m => m))
                     {
-                        <button type="button" class="mcp-trk-unmute"
-                                title="Sol Tık: Tümünü Aç · Sağ Tık: Susturmaları Tersine Çevir (Invert)"
-                                @onclick="UnmuteAllTrackerChannels"
-                                @oncontextmenu:preventDefault="true"
-                                @oncontextmenu:stopPropagation="true"
-                                @oncontextmenu="InvertTrackerChannelMutes">@Strings.UnmuteAllChannels</button>
+                        <StudioButton CustomClass="mcp-trk-unmute"
+                                      title="Sol Tık: Tümünü Aç · Sağ Tık: Susturmaları Tersine Çevir (Invert)"
+                                      OnClick="@(_ => UnmuteAllTrackerChannels())"
+                                      OnContextMenu="@(_ => InvertTrackerChannelMutes())" PreventContextMenuDefault="true" StopContextMenuPropagation="true">@Strings.UnmuteAllChannels</StudioButton>
                     }
                 </div>
 
@@ -1683,17 +1626,15 @@
                         int chIdx = ch;
                         int pct = (int)Math.Clamp(trk.ChannelLevels[ch] * 100f, 0f, 100f);
                         bool isMuted = trk.ChannelMuted is not null && ch < trk.ChannelMuted.Length && trk.ChannelMuted[ch];
-                        <button type="button" class="mcp-ch-vu @(isMuted ? "muted" : "")"
-                                title="C@(ch + 1) · Sol Tık: Sustur · Orta/Çift/Sağ Tık: Solo · Ctrl+Tık: Tersine Çevir · Shift+Tık: Tümünü Aç"
-                                @onclick="@(e => OnTrackerChannelVuClick(e, chIdx))"
-                                @onmouseup="@(e => { if (e.Button == 1) SoloTrackerChannel(chIdx); })"
-                                @ondblclick="@(() => SoloTrackerChannel(chIdx))"
-                                @oncontextmenu:preventDefault="true"
-                                @oncontextmenu:stopPropagation="true"
-                                @oncontextmenu="@(() => SoloTrackerChannel(chIdx))">
+                        <StudioButton CustomClass="@($"mcp-ch-vu {(isMuted ? "muted" : "")}")"
+                                      title="@($"C{ch + 1} · Sol Tık: Sustur · Orta/Çift/Sağ Tık: Solo · Ctrl+Tık: Tersine Çevir · Shift+Tık: Tümünü Aç")"
+                                      OnClick="@(e => OnTrackerChannelVuClick(e, chIdx))"
+                                      OnMouseUp="@(e => { if (e.Button == 1) SoloTrackerChannel(chIdx); })"
+                                      OnDoubleClick="@(_ => SoloTrackerChannel(chIdx))"
+                                      OnContextMenu="@(_ => SoloTrackerChannel(chIdx))" PreventContextMenuDefault="true" StopContextMenuPropagation="true">
                             <span class="mcp-ch-lbl">@(isMuted ? $"M{ch + 1}" : $"C{ch + 1}")</span>
                             <div class="mcp-ch-bar"><div class="mcp-ch-fill" style="width:@(isMuted ? 0 : pct)%;"></div></div>
-                        </button>
+                        </StudioButton>
                     }
                 </div>
 
@@ -1814,13 +1755,13 @@
                     <div class="mcp-eq-col"
                          @onwheel="@(e => OnEqBandWheel(bandIdx, e))"
                          @onwheel:preventDefault="true">
-                        <button type="button" class="mcp-eq-db clickable" title="Tıkla: 0 dB sıfırla · Tekerlek: ±0.5 dB" @onclick="@(() => ResetEqBand(bandIdx))">@($"{gain:+0.#;-0.#;0}")</button>
-                        <input type="range" min="-12" max="12" step="0.5"
-                               value="@gain.ToString(System.Globalization.CultureInfo.InvariantCulture)"
-                               @oninput="@(e => OnEqBandInput(bandIdx, e))"
-                               @ondblclick="@(() => ResetEqBand(bandIdx))"
-                               title="Çift Tık: 0 dB · Tekerlek: ±0.5 dB"
-                               class="mcp-eq-slider" />
+                        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-eq-db clickable" title="Tıkla: 0 dB sıfırla · Tekerlek: ±0.5 dB" OnClick="@(() => ResetEqBand(bandIdx))">@($"{gain:+0.#;-0.#;0}")</CoreButton>
+                        <CoreSlider Vertical="true" Min="-12" Max="12" Step="0.5"
+                                    Value="@gain.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                    OnInput="@(e => OnEqBandInput(bandIdx, e))"
+                                    OnDoubleClick="@(() => ResetEqBand(bandIdx))"
+                                    title="Çift Tık: 0 dB · Tekerlek: ±0.5 dB"
+                                    CustomClass="mcp-eq-slider" />
                         <span class="mcp-eq-hz">@EqualizerDsp.BandLabels[bandIdx]</span>
                     </div>
                 }
@@ -1829,28 +1770,26 @@
             <div class="mcp-eq-foot">
                 <div class="mcp-eq-ctl" @onwheel="OnEqPreampWheel" @onwheel:preventDefault="true">
                     <span class="mcp-eq-ctl-lbl">@Strings.PreampLabel</span>
-                    <input type="range" min="-6" max="6" step="0.5"
-                           value="@AudioEngine.Equalizer.PreampDb.ToString(System.Globalization.CultureInfo.InvariantCulture)"
-                           @oninput="OnEqPreampInput"
-                           @ondblclick="@(() => ResetEqPreamp())"
-                           title="Çift Tık: 0 dB · Tekerlek: ±0.5 dB"
-                           class="mcp-slider mcp-eq-mini" />
-                    <button type="button" class="mcp-eq-ctl-val clickable"
-                            title="Sol Tık: 0 dB sıfırla · Sağ Tık: Otomatik Headroom (clipping önle) · Tekerlek: ±0.5 dB"
-                            @onclick="ResetEqPreamp"
-                            @oncontextmenu:preventDefault="true"
-                            @oncontextmenu:stopPropagation="true"
-                            @oncontextmenu="ApplyEqAutoHeadroom">@($"{AudioEngine.Equalizer.PreampDb:+0.#;-0.#;0} dB")</button>
+                    <CoreSlider Min="-6" Max="6" Step="0.5"
+                                Value="@AudioEngine.Equalizer.PreampDb.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                OnInput="OnEqPreampInput"
+                                OnDoubleClick="@(() => ResetEqPreamp())"
+                                title="Çift Tık: 0 dB · Tekerlek: ±0.5 dB"
+                                CustomClass="mcp-slider mcp-eq-mini" />
+                    <StudioButton CustomClass="mcp-eq-ctl-val clickable"
+                                  title="Sol Tık: 0 dB sıfırla · Sağ Tık: Otomatik Headroom (clipping önle) · Tekerlek: ±0.5 dB"
+                                  OnClick="@(_ => ResetEqPreamp())"
+                                  OnContextMenu="@(_ => ApplyEqAutoHeadroom())" PreventContextMenuDefault="true" StopContextMenuPropagation="true">@($"{AudioEngine.Equalizer.PreampDb:+0.#;-0.#;0} dB")</StudioButton>
                 </div>
                 <div class="mcp-eq-ctl" @onwheel="OnStereoBalanceWheel" @onwheel:preventDefault="true">
                     <span class="mcp-eq-ctl-lbl">@Strings.BalanceLabel</span>
-                    <input type="range" min="-1" max="1" step="0.05"
-                           value="@AudioEngine.Equalizer.Balance.ToString(System.Globalization.CultureInfo.InvariantCulture)"
-                           @oninput="OnStereoBalanceInput"
-                           @ondblclick="@(() => ResetStereoBalance())"
-                           title="Çift Tık: Merkez (C) · Tekerlek: ±5%"
-                           class="mcp-slider mcp-eq-mini" />
-                    <button type="button" class="mcp-eq-ctl-val clickable" title="Tıkla: Merkez (C) sıfırla · Tekerlek: ±5%" @onclick="ResetStereoBalance">@FormatStereoBalance(AudioEngine.Equalizer.Balance)</button>
+                    <CoreSlider Min="-1" Max="1" Step="0.05"
+                                Value="@AudioEngine.Equalizer.Balance.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                OnInput="OnStereoBalanceInput"
+                                OnDoubleClick="@(() => ResetStereoBalance())"
+                                title="Çift Tık: Merkez (C) · Tekerlek: ±5%"
+                                CustomClass="mcp-slider mcp-eq-mini" />
+                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-eq-ctl-val clickable" title="Tıkla: Merkez (C) sıfırla · Tekerlek: ±5%" OnClick="ResetStereoBalance">@FormatStereoBalance(AudioEngine.Equalizer.Balance)</CoreButton>
                 </div>
                 <div class="mcp-eq-width"
                      title="Stereo Genişlik / Amiga Crossfeed · Tekerlek: Önceki/Sonraki · Çift Tık: %100 Normal"
@@ -1918,12 +1857,12 @@
                         </div>
                         <div class="mcp-set-row">
                             <span class="mcp-set-lbl">@Strings.Sensitivity</span>
-                            <input type="range" min="0.5" max="3.5" step="0.05"
-                                   value="@VisualizerSensitivity.ToString(System.Globalization.CultureInfo.InvariantCulture)"
-                                   @oninput="OnSensitivityInput"
-                                   @ondblclick="ResetVisualizerSensitivity"
-                                   title="Çift Tık: 1.65x varsayılana sıfırla"
-                                   class="mcp-slider mcp-seek-slider" />
+                            <CoreSlider Min="0.5" Max="3.5" Step="0.05"
+                                        Value="@VisualizerSensitivity.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                        OnInput="OnSensitivityInput"
+                                        OnDoubleClick="ResetVisualizerSensitivity"
+                                        title="Çift Tık: 1.65x varsayılana sıfırla"
+                                        CustomClass="mcp-slider mcp-seek-slider" />
                         </div>
                     </div>
 
@@ -1963,12 +1902,12 @@
                     <div class="mcp-set-sec">
                         <div class="mcp-set-title">@Strings.OutputDeviceLabel &amp; @Strings.CrossfadeLabel</div>
                         <div class="mcp-set-row">
-                            <select class="mcp-select" value="@AudioEngine.SelectedOutputDeviceId" @onchange="OnOutputDeviceChanged">
+                            <CoreSelect class="mcp-select" Value="@AudioEngine.SelectedOutputDeviceId" OnChange="OnOutputDeviceChanged">
                                 @foreach (var dev in AvailableOutputDevices)
                                 {
                                     <option value="@dev.Id">@dev.Name</option>
                                 }
-                            </select>
+                            </CoreSelect>
                             <div class="mcp-vmodes">
                                 @foreach (float cf in new[] { 0f, 1f, 2f, 3f })
                                 {
@@ -2001,46 +1940,37 @@
 
                     <div class="mcp-set-sec">
                         <div class="mcp-set-title">@Strings.AudioEngineSessionTitle</div>
-                        <label class="mcp-chk">
-                            <input type="checkbox" checked="@AppSettings.SoftLimiterEnabled.Value" @onchange="@(e => { AppSettings.SoftLimiterEnabled.Value = (bool)(e.Value ?? true); ApplicationServices.SaveSettings(); })" />
-                            <span>@Strings.SoftLimiterLabel</span>
-                        </label>
-                        <label class="mcp-chk">
-                            <input type="checkbox" checked="@AppSettings.AutoNormalizeLoudness.Value" @onchange="@(e => { AppSettings.AutoNormalizeLoudness.Value = (bool)(e.Value ?? false); ApplicationServices.SaveSettings(); ShowToast(AppSettings.AutoNormalizeLoudness.Value ? "Otomatik ses dengeleme açık" : "Otomatik ses dengeleme kapalı"); })" />
-                            <span>@Strings.AutoNormalizeLabel</span>
-                        </label>
-                        <label class="mcp-chk">
-                            <input type="checkbox" checked="@AppSettings.SkipSilenceEnabled.Value" @onchange="@(e => { AppSettings.SkipSilenceEnabled.Value = (bool)(e.Value ?? false); ApplicationServices.SaveSettings(); ShowToast(AppSettings.SkipSilenceEnabled.Value ? "Sessizlik atlama: Açık" : "Sessizlik atlama: Kapalı"); })" />
-                            <span>Parça sonu sessizliği atla (ölü sessizlikte sonrakine geç)</span>
-                        </label>
-                        <label class="mcp-chk">
-                            <input type="checkbox" checked="@AppSettings.EnableGlobalMediaKeys.Value" @onchange="@(e => ToggleGlobalMediaKeys((bool)(e.Value ?? true)))" />
-                            <span>@Strings.GlobalMediaKeysLabel</span>
-                        </label>
-                        <label class="mcp-chk">
-                            <input type="checkbox" checked="@AppSettings.ResumeLastSession.Value" @onchange="@(e => { AppSettings.ResumeLastSession.Value = (bool)(e.Value ?? true); ApplicationServices.SaveSettings(); })" />
-                            <span>@Strings.ResumeSessionLabel</span>
-                        </label>
+                        <CoreCheckBox CustomClass="mcp-chk" Label="@Strings.SoftLimiterLabel"
+                                      Checked="@AppSettings.SoftLimiterEnabled.Value"
+                                      CheckedChanged="@(v => { AppSettings.SoftLimiterEnabled.Value = v; ApplicationServices.SaveSettings(); })" />
+                        <CoreCheckBox CustomClass="mcp-chk" Label="@Strings.AutoNormalizeLabel"
+                                      Checked="@AppSettings.AutoNormalizeLoudness.Value"
+                                      CheckedChanged="@(v => { AppSettings.AutoNormalizeLoudness.Value = v; ApplicationServices.SaveSettings(); ShowToast(v ? "Otomatik ses dengeleme açık" : "Otomatik ses dengeleme kapalı"); })" />
+                        <CoreCheckBox CustomClass="mcp-chk" Label="@Strings.SkipSilenceLabel"
+                                      Checked="@AppSettings.SkipSilenceEnabled.Value"
+                                      CheckedChanged="@(v => { AppSettings.SkipSilenceEnabled.Value = v; ApplicationServices.SaveSettings(); ShowToast(v ? "Sessizlik atlama: Açık" : "Sessizlik atlama: Kapalı"); })" />
+                        <CoreCheckBox CustomClass="mcp-chk" Label="@Strings.GlobalMediaKeysLabel"
+                                      Checked="@AppSettings.EnableGlobalMediaKeys.Value"
+                                      CheckedChanged="@(v => ToggleGlobalMediaKeys(v))" />
+                        <CoreCheckBox CustomClass="mcp-chk" Label="@Strings.ResumeSessionLabel"
+                                      Checked="@AppSettings.ResumeLastSession.Value"
+                                      CheckedChanged="@(v => { AppSettings.ResumeLastSession.Value = v; ApplicationServices.SaveSettings(); })" />
                     </div>
 
                     <div class="mcp-set-sec">
                         <div class="mcp-set-title">@Strings.GuidIdentityTitle</div>
-                        <label class="mcp-chk">
-                            <input type="checkbox" checked="@AppSettings.AutoStampGuid.Value" @onchange="@(e => { AppSettings.AutoStampGuid.Value = (bool)(e.Value ?? true); ApplicationServices.SaveSettings(); })" />
-                            <span>@Strings.AutoStampGuidLabel</span>
-                        </label>
-                        <label class="mcp-chk">
-                            <input type="checkbox" checked="@AppSettings.WriteGuidToComment.Value" @onchange="@(e => { AppSettings.WriteGuidToComment.Value = (bool)(e.Value ?? true); ApplicationServices.SaveSettings(); })" />
-                            <span>@Strings.WriteGuidToCommentLabel</span>
-                        </label>
-                        <label class="mcp-chk">
-                            <input type="checkbox" checked="@AppSettings.WriteGuidToNtfsAds.Value" @onchange="@(e => { AppSettings.WriteGuidToNtfsAds.Value = (bool)(e.Value ?? true); ApplicationServices.SaveSettings(); })" />
-                            <span>@Strings.WriteGuidToAdsLabel</span>
-                        </label>
-                        <label class="mcp-chk">
-                            <input type="checkbox" checked="@AppSettings.EnableLogging.Value" @onchange="@(e => { AppSettings.EnableLogging.Value = (bool)(e.Value ?? true); ApplicationServices.SaveSettings(); })" />
-                            <span>@Strings.EnableLoggingLabel</span>
-                        </label>
+                        <CoreCheckBox CustomClass="mcp-chk" Label="@Strings.AutoStampGuidLabel"
+                                      Checked="@AppSettings.AutoStampGuid.Value"
+                                      CheckedChanged="@(v => { AppSettings.AutoStampGuid.Value = v; ApplicationServices.SaveSettings(); })" />
+                        <CoreCheckBox CustomClass="mcp-chk" Label="@Strings.WriteGuidToCommentLabel"
+                                      Checked="@AppSettings.WriteGuidToComment.Value"
+                                      CheckedChanged="@(v => { AppSettings.WriteGuidToComment.Value = v; ApplicationServices.SaveSettings(); })" />
+                        <CoreCheckBox CustomClass="mcp-chk" Label="@Strings.WriteGuidToAdsLabel"
+                                      Checked="@AppSettings.WriteGuidToNtfsAds.Value"
+                                      CheckedChanged="@(v => { AppSettings.WriteGuidToNtfsAds.Value = v; ApplicationServices.SaveSettings(); })" />
+                        <CoreCheckBox CustomClass="mcp-chk" Label="@Strings.EnableLoggingLabel"
+                                      Checked="@AppSettings.EnableLogging.Value"
+                                      CheckedChanged="@(v => { AppSettings.EnableLogging.Value = v; ApplicationServices.SaveSettings(); })" />
                     </div>
                 }
                 else
@@ -2072,14 +2002,12 @@
 
                     <div class="mcp-set-sec">
                         <div class="mcp-set-title">@Strings.WindowsToolbarsTitle</div>
-                        <label class="mcp-chk">
-                            <input type="checkbox" checked="@IsAlwaysOnTop" @onchange="@(_ => ToggleAlwaysOnTop())" />
-                            <span>@Strings.AlwaysOnTopAllLabel</span>
-                        </label>
-                        <label class="mcp-chk">
-                            <input type="checkbox" checked="@AppSettings.MinimizeToTray.Value" @onchange="@(e => ToggleMinimizeToTray((bool)(e.Value ?? false)))" />
-                            <span>@Strings.MinimizeToTrayLabel</span>
-                        </label>
+                        <CoreCheckBox CustomClass="mcp-chk" Label="@Strings.AlwaysOnTopAllLabel"
+                                      Checked="@IsAlwaysOnTop"
+                                      CheckedChanged="@(_ => ToggleAlwaysOnTop())" />
+                        <CoreCheckBox CustomClass="mcp-chk" Label="@Strings.MinimizeToTrayLabel"
+                                      Checked="@AppSettings.MinimizeToTray.Value"
+                                      CheckedChanged="@(v => ToggleMinimizeToTray(v))" />
                         <div class="mcp-set-row">
                             <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="ArrangeWindows">@AppIcons.Grid(13)<span>@Strings.ArrangeWindows</span></CoreButton>
                             <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="ResetToolbarZones">@Strings.ResetButtons</CoreButton>
