@@ -53,6 +53,24 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Reference Include="Vendor\Nostalgic\NostalgicPlayer.Kit.Utility.dll" />
+    <Reference Include="Vendor\Nostalgic\NostalgicPlayer.Kit.C.dll" />
+    <Reference Include="Vendor\Nostalgic\NostalgicPlayer.Kit.dll" />
+    <Reference Include="Vendor\Nostalgic\NostalgicPlayer.Library.dll" />
+    <Reference Include="Vendor\Nostalgic\LibReSidFp.dll" />
+    <Reference Include="Vendor\Nostalgic\LibSidPlayFp.dll" />
+    <Reference Include="Vendor\Nostalgic\SidPlay.dll" />
+    <Reference Include="Vendor\Nostalgic\FutureComposer.dll" />
+    <Reference Include="Vendor\Nostalgic\SoundMon.dll" />
+    <Reference Include="Vendor\Nostalgic\ModuleConverter.dll" />
+    <Reference Include="Vendor\Nostalgic\SimpleInjector.dll" />
+    <Reference Include="Vendor\Nostalgic\System.Drawing.Common.dll" />
+    <Reference Include="Vendor\Nostalgic\System.Private.Windows.Core.dll" />
+    <Reference Include="Vendor\Nostalgic\System.Private.Windows.GdiPlus.dll" />
+    <Reference Include="Vendor\Nostalgic\Microsoft.Win32.SystemEvents.dll" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Generators\Generators.csproj"
                       OutputItemType="Analyzer"
                       ReferenceOutputAssembly="false" />
