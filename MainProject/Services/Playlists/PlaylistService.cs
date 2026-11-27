@@ -1377,6 +1377,19 @@ public static class PlaylistService
         NotifyChanged();
     }
 
+    /// <summary>Resets PlayCount to 0 for every track in the given playlist (undoable with Ctrl+Z).</summary>
+    public static int ResetPlaylistPlayCounts(PlaylistDocument playlist)
+    {
+        int affected = playlist.Tracks.Count(t => t.PlayCount > 0);
+        if (affected == 0) return 0;
+        PushUndo(playlist, "Çalma sayaçlarını sıfırla");
+        foreach (var t in playlist.Tracks)
+            t.PlayCount = 0;
+        SavePlaylist(playlist);
+        NotifyChanged();
+        return affected;
+    }
+
     public static bool ContainsTrack(PlaylistDocument playlist, TrackItem? track)
     {
         if (track is null) return false;

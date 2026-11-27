@@ -890,6 +890,15 @@ public partial class Home
                 ShowToast(gainTargets.Count == 1 ? "Ses telafisi: 0 dB" : $"{gainTargets.Count} parçanın ses telafisi sıfırlandı");
             }));
         }
+        if ((selected is not null && selected.Any(t => t.PlayCount > 0)) || track.PlayCount > 0)
+        {
+            var pcTargets = selected ?? [track];
+            items.Add(ContextMenuItem.Cmd(selected is not null ? $"Seçili {selected.Count} Çalma Sayacını Sıfırla" : $"Çalma Sayacını Sıfırla ({track.PlayCount}×)", () =>
+            {
+                foreach (var pt in pcTargets) PlaylistService.ResetTrackPlayCount(pt);
+                ShowToast(pcTargets.Count == 1 ? "Çalma sayacı sıfırlandı" : $"{pcTargets.Count} parçanın çalma sayacı sıfırlandı");
+            }));
+        }
         items.Add(selected is not null
             ? ContextMenuItem.CmdAsync($"Seçili {selected.Count} Parçayı .wav Klasörüne Dönüştür...", () => ExportTracksToWavFolderAsync(selected))
             : ContextMenuItem.CmdAsync("Parçayı .wav Olarak Dönüştür...", () => ExportTrackToWavAsync(track, null, null)));
@@ -974,6 +983,7 @@ public partial class Home
             ContextMenuItem.CmdAsync("Listedeki Klasörlerden Yeni Müzikleri Tara", () => ScanNewFilesInPlaylistFoldersAsync(pl), disabled: pl.Tracks.Count == 0),
             ContextMenuItem.Cmd("Olası Kopyaları Bul (Benzer Ad)", () => { var d = PlaylistService.CreateProbableDuplicatesPlaylist(pl); if (d is not null) { PlaylistService.SetActivePlaylist(d); ShowToast($"{d.Tracks.Count} olası kopya listelendi"); } else ShowToast("Olası benzer kopya bulunamadı"); }),
             ContextMenuItem.Cmd("Eksik Parçaları Temizle", () => { int r = PlaylistService.RemoveMissingTracks(pl); ShowToast(r > 0 ? $"{r} eksik kaldırıldı" : "Eksik yok"); }),
+            ContextMenuItem.Cmd("Çalma Sayaçlarını Sıfırla", () => { int c = PlaylistService.ResetPlaylistPlayCounts(pl); ShowToast(c > 0 ? $"{c} parçanın çalma sayacı sıfırlandı (Ctrl+Z)" : "Sıfırlanacak çalma sayacı yok"); }, disabled: !pl.Tracks.Any(t => t.PlayCount > 0)),
             ContextMenuItem.CmdAsync("GUID ile Onar", async () => { var rep = await PlaylistService.RepairPlaylistAsync(pl, BuildRepairSearchRoots()); ShowToast(rep.RepairedCount > 0 ? $"{rep.RepairedCount} parça onarıldı" : "Eksik parça bulunamadı"); }),
             ContextMenuItem.CmdAsync("Başka Klasörde GUID ile Onar...", () => RepairPlaylistInCustomFolderAsync(pl)),
             ContextMenuItem.Cmd(PlaylistService.CanUndo ? $"Geri Al ({PlaylistService.LastUndoLabel})" : "Geri Al", UndoLastPlaylistAction, "Ctrl+Z", disabled: !PlaylistService.CanUndo)
@@ -3186,6 +3196,12 @@ public partial class Home
         ShowToast(AppSettings.VisualizerPeakHold.Value ? "Peak-Hold: Açık" : "Peak-Hold: Kapalı");
     }
 
+    async Task OnVisualizerAuxClick(MouseEventArgs e)
+    {
+        if (e.Button == 1)
+            await ToggleVisualizerPeakHoldAsync();
+    }
+
     void SetVisualizerFps(int fps)
     {
         AppSettings.VisualizerFps.Value = fps <= 30 ? 30 : 60;
@@ -5200,7 +5216,7 @@ public partial class Home
 
     static bool MatchesSingleSearchToken(TrackItem t, string tok)
     {
-        if (tok.StartsWith("fmt:", StringComparison.OrdinalIgnoreCase))
+        if (tok.StartsWith("fmt:", StringComparison.OrdinalIgnoreCase) || tok.StartsWith("ext:", StringComparison.OrdinalIgnoreCase))
         {
             string want = tok[4..].TrimStart('.');
             return want.Length == 0 || t.Extension.TrimStart('.').Equals(want, StringComparison.OrdinalIgnoreCase);
@@ -5318,6 +5334,10 @@ public partial class Home
             return MathF.Abs(t.GainDb) >= 0.1f;
         if (tok.Equals("has:artist", StringComparison.OrdinalIgnoreCase))
             return !string.IsNullOrWhiteSpace(t.Artist);
+        if (tok.Equals("has:rating", StringComparison.OrdinalIgnoreCase) || tok.Equals("rated", StringComparison.OrdinalIgnoreCase))
+            return t.Rating > 0;
+        if (tok.Equals("has:plays", StringComparison.OrdinalIgnoreCase) || tok.Equals("played", StringComparison.OrdinalIgnoreCase))
+            return t.PlayCount > 0;
         if (tok.Equals("missing", StringComparison.OrdinalIgnoreCase) || tok.Equals("is:missing", StringComparison.OrdinalIgnoreCase))
             return t.IsMissing;
         if (tok.Equals("unplayed", StringComparison.OrdinalIgnoreCase))

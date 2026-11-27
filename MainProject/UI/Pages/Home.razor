@@ -1064,8 +1064,9 @@
 
             <!-- 60 FPS Precision Visualizer Canvas -->
             <div class="mcp-viz-wrap"
-                 title="Çift Tık: Sonraki mod · Fare Tekerleği: Hassasiyet · Sağ Tık: Seçenekler"
+                 title="Çift Tık: Sonraki mod · Orta Tık: Peak-Hold · Fare Tekerleği: Hassasiyet · Sağ Tık: Seçenekler"
                  @ondblclick="CycleNextVisualizerModeAsync"
+                 @onmouseup="OnVisualizerAuxClick"
                  @onwheel="OnVisualizerWheel"
                  @onwheel:preventDefault="true"
                  @oncontextmenu:preventDefault="true"
