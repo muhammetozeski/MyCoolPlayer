@@ -4273,6 +4273,7 @@ public partial class Home
         [
             ContextMenuItem.Section("Sütuna Göre Sırala"),
             ContextMenuItem.Cmd("Parça Adı (A–Z / Z–A)", () => SortActiveByColumn("title"), isChecked: ActiveTrackSortKey is "title-asc" or "title-desc"),
+            ContextMenuItem.Cmd("Sanatçı Adı (A–Z / Z–A)", () => SortActiveByColumn("artist"), isChecked: ActiveTrackSortKey is "artist" or "artist-desc"),
             ContextMenuItem.Cmd("Klasör Adı", () => SortActiveByColumn("folder"), isChecked: ActiveTrackSortKey is "folder" or "folder-desc"),
             ContextMenuItem.Cmd("Süre (Uzun / Kısa)", () => SortActiveByColumn("duration"), isChecked: ActiveTrackSortKey is "duration" or "duration-asc"),
             ContextMenuItem.Cmd("Dosya Boyutu (Büyük / Küçük)", () => SortActiveByColumn("size"), isChecked: ActiveTrackSortKey is "size-desc" or "size-asc"),
@@ -4286,6 +4287,12 @@ public partial class Home
             ContextMenuItem.Cmd("Listeyi Kalıcı Karıştır", () => { PlaylistService.SortTracks(pl, "shuffle"); ShowToast("Liste karıştırıldı (Ctrl+Z)"); }),
             ContextMenuItem.Cmd(PlaylistService.CanUndo ? $"Geri Al ({PlaylistService.LastUndoLabel})" : "Geri Al", UndoLastPlaylistAction, "Ctrl+Z", disabled: !PlaylistService.CanUndo)
         ];
+        if (!string.IsNullOrWhiteSpace(SearchQuery) || ActiveCategoryFilter is not null || OnlyMissingFilter || OnlyHighRatedFilter)
+        {
+            items.Add(ContextMenuItem.Sep());
+            items.Add(ContextMenuItem.Cmd($"Süzülen {FilteredTracks.Count} Parçadan Yeni Playlist", CreatePlaylistFromFilteredTracks, disabled: FilteredTracks.Count == 0));
+            items.Add(ContextMenuItem.Cmd("Aktif Filtreleri Temizle", ClearTrackFilters));
+        }
         OpenContextMenu(e, "Sıralama Seçenekleri", items);
     }
 
@@ -5263,6 +5270,14 @@ public partial class Home
                 break;
             case "AltKeyO":
                 CycleWindowOpacity();
+                break;
+            case "AltKeyW":
+                ArrangeWindows();
+                ShowToast("Pencereler hizalandı");
+                break;
+            case "AltKeyL":
+                if (LibraryStatsModalData is not null) LibraryStatsModalData = null;
+                else OpenLibraryOverviewModal();
                 break;
             case "Backspace":
                 if (shift && LiveTracker is not null)

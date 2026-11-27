@@ -654,6 +654,11 @@
                         @onclick="@(() => StartEditTrackMetadata(tr))">Ad</button>
                 <button type="button" class="mcp-vmode" title="Not / #etiket düzenle (E)"
                         @onclick="@(() => StartEditTrackNote(tr))">Not</button>
+                @if (AudioEngine.ActiveSidecar is { } inspSc && AudioEngine.CurrentTrack is { } curTr && string.Equals(curTr.FilePath, tr.FilePath, StringComparison.OrdinalIgnoreCase))
+                {
+                    <button type="button" class="mcp-vmode" title="Yan dosyayı aç (@Path.GetFileName(inspSc.FilePath))"
+                            @onclick="@(() => { CloseTrackInspector(); SidecarModalOpen = true; })">@inspSc.Kind</button>
+                }
                 <button type="button" class="mcp-fmt-tag cat-@((int)tr.Category) clickable"
                         title="Tıkla: @FormatCatalog.GetCategoryDisplayName(tr.Category) süz · Shift+Tık: Sadece @tr.FormatBadge süz"
                         @onclick="@(e => { OnFormatBadgeClick(e, tr); CloseTrackInspector(); })">@tr.FormatBadge</button>
@@ -1306,6 +1311,8 @@
                     <input type="range" min="0" max="150" step="1"
                            value="@((int)Math.Round(AudioEngine.Volume * 100))"
                            @oninput="OnVolumeInput"
+                           @ondblclick="ResetVolumeQuick"
+                           title="Çift Tık: %100 / %85 sıfırla"
                            class="mcp-slider mcp-vol-slider" />
                     <button type="button"
                             class="mcp-vol-pct @((AudioEngine.IsMuted || AudioEngine.IsDimmed) ? "muted" : (AudioEngine.Volume > 1.005f ? "boost" : ""))"
