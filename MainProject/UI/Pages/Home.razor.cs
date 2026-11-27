@@ -915,16 +915,22 @@ public partial class Home
 
         List<ContextMenuItem> items =
         [
-            ContextMenuItem.Cmd("Parça Bilgisi & GUID...", () => OpenTrackInspector(cur)),
+            ContextMenuItem.Cmd("Parça Bilgisi & GUID...", () => OpenTrackInspector(cur), "I"),
+            ContextMenuItem.Cmd("Not / #Etiket Düzenle...", () => StartEditTrackNote(cur), "E"),
             ContextMenuItem.Cmd("Bu Saniyeye Yer İmi Ekle", AddCurrentTrackBookmark, "B", disabled: !AudioEngine.CanSeek || AudioEngine.Duration <= TimeSpan.Zero),
+            ContextMenuItem.Cmd("İsimli Yer İmi Ekle...", OpenNamedBookmarkDialog, "Shift+B", disabled: !AudioEngine.CanSeek || AudioEngine.Duration <= TimeSpan.Zero),
             ContextMenuItem.Sep(),
-            ContextMenuItem.Section("Playliste Ekle")
+            ContextMenuItem.Cmd("Hemen Sonraki Çal", () => { AudioEngine.PlayNextInQueue(cur); ShowToast($"Hemen sonraki: {cur.DisplayTitle}"); }),
+            ContextMenuItem.Cmd("Kuyruğa Ekle (Sıranın Sonuna)", () => { AudioEngine.EnqueueUpNext(cur); ShowToast($"Kuyruğa eklendi: {cur.DisplayTitle}"); }, "Q"),
+            ContextMenuItem.Sep(),
+            ContextMenuItem.Section("Playlist Üyeliği (Tıkla: Ekle / Çıkar)")
         ];
         foreach (var pl in PlaylistService.Playlists)
         {
             var dst = pl;
+            bool inPl = PlaylistService.ContainsTrack(dst, cur);
             string? hk = pl.HotkeySlot.HasValue ? $"[{pl.HotkeySlot.Value}]" : null;
-            items.Add(ContextMenuItem.Cmd($"+ {pl.Name}", () => AddSpecificTrackToPlaylist(cur, dst), hk));
+            items.Add(ContextMenuItem.Cmd(pl.Name, () => ToggleCurrentTrackInPlaylist(dst), hk, isChecked: inPl));
         }
         items.Add(ContextMenuItem.Sep());
         items.Add(ContextMenuItem.Cmd("Parça Adını Kopyala", CopyCurrentTrackTitle));

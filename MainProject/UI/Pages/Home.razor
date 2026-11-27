@@ -31,7 +31,10 @@
                 @oncontextmenu:stopPropagation="true"
                 @oncontextmenu="@(e => OpenHeaderContextMenu(e))">
             <div class="mcp-shade-drag" @onpointerdown="BeginDragCurrentWindow" @ondblclick="TogglePlayerShadeMode" title="Sürükle: Taşı · Çift Tık: Genişlet">
-                <span class="mcp-hdr-ico">@AppIcons.Bolt(13)</span>
+                <button type="button" class="mcp-ico-btn" title="Komut &amp; Parça Paleti (Ctrl+K)"
+                        @onpointerdown:stopPropagation="true"
+                        @onclick:stopPropagation="true"
+                        @onclick="OpenCommandPalette">@AppIcons.Bolt(13)</button>
                 @if (AudioEngine.CurrentTrack is { } shCur)
                 {
                     <button type="button" class="mcp-fmt-tag cat-@((int)shCur.Category) clickable"
@@ -39,7 +42,10 @@
                             @onpointerdown:stopPropagation="true"
                             @onclick:stopPropagation="true"
                             @onclick="@(e => OnFormatBadgeClick(e, shCur))">@shCur.FormatBadge</button>
-                    <span class="mcp-shade-title">@shCur.DisplayTitle</span>
+                    <span class="mcp-shade-title"
+                          @oncontextmenu:preventDefault="true"
+                          @oncontextmenu:stopPropagation="true"
+                          @oncontextmenu="OpenCurrentTrackContextMenu">@shCur.DisplayTitle</span>
                 }
                 else
                 {
@@ -91,10 +97,13 @@
                 }
                 @if (HasActiveTrackFilter)
                 {
-                    <button type="button" class="mcp-filter-chip" title="Filtreyi temizle"
+                    <button type="button" class="mcp-filter-chip" title="Sol Tık: Filtreyi temizle · Sağ Tık: Süzülen @FilteredTracks.Count parçadan yeni playlist oluştur"
                             @onpointerdown:stopPropagation="true"
                             @onclick:stopPropagation="true"
-                            @onclick="ClearTrackFilters">@ActiveTrackFilterLabel ×</button>
+                            @onclick="ClearTrackFilters"
+                            @oncontextmenu:preventDefault="true"
+                            @oncontextmenu:stopPropagation="true"
+                            @oncontextmenu="CreatePlaylistFromFilteredTracks">@ActiveTrackFilterLabel ×</button>
                 }
             }
             else if (ActivePanelId == LayoutService.PanelPlaylists)
