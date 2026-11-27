@@ -1435,6 +1435,12 @@ public partial class Home
             ContextMenuItem.Cmd("1.0x (Normal)", () => SetTrackerPitch(1.0), isChecked: LiveTracker is not null && Math.Abs(LiveTracker.PitchFactor - 1.0) < 0.05),
             ContextMenuItem.Cmd("1.25x", () => SetTrackerPitch(1.25), isChecked: LiveTracker is not null && Math.Abs(LiveTracker.PitchFactor - 1.25) < 0.05),
             ContextMenuItem.Cmd("1.5x", () => SetTrackerPitch(1.5), isChecked: LiveTracker is not null && Math.Abs(LiveTracker.PitchFactor - 1.5) < 0.05),
+            ContextMenuItem.Cmd("Tempo & Pitch Sıfırla (1.0x)", () => { SetTrackerTempo(1.0); SetTrackerPitch(1.0); ShowToast("Tracker Tempo & Pitch: 1.0x"); }),
+            ContextMenuItem.Sep(),
+            ContextMenuItem.Section("Örnekleme Filtresi"),
+            ContextMenuItem.Cmd("RAW (Amiga / DOS Sert)", () => SetTrackerInterpolation(1), isChecked: AppSettings.TrackerInterpolation.Value == 1),
+            ContextMenuItem.Cmd("LIN (Doğrusal)", () => SetTrackerInterpolation(2), isChecked: AppSettings.TrackerInterpolation.Value == 2),
+            ContextMenuItem.Cmd("SINC (8-Tap Yumuşak)", () => SetTrackerInterpolation(8), isChecked: AppSettings.TrackerInterpolation.Value == 8),
             ContextMenuItem.Sep(),
             ContextMenuItem.Cmd("Her Zaman Üstte Tut", ToggleAlwaysOnTop, isChecked: IsAlwaysOnTop),
             ContextMenuItem.Cmd("Pencereyi Gizle", CloseCurrentWindow)
@@ -1446,7 +1452,14 @@ public partial class Home
     {
         List<ContextMenuItem> items =
         [
-            ContextMenuItem.Cmd(AudioEngine.Equalizer.Enabled ? "EQ Devre Dışı Bırak" : "EQ Etkinleştir", () => { AudioEngine.Equalizer.Enabled = !AudioEngine.Equalizer.Enabled; }, isChecked: AudioEngine.Equalizer.Enabled),
+            ContextMenuItem.Cmd(AudioEngine.Equalizer.Enabled ? "EQ Devre Dışı Bırak" : "EQ Etkinleştir", () =>
+            {
+                AudioEngine.Equalizer.Bypassed = false;
+                AudioEngine.Equalizer.Enabled = !AudioEngine.Equalizer.Enabled;
+                AudioEngine.Equalizer.SaveToSettings();
+            }, isChecked: AudioEngine.Equalizer.Enabled),
+            ContextMenuItem.Cmd("A/B Bypass (Ham Sesle Karşılaştır)", ToggleEqBypass, isChecked: AudioEngine.Equalizer.Bypassed),
+            ContextMenuItem.Cmd("Tüm EQ Ayarlarını Sıfırla (Flat / 0 dB / C)", ResetAllEqSettings),
             ContextMenuItem.Sep(),
             ContextMenuItem.Section("Ön Ayarlar")
         ];
@@ -1455,9 +1468,33 @@ public partial class Home
             string p = preset;
             items.Add(ContextMenuItem.Cmd(p, () => ApplyEqPreset(p), isChecked: AudioEngine.Equalizer.ActivePreset == p));
         }
+        foreach (var cp in AudioEngine.Equalizer.CustomPresets)
+        {
+            string cpName = cp.Name;
+            items.Add(ContextMenuItem.Cmd($"★ {cpName}", () => ApplyEqPreset(cpName), isChecked: string.Equals(AudioEngine.Equalizer.ActivePreset, cpName, StringComparison.OrdinalIgnoreCase)));
+        }
+        items.Add(ContextMenuItem.Sep());
+        items.Add(ContextMenuItem.Section("Stereo Genişlik / Amiga Crossfeed"));
+        foreach (var sw in StereoWidthPresets)
+        {
+            float wVal = sw.Width;
+            string lbl = sw.Label;
+            items.Add(ContextMenuItem.Cmd(lbl, () => SetStereoWidth(wVal), isChecked: MathF.Abs(AudioEngine.Equalizer.StereoWidth - wVal) < 0.05f));
+        }
         items.Add(ContextMenuItem.Sep());
         items.Add(ContextMenuItem.Cmd("Pencereyi Gizle", CloseCurrentWindow));
         OpenContextMenu(e, "10-Band EQ", items);
+    }
+
+    void ResetAllEqSettings()
+    {
+        AudioEngine.Equalizer.Bypassed = false;
+        AudioEngine.Equalizer.ApplyPreset("Flat");
+        AudioEngine.Equalizer.PreampDb = 0f;
+        AudioEngine.Equalizer.Balance = 0f;
+        AudioEngine.Equalizer.StereoWidth = 1.0f;
+        AudioEngine.Equalizer.SaveToSettings();
+        ShowToast("Tüm EQ, Preamp, Denge ve Genişlik sıfırlandı");
     }
     #endregion
 
@@ -2425,6 +2462,17 @@ public partial class Home
         ShowToast($"Playlist: {next.Name} ({next.Tracks.Count})");
     }
 
+    void MoveSelectedTrackBy(int delta)
+    {
+        if (ActivePlaylist is null || SelectedTrack is null || ActivePlaylist.Tracks.Count < 2) return;
+        int idx = ActivePlaylist.Tracks.IndexOf(SelectedTrack);
+        if (idx < 0) return;
+        int target = Math.Clamp(idx + delta, 0, ActivePlaylist.Tracks.Count - 1);
+        if (target == idx) return;
+        PlaylistService.MoveTrack(ActivePlaylist, idx, target);
+        ShowToast(delta < 0 ? $"Yukarı taşındı (#{target + 1})" : $"Aşağı taşındı (#{target + 1})");
+    }
+
     void OnPlaylistSearchKeyDown(KeyboardEventArgs e)
     {
         if (e.Key == "Escape") { PlaylistSearchQuery = string.Empty; return; }
@@ -3337,6 +3385,12 @@ public partial class Home
                 break;
             case "PageDown":
                 StepActivePlaylist(+1);
+                break;
+            case "AltArrowUp":
+                MoveSelectedTrackBy(-1);
+                break;
+            case "AltArrowDown":
+                MoveSelectedTrackBy(+1);
                 break;
             case "Escape":
                 HandleEscapeKey();
