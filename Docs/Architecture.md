@@ -92,7 +92,7 @@ MyCoolPlayer builds on the template contracts without breaking or bloating the c
 - **Modular Page & Service Boundaries:**
   - Stateless track search/operator evaluation (`fmt:`, `cat:`, `r>=`, `dur>`, `size<`, `age<`, `has:sidecar`, `#tag`, exclusions) is isolated in `MainProject/Services/Playlists/TrackSearchService.cs`.
   - `Home` code-behind is split across five cohesive partial files by responsibility: `Home.razor.cs` (lifecycle, window/drag bridge, action dispatcher, reactive subscriptions, `RunUiBoundaryAsync`), `Home.ContextMenus.razor.cs`, `Home.StudioAudio.razor.cs`, `Home.PlaylistActions.razor.cs`, and `Home.HotkeysAndPalette.razor.cs`.
-  - Legacy `LibraryService.cs` is excluded from compilation (`<Compile Remove>` in `MainProject.csproj`); MyCoolPlayer is strictly playlist-centric with zero background library scanners.
+  - Legacy `LibraryService.cs` and unused optional account/Firebase scaffold files have been removed; MyCoolPlayer is strictly playlist-centric with zero background library scanners.
 - **CSharpProgram Infrastructure Standards:**
   - `MauiProgram.cs` verifies `ApplicationServices.Initialize().Succeeded` before continuing startup.
   - Both `MainProject/GlobalUsings.cs` and `MyCoolPlayer/GlobalUsings.cs` import `global using static Logger;` so every logging class uses local `const bool IsLogEnabled = true;` with direct `Log(..., isRun: IsLogEnabled)`.

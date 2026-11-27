@@ -24,17 +24,6 @@
     <SupportedPlatform Include="windows" />
   </ItemGroup>
 
-  <!-- Exclude unused optional template scaffolds (account/Firebase/legacy folder scanner) without deleting files -->
-  <ItemGroup>
-    <Compile Remove="Services\AuthService.cs" />
-    <Compile Remove="Services\UserProfileService.cs" />
-    <Compile Remove="Services\Library\LibraryService.cs" />
-    <Compile Remove="DataModels\UserProfileData.cs" />
-    <Compile Remove="Constants\DatabaseConstants.cs" />
-    <Content Remove="PlatformResources\**" />
-    <None Remove="PlatformResources\**" />
-  </ItemGroup>
-
   <ItemGroup>
     <None Remove="Localization\lang.en.xml" />
     <EmbeddedResource Include="Localization\lang.en.xml"
