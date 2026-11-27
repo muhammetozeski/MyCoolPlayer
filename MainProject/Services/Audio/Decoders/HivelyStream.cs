@@ -947,7 +947,8 @@ public sealed class HivelyStream :
 
             int chans = Math.Clamp((int)_info.Channels, 1, MaxChannels);
             List<IReadOnlyList<string>> rows = new(chans);
-            List<TelemetryVisualBlock> blocks = new(chans);
+            List<TelemetryVisualBlock> activeBlocks = new(chans);
+            TelemetryVisualBlock? fallbackIdleBlock = null;
 
             for (int c = 0; c < chans; c++)
             {
@@ -959,7 +960,12 @@ public sealed class HivelyStream :
                 if (v.WaveSamples is not null)
                     Array.Copy(v.WaveSamples, 0, waveCopy, 0, Math.Min(dynamicWaveLen, v.WaveSamples.Length));
 
-                string waveLabel = FormatWaveformLabel(v.Waveform);
+                bool hasWaveSignal = HasNonZeroSamples(waveCopy);
+                bool isIdle = !hasWaveSignal && v.Volume == 0 && v.FreqHz <= 15f;
+                bool isSquare = !isIdle && v.Waveform == 2;
+                float pwmDuty = isSquare ? ComputeSquareDuty(v.SquarePos, wlClamped) : -1f;
+
+                string waveLabel = isIdle ? "Idle" : FormatWaveformLabel(v.Waveform);
                 string filterText = FormatFilterLabel(v.FilterPos, v.FilterOn != 0);
                 string ringText = v.RingActive != 0
                     ? $"{(v.RingWaveform == 0 ? "Tri" : "Saw")} P:{v.RingPeriod:X3}"
@@ -974,10 +980,10 @@ public sealed class HivelyStream :
                 rows.Add(
                 [
                     $"V{c + 1:D2}",
-                    v.FreqHz > 15f ? $"{FrequencyToNoteLabel(v.FreqHz)} ({v.FreqHz:F1} Hz)" : "--",
-                    $"{waveLabel} ({dynamicWaveLen}B)",
+                    v.FreqHz > 15f ? $"{FrequencyToNoteLabel(v.FreqHz)} ({v.FreqHz.ToString("F1", CultureInfo.InvariantCulture)} Hz)" : "--",
+                    isIdle ? "Idle" : $"{waveLabel} ({dynamicWaveLen}B)",
                     $"{v.Volume:D2}/64",
-                    v.Waveform == 2 ? $"{(int)Math.Round((v.SquarePos / 63f) * 100f)}%" : "--",
+                    isSquare ? $"{(int)Math.Round(pwmDuty * 100f)}%" : "--",
                     filterText,
                     ringText,
                     plistText,
@@ -988,21 +994,32 @@ public sealed class HivelyStream :
                     ? _instrumentPLists[v.InstrumentIdx - 1]
                     : [];
 
-                string blockTitle = $"Voice {c + 1} · {dynamicWaveLen}B · {filterText}" +
-                    (insLabel != "--" ? $" · {insLabel}" : string.Empty);
+                string blockTitle = isIdle
+                    ? $"Voice {c + 1} · Idle"
+                    : $"Voice {c + 1} · {dynamicWaveLen}B · {filterText}" +
+                      (insLabel != "--" ? $" · {insLabel}" : string.Empty);
 
-                blocks.Add(new WavetableVisualBlock(
+                var block = new WavetableVisualBlock(
                     Title: blockTitle,
                     Group: _info.IsHvl != 0 ? "HVL Wavetable Synth" : "AHX Wavetable Synth",
                     Samples: waveCopy,
                     WaveformLabel: waveLabel,
-                    PwmDuty: Math.Clamp(v.SquarePos / 63f, 0f, 1f),
+                    PwmDuty: pwmDuty,
                     FilterPos: v.FilterPos,
                     RingModActive: v.RingActive != 0,
                     PListRows: plistRows,
                     PListCursor: v.PListLen > 0 ? Math.Clamp((int)v.PListPos, 0, Math.Max(0, plistRows.Length - 1)) : -1,
-                    Caption: Strings.ChipLabCaptionWavetable));
+                    Caption: Strings.ChipLabCaptionWavetable);
+
+                if (hasWaveSignal)
+                    activeBlocks.Add(block);
+                else
+                    fallbackIdleBlock ??= block;
             }
+
+            List<TelemetryVisualBlock> blocks = activeBlocks.Count > 0
+                ? activeBlocks
+                : (fallbackIdleBlock is not null ? [fallbackIdleBlock] : []);
 
             int ciaHz = 50 * Math.Max(1, (int)_info.SpeedMultiplier);
             string subtitle = $"Pos {state.Pos:D2}/{_info.Positions:D2} Row {state.Row:D2} | Spd {state.Tempo} | CIA {ciaHz} Hz | Sep {_stereoLevel * 25}%";
@@ -1132,6 +1149,23 @@ public sealed class HivelyStream :
         int semi = zeroBased % 12;
         int octave = (zeroBased / 12) + 1;
         return $"{NoteNames[semi]}{octave}";
+    }
+
+    static float ComputeSquareDuty(byte squarePos, int waveLength)
+    {
+        int x = squarePos << (5 - Math.Clamp(waveLength, 0, 5));
+        if (x > 32) x = 64 - x;
+        int effective = Math.Clamp(x, 1, 32);
+        return effective / 64f;
+    }
+
+    static bool HasNonZeroSamples(sbyte[] samples)
+    {
+        for (int i = 0; i < samples.Length; i++)
+        {
+            if (samples[i] != 0) return true;
+        }
+        return false;
     }
 
     static string FormatWaveformLabel(byte waveform) => waveform switch

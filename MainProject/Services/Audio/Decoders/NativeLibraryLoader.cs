@@ -62,7 +62,8 @@ internal static class NativeLibraryLoader
     static Assembly? ResolveManagedDecoderAssembly(AssemblyLoadContext alc, AssemblyName assemblyName)
     {
         string? simpleName = assemblyName.Name;
-        if (string.IsNullOrWhiteSpace(simpleName))
+        if (string.IsNullOrWhiteSpace(simpleName)
+            || simpleName.EndsWith(".resources", StringComparison.OrdinalIgnoreCase))
             return null;
 
         string fileName = simpleName + ".dll";

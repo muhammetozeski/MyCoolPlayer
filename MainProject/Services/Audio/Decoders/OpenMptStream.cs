@@ -1660,8 +1660,6 @@ public sealed class OpenMptStream :
             List<IReadOnlyList<string>> rows = new(_channelCount);
             for (int c = 0; c < _channelCount; c++)
             {
-                byte cmdNote = OpenMptNative.openmpt_module_get_pattern_row_channel_command(_module, pattern, row, c, OpenMptNative.CommandNote);
-                byte cmdInst = OpenMptNative.openmpt_module_get_pattern_row_channel_command(_module, pattern, row, c, OpenMptNative.CommandInstrument);
                 byte cmdVolFx = OpenMptNative.openmpt_module_get_pattern_row_channel_command(_module, pattern, row, c, OpenMptNative.CommandVolumeEffect);
                 byte cmdFx = OpenMptNative.openmpt_module_get_pattern_row_channel_command(_module, pattern, row, c, OpenMptNative.CommandEffect);
                 byte cmdVol = OpenMptNative.openmpt_module_get_pattern_row_channel_command(_module, pattern, row, c, OpenMptNative.CommandVolume);
@@ -1672,25 +1670,26 @@ public sealed class OpenMptStream :
                 float vuL = Math.Clamp(OpenMptNative.openmpt_module_get_current_channel_vu_left(_module, c), 0f, 1f);
                 float vuR = Math.Clamp(OpenMptNative.openmpt_module_get_current_channel_vu_right(_module, c), 0f, 1f);
                 double pan = _extModule != IntPtr.Zero && _getChannelPanning is not null ? _getChannelPanning(_extModule, c) : 0.0;
-                string panStr = double.IsFinite(pan) ? $"{pan:+0.00;-0.00;0.00}" : "0.00";
+                string panStr = FormatCompactPan(pan);
+                string vuStr = mutes[c]
+                    ? "MUTE"
+                    : $"{(int)(vuL * 100):D2}/{(int)(vuR * 100):D2}%";
 
                 rows.Add(
                 [
                     _channelNames[c],
                     cell,
                     effectBadge,
-                    $"{cmdNote:X2}/{cmdInst:X2}/{cmdVolFx:X2}:{cmdVol:X2}/{cmdFx:X2}:{cmdParam:X2}",
                     panStr,
-                    $"{(int)(vuL * 100):D2}% / {(int)(vuR * 100):D2}%",
-                    mutes[c] ? "MUTE" : "ON"
+                    vuStr
                 ]);
             }
 
             string filterDesc = _emulateAmiga ? $"Paula ({_emulateAmigaType})" : $"Interp {_interpolationTaps}-tap";
-            string subtitle = $"Ord {order:D2}/{_totalOrders:D2} | Pat {pattern:D2} Row {row:D2} | {bpm:F1} BPM Spd {speed} | {activeVoices} NNA Voices | {filterDesc}";
+            string subtitle = $"Ord {order:D2}/{_totalOrders:D2} | Pat {pattern:D2} Row {row:D2} | {bpm.ToString("F1", CultureInfo.InvariantCulture)} BPM Spd {speed} | {activeVoices} NNA Voices | {filterDesc}";
             var table = new LiveTelemetryTable(
                 Subtitle: subtitle,
-                Columns: ["Channel", "Pattern Cell", "Musical Effect", "Raw (N/I/VFx:V/Fx:P)", "Pan", "VU L/R", "State"],
+                Columns: ["Ch", "Cell", "Effect", "Pan", "VU"],
                 Rows: rows);
 
             string engineLabel = !string.IsNullOrWhiteSpace(_trackerType)
@@ -1833,6 +1832,13 @@ public sealed class OpenMptStream :
         for (int c = 0; c < _channelCount; c++)
             mutes[c] = _getChannelMute(_extModule, c) != 0;
         return mutes;
+    }
+
+    static string FormatCompactPan(double pan)
+    {
+        if (!double.IsFinite(pan) || Math.Abs(pan) < 0.02) return "C";
+        int pct = Math.Clamp((int)Math.Round(Math.Abs(pan) * 100.0), 1, 100);
+        return pan < 0.0 ? $"L{pct}" : $"R{pct}";
     }
 
     static float EstimateFrequencyFromOpenMptNote(byte note)
