@@ -609,6 +609,14 @@
     .mcp-set-tab:hover { color: @textPrimary; border-color: @primary; }
     .mcp-set-tab.on { background: @surfTint; border-color: @primary; color: @primaryLight; }
     .mcp-set-row.wrap { flex-wrap: wrap; }
+    .mcp-set-title-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .mcp-set-title-row .mcp-set-title { margin-bottom: 0; }
+    .mcp-set-link-btn {
+        height: 18px; padding: 0 7px; border-radius: 3px;
+        border: 1px solid @borderDef; background: @surfDark; color: @textSecondary;
+        font-size: 10px; font-weight: 700; cursor: pointer;
+    }
+    .mcp-set-link-btn:hover { border-color: @primary; color: @primaryLight; background: @surfTint; }
     .mcp-pal-list {
         overflow-y: auto; max-height: calc(100vh - 76px);
         display: flex; flex-direction: column; gap: 2px;

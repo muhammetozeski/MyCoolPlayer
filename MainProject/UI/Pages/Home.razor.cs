@@ -959,6 +959,10 @@ public partial class Home
         items.Add(ContextMenuItem.Cmd("Puanlanmamışlar", () => CreateSmartPlaylistFromMenu("unrated")));
         items.Add(ContextMenuItem.Cmd("Yer İmli Parçalar (⚑)", () => CreateSmartPlaylistFromMenu("bookmarked")));
         items.Add(ContextMenuItem.Cmd("Not & Etiketli Parçalar (#)", () => CreateSmartPlaylistFromMenu("noted")));
+        items.Add(ContextMenuItem.Cmd("Ses Telafili Parçalar (±dB)", () => CreateSmartPlaylistFromMenu("gained")));
+        items.Add(ContextMenuItem.Cmd("Uzun Parçalar (4+ dk)", () => CreateSmartPlaylistFromMenu("long")));
+        items.Add(ContextMenuItem.Cmd("Kısa Parçalar (< 2 dk)", () => CreateSmartPlaylistFromMenu("short")));
+        items.Add(ContextMenuItem.Cmd("Kayıpsız Arşiv (FLAC/WAV)", () => CreateSmartPlaylistFromMenu("lossless")));
         if (pl.Tracks.Select(t => t.Category).Distinct().Count() >= 2)
         {
             items.Add(ContextMenuItem.Cmd("Kategorilere Göre Alt-Listelere Böl", () =>
@@ -1560,6 +1564,9 @@ public partial class Home
             new("KOMUT", "Not & Etiketli Parçalar (#)", "Not veya #etiket eklediğin tüm parçaları topla", () => { CreateSmartPlaylistFromMenu("noted"); return Task.CompletedTask; }),
             new("KOMUT", "Ses Telafili Parçalar (±dB)", "Özel veya -14 dBFS ses telafisi uygulanmış parçaları topla", () => { CreateSmartPlaylistFromMenu("gained"); return Task.CompletedTask; }),
             new("KOMUT", "Uzun Parçalar (4+ dk)", "4 dakika ve üzeri uzun parçaları topla", () => { CreateSmartPlaylistFromMenu("long"); return Task.CompletedTask; }),
+            new("KOMUT", "Kısa Parçalar (< 2 dk)", "2 dakikadan kısa hızlı parçaları topla", () => { CreateSmartPlaylistFromMenu("short"); return Task.CompletedTask; }),
+            new("KOMUT", "Kayıpsız Arşiv (FLAC/WAV)", "Tüm FLAC/WAV/WV/APE kayıpsız parçaları topla", () => { CreateSmartPlaylistFromMenu("lossless"); return Task.CompletedTask; }),
+            new("KOMUT", "MIDI SoundFont Klasörünü Aç (.sf2)", "Özel .sf2 SoundFont eklemek için klasörü Explorer'da aç", () => { OpenSoundFontsFolder(); return Task.CompletedTask; }),
             new("KOMUT", "Playlistleri Kısayol [1–9] Sırasına Diz", "1–9 kısayol atanmış listeleri en üste al", () => { PlaylistService.SortPlaylists("hotkey"); ShowToast("Playlistler kısayol sırasına dizildi"); return Task.CompletedTask; }),
             new("KOMUT", "Playlistleri A–Z Sırala", "Tüm playlistleri alfabetik sırala", () => { PlaylistService.SortPlaylists("name-asc"); ShowToast("Playlistler A–Z sıralandı"); return Task.CompletedTask; }),
             new("KOMUT", Strings.BatchStampGuidLabel, "Tüm playlistlerde ⧇ ADS + Comment damgala", BatchStampAllPlaylistsAsync),
@@ -1624,6 +1631,17 @@ public partial class Home
         AppSettings.SelectedSoundFont.Value = sfName;
         ApplicationServices.SaveSettings();
         ShowToast($"MIDI SoundFont: {Path.GetFileNameWithoutExtension(sfName)}");
+    }
+
+    void OpenSoundFontsFolder()
+    {
+        try
+        {
+            Directory.CreateDirectory(AppPaths.SoundFontsDirectory);
+            WindowHostBridge.OpenInExplorer?.Invoke(AppPaths.SoundFontsDirectory);
+            ShowToast("SoundFonts (.sf2) klasörü açıldı");
+        }
+        catch { }
     }
 
     void AddSiblingTracksFromFolder(TrackItem track)
@@ -1701,6 +1719,7 @@ public partial class Home
                 }
             }, disabled: string.IsNullOrWhiteSpace(copyText)),
             ContextMenuItem.Cmd("Örnek Adlarını (Samples) Göster", () => ShowTrackerSamples = !ShowTrackerSamples, isChecked: ShowTrackerSamples, disabled: LiveTracker?.SampleNames is not { Length: > 0 }),
+            ContextMenuItem.Cmd("Susturmaları Tersine Çevir (Invert)", InvertTrackerChannelMutes, disabled: LiveTracker is null),
             ContextMenuItem.Cmd("Tüm Kanalları Aç (Unmute)", UnmuteAllTrackerChannels, disabled: LiveTracker is null),
             ContextMenuItem.Sep(),
             ContextMenuItem.Section("Tracker Tempo"),
@@ -2688,6 +2707,16 @@ public partial class Home
         {
             LiveTracker = AudioEngine.GetTrackerSnapshot();
             ShowToast($"Kanal C{ch + 1} Solo");
+            StateHasChanged();
+        }
+    }
+
+    void InvertTrackerChannelMutes()
+    {
+        if (AudioEngine.InvertTrackerChannelMutes())
+        {
+            LiveTracker = AudioEngine.GetTrackerSnapshot();
+            ShowToast("Tracker kanal susturmaları tersine çevrildi");
             StateHasChanged();
         }
     }

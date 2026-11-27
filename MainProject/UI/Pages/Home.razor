@@ -1519,7 +1519,12 @@
                     }
                     @if (trk.ChannelMuted is not null && trk.ChannelMuted.Any(m => m))
                     {
-                        <button type="button" class="mcp-trk-unmute" @onclick="UnmuteAllTrackerChannels">@Strings.UnmuteAllChannels</button>
+                        <button type="button" class="mcp-trk-unmute"
+                                title="Sol Tık: Tümünü Aç · Sağ Tık: Susturmaları Tersine Çevir (Invert)"
+                                @onclick="UnmuteAllTrackerChannels"
+                                @oncontextmenu:preventDefault="true"
+                                @oncontextmenu:stopPropagation="true"
+                                @oncontextmenu="InvertTrackerChannelMutes">@Strings.UnmuteAllChannels</button>
                     }
                 </div>
 
@@ -1801,7 +1806,12 @@
                     </div>
 
                     <div class="mcp-set-sec">
-                        <div class="mcp-set-title">MIDI SoundFont (.sf2)</div>
+                        <div class="mcp-set-title-row">
+                            <div class="mcp-set-title">MIDI SoundFont (.sf2)</div>
+                            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-set-link-btn"
+                                        title="SoundFonts (.sf2) klasörünü Explorer'da aç"
+                                        OnClick="OpenSoundFontsFolder">+ Klasör Aç</CoreButton>
+                        </div>
                         <div class="mcp-set-row wrap">
                             @foreach (string sf in AvailableSoundFonts)
                             {

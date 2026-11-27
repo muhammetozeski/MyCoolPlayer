@@ -409,6 +409,20 @@ public sealed class OpenMptStream : IAudioTrackStream
         }
     }
 
+    public bool InvertChannelMutes()
+    {
+        lock (_sync)
+        {
+            if (_disposed || _extModule == IntPtr.Zero || _setChannelMute is null || _getChannelMute is null) return false;
+            for (int c = 0; c < _channelCount; c++)
+            {
+                int cur = _getChannelMute(_extModule, c);
+                _setChannelMute(_extModule, c, cur == 0 ? 1 : 0);
+            }
+            return true;
+        }
+    }
+
     public void UnmuteAllChannels()
     {
         lock (_sync)

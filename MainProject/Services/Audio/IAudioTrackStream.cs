@@ -40,6 +40,7 @@ public interface IAudioTrackStream : ISampleProvider, IDisposable
     bool SelectSubsong(int index) => false;
     bool ToggleChannelMute(int channel) => false;
     bool SoloChannel(int channel) => false;
+    bool InvertChannelMutes() => false;
     void UnmuteAllChannels() { }
     bool SeekOrder(int order) => false;
     bool SetTrackerTempoFactor(double factor) => false;

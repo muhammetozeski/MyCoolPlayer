@@ -718,6 +718,8 @@ public static class PlaylistService
             "noted" => ("Not & Etiketli Parçalar", allUnique.Where(t => !string.IsNullOrWhiteSpace(t.Note) && !t.IsMissing).OrderBy(t => t.DisplayTitle).ToList()),
             "gained" => ("Ses Telafili Parçalar", allUnique.Where(t => MathF.Abs(t.GainDb) >= 0.1f && !t.IsMissing).OrderByDescending(t => MathF.Abs(t.GainDb)).ToList()),
             "long" => ("Uzun Parçalar (4+ dk)", allUnique.Where(t => t.DurationSeconds >= 240 && !t.IsMissing).OrderByDescending(t => t.DurationSeconds).ToList()),
+            "short" => ("Kısa Parçalar (< 2 dk)", allUnique.Where(t => t.DurationSeconds > 0 && t.DurationSeconds < 120 && !t.IsMissing).OrderBy(t => t.DurationSeconds).ToList()),
+            "lossless" => ("Kayıpsız Arşiv (FLAC/WAV)", allUnique.Where(t => t.Category == AudioFormatCategory.Lossless && !t.IsMissing).OrderBy(t => t.DisplayTitle).ToList()),
             _ => ("Akıllı Seçki", [])
         };
 
