@@ -291,7 +291,7 @@ public sealed class GmeStream :
     {
         get
         {
-            if (!NaturallyLoops && _loopPolicy.Mode != LoopPolicyMode.Infinite)
+            if (!NaturallyLoops)
                 return "1x";
             return _loopPolicy.Mode switch
             {
@@ -586,13 +586,13 @@ public sealed class GmeStream :
 
         switch (config.Mode)
         {
-            case LoopPolicyMode.Infinite:
+            case LoopPolicyMode.Infinite when NaturallyLoops:
                 _fadeStartMs = -1;
                 GmeNative.gme_ignore_silence(_emu, 1);
                 GmeNative.gme_set_fade(_emu, -1);
                 break;
 
-            case LoopPolicyMode.SmartFadeOut:
+            case LoopPolicyMode.SmartFadeOut when NaturallyLoops:
             {
                 GmeNative.gme_ignore_silence(_emu, 0);
                 int fadeMs = config.PreferEmbeddedFade && _fadeLengthMs > 0

@@ -163,7 +163,6 @@ public static class AudioEngine
         if (!_activeStream.SelectSubsong(index)) return false;
         if (_activeStream is ILoopPolicyStream loopStream)
             loopStream.ApplyLoopPolicy(BuildLoopPolicyFromSettings());
-        MasterPipe.ResetPolicyFade();
         ActiveComment = _activeStream.EmbeddedComment;
         LoopA = null;
         LoopB = null;
@@ -392,7 +391,6 @@ public static class AudioEngine
         if (_activeStream is ILoopPolicyStream lp)
         {
             lp.ApplyLoopPolicy(BuildLoopPolicyFromSettings());
-            MasterPipe.ResetPolicyFade();
             NotifyStateChanged();
         }
     }
@@ -798,7 +796,6 @@ public static class AudioEngine
     {
         if (_activeStream is null || !_activeStream.CanSeek) return;
         _activeStream.Seek(position);
-        MasterPipe.ResetPolicyFade();
         MasterPipe.TriggerAntiPopFade();
         NotifyStateChanged();
     }
@@ -1348,9 +1345,6 @@ public static class AudioEngine
         volatile bool _playing;
         bool _endNotified;
         int _fadeRemainingFrames;
-        int _policyFadeTotalFrames;
-        int _policyFadeRemainingFrames;
-        bool _policyFadeActive;
         const int AntiPopFadeFrames = 576; // 12 ms at 48 kHz -> eliminates click/pop on play/seek
 
         public float Volume { get; set; } = 0.85f;
@@ -1370,16 +1364,6 @@ public static class AudioEngine
             lock (_streamLock) _fadeRemainingFrames = AntiPopFadeFrames;
         }
 
-        public void ResetPolicyFade()
-        {
-            lock (_streamLock)
-            {
-                _policyFadeActive = false;
-                _policyFadeTotalFrames = 0;
-                _policyFadeRemainingFrames = 0;
-            }
-        }
-
         public IAudioTrackStream? SwapStream(IAudioTrackStream? next, bool playing, float crossfadeSeconds = 0f)
         {
             IAudioTrackStream? toDisposeImmediately = null;
@@ -1389,9 +1373,6 @@ public static class AudioEngine
                 _current = next;
                 _playing = playing;
                 _endNotified = false;
-                _policyFadeActive = false;
-                _policyFadeTotalFrames = 0;
-                _policyFadeRemainingFrames = 0;
 
                 if (playing && next is not null && previous is not null && crossfadeSeconds >= 0.25f)
                 {
@@ -1497,54 +1478,7 @@ public static class AudioEngine
                             }
                         }
 
-                        // Smooth SmartFadeOut ramp & clean HasReachedPolicyEnd termination for ILoopPolicyStream decoders
-                        if (_current is ILoopPolicyStream loopPolicy)
-                        {
-                            if (loopPolicy.ActiveLoopPolicy == LoopPolicyMode.SmartFadeOut && loopPolicy.IsFadingOut)
-                            {
-                                if (!_policyFadeActive)
-                                {
-                                    double fadeSec = Settings.LoopPreferEmbeddedFade.Value
-                                        && loopPolicy.EmbeddedFadeDuration is { } embedded
-                                        && embedded > TimeSpan.Zero
-                                        ? embedded.TotalSeconds
-                                        : Math.Clamp(Settings.LoopFadeSeconds.Value, 1, 15);
-                                    _policyFadeTotalFrames = Math.Max(AntiPopFadeFrames, (int)(fadeSec * AppConstants.MasterSampleRate));
-                                    _policyFadeRemainingFrames = _policyFadeTotalFrames;
-                                    _policyFadeActive = true;
-                                }
-
-                                int total = Math.Max(1, _policyFadeTotalFrames);
-                                int frames = read / 2;
-                                for (int f = 0; f < frames; f++)
-                                {
-                                    float fadeGain = _policyFadeRemainingFrames > 0 ? (float)_policyFadeRemainingFrames / total : 0f;
-                                    _mixBuf[f * 2] *= fadeGain;
-                                    _mixBuf[f * 2 + 1] *= fadeGain;
-                                    if (_policyFadeRemainingFrames > 0) _policyFadeRemainingFrames--;
-                                }
-
-                                if (_policyFadeRemainingFrames <= 0)
-                                {
-                                    _endNotified = true;
-                                    _playing = false;
-                                    endedStream = _current;
-                                }
-                            }
-                            else if (_policyFadeActive && !loopPolicy.IsFadingOut)
-                            {
-                                _policyFadeActive = false;
-                                _policyFadeRemainingFrames = 0;
-                            }
-
-                            if (!_endNotified && (loopPolicy.HasReachedPolicyEnd || (read == 0 && _current.IsEnded)))
-                            {
-                                _endNotified = true;
-                                _playing = false;
-                                endedStream = _current;
-                            }
-                        }
-                        else if (read == 0 && _current.IsEnded)
+                        if ((_current is ILoopPolicyStream lp && lp.HasReachedPolicyEnd) || (read == 0 && _current.IsEnded))
                         {
                             _endNotified = true;
                             _playing = false;

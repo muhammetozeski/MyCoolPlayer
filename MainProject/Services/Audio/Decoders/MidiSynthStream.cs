@@ -188,7 +188,7 @@ public sealed class MidiSynthStream :
     {
         get
         {
-            if (!NaturallyLoops && _loopPolicy.Mode != LoopPolicyMode.Infinite)
+            if (!NaturallyLoops)
                 return "1x";
             return _loopPolicy.Mode switch
             {
@@ -325,8 +325,7 @@ public sealed class MidiSynthStream :
     }
 
     bool ShouldSequencerLoopLocked() =>
-        _loopPolicy.Mode == LoopPolicyMode.Infinite
-        || (_loopPolicy.Mode == LoopPolicyMode.SmartFadeOut && NaturallyLoops);
+        NaturallyLoops && _loopPolicy.Mode is LoopPolicyMode.Infinite or LoopPolicyMode.SmartFadeOut;
 
     void RebuildSynthesizerLocked(bool preservePosition)
     {

@@ -198,13 +198,13 @@ public sealed class Codec2Stream :
     ILoopPolicyStream
 {
     const bool IsLogEnabled = true;
-    static readonly byte[] Magic = [0xC0, 0xDE, 0xC2];
     const int HeaderSize = 7;
     const int VersionMajorOffset = 3;
     const int VersionMinorOffset = 4;
     const int ModeOffset = 5;
     const int FlagsOffset = 6;
     const int LpcOrder = 10;
+    static readonly byte[] Magic = [0xC0, 0xDE, 0xC2];
 
     readonly record struct Codec2FrameTelemetry(
         float FundamentalHz,
@@ -620,7 +620,7 @@ public sealed class Codec2Stream :
                 else
                 {
                     voicingState = "Voiced";
-                    f0Hz = DecodeNewAmpLogWoHz(woIdx, 62, woMin, woMax, 8000);
+                    f0Hz = DecodeNewAmpLogWoHz(woIdx, 62, woMin, woMax, _sourceSampleRate);
                 }
                 melEnv = DecodeMelEnvelope(_mode, idx, melFreqs, out float meanDb, ref helperSymbolsAvailable);
                 if (float.IsFinite(meanDb)) energyDb = meanDb;
@@ -1076,7 +1076,7 @@ public sealed class Codec2Stream :
 
             string hexBits = Convert.ToHexString(rawFrame);
             string pitchText = ft.FundamentalHz > 1f ? $"{ft.FundamentalHz:F1} Hz" : "--";
-            string formantSummary = ft.FormantHz.Length >= 4
+            string formantSummary = ft.FormantHz.Length >= 5
                 ? $"F1~{ft.FormantHz[0]:F0} / F2~{ft.FormantHz[2]:F0} / F3~{ft.FormantHz[4]:F0} Hz"
                 : (ft.MelEnvelopeDb.Length > 0 ? $"{ft.MelEnvelopeDb.Length}-band Mel Envelope" : "--");
 

@@ -479,7 +479,7 @@ public sealed class OpenMptStream :
     {
         get
         {
-            if (!_naturallyLoops && _loopPolicy.Mode != LoopPolicyMode.Infinite)
+            if (!_naturallyLoops)
                 return "1x";
             return _loopPolicy.Mode switch
             {
@@ -726,6 +726,7 @@ public sealed class OpenMptStream :
         // Compute order timestamps, section markers, and stop/skip markers via 0.8.0 APIs
         TimeSpan[] timestamps = new TimeSpan[_totalOrders];
         List<TrackSectionMarker> markers = [];
+        Dictionary<int, int> patternMinJumpTarget = [];
         bool hasBackwardJump = false;
         int backwardJumpTargetOrder = -1;
 
@@ -751,29 +752,36 @@ public sealed class OpenMptStream :
             if (!string.IsNullOrWhiteSpace(label))
                 markers.Add(new TrackSectionMarker(ts, label));
 
-            // Lightweight backward Bxx position-jump detection on valid patterns
+            // Deduplicated backward Bxx position-jump detection (each unique pattern scanned at most once)
             if (!hasBackwardJump && pat >= 0 && pat < _patternCount)
             {
-                int rows = OpenMptNative.openmpt_module_get_pattern_num_rows(_module, pat);
-                for (int r = 0; r < rows && !hasBackwardJump; r++)
+                if (!patternMinJumpTarget.TryGetValue(pat, out int minJumpTarget))
                 {
-                    for (int c = 0; c < _channelCount; c++)
+                    minJumpTarget = -1;
+                    int rows = OpenMptNative.openmpt_module_get_pattern_num_rows(_module, pat);
+                    for (int r = 0; r < rows; r++)
                     {
-                        byte fx = OpenMptNative.openmpt_module_get_pattern_row_channel_command(_module, pat, r, c, OpenMptNative.CommandEffect);
-                        if (fx == 0) continue;
-                        string fxChar = OpenMptNative.ConsumeUtf8String(
-                            OpenMptNative.openmpt_module_format_pattern_row_channel_command(_module, pat, r, c, OpenMptNative.CommandEffect));
-                        if (fxChar.Length == 1 && (fxChar[0] == 'B' || fxChar[0] == 'b'))
+                        for (int c = 0; c < _channelCount; c++)
                         {
-                            byte param = OpenMptNative.openmpt_module_get_pattern_row_channel_command(_module, pat, r, c, OpenMptNative.CommandParameter);
-                            if (param <= o)
+                            byte fx = OpenMptNative.openmpt_module_get_pattern_row_channel_command(_module, pat, r, c, OpenMptNative.CommandEffect);
+                            if (fx == 0) continue;
+                            string fxChar = OpenMptNative.ConsumeUtf8String(
+                                OpenMptNative.openmpt_module_format_pattern_row_channel_command(_module, pat, r, c, OpenMptNative.CommandEffect));
+                            if (fxChar.Length == 1 && (fxChar[0] == 'B' || fxChar[0] == 'b'))
                             {
-                                hasBackwardJump = true;
-                                backwardJumpTargetOrder = param;
-                                break;
+                                byte param = OpenMptNative.openmpt_module_get_pattern_row_channel_command(_module, pat, r, c, OpenMptNative.CommandParameter);
+                                if (minJumpTarget < 0 || param < minJumpTarget)
+                                    minJumpTarget = param;
                             }
                         }
                     }
+                    patternMinJumpTarget[pat] = minJumpTarget;
+                }
+
+                if (minJumpTarget >= 0 && minJumpTarget <= o)
+                {
+                    hasBackwardJump = true;
+                    backwardJumpTargetOrder = minJumpTarget;
                 }
             }
         }
@@ -868,8 +876,8 @@ public sealed class OpenMptStream :
         _fadeTotalFrames = 0;
         _fadeRemainingFrames = 0;
 
-        bool shouldLoop = config.Mode == LoopPolicyMode.Infinite
-            || (config.Mode == LoopPolicyMode.SmartFadeOut && _naturallyLoops);
+        bool shouldLoop = _naturallyLoops
+            && config.Mode is LoopPolicyMode.Infinite or LoopPolicyMode.SmartFadeOut;
 
         if (shouldLoop)
         {
@@ -921,8 +929,8 @@ public sealed class OpenMptStream :
 
             if (framesRead <= 0)
             {
-                bool continueLoop = _loopPolicy.Mode == LoopPolicyMode.Infinite
-                    || (_loopPolicy.Mode == LoopPolicyMode.SmartFadeOut && _naturallyLoops);
+                bool continueLoop = _naturallyLoops
+                    && _loopPolicy.Mode is LoopPolicyMode.Infinite or LoopPolicyMode.SmartFadeOut;
 
                 if (continueLoop && !_hasReachedPolicyEnd)
                 {
