@@ -526,6 +526,12 @@
                     <button type="button" class="mcp-tiny" title="En Üste Al (Hemen Sonraki)" disabled="@(idx == 0)" @onclick="@(() => AudioEngine.MoveUpNext(idx, 0))">⤒</button>
                     <button type="button" class="mcp-tiny" title="Yukarı" disabled="@(idx == 0)" @onclick="@(() => AudioEngine.MoveUpNext(idx, idx - 1))">@AppIcons.ArrowUp(11)</button>
                     <button type="button" class="mcp-tiny" title="Aşağı" disabled="@(idx == AudioEngine.UpNextQueue.Count - 1)" @onclick="@(() => AudioEngine.MoveUpNext(idx, idx + 1))">@AppIcons.ArrowDown(11)</button>
+                    @if (ActivePlaylist is { } apl)
+                    {
+                        var capQt = qt;
+                        <button type="button" class="mcp-pl-add" title="Aktif playliste (@apl.Name) ekle"
+                                @onclick="@(() => AddSpecificTrackToPlaylist(capQt, apl))">+</button>
+                    }
                     <button type="button" class="mcp-tiny danger" title="Çıkar" @onclick="@(() => AudioEngine.RemoveFromUpNext(idx))">@AppIcons.Close(11)</button>
                 </div>
             }
@@ -1290,10 +1296,11 @@
                                Placeholder="@Strings.SearchPlaceholder"
                                Value="@SearchQuery"
                                ValueChanged="OnSearchChanged"
-                               CustomClass="mcp-search-input" />
+                               CustomClass="mcp-search-input"
+                               @onblur="@(() => PlaylistService.RecordRecentSearch(SearchQuery))" />
                     @if (!string.IsNullOrEmpty(SearchQuery))
                     {
-                        <button type="button" class="mcp-search-clr" title="Aramayı temizle" @onclick="@(() => OnSearchChanged(string.Empty))">×</button>
+                        <button type="button" class="mcp-search-clr" title="Aramayı temizle" @onclick="@(() => { PlaylistService.RecordRecentSearch(SearchQuery); OnSearchChanged(string.Empty); })">×</button>
                     }
                 </div>
                 @RenderButtonZone(LayoutService.ZoneTracksBar)

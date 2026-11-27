@@ -56,6 +56,17 @@ public static class PlaylistService
     public static bool OnlyMissingFilter { get; private set; }
     public static bool OnlyHighRatedFilter { get; private set; }
     public static string TrackSearchQuery { get; private set; } = string.Empty;
+    static readonly List<string> _recentSearches = [];
+    public static IReadOnlyList<string> RecentSearches => _recentSearches;
+
+    public static void RecordRecentSearch(string? query)
+    {
+        string clean = (query ?? string.Empty).Trim();
+        if (clean.Length < 2) return;
+        _recentSearches.RemoveAll(s => string.Equals(s, clean, StringComparison.OrdinalIgnoreCase));
+        _recentSearches.Insert(0, clean);
+        if (_recentSearches.Count > 6) _recentSearches.RemoveAt(_recentSearches.Count - 1);
+    }
     public static bool CanUndo => _undoStack.Count > 0;
     public static string? LastUndoLabel => _undoStack.Count > 0 ? _undoStack.Peek().Label : null;
     public static event Action? PlaylistsChanged;

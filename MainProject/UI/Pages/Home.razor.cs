@@ -2998,6 +2998,7 @@ public partial class Home
         [
             ContextMenuItem.Section("Akıllı Arama Operatörü Ekle"),
             ContextMenuItem.Cmd("Uzantı filtresi (fmt:xm)", () => AppendSearchOperator("fmt:xm"), "fmt:"),
+            ContextMenuItem.Cmd("Kategori filtresi (cat:keygen)", () => AppendSearchOperator("cat:keygen"), "cat:"),
             ContextMenuItem.Cmd("Yüksek puanlılar (r>=4)", () => AppendSearchOperator("r>=4"), "r>="),
             ContextMenuItem.Cmd("Uzun parçalar (dur>3m)", () => AppendSearchOperator("dur>3m"), "dur>"),
             ContextMenuItem.Cmd("Kısa parçalar (dur<2m)", () => AppendSearchOperator("dur<2m"), "dur<"),
@@ -3013,8 +3014,18 @@ public partial class Home
             ContextMenuItem.Cmd("Eksik dosyalar (missing)", () => AppendSearchOperator("missing")),
             ContextMenuItem.Sep(),
             ContextMenuItem.Cmd($"Arama Sonucundan Yeni Playlist ({FilteredTracks.Count})", CreatePlaylistFromFilteredTracks, disabled: string.IsNullOrWhiteSpace(SearchQuery) || FilteredTracks.Count == 0),
-            ContextMenuItem.Cmd("Aramayı Temizle", () => { SearchQuery = string.Empty; ShowToast("Arama temizlendi"); }, disabled: string.IsNullOrWhiteSpace(SearchQuery))
+            ContextMenuItem.Cmd("Aramayı Temizle", () => { PlaylistService.RecordRecentSearch(SearchQuery); SearchQuery = string.Empty; ShowToast("Arama temizlendi"); }, disabled: string.IsNullOrWhiteSpace(SearchQuery))
         ];
+        if (PlaylistService.RecentSearches.Count > 0)
+        {
+            items.Add(ContextMenuItem.Sep());
+            items.Add(ContextMenuItem.Section("Son Aramalar"));
+            foreach (string prev in PlaylistService.RecentSearches)
+            {
+                string capQ = prev;
+                items.Add(ContextMenuItem.Cmd($"↺ {capQ}", () => { SearchQuery = capQ; ShowToast($"Arama: {capQ}"); }));
+            }
+        }
         OpenContextMenu(e, "Akıllı Arama Operatörleri", items);
     }
 
@@ -3028,6 +3039,7 @@ public partial class Home
         else
             tokens.Add(op);
         SearchQuery = string.Join(' ', tokens);
+        PlaylistService.RecordRecentSearch(SearchQuery);
         ShowToast(string.IsNullOrEmpty(SearchQuery) ? "Arama temizlendi" : $"Süzgeç: {SearchQuery}");
     }
 
@@ -4228,6 +4240,13 @@ public partial class Home
         {
             string want = tok[4..].TrimStart('.');
             return want.Length == 0 || t.Extension.TrimStart('.').Equals(want, StringComparison.OrdinalIgnoreCase);
+        }
+        if (tok.StartsWith("cat:", StringComparison.OrdinalIgnoreCase))
+        {
+            string want = tok[4..].Trim();
+            if (want.Length == 0) return true;
+            return t.Category.ToString().Contains(want, StringComparison.OrdinalIgnoreCase) ||
+                   FormatCatalog.GetCategoryDisplayName(t.Category).Contains(want, StringComparison.OrdinalIgnoreCase);
         }
         if (tok.StartsWith("artist:", StringComparison.OrdinalIgnoreCase))
         {
