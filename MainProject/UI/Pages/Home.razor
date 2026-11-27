@@ -944,8 +944,8 @@
                 @if (AudioEngine.LoopA is { } la)
                 {
                     <button type="button" class="mcp-ab-chip"
-                            title="Sol Tık: A noktasına sar · Sağ Tık: A-B döngüsünü temizle"
-                            @onclick="@(() => { AudioEngine.Seek(la); ShowToast($"A noktası: {TrackItem.FormatTime(la)}"); })"
+                            title="Sol Tık: A noktasına sar · Shift+Tık: A-B .wav klip kaydet · Sağ Tık: Temizle"
+                            @onclick="@(e => OnAbChipClickAsync(e, la))"
                             @oncontextmenu:preventDefault="true"
                             @oncontextmenu:stopPropagation="true"
                             @oncontextmenu="@(() => { AudioEngine.ClearAbLoop(); ShowToast("A-B döngüsü temizlendi"); })">A @TrackItem.FormatTime(la)@(AudioEngine.LoopB is { } lb ? $" → B {TrackItem.FormatTime(lb)}" : " …")</button>
@@ -1369,15 +1369,15 @@
 
                 @if (ShowTrackerSamples && trk.SampleNames is { Length: > 0 })
                 {
-                    <pre class="mcp-trk-notes">@string.Join("\n", trk.SampleNames)</pre>
+                    <pre class="mcp-trk-notes clickable" title="Tıkla: Sample listesini panoya kopyala" @onclick="@(() => CopyTrackerNotes(string.Join("\n", trk.SampleNames)))">@string.Join("\n", trk.SampleNames)</pre>
                 }
                 else if (!string.IsNullOrWhiteSpace(trk.EmbeddedComments))
                 {
-                    <pre class="mcp-trk-notes">@trk.EmbeddedComments</pre>
+                    <pre class="mcp-trk-notes clickable" title="Tıkla: Tracker notlarını panoya kopyala" @onclick="@(() => CopyTrackerNotes(trk.EmbeddedComments))">@trk.EmbeddedComments</pre>
                 }
                 else if (trk.SampleNames is { Length: > 0 })
                 {
-                    <pre class="mcp-trk-notes">@string.Join("\n", trk.SampleNames)</pre>
+                    <pre class="mcp-trk-notes clickable" title="Tıkla: Sample listesini panoya kopyala" @onclick="@(() => CopyTrackerNotes(string.Join("\n", trk.SampleNames)))">@string.Join("\n", trk.SampleNames)</pre>
                 }
             }
             else

@@ -124,6 +124,9 @@ window.mcpVisualizer = (() => {
             case "PhaseScope":
                 drawPhaseScope(frame.leftWave, frame.rightWave, frame.phaseCorrelation || 0, leftRms, rightRms);
                 break;
+            case "StereoScope":
+                drawStereoScope(frame.leftWave, frame.rightWave, leftRms, rightRms);
+                break;
             default:
                 drawPrecisionBars(bands, peaks, 8, height - 14);
                 drawStereoVu(leftRms, rightRms);
@@ -174,6 +177,55 @@ window.mcpVisualizer = (() => {
             }
         }
         ctx.drawImage(specCanvas, 0, 0, width, h);
+    }
+
+    function drawStereoScope(leftWave, rightWave, leftRms, rightRms) {
+        const padX = 24;
+        const usableW = Math.max(20, width - padX - 8);
+        const halfH = height * 0.5;
+        const amp = Math.max(10, halfH * 0.40);
+
+        ctx.save();
+        ctx.strokeStyle = "rgba(148,163,184,0.14)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(padX, halfH);
+        ctx.lineTo(width - 8, halfH);
+        ctx.stroke();
+
+        const drawLane = (wave, midY, color, label, rms) => {
+            ctx.strokeStyle = hexAlpha(color, 0.16);
+            ctx.beginPath();
+            ctx.moveTo(padX, midY);
+            ctx.lineTo(width - 8, midY);
+            ctx.stroke();
+
+            ctx.font = "700 10px Consolas, monospace";
+            ctx.textBaseline = "middle";
+            ctx.fillStyle = color;
+            ctx.fillText(label, 8, midY);
+
+            if (!wave || wave.length < 2) return;
+            const step = usableW / (wave.length - 1);
+            ctx.beginPath();
+            for (let i = 0; i < wave.length; i++) {
+                const x = padX + i * step;
+                const y = midY - Math.max(-1, Math.min(1, wave[i])) * amp;
+                if (i === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            }
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 1.65;
+            ctx.stroke();
+
+            const vuW = Math.min(44, Math.max(0, rms * 44));
+            ctx.fillStyle = hexAlpha(color, 0.35);
+            ctx.fillRect(width - 52, midY - 2, vuW, 4);
+        };
+
+        drawLane(leftWave, halfH * 0.5, theme.primary, "L", leftRms);
+        drawLane(rightWave, halfH * 1.5, theme.accent, "R", rightRms);
+        ctx.restore();
     }
 
     function drawPhaseScope(leftWave, rightWave, corr, leftRms, rightRms) {

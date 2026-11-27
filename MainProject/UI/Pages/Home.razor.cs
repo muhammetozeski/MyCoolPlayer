@@ -62,7 +62,8 @@ public partial class Home
         ("StereoMeters", () => "VU"),
         ("DualStudio", () => Strings.VizDualStudio),
         ("Spectrogram", () => Strings.VizSpectrogram),
-        ("PhaseScope", () => "Faz")
+        ("PhaseScope", () => "Faz"),
+        ("StereoScope", () => "L/R")
     ];
 
     PlaylistDocument? ActivePlaylist => PlaylistService.ActivePlaylist ?? PlaylistService.Playlists.FirstOrDefault();
@@ -3148,6 +3149,24 @@ public partial class Home
         string text = $"{cur.DisplayTitle} @ {ts}";
         WindowHostBridge.CopyTextToClipboard?.Invoke(text);
         ShowToast($"Zaman damgası kopyalandı: {ts}");
+    }
+
+    async Task OnAbChipClickAsync(MouseEventArgs e, TimeSpan loopA)
+    {
+        if (e.ShiftKey && AudioEngine.CurrentTrack is { } cur && AudioEngine.LoopB is not null)
+        {
+            await ExportTrackToWavAsync(cur, AudioEngine.LoopA, AudioEngine.LoopB);
+            return;
+        }
+        AudioEngine.Seek(loopA);
+        ShowToast($"A noktası: {TrackItem.FormatTime(loopA)}");
+    }
+
+    void CopyTrackerNotes(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return;
+        WindowHostBridge.CopyTextToClipboard?.Invoke(text);
+        ShowToast("Tracker notları panoya kopyalandı");
     }
 
     string FormatRightDurationText()
