@@ -856,6 +856,21 @@ public static class PlaylistService
         return created;
     }
 
+    /// <summary>Splits a large playlist into sequential non-destructive chunks of <paramref name="chunkSize"/> tracks.</summary>
+    public static List<PlaylistDocument> SplitPlaylistIntoChunks(PlaylistDocument source, int chunkSize = 50)
+    {
+        if (chunkSize < 2 || source.Tracks.Count <= chunkSize) return [];
+        List<PlaylistDocument> created = [];
+        int partNo = 1;
+        for (int i = 0; i < source.Tracks.Count; i += chunkSize)
+        {
+            var slice = source.Tracks.Skip(i).Take(chunkSize).ToList();
+            var pl = CreatePlaylistFromTracks($"{source.Name} · Bölüm {partNo++}", slice);
+            created.Add(pl);
+        }
+        return created;
+    }
+
     /// <summary>
     /// Scans all unique folders represented in <paramref name="playlist"/> and adds any newly discovered
     /// supported audio files not already present in that playlist (checked by full path and move-proof GUID).

@@ -533,6 +533,10 @@
     }
     <div class="mcp-dialog-acts">
         <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(AudioEngine.HistoryEntries.Count == 0)" OnClick="EnqueueFilteredHistory">Hepsini Kuyruğa Ekle</CoreButton>
+        @if (ActivePlaylist is not null)
+        {
+            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(AudioEngine.HistoryEntries.Count == 0)" OnClick="AddFilteredHistoryToActivePlaylist">Aktif Listeye Ekle</CoreButton>
+        }
         <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(AudioEngine.HistoryEntries.Count == 0)" OnClick="CreatePlaylistFromHistory">Geçmişten Playlist</CoreButton>
         <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(AudioEngine.HistoryEntries.Count == 0)" OnClick="@(() => { AudioEngine.ClearHistory(); ShowToast("Oturum geçmişi temizlendi"); })">Temizle</CoreButton>
         <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="@(() => HistoryModalOpen = false)">@Strings.Close</CoreButton>
@@ -586,6 +590,10 @@
         <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(AudioEngine.UpNextQueue.Count < 2)" OnClick="@(() => { AudioEngine.SortUpNext("duration-asc"); ShowToast("Kuyruk kısadan uzuna sıralandı"); })">Süre ↑</CoreButton>
         <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(AudioEngine.UpNextQueue.Count < 2)" OnClick="@(() => { int rem = AudioEngine.DeduplicateUpNext(); ShowToast(rem > 0 ? $"{rem} yinelenen kuyruktan çıkarıldı" : "Kuyrukta yinelenen yok"); })">Tekilleştir</CoreButton>
         <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(AudioEngine.UpNextQueue.Count == 0)" OnClick="CreatePlaylistFromUpNextQueue">Playliste Dönüştür</CoreButton>
+        @if (ActivePlaylist is not null)
+        {
+            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(AudioEngine.UpNextQueue.Count == 0)" OnClick="@(() => { AddUpNextToActivePlaylist(); UpNextModalOpen = false; })">Aktif Listeye Ekle</CoreButton>
+        }
         <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" Disabled="@(AudioEngine.UpNextQueue.Count == 0)" OnClick="@(() => { AudioEngine.ClearUpNext(); ShowToast("Kuyruk temizlendi"); })">Temizle</CoreButton>
         <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="@(() => UpNextModalOpen = false)">@Strings.Close</CoreButton>
     </div>

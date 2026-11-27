@@ -1084,6 +1084,18 @@ public partial class Home
                 }
             }));
         }
+        if (pl.Tracks.Count > 50)
+        {
+            items.Add(ContextMenuItem.Cmd("50'şer Parçalık Bölümlere Ayır", () =>
+            {
+                var parts = PlaylistService.SplitPlaylistIntoChunks(pl, 50);
+                if (parts.Count > 0)
+                {
+                    PlaylistService.SetActivePlaylist(parts[0]);
+                    ShowToast($"{parts.Count} bölüm alt-listesi oluşturuldu");
+                }
+            }));
+        }
         items.Add(ContextMenuItem.Cmd("Çoklu Listedeki Ortak Parçalar", CreateCrossPlaylistDuplicatesFromMenu));
         items.Add(ContextMenuItem.Sep());
         items.Add(ContextMenuItem.Section("Playlistleri Sırala"));
@@ -1666,6 +1678,7 @@ public partial class Home
             new("KOMUT", "Aktif Playlisti Süreye Göre Sırala (Kısa→Uzun)", "Kısa parçaları en üste al (Ctrl+Z)", () => { if (ActivePlaylist is { } ap) { PlaylistService.SortTracks(ap, "duration-asc"); ShowToast($"'{ap.Name}' kısadan uzuna sıralandı (Ctrl+Z)"); } return Task.CompletedTask; }),
             new("KOMUT", "Dosya Adından Sanatçı - Başlık Ayrıştır", "Aktif listede 'Sanatçı - Parça' dosya adlarını temizle (Ctrl+Z)", () => { if (ActivePlaylist is { } ap) { int c = PlaylistService.ParseArtistsFromFilenames(ap); ShowToast(c > 0 ? $"{c} parçada Sanatçı & Başlık ayrıştırıldı" : "Ayrıştırılacak parça bulunamadı"); } return Task.CompletedTask; }),
             new("KOMUT", "Aktif Listeyi Kategorilere Göre Böl", "Mevcut listeyi bozmadan kategori alt-listeleri oluştur", () => { if (ActivePlaylist is { } ap) { var p = PlaylistService.SplitPlaylistByCategory(ap); ShowToast(p.Count > 0 ? $"{p.Count} kategori alt-listesi oluşturuldu" : "Bölünecek 2+ kategori yok"); } return Task.CompletedTask; }),
+            new("KOMUT", "Aktif Listeyi 50'şer Parçalık Bölümlere Ayır", "Büyük playlisti bozmadan 50'şer parçalık alt-listelere böl", () => { if (ActivePlaylist is { } ap) { var p = PlaylistService.SplitPlaylistIntoChunks(ap, 50); ShowToast(p.Count > 0 ? $"{p.Count} bölüm oluşturuldu" : "Bölmek için 51+ parça gerekli"); } return Task.CompletedTask; }),
             new("KOMUT", "İsimli Yer İmi Ekle (Shift+B)", "Aktif saniyeye özel etiketli yer imi koy", () => { OpenNamedBookmarkDialog(); return Task.CompletedTask; }),
             new("KOMUT", "Parça Bilgisi & GUID İncele (I)", "Kapak, puan, ses telafisi ve ⧇GUID durumu", () => { if ((SelectedTrack ?? AudioEngine.CurrentTrack) is { } ti) OpenTrackInspector(ti); return Task.CompletedTask; }),
             new("KOMUT", "Hızlı 5 sn A-B Döngüsü", "Mevcut saniyeden 5 saniyelik A-B döngüsü kur", () => { AudioEngine.SetQuickAbLoop(5); return Task.CompletedTask; }),
@@ -3769,6 +3782,28 @@ public partial class Home
         ShowToast($"Geçmişten {tracks.Count} parça kuyruğa eklendi");
     }
 
+    void AddFilteredHistoryToActivePlaylist()
+    {
+        if (ActivePlaylist is not { } pl) return;
+        var tracks = GetFilteredHistoryEntries().Select(e => e.Track).ToList();
+        if (tracks.Count == 0) return;
+        int added = PlaylistService.AddTracks(pl, tracks, preventDuplicates: true);
+        HistoryModalOpen = false;
+        ShowToast(added > 0 ? $"Geçmişten {added} yeni parça '{pl.Name}' içine eklendi" : $"Geçmişteki tüm parçalar zaten '{pl.Name}' içinde");
+    }
+
+    void RestartCurrentTrack()
+    {
+        if (AudioEngine.CurrentTrack is null)
+        {
+            TogglePlayPause();
+            return;
+        }
+        if (AudioEngine.CanSeek) AudioEngine.Seek(TimeSpan.Zero);
+        if (!AudioEngine.IsPlaying) TogglePlayPause();
+        ShowToast("Baştan başlatıldı (00:00)");
+    }
+
     void CreatePlaylistFromHistory()
     {
         if (AudioEngine.HistoryEntries.Count == 0) return;
@@ -5022,7 +5057,10 @@ public partial class Home
                 if (ActivePlaylist is { } plToRename && !CommandPaletteOpen && !ShortcutsModalOpen && !HistoryModalOpen && InspectedTrack is null)
                     StartRenamePlaylist(plToRename);
                 break;
-            case "Space": TogglePlayPause(); break;
+            case "Space":
+                if (shift) RestartCurrentTrack();
+                else TogglePlayPause();
+                break;
             case "Enter":
                 if (!CommandPaletteOpen && !ShortcutsModalOpen && !HistoryModalOpen && InspectedTrack is null && SelectedTrack is { } selToPlay)
                     await PlayTrackFromActivePlaylistAsync(selToPlay);
