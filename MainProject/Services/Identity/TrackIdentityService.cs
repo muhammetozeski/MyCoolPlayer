@@ -161,7 +161,8 @@ public static partial class TrackIdentityService
         long size = track.FileSizeBytes;
         if (size <= 0)
         {
-            try { size = new FileInfo(track.FilePath).Length; } catch { }
+            try { size = new FileInfo(track.FilePath).Length; }
+            catch (Exception ex) { Log($"Track file size probe failed for '{Path.GetFileName(track.FilePath)}': {ex.Message}", isRun: IsLogEnabled); }
         }
 
         RegisterIdentity(guid, track.FilePath, size);

@@ -12,6 +12,7 @@ namespace MyCoolPlayer.MainProject.Services.Audio;
 /// </summary>
 public static class WaveformPeakService
 {
+    const bool IsLogEnabled = true;
     public const int BinCount = 120;
     static readonly ConcurrentDictionary<string, byte[]> MemoryCache = new(StringComparer.OrdinalIgnoreCase);
 
@@ -34,7 +35,10 @@ public static class WaveformPeakService
                 }
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            Log($"Waveform cache read failed for '{Path.GetFileName(filePath)}': {ex.Message}", isRun: IsLogEnabled);
+        }
         return null;
     }
 
@@ -124,12 +128,16 @@ public static class WaveformPeakService
                 Directory.CreateDirectory(CacheDir);
                 File.WriteAllBytes(GetCacheFilePath(filePath), result);
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Log($"Waveform cache write failed for '{Path.GetFileName(filePath)}': {ex.Message}", isRun: IsLogEnabled);
+            }
 
             return result;
         }
-        catch
+        catch (Exception ex)
         {
+            Log($"Waveform peak compute failed for '{Path.GetFileName(filePath)}': {ex.Message}", isRun: IsLogEnabled);
             return null;
         }
     }

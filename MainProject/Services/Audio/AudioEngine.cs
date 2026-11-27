@@ -264,8 +264,10 @@ public static class AudioEngine
         {
             if (_outputDevice is not null)
             {
-                try { _outputDevice.Stop(); } catch { }
-                try { _outputDevice.Dispose(); } catch { }
+                try { _outputDevice.Stop(); }
+                catch (Exception ex) { Log($"Audio output stop failed: {ex.Message}", isRun: IsLogEnabled); }
+                try { _outputDevice.Dispose(); }
+                catch (Exception ex) { Log($"Audio output dispose failed: {ex.Message}", isRun: IsLogEnabled); }
                 _outputDevice = null;
             }
         }
@@ -406,7 +408,8 @@ public static class AudioEngine
             {
                 _ = Task.Run(() =>
                 {
-                    try { detached.Dispose(); } catch { }
+                    try { detached.Dispose(); }
+                    catch (Exception ex) { Log($"Detached stream dispose failed: {ex.Message}", isRun: IsLogEnabled); }
                     // Now that the previous file handle is closed, safely stamp its Comment tag if still needed
                     if (previousTrack is not null && Settings.AutoStampGuid.Value)
                         TrackIdentityService.EnsureTrackGuid(previousTrack, writeCommentTag: true);
@@ -439,7 +442,8 @@ public static class AudioEngine
             {
                 _ = Task.Run(() =>
                 {
-                    try { previous.Dispose(); } catch { }
+                    try { previous.Dispose(); }
+                    catch (Exception ex) { Log($"Previous stream dispose failed: {ex.Message}", isRun: IsLogEnabled); }
                     if (previousTrack is not null && Settings.AutoStampGuid.Value)
                         TrackIdentityService.EnsureTrackGuid(previousTrack, writeCommentTag: true);
                 });
@@ -1054,7 +1058,8 @@ public static class AudioEngine
 
     static void NotifyStateChanged()
     {
-        try { StateChanged?.Invoke(); } catch { }
+        try { StateChanged?.Invoke(); }
+        catch (Exception ex) { Log($"AudioEngine.StateChanged handler failed: {ex.Message}", isRun: IsLogEnabled); }
     }
 
     /// <summary>
@@ -1120,7 +1125,11 @@ public static class AudioEngine
                     var oldFade = _fadingOut;
                     _fadingOut = null;
                     _crossfadeRemainingFrames = 0;
-                    _ = Task.Run(() => { try { oldFade.Dispose(); } catch { } });
+                    _ = Task.Run(() =>
+                    {
+                        try { oldFade.Dispose(); }
+                        catch (Exception ex) { Log($"Crossfade stream dispose failed: {ex.Message}", isRun: IsLogEnabled); }
+                    });
                 }
 
                 if (playing) _fadeRemainingFrames = AntiPopFadeFrames;
@@ -1255,7 +1264,11 @@ public static class AudioEngine
             }
 
             if (completedFadeStream is not null)
-                _ = Task.Run(() => { try { completedFadeStream.Dispose(); } catch { } });
+                _ = Task.Run(() =>
+                {
+                    try { completedFadeStream.Dispose(); }
+                    catch (Exception ex) { Log($"Completed crossfade stream dispose failed: {ex.Message}", isRun: IsLogEnabled); }
+                });
 
             if (read < floatCount)
                 Array.Clear(_mixBuf, read, floatCount - read);

@@ -29,7 +29,10 @@ internal static class NativeLibraryLoader
             if (OperatingSystem.IsWindows() && Directory.Exists(AppPaths.DecodersDirectory))
                 SetDllDirectoryW(AppPaths.DecodersDirectory);
         }
-        catch { }
+        catch (Exception ex)
+        {
+            Log($"SetDllDirectoryW failed for '{AppPaths.DecodersDirectory}': {ex.Message}", isRun: IsLogEnabled);
+        }
 
         try
         {
@@ -126,7 +129,10 @@ internal static class NativeLibraryLoader
 
                     return full;
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    Log($"PATH entry probe skipped for '{fileName}': {ex.Message}", isRun: IsLogEnabled);
+                }
             }
         }
 

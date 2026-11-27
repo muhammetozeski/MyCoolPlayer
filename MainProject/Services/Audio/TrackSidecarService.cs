@@ -36,6 +36,7 @@ public sealed record TrackSidecarDocument(
 /// </summary>
 public static partial class TrackSidecarService
 {
+    const bool IsLogEnabled = true;
     static bool _codePagesRegistered;
 
     [GeneratedRegex(@"\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]", RegexOptions.Compiled)]
@@ -66,7 +67,10 @@ public static partial class TrackSidecarService
             if (nfos.Length == 1)
                 return LoadFile(nfos[0], "NFO");
         }
-        catch { }
+        catch (Exception ex)
+        {
+            Log($"Sidecar NFO scan failed in '{dir}': {ex.Message}", isRun: IsLogEnabled);
+        }
 
         return null;
     }
@@ -118,7 +122,10 @@ public static partial class TrackSidecarService
                         return Encoding.GetEncoding(437).GetString(bytes);
                     }
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    Log($"CP437 sidecar decode fallback failed: {ex.Message}", isRun: IsLogEnabled);
+                }
             }
         }
 

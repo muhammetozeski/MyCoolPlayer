@@ -6,6 +6,7 @@ namespace MyCoolPlayer.MainProject.Services.Audio;
 /// </summary>
 public static class TrackArtService
 {
+    const bool IsLogEnabled = true;
     const int MaxArtBytes = 4 * 1024 * 1024;
     static readonly string[] SidecarCoverNames = ["cover.jpg", "cover.png", "folder.jpg", "folder.png", "front.jpg", "front.png"];
 
@@ -27,7 +28,10 @@ public static class TrackArtService
                 }
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            Log($"Embedded art read skipped for '{Path.GetFileName(filePath)}': {ex.Message}", isRun: IsLogEnabled);
+        }
 
         try
         {
@@ -47,7 +51,10 @@ public static class TrackArtService
                 }
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            Log($"Sidecar art scan skipped for '{Path.GetFileName(filePath)}': {ex.Message}", isRun: IsLogEnabled);
+        }
 
         return null;
     }

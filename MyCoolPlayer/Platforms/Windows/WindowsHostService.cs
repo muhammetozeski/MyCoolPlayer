@@ -33,6 +33,7 @@ namespace MyCoolPlayer.Platforms.Windows;
 /// </summary>
 internal static class WindowsHostService
 {
+    const bool IsLogEnabled = true;
     #region Win32 Interop
     const int GWL_STYLE = -16;
     const int GWL_EXSTYLE = -20;
@@ -188,7 +189,10 @@ internal static class WindowsHostService
                 _taskbarList = tbl;
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            Log($"ITaskbarList3 init skipped: {ex.Message}", isRun: IsLogEnabled);
+        }
     }
 
     [DllImport("dwmapi.dll")]
@@ -338,7 +342,10 @@ internal static class WindowsHostService
                     if (kv.Value.MauiWindow is not null)
                         Microsoft.Maui.Controls.Application.Current?.CloseWindow(kv.Value.MauiWindow);
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    Log($"Secondary window close skipped for '{kv.Key}': {ex.Message}", isRun: IsLogEnabled);
+                }
             }
             OpenWindows.Clear();
             PanelWebViews.Clear();
@@ -414,19 +421,22 @@ internal static class WindowsHostService
         SetWindowLongPtr(hwnd, GWL_EXSTYLE, new IntPtr(unchecked((long)(exStyle & ~EdgeStyles))));
 
         int ncrp = DWMNCRP_DISABLED;
-        try { DwmSetWindowAttribute(hwnd, DWMWA_NCRENDERING_POLICY, ref ncrp, sizeof(int)); } catch { }
+        try { DwmSetWindowAttribute(hwnd, DWMWA_NCRENDERING_POLICY, ref ncrp, sizeof(int)); }
+        catch (Exception ex) { Log($"DWM non-client policy skipped: {ex.Message}", isRun: IsLogEnabled); }
 
         if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000))
         {
             int corner = DWMWCP_DONOTROUND;
-            try { DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref corner, sizeof(int)); } catch { }
+            try { DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref corner, sizeof(int)); }
+            catch (Exception ex) { Log($"DWM corner preference skipped: {ex.Message}", isRun: IsLogEnabled); }
         }
 
         SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
         string iconFile = Path.Combine(AppContext.BaseDirectory, "icon.ico");
         if (File.Exists(iconFile))
         {
-            try { appWin.SetIcon(iconFile); } catch { }
+            try { appWin.SetIcon(iconFile); }
+            catch (Exception ex) { Log($"AppWindow.SetIcon failed: {ex.Message}", isRun: IsLogEnabled); }
         }
         return (hwnd, appWin, presenter);
     }
@@ -446,7 +456,10 @@ internal static class WindowsHostService
             RegisterHotKey(hwnd, HotkeyPrev, MOD_NOREPEAT, VK_MEDIA_PREV_TRACK);
             RegisterHotKey(hwnd, HotkeyStop, MOD_NOREPEAT, VK_MEDIA_STOP);
         }
-        catch { }
+        catch (Exception ex)
+        {
+            Log($"Global media hotkey setup failed: {ex.Message}", isRun: IsLogEnabled);
+        }
     }
 
     static void ApplyBounds(AppWindow appWin, PanelBoxLayout box, RectInt32 workArea)
@@ -840,7 +853,8 @@ internal static class WindowsHostService
         {
             if (PanelWebViews.TryGetValue(panelId, out var core))
             {
-                try { await core.ExecuteScriptAsync("window.mcpDnd && window.mcpDnd.clearDrag()"); } catch { }
+                try { await core.ExecuteScriptAsync("window.mcpDnd && window.mcpDnd.clearDrag()"); }
+                catch (Exception ex) { Log($"clearDrag script skipped for '{panelId}': {ex.Message}", isRun: IsLogEnabled); }
             }
         });
     }
@@ -1044,8 +1058,10 @@ internal static class WindowsHostService
                 if (!string.Equals(_lastTaskbarTitle, title, StringComparison.Ordinal))
                 {
                     _lastTaskbarTitle = title;
-                    try { SetWindowTextW(_mainWindow.Hwnd, title); } catch { }
-                    try { WindowsTrayService.UpdateTooltip(title); } catch { }
+                    try { SetWindowTextW(_mainWindow.Hwnd, title); }
+                    catch (Exception ex) { Log($"SetWindowTextW failed: {ex.Message}", isRun: IsLogEnabled); }
+                    try { WindowsTrayService.UpdateTooltip(title); }
+                    catch (Exception ex) { Log($"Tray tooltip update failed: {ex.Message}", isRun: IsLogEnabled); }
                 }
                 EnsureTaskbarList();
                 if (_taskbarList is null) return;
@@ -1057,7 +1073,10 @@ internal static class WindowsHostService
                     if (state is 1 or 2)
                         _taskbarList.SetProgressValue(_mainWindow.Hwnd, (ulong)Math.Clamp(ratio * 1000.0, 0, 1000), 1000);
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    Log($"Taskbar progress update failed: {ex.Message}", isRun: IsLogEnabled);
+                }
             });
 
         WindowHostBridge.OpenInExplorer = path =>
@@ -1068,7 +1087,10 @@ internal static class WindowsHostService
                 string arg = File.Exists(path) ? $"/select,\"{path}\"" : $"\"{Path.GetDirectoryName(path) ?? path}\"";
                 Process.Start(new ProcessStartInfo("explorer.exe", arg) { UseShellExecute = true });
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Log($"OpenInExplorer failed for '{path}': {ex.Message}", isRun: IsLogEnabled);
+            }
         };
 
         WindowHostBridge.CopyTextToClipboard = text =>
@@ -1080,7 +1102,10 @@ internal static class WindowsHostService
                     dp.SetText(text ?? string.Empty);
                     global::Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(dp);
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    Log($"Clipboard write failed: {ex.Message}", isRun: IsLogEnabled);
+                }
             });
 
         WindowHostBridge.ReadClipboardTextAsync = () =>

@@ -21,6 +21,7 @@ namespace MyCoolPlayer.MainProject.UI.Pages;
 /// </summary>
 public partial class Home
 {
+    const bool IsLogEnabled = true;
     readonly record struct IndexedTrack(int Index, TrackItem Track);
 
     sealed class ContextMenuState
@@ -222,7 +223,10 @@ public partial class Home
                     await JS.InvokeVoidAsync("mcpVisualizer.init", "mcp-visualizer", SelectedVisualizerMode, BuildJsTheme());
                     _visualizerReady = true;
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    Log($"Visualizer re-init after shade exit failed: {ex.Message}", isRun: IsLogEnabled);
+                }
             }
             else if (ActivePanelId == LayoutService.PanelPlayer)
             {
@@ -252,7 +256,7 @@ public partial class Home
         }
         catch (Exception ex)
         {
-            Log($"Home[{ActivePanelId}] OnAfterRenderAsync failed: {ex}", isRun: true);
+            Log($"Home[{ActivePanelId}] OnAfterRenderAsync failed: {ex}", isRun: IsLogEnabled);
         }
     }
 
@@ -294,9 +298,18 @@ public partial class Home
                 }
             }
         }
-        catch (OperationCanceledException) { }
-        catch (JSDisconnectedException) { }
-        catch { }
+        catch (OperationCanceledException)
+        {
+            // Expected when panel closes or real-time loop is cancelled
+        }
+        catch (JSDisconnectedException)
+        {
+            // Expected when WebView2 disconnects during shutdown
+        }
+        catch (Exception ex)
+        {
+            Log($"Home[{ActivePanelId}] realtime loop stopped: {ex.Message}", isRun: IsLogEnabled);
+        }
     }
 
     object BuildJsTheme() => new
@@ -378,7 +391,7 @@ public partial class Home
         }
         catch (Exception ex)
         {
-            Log($"StartPointerDrag error: {ex.Message}", isRun: true);
+            Log($"StartPointerDrag error: {ex.Message}", isRun: IsLogEnabled);
         }
     }
     #endregion
@@ -518,7 +531,8 @@ public partial class Home
         int idx = top ? 0 : IndexedTracks.Count - 1;
         var target = IndexedTracks[idx].Track;
         PlaylistService.SetSelectedTrack(target);
-        try { await JS.InvokeAsync<bool>("mcpVisualizer.scrollTracksToIndex", idx); } catch { }
+        try { await JS.InvokeAsync<bool>("mcpVisualizer.scrollTracksToIndex", idx); }
+        catch (Exception ex) { Log($"scrollTracksToIndex failed: {ex.Message}", isRun: IsLogEnabled); }
         ShowToast(top ? $"Liste başı: {target.DisplayTitle}" : $"Liste sonu: {target.DisplayTitle}");
     }
 
@@ -599,6 +613,17 @@ public partial class Home
         CopyTrackNamesToClipboard([tr]);
     }
 
+    async Task RunUiBoundaryAsync(string operationName, Func<Task> action)
+    {
+        var result = await RunSafelyAsync(async _ =>
+        {
+            await action();
+        }, operationName: operationName);
+
+        if (!result.Succeeded)
+            ShowToast($"{operationName}: {result.Error?.Message}");
+    }
+
     void ShowToast(string message)
     {
         ToastMessage = message;
@@ -612,7 +637,14 @@ public partial class Home
                 await Task.Delay(2400, cts.Token);
                 await InvokeAsync(() => { ToastMessage = null; StateHasChanged(); });
             }
-            catch { }
+            catch (OperationCanceledException)
+            {
+                // Expected when a newer toast replaces the previous one
+            }
+            catch (Exception ex)
+            {
+                Log($"Toast auto-hide failed: {ex.Message}", isRun: IsLogEnabled);
+            }
         });
     }
 
@@ -659,8 +691,10 @@ public partial class Home
         _toastCts?.Cancel();
         _toastCts?.Dispose();
 
-        try { await JS.InvokeVoidAsync("mcpVisualizer.dispose"); } catch { }
-        try { await JS.InvokeVoidAsync("mcpDnd.dispose"); } catch { }
+        try { await JS.InvokeVoidAsync("mcpVisualizer.dispose"); }
+        catch (Exception ex) { Log($"mcpVisualizer.dispose skipped: {ex.Message}", isRun: IsLogEnabled); }
+        try { await JS.InvokeVoidAsync("mcpDnd.dispose"); }
+        catch (Exception ex) { Log($"mcpDnd.dispose skipped: {ex.Message}", isRun: IsLogEnabled); }
         _dotNetRef?.Dispose();
     }
     #endregion

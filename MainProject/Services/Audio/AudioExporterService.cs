@@ -10,6 +10,7 @@ namespace MyCoolPlayer.MainProject.Services.Audio;
 /// </summary>
 public static class AudioExporterService
 {
+    const bool IsLogEnabled = true;
     public sealed record WavExportResult(string OutputPath, long BytesWritten, double DurationSeconds, string DecoderUsed);
 
     public static Task<WavExportResult> ExportToWavAsync(
@@ -105,6 +106,8 @@ public static class AudioExporterService
         }
 
         long size = File.Exists(outputWavPath) ? new FileInfo(outputWavPath).Length : 0;
-        return new WavExportResult(outputWavPath, size, (double)writtenFrames / sampleRate, decoder);
+        double durationSec = (double)writtenFrames / sampleRate;
+        Log($"Exported WAV '{Path.GetFileName(outputWavPath)}' ({size} B, {durationSec:0.0}s) via {decoder}", isRun: IsLogEnabled);
+        return new WavExportResult(outputWavPath, size, durationSec, decoder);
     }
 }

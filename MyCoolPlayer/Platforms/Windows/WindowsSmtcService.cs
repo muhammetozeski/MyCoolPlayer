@@ -13,6 +13,7 @@ namespace MyCoolPlayer.Platforms.Windows;
 /// </summary>
 internal static class WindowsSmtcService
 {
+    const bool IsLogEnabled = true;
     static MediaPlayer? _hostPlayer;
     static SystemMediaTransportControls? _smtc;
     static string _lastTitle = string.Empty;
@@ -49,7 +50,7 @@ internal static class WindowsSmtcService
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"WindowsSmtcService init skipped: {ex.Message}");
+            Log($"WindowsSmtcService init skipped: {ex.Message}", isRun: IsLogEnabled);
         }
     }
 
@@ -84,7 +85,10 @@ internal static class WindowsSmtcService
             updater.MusicProperties.Artist = cleanArtist;
             updater.Update();
         }
-        catch { }
+        catch (Exception ex)
+        {
+            Log($"SMTC metadata update failed: {ex.Message}", isRun: IsLogEnabled);
+        }
     }
 
     public static async Task UpdateThumbnailAsync(byte[]? imageBytes)
@@ -111,7 +115,10 @@ internal static class WindowsSmtcService
             updater.Thumbnail = RandomAccessStreamReference.CreateFromStream(ras);
             updater.Update();
         }
-        catch { }
+        catch (Exception ex)
+        {
+            Log($"SMTC thumbnail update failed: {ex.Message}", isRun: IsLogEnabled);
+        }
     }
 
     static void OnButtonPressed(SystemMediaTransportControls sender, SystemMediaTransportControlsButtonPressedEventArgs args)
@@ -146,12 +153,16 @@ internal static class WindowsSmtcService
                 _smtc.PlaybackStatus = MediaPlaybackStatus.Closed;
                 _smtc.IsEnabled = false;
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Log($"SMTC dispose failed: {ex.Message}", isRun: IsLogEnabled);
+            }
             _smtc = null;
         }
         if (_hostPlayer is not null)
         {
-            try { _hostPlayer.Dispose(); } catch { }
+            try { _hostPlayer.Dispose(); }
+            catch (Exception ex) { Log($"SMTC host player dispose failed: {ex.Message}", isRun: IsLogEnabled); }
             _hostPlayer = null;
         }
         _lastState = -1;

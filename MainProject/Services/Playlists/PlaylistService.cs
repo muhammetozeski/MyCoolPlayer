@@ -79,21 +79,21 @@ public static class PlaylistService
         ActiveCategoryFilter = category;
         OnlyMissingFilter = false;
         OnlyHighRatedFilter = false;
-        try { ActiveSelectionChanged?.Invoke(); } catch { }
+        NotifySelectionChanged();
     }
 
     public static void SetTrackMissingOnlyFilter(bool on)
     {
         OnlyMissingFilter = on;
         if (on) { ActiveCategoryFilter = null; OnlyHighRatedFilter = false; }
-        try { ActiveSelectionChanged?.Invoke(); } catch { }
+        NotifySelectionChanged();
     }
 
     public static void SetTrackHighRatedOnlyFilter(bool on)
     {
         OnlyHighRatedFilter = on;
         if (on) { ActiveCategoryFilter = null; OnlyMissingFilter = false; }
-        try { ActiveSelectionChanged?.Invoke(); } catch { }
+        NotifySelectionChanged();
     }
 
     public static void SetTrackSearchQuery(string? query)
@@ -101,7 +101,7 @@ public static class PlaylistService
         string normalized = query ?? string.Empty;
         if (string.Equals(TrackSearchQuery, normalized, StringComparison.Ordinal)) return;
         TrackSearchQuery = normalized;
-        try { ActiveSelectionChanged?.Invoke(); } catch { }
+        NotifySelectionChanged();
     }
 
     public static void ClearTrackFilters()
@@ -109,7 +109,7 @@ public static class PlaylistService
         ActiveCategoryFilter = null;
         OnlyMissingFilter = false;
         OnlyHighRatedFilter = false;
-        try { ActiveSelectionChanged?.Invoke(); } catch { }
+        NotifySelectionChanged();
     }
 
     public static void SetActivePlaylist(PlaylistDocument? playlist)
@@ -123,9 +123,9 @@ public static class PlaylistService
         if (!string.Equals(Settings.LastActivePlaylistId.Value, targetId, StringComparison.Ordinal))
         {
             Settings.LastActivePlaylistId.Value = targetId;
-            try { SettingsManager.SaveSettings(); } catch { }
+            ApplicationServices.SaveSettings();
         }
-        try { ActiveSelectionChanged?.Invoke(); } catch { }
+        NotifySelectionChanged();
     }
 
     public static void SetSelectedTrack(TrackItem? track)
@@ -134,7 +134,7 @@ public static class PlaylistService
         if (track is not null) _selectedTracks.Add(track);
         _selectionAnchor = track;
         SelectedTrack = track;
-        try { ActiveSelectionChanged?.Invoke(); } catch { }
+        NotifySelectionChanged();
     }
 
     public static void ToggleTrackSelection(TrackItem track)
@@ -149,7 +149,7 @@ public static class PlaylistService
         {
             SelectedTrack = _selectedTracks.FirstOrDefault();
         }
-        try { ActiveSelectionChanged?.Invoke(); } catch { }
+        NotifySelectionChanged();
     }
 
     public static void SelectTrackRange(IReadOnlyList<TrackItem> orderedVisible, TrackItem toTrack)
@@ -170,7 +170,7 @@ public static class PlaylistService
         int hi = Math.Max(fromIdx, toIdx);
         for (int i = lo; i <= hi; i++) _selectedTracks.Add(orderedVisible[i]);
         SelectedTrack = toTrack;
-        try { ActiveSelectionChanged?.Invoke(); } catch { }
+        NotifySelectionChanged();
     }
 
     public static void SelectAllTracks(IEnumerable<TrackItem> visibleTracks)
@@ -179,7 +179,7 @@ public static class PlaylistService
         foreach (var t in visibleTracks) _selectedTracks.Add(t);
         SelectedTrack = _selectedTracks.FirstOrDefault();
         _selectionAnchor = SelectedTrack;
-        try { ActiveSelectionChanged?.Invoke(); } catch { }
+        NotifySelectionChanged();
     }
 
     public static int InvertTrackSelection(IReadOnlyList<TrackItem> visibleTracks)
@@ -193,7 +193,7 @@ public static class PlaylistService
         foreach (var t in next) _selectedTracks.Add(t);
         SelectedTrack = _selectedTracks.FirstOrDefault();
         _selectionAnchor = SelectedTrack;
-        try { ActiveSelectionChanged?.Invoke(); } catch { }
+        NotifySelectionChanged();
         return _selectedTracks.Count;
     }
 
@@ -203,7 +203,7 @@ public static class PlaylistService
         _selectedTracks.Clear();
         SelectedTrack = null;
         _selectionAnchor = null;
-        try { ActiveSelectionChanged?.Invoke(); } catch { }
+        NotifySelectionChanged();
     }
 
     public static bool IsTrackSelected(TrackItem track) => _selectedTracks.Contains(track);
@@ -229,7 +229,7 @@ public static class PlaylistService
         pl.Tracks = [.. entry.TracksSnapshot];
         SavePlaylist(pl);
         NotifyChanged();
-        try { ActiveSelectionChanged?.Invoke(); } catch { }
+        NotifySelectionChanged();
         return entry.Label;
     }
 
@@ -241,16 +241,9 @@ public static class PlaylistService
         var item = _playlists[fromIndex];
         _playlists.RemoveAt(fromIndex);
         _playlists.Insert(toIndex, item);
-        if (ActivePlaylist is null || !_playlists.Contains(ActivePlaylist))
-        {
-            string savedId = Settings.LastActivePlaylistId.Value;
-            ActivePlaylist = (!string.IsNullOrWhiteSpace(savedId)
-                ? _playlists.FirstOrDefault(p => string.Equals(p.Id, savedId, StringComparison.OrdinalIgnoreCase))
-                : null) ?? _playlists.FirstOrDefault();
-        }
-
+        EnsureActivePlaylistValid();
         NotifyChanged();
-        try { ActiveSelectionChanged?.Invoke(); } catch { }
+        NotifySelectionChanged();
     }
 
     public static bool DeletePlaylist(PlaylistDocument playlist)
@@ -259,7 +252,8 @@ public static class PlaylistService
         if (!_playlists.Remove(playlist)) return false;
         if (!string.IsNullOrWhiteSpace(playlist.FilePath) && File.Exists(playlist.FilePath))
         {
-            try { File.Delete(playlist.FilePath); } catch { }
+            try { File.Delete(playlist.FilePath); }
+            catch (Exception ex) { Log($"Playlist file delete failed for '{Path.GetFileName(playlist.FilePath)}': {ex.Message}", isRun: IsLogEnabled); }
         }
         if (ReferenceEquals(ActivePlaylist, playlist))
             SetActivePlaylist(_playlists.FirstOrDefault());
@@ -302,16 +296,9 @@ public static class PlaylistService
             Log($"Created default playlist '{fav.Name}'", isRun: IsLogEnabled);
         }
 
-        if (ActivePlaylist is null || !_playlists.Contains(ActivePlaylist))
-        {
-            string savedId = Settings.LastActivePlaylistId.Value;
-            ActivePlaylist = (!string.IsNullOrWhiteSpace(savedId)
-                ? _playlists.FirstOrDefault(p => string.Equals(p.Id, savedId, StringComparison.OrdinalIgnoreCase))
-                : null) ?? _playlists.FirstOrDefault();
-        }
-
+        EnsureActivePlaylistValid();
         NotifyChanged();
-        try { ActiveSelectionChanged?.Invoke(); } catch { }
+        NotifySelectionChanged();
     }
 
     /// <summary>Creates a new portable .mcppl playlist in UserData\Playlists.</summary>
@@ -348,16 +335,9 @@ public static class PlaylistService
         if (string.IsNullOrWhiteSpace(newName)) return;
         playlist.Name = newName.Trim();
         SavePlaylist(playlist);
-        if (ActivePlaylist is null || !_playlists.Contains(ActivePlaylist))
-        {
-            string savedId = Settings.LastActivePlaylistId.Value;
-            ActivePlaylist = (!string.IsNullOrWhiteSpace(savedId)
-                ? _playlists.FirstOrDefault(p => string.Equals(p.Id, savedId, StringComparison.OrdinalIgnoreCase))
-                : null) ?? _playlists.FirstOrDefault();
-        }
-
+        EnsureActivePlaylistValid();
         NotifyChanged();
-        try { ActiveSelectionChanged?.Invoke(); } catch { }
+        NotifySelectionChanged();
     }
 
     public static void SetHotkeySlot(PlaylistDocument playlist, int? slot)
@@ -376,16 +356,9 @@ public static class PlaylistService
         }
         playlist.HotkeySlot = slot;
         SavePlaylist(playlist);
-        if (ActivePlaylist is null || !_playlists.Contains(ActivePlaylist))
-        {
-            string savedId = Settings.LastActivePlaylistId.Value;
-            ActivePlaylist = (!string.IsNullOrWhiteSpace(savedId)
-                ? _playlists.FirstOrDefault(p => string.Equals(p.Id, savedId, StringComparison.OrdinalIgnoreCase))
-                : null) ?? _playlists.FirstOrDefault();
-        }
-
+        EnsureActivePlaylistValid();
         NotifyChanged();
-        try { ActiveSelectionChanged?.Invoke(); } catch { }
+        NotifySelectionChanged();
     }
 
     public static PlaylistDocument? GetByHotkeySlot(int slot) =>
@@ -406,7 +379,7 @@ public static class PlaylistService
             if (target.HasValue) assigned++;
         }
         NotifyChanged();
-        try { ActiveSelectionChanged?.Invoke(); } catch { }
+        NotifySelectionChanged();
         return assigned;
     }
 
@@ -504,16 +477,9 @@ public static class PlaylistService
         playlist.Tracks.RemoveAt(index);
         _selectedTracks.Remove(removed);
         SavePlaylist(playlist);
-        if (ActivePlaylist is null || !_playlists.Contains(ActivePlaylist))
-        {
-            string savedId = Settings.LastActivePlaylistId.Value;
-            ActivePlaylist = (!string.IsNullOrWhiteSpace(savedId)
-                ? _playlists.FirstOrDefault(p => string.Equals(p.Id, savedId, StringComparison.OrdinalIgnoreCase))
-                : null) ?? _playlists.FirstOrDefault();
-        }
-
+        EnsureActivePlaylistValid();
         NotifyChanged();
-        try { ActiveSelectionChanged?.Invoke(); } catch { }
+        NotifySelectionChanged();
     }
 
     public static int RemoveTracks(PlaylistDocument playlist, IEnumerable<TrackItem> targets)
@@ -529,7 +495,7 @@ public static class PlaylistService
                 SelectedTrack = _selectedTracks.FirstOrDefault();
             SavePlaylist(playlist);
             NotifyChanged();
-            try { ActiveSelectionChanged?.Invoke(); } catch { }
+            NotifySelectionChanged();
         }
         return removed;
     }
@@ -545,16 +511,9 @@ public static class PlaylistService
         playlist.Tracks.RemoveAt(fromIndex);
         playlist.Tracks.Insert(toIndex, item);
         SavePlaylist(playlist);
-        if (ActivePlaylist is null || !_playlists.Contains(ActivePlaylist))
-        {
-            string savedId = Settings.LastActivePlaylistId.Value;
-            ActivePlaylist = (!string.IsNullOrWhiteSpace(savedId)
-                ? _playlists.FirstOrDefault(p => string.Equals(p.Id, savedId, StringComparison.OrdinalIgnoreCase))
-                : null) ?? _playlists.FirstOrDefault();
-        }
-
+        EnsureActivePlaylistValid();
         NotifyChanged();
-        try { ActiveSelectionChanged?.Invoke(); } catch { }
+        NotifySelectionChanged();
     }
 
     public static bool MoveTracksToEdge(PlaylistDocument playlist, IEnumerable<TrackItem> tracks, bool toTop)
@@ -923,7 +882,10 @@ public static class PlaylistService
                         if (!string.IsNullOrWhiteSpace(g)) knownGuids.Add(g);
                     }
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    Log($"Folder scan skipped: {ex.Message}", isRun: IsLogEnabled);
+                }
             }
             return found;
         }, ct).ConfigureAwait(false);
@@ -1330,7 +1292,8 @@ public static class PlaylistService
                 if (t.DurationSeconds > 0) totalSec += t.DurationSeconds;
                 if (!t.IsMissing)
                 {
-                    try { if (File.Exists(t.FilePath)) totalBytes += new FileInfo(t.FilePath).Length; } catch { }
+                    try { if (File.Exists(t.FilePath)) totalBytes += new FileInfo(t.FilePath).Length; }
+                    catch (Exception ex) { Log($"Library stat size skipped for '{t.FileName}': {ex.Message}", isRun: IsLogEnabled); }
                 }
                 cats[t.Category] = cats.TryGetValue(t.Category, out int c) ? c + 1 : 1;
                 string badge = t.FormatBadge;
@@ -1799,7 +1762,10 @@ public static class PlaylistService
                         updated++;
                     }
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    Log($"Metadata enrichment skipped for track: {ex.Message}", isRun: IsLogEnabled);
+                }
             }
 
             if (updated > 0)
@@ -1826,7 +1792,8 @@ public static class PlaylistService
             if (t.DurationSeconds > 0) totalSec += t.DurationSeconds;
             if (!t.IsMissing)
             {
-                try { if (File.Exists(t.FilePath)) totalBytes += new FileInfo(t.FilePath).Length; } catch { }
+                try { if (File.Exists(t.FilePath)) totalBytes += new FileInfo(t.FilePath).Length; }
+                catch (Exception ex) { Log($"Track size stat skipped for '{t.FileName}': {ex.Message}", isRun: IsLogEnabled); }
             }
             cats[t.Category] = cats.TryGetValue(t.Category, out int c) ? c + 1 : 1;
             string badge = string.IsNullOrWhiteSpace(t.FormatBadge) ? "?" : t.FormatBadge;
@@ -2177,7 +2144,10 @@ public static class PlaylistService
                 count++;
                 tracks += doc.Tracks.Count;
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Log($"External playlist import skipped for '{Path.GetFileName(file)}': {ex.Message}", isRun: IsLogEnabled);
+            }
         }
         return (count, tracks);
     }
@@ -2227,7 +2197,10 @@ public static class PlaylistService
                 if (!string.IsNullOrEmpty(dir) && Path.IsPathRooted(t.FilePath))
                     rel = Path.GetRelativePath(dir, t.FilePath);
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Log($"Relative path calculation skipped for '{t.FileName}': {ex.Message}", isRun: IsLogEnabled);
+            }
 
             var entry = new PlaylistEntry
             {
@@ -2375,7 +2348,10 @@ public static class PlaylistService
                     if (root.TryGetProperty("name", out var nEl) && nEl.GetString() is { Length: > 0 } name) doc.Name = name;
                     if (root.TryGetProperty("hotkey", out var hEl) && hEl.ValueKind == JsonValueKind.Number) doc.HotkeySlot = hEl.GetInt32();
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    Log($"Malformed .mcppl header in '{Path.GetFileName(filePath)}': {ex.Message}", isRun: IsLogEnabled);
+                }
                 continue;
             }
 
@@ -2527,7 +2503,10 @@ public static class PlaylistService
                 string combined = Path.GetFullPath(Path.Combine(baseDir, relativePath));
                 if (File.Exists(combined)) return combined;
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Log($"Relative path resolve skipped ('{relativePath}'): {ex.Message}", isRun: IsLogEnabled);
+            }
         }
 
         if (!Path.IsPathRooted(primaryPath) && !string.IsNullOrEmpty(baseDir))
@@ -2536,7 +2515,10 @@ public static class PlaylistService
             {
                 return Path.GetFullPath(Path.Combine(baseDir, primaryPath));
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Log($"Primary relative path resolve skipped ('{primaryPath}'): {ex.Message}", isRun: IsLogEnabled);
+            }
         }
 
         return primaryPath;
@@ -2552,8 +2534,24 @@ public static class PlaylistService
         return sb.ToString().Trim();
     }
 
+    static void EnsureActivePlaylistValid()
+    {
+        if (ActivePlaylist is not null && _playlists.Contains(ActivePlaylist)) return;
+        string savedId = Settings.LastActivePlaylistId.Value;
+        ActivePlaylist = (!string.IsNullOrWhiteSpace(savedId)
+            ? _playlists.FirstOrDefault(p => string.Equals(p.Id, savedId, StringComparison.OrdinalIgnoreCase))
+            : null) ?? _playlists.FirstOrDefault();
+    }
+
+    static void NotifySelectionChanged()
+    {
+        try { ActiveSelectionChanged?.Invoke(); }
+        catch (Exception ex) { Log($"ActiveSelectionChanged handler failed: {ex.Message}", isRun: IsLogEnabled); }
+    }
+
     static void NotifyChanged()
     {
-        try { PlaylistsChanged?.Invoke(); } catch { }
+        try { PlaylistsChanged?.Invoke(); }
+        catch (Exception ex) { Log($"PlaylistsChanged handler failed: {ex.Message}", isRun: IsLogEnabled); }
     }
 }

@@ -10,6 +10,7 @@ public sealed record TrackLoudnessAnalysis(float RmsDbfs, float PeakDbfs, float 
 /// </summary>
 public static class TrackLoudnessService
 {
+    const bool IsLogEnabled = true;
     const float TargetRmsDbfs = -14.0f;
     const float MaxPeakDbfs = -0.5f;
     const int MaxAnalyzeSeconds = 180;
@@ -77,13 +78,15 @@ public static class TrackLoudnessService
                     finalGain,
                     Math.Round(sec, 1));
             }
-            catch
+            catch (Exception ex)
             {
+                Log($"Loudness analysis failed for '{Path.GetFileName(filePath)}': {ex.Message}", isRun: IsLogEnabled);
                 return null;
             }
             finally
             {
-                try { stream?.Dispose(); } catch { }
+                try { stream?.Dispose(); }
+                catch (Exception ex) { Log($"Loudness stream dispose failed: {ex.Message}", isRun: IsLogEnabled); }
             }
         }, ct);
 }

@@ -32,6 +32,7 @@ public sealed record OpenPanelWindowInfo(
 /// </summary>
 public static class WindowHostBridge
 {
+    const bool IsLogEnabled = true;
     public const uint HitCaption = 2;
     public const uint HitLeft = 10;
     public const uint HitRight = 11;
@@ -107,21 +108,25 @@ public static class WindowHostBridge
     public static void RaiseNativeFilesDropped(string[] paths)
     {
         if (paths.Length == 0) return;
-        try { NativeFilesDropped?.Invoke(paths); } catch { }
+        try { NativeFilesDropped?.Invoke(paths); }
+        catch (Exception ex) { Log($"NativeFilesDropped handler failed: {ex.Message}", isRun: IsLogEnabled); }
     }
 
     public static void RaiseExternalOpenPaths(string[] paths)
     {
-        try { ExternalOpenPathsReceived?.Invoke(paths); } catch { }
+        try { ExternalOpenPathsReceived?.Invoke(paths); }
+        catch (Exception ex) { Log($"ExternalOpenPathsReceived handler failed: {ex.Message}", isRun: IsLogEnabled); }
     }
 
     public static void RaiseDebugKey(string code, string key)
     {
-        try { DebugKeyDispatched?.Invoke(code, key); } catch { }
+        try { DebugKeyDispatched?.Invoke(code, key); }
+        catch (Exception ex) { Log($"DebugKeyDispatched handler failed: {ex.Message}", isRun: IsLogEnabled); }
     }
 
     public static void RaiseOpenWindowsChanged()
     {
-        try { OpenWindowsChanged?.Invoke(); } catch { }
+        try { OpenWindowsChanged?.Invoke(); }
+        catch (Exception ex) { Log($"OpenWindowsChanged handler failed: {ex.Message}", isRun: IsLogEnabled); }
     }
 }

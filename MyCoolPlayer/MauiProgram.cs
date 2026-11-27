@@ -1,4 +1,5 @@
 ﻿using Microsoft.Extensions.Logging;
+using MsLogLevel = Microsoft.Extensions.Logging.LogLevel;
 using Microsoft.Maui.LifecycleEvents;
 using MyCoolPlayer.MainProject.Infrastructure;
 using MyCoolPlayer.MainProject.Services.Audio;
@@ -14,9 +15,16 @@ namespace MyCoolPlayer
 {
     public static class MauiProgram
     {
+        const bool IsLogEnabled = true;
+
         public static MauiApp CreateMauiApp()
         {
-            ApplicationServices.Initialize();
+            var initResult = ApplicationServices.Initialize();
+            if (!initResult.Succeeded)
+            {
+                Log($"ApplicationServices.Initialize başarısız: {initResult.Error?.Message}", isRun: IsLogEnabled);
+                throw new InvalidOperationException(initResult.Error?.Message ?? "Application initialization failed.");
+            }
             if (!SingleInstanceService.TryAcquireOrForward())
             {
                 Environment.Exit(0);
@@ -63,14 +71,16 @@ namespace MyCoolPlayer
         sealed class AppFileLogger(string category) : ILogger
         {
             public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-            public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Warning;
+            public bool IsEnabled(MsLogLevel logLevel) => logLevel >= MsLogLevel.Warning;
 
-            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            public void Log<TState>(MsLogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
             {
                 if (!IsEnabled(logLevel)) return;
                 string msg = formatter(state, exception);
-                Logger.Log($"[MAUI/{logLevel}] {category}: {msg}{(exception is null ? "" : "\n" + exception)}", isRun: true);
+                LogMauiWarning($"[MAUI/{logLevel}] {category}: {msg}{(exception is null ? "" : "\n" + exception)}");
             }
         }
+
+        static void LogMauiWarning(string message) => Log(message, isRun: IsLogEnabled);
     }
 }

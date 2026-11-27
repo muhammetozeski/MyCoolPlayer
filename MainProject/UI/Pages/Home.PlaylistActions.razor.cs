@@ -472,7 +472,10 @@ public partial class Home
                     found.Add(TrackItem.FromFilePath(f));
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            Log($"AddTrackFolder enumeration failed for '{dir}': {ex.Message}", isRun: IsLogEnabled);
+        }
         int added = found.Count > 0 ? PlaylistService.AddTracks(pl, found, preventDuplicates: true) : 0;
         ShowToast(added > 0 ? $"'{Path.GetFileName(dir)}' klasöründen {added} yeni parça eklendi" : $"'{Path.GetFileName(dir)}' klasöründeki tüm parçalar zaten listede");
     }
@@ -1364,7 +1367,8 @@ public partial class Home
         if (idx >= 0)
         {
             PlaylistService.SetSelectedTrack(IndexedTracks[idx].Track);
-            try { await JS.InvokeAsync<bool>("mcpVisualizer.scrollTracksToIndex", idx); } catch { }
+            try { await JS.InvokeAsync<bool>("mcpVisualizer.scrollTracksToIndex", idx); }
+            catch (Exception ex) { Log($"ScrollToPlayingTrack JS failed: {ex.Message}", isRun: IsLogEnabled); }
             ShowToast($"Odaklanıldı: {cur.DisplayTitle}");
         }
         else
@@ -1480,57 +1484,53 @@ public partial class Home
         if (!string.IsNullOrWhiteSpace(folder)) IngestDroppedOrPickedPaths([folder]);
     }
 
-    async Task ImportExternalPlaylistAsync()
+    Task ImportExternalPlaylistAsync() => RunUiBoundaryAsync("ImportPlaylist", async () =>
     {
         if (WindowHostBridge.PickPlaylistFileAsync is null) return;
         string? file = await WindowHostBridge.PickPlaylistFileAsync();
         if (string.IsNullOrWhiteSpace(file)) return;
-        try
-        {
-            var imported = PlaylistService.ImportExternalPlaylist(file);
-            PlaylistService.SetActivePlaylist(imported);
-            ShowToast($"'{imported.Name}' açıldı ({imported.Tracks.Count} parça)");
-        }
-        catch (Exception ex) { ShowToast($"Açılamadı: {ex.Message}"); }
-    }
+        var imported = PlaylistService.ImportExternalPlaylist(file);
+        PlaylistService.SetActivePlaylist(imported);
+        ShowToast($"'{imported.Name}' açıldı ({imported.Tracks.Count} parça)");
+    });
 
-    async Task ExportPlaylistM3u8Async(PlaylistDocument? pl)
+    Task ExportPlaylistM3u8Async(PlaylistDocument? pl) => RunUiBoundaryAsync("ExportM3u8", async () =>
     {
         if (pl is null || WindowHostBridge.PickSaveFileAsync is null) return;
         string? target = await WindowHostBridge.PickSaveFileAsync(pl.Name, ".m3u8");
         if (string.IsNullOrWhiteSpace(target)) return;
         PlaylistService.ExportM3u8(pl, target);
         ShowToast($"Dışa aktarıldı: {Path.GetFileName(target)}");
-    }
+    });
 
-    async Task ExportPlaylistMcpplAsync(PlaylistDocument? pl)
+    Task ExportPlaylistMcpplAsync(PlaylistDocument? pl) => RunUiBoundaryAsync("ExportMcppl", async () =>
     {
         if (pl is null || WindowHostBridge.PickSaveFileAsync is null) return;
         string? target = await WindowHostBridge.PickSaveFileAsync(pl.Name, AppConstants.CustomPlaylistExtension);
         if (string.IsNullOrWhiteSpace(target)) return;
         PlaylistService.ExportMcppl(pl, target);
         ShowToast($"Dışa aktarıldı: {Path.GetFileName(target)}");
-    }
+    });
 
-    async Task ExportPlaylistPlsAsync(PlaylistDocument? pl)
+    Task ExportPlaylistPlsAsync(PlaylistDocument? pl) => RunUiBoundaryAsync("ExportPls", async () =>
     {
         if (pl is null || WindowHostBridge.PickSaveFileAsync is null) return;
         string? target = await WindowHostBridge.PickSaveFileAsync(pl.Name, ".pls");
         if (string.IsNullOrWhiteSpace(target)) return;
         PlaylistService.ExportPls(pl, target);
         ShowToast($"Dışa aktarıldı: {Path.GetFileName(target)}");
-    }
+    });
 
-    async Task ImportPlaylistsFromFolderAsync()
+    Task ImportPlaylistsFromFolderAsync() => RunUiBoundaryAsync("ImportPlaylistsFolder", async () =>
     {
         if (WindowHostBridge.PickFolderAsync is null) return;
         string? folder = await WindowHostBridge.PickFolderAsync();
         if (string.IsNullOrWhiteSpace(folder)) return;
         var (imported, tracks) = PlaylistService.ImportPlaylistsFromFolder(folder);
         ShowToast(imported > 0 ? $"{imported} playlist ({tracks} parça) içe aktarıldı" : "Klasörde desteklenen playlist dosyası bulunamadı");
-    }
+    });
 
-    async Task ExportAllPlaylistsM3u8Async()
+    Task ExportAllPlaylistsM3u8Async() => RunUiBoundaryAsync("ExportAllM3u8", async () =>
     {
         if (WindowHostBridge.PickFolderAsync is null) return;
         string? folder = await WindowHostBridge.PickFolderAsync();
@@ -1538,9 +1538,9 @@ public partial class Home
         var (exported, tracks) = PlaylistService.ExportAllPlaylistsAsM3u8(folder);
         ShowToast($"{exported} playlist ({tracks} parça) .m3u8 olarak aktarıldı");
         WindowHostBridge.OpenInExplorer?.Invoke(folder);
-    }
+    });
 
-    async Task ExportAllPlaylistsMcpplAsync()
+    Task ExportAllPlaylistsMcpplAsync() => RunUiBoundaryAsync("ExportAllMcppl", async () =>
     {
         if (WindowHostBridge.PickFolderAsync is null) return;
         string? folder = await WindowHostBridge.PickFolderAsync();
@@ -1548,9 +1548,9 @@ public partial class Home
         var (exported, tracks) = PlaylistService.ExportAllPlaylistsAsMcppl(folder);
         ShowToast($"{exported} playlist ({tracks} parça) .mcppl olarak yedeklendi");
         WindowHostBridge.OpenInExplorer?.Invoke(folder);
-    }
+    });
 
-    async Task ExportPlaylistHtmlAsync(PlaylistDocument pl)
+    Task ExportPlaylistHtmlAsync(PlaylistDocument pl) => RunUiBoundaryAsync("ExportHtml", async () =>
     {
         if (WindowHostBridge.PickSaveFileAsync is null) return;
         string? target = await WindowHostBridge.PickSaveFileAsync(pl.Name, ".html");
@@ -1558,9 +1558,9 @@ public partial class Home
         int n = PlaylistService.ExportAsHtml(pl, target);
         ShowToast($"'{pl.Name}' ({n} parça) HTML raporu olarak aktarıldı");
         WindowHostBridge.OpenInExplorer?.Invoke(target);
-    }
+    });
 
-    async Task ExportPlaylistJsonAsync(PlaylistDocument pl)
+    Task ExportPlaylistJsonAsync(PlaylistDocument pl) => RunUiBoundaryAsync("ExportJson", async () =>
     {
         if (WindowHostBridge.PickSaveFileAsync is null) return;
         string? target = await WindowHostBridge.PickSaveFileAsync(pl.Name, ".json");
@@ -1568,7 +1568,7 @@ public partial class Home
         int n = PlaylistService.ExportAsJson(pl, target);
         ShowToast($"'{pl.Name}' ({n} parça) JSON olarak aktarıldı");
         WindowHostBridge.OpenInExplorer?.Invoke(target);
-    }
+    });
 
     void CopyTrackNamesToClipboard(List<TrackItem> tracks)
     {
@@ -1587,7 +1587,7 @@ public partial class Home
         ShowToast(tracks.Count == 1 ? "Dosya yolu panoya kopyalandı" : $"{tracks.Count} dosya yolu panoya kopyalandı");
     }
 
-    async Task ExportPlaylistCsvAsync(PlaylistDocument pl)
+    Task ExportPlaylistCsvAsync(PlaylistDocument pl) => RunUiBoundaryAsync("ExportCsv", async () =>
     {
         if (WindowHostBridge.PickSaveFileAsync is null) return;
         string? target = await WindowHostBridge.PickSaveFileAsync(pl.Name, ".csv");
@@ -1595,7 +1595,7 @@ public partial class Home
         int count = PlaylistService.ExportAsCsv(pl, target);
         ShowToast($"{count} parça CSV olarak dışa aktarıldı: {Path.GetFileName(target)}");
         WindowHostBridge.OpenInExplorer?.Invoke(target);
-    }
+    });
 
     void OnSubsongWheel(WheelEventArgs e)
     {
@@ -1623,16 +1623,16 @@ public partial class Home
         OpenContextMenu(e, "Alt-Parça (Subsong)", items);
     }
 
-    async Task ExportPlaylistDplAsync(PlaylistDocument? pl)
+    Task ExportPlaylistDplAsync(PlaylistDocument? pl) => RunUiBoundaryAsync("ExportDpl", async () =>
     {
         if (pl is null || WindowHostBridge.PickSaveFileAsync is null) return;
         string? target = await WindowHostBridge.PickSaveFileAsync(pl.Name, ".dpl");
         if (string.IsNullOrWhiteSpace(target)) return;
         PlaylistService.ExportDpl(pl, target);
         ShowToast($"PotPlayer .dpl aktarıldı: {Path.GetFileName(target)}");
-    }
+    });
 
-    async Task ExportMissingReportAsync(PlaylistDocument pl)
+    Task ExportMissingReportAsync(PlaylistDocument pl) => RunUiBoundaryAsync("ExportMissingReport", async () =>
     {
         if (WindowHostBridge.PickSaveFileAsync is null) return;
         string? target = await WindowHostBridge.PickSaveFileAsync($"{pl.Name}_eksikler", ".txt");
@@ -1640,7 +1640,7 @@ public partial class Home
         int count = PlaylistService.ExportMissingReport(pl, target);
         ShowToast(count > 0 ? $"{count} eksik parça raporlandı: {Path.GetFileName(target)}" : "Eksik parça yok");
         if (count > 0) WindowHostBridge.OpenInExplorer?.Invoke(target);
-    }
+    });
 
     static string GetAbLoopButtonLabel()
     {
@@ -1658,7 +1658,10 @@ public partial class Home
             Directory.CreateDirectory(AppPaths.AppCache);
             WindowHostBridge.OpenInExplorer?.Invoke(AppPaths.AppCache);
         }
-        catch { }
+        catch (Exception ex)
+        {
+            Log($"OpenCacheFolder failed: {ex.Message}", isRun: IsLogEnabled);
+        }
     }
 
     static void OpenUserDataFolder()
@@ -1668,7 +1671,10 @@ public partial class Home
             Directory.CreateDirectory(AppPaths.UserData);
             WindowHostBridge.OpenInExplorer?.Invoke(AppPaths.UserData);
         }
-        catch { }
+        catch (Exception ex)
+        {
+            Log($"OpenUserDataFolder failed: {ex.Message}", isRun: IsLogEnabled);
+        }
     }
 
     async Task PlayRandomDiscoveryAsync()
@@ -1898,7 +1904,10 @@ public partial class Home
                         PlaylistService.SetActivePlaylist(pl);
                         importedLists++;
                     }
-                    catch { }
+                    catch (Exception ex)
+                    {
+                        Log($"Dropped playlist import failed for '{Path.GetFileName(p)}': {ex.Message}", isRun: IsLogEnabled);
+                    }
                 }
                 else if (FormatCatalog.IsSupportedAudioFile(p))
                 {
@@ -2088,10 +2097,14 @@ public partial class Home
             {
                 foreach (string f in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
                 {
-                    try { total += new FileInfo(f).Length; } catch { }
+                    try { total += new FileInfo(f).Length; }
+                    catch (Exception ex) { Log($"Cache file size read skipped for '{Path.GetFileName(f)}': {ex.Message}", isRun: IsLogEnabled); }
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Log($"Cache folder scan failed for '{dir}': {ex.Message}", isRun: IsLogEnabled);
+            }
         }
         return total;
     }

@@ -125,7 +125,8 @@ public sealed class RetroExternalStream : IAudioTrackStream
         string sidIni = Path.Combine(settingsDir, "SidPlay.ini");
         if (!File.Exists(sidIni))
         {
-            try { File.WriteAllText(sidIni, "[Options]\r\nMixer=Interpolate\r\n"); } catch { }
+            try { File.WriteAllText(sidIni, "[Options]\r\nMixer=Interpolate\r\n"); }
+            catch (Exception ex) { Log($"SidPlay.ini write failed: {ex.Message}", isRun: IsLogEnabled); }
         }
         RunTool("NostalgicRenderer.exe", "NostalgicRenderer", [src, dst, seconds.ToString(), settingsDir], timeoutMs);
     }
@@ -153,7 +154,8 @@ public sealed class RetroExternalStream : IAudioTrackStream
         Task<string> stderrTask = proc.StandardError.ReadToEndAsync();
         if (!proc.WaitForExit(timeoutMs))
         {
-            try { proc.Kill(entireProcessTree: true); } catch { }
+            try { proc.Kill(entireProcessTree: true); }
+            catch (Exception ex) { Log($"{exeName} timeout kill failed: {ex.Message}", isRun: IsLogEnabled); }
             throw new TimeoutException($"{exeName} timed out while rendering '{Path.GetFileName(args[0])}'.");
         }
 

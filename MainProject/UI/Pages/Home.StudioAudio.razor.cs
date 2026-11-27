@@ -563,7 +563,7 @@ public partial class Home
         NoteEditingTrack = null;
     }
 
-    async Task ExportPlaylistBundleAsync(PlaylistDocument pl)
+    Task ExportPlaylistBundleAsync(PlaylistDocument pl) => RunUiBoundaryAsync("ExportPortableBundle", async () =>
     {
         if (WindowHostBridge.PickFolderAsync is null) return;
         string? folder = await WindowHostBridge.PickFolderAsync();
@@ -572,9 +572,9 @@ public partial class Home
         var (copied, bundleDir) = await PlaylistService.ExportPortableBundleAsync(pl, folder);
         ShowToast($"{copied} dosya paketlendi → {Path.GetFileName(bundleDir)}");
         WindowHostBridge.OpenInExplorer?.Invoke(bundleDir);
-    }
+    });
 
-    async Task ExportTrackToWavAsync(TrackItem? track, TimeSpan? start, TimeSpan? end)
+    Task ExportTrackToWavAsync(TrackItem? track, TimeSpan? start, TimeSpan? end) => RunUiBoundaryAsync("ExportTrackWav", async () =>
     {
         if (track is null || !File.Exists(track.FilePath) || WindowHostBridge.PickSaveFileAsync is null) return;
         string suffix = start is not null && end is not null ? "_clip" : string.Empty;
@@ -583,17 +583,10 @@ public partial class Home
         if (string.IsNullOrWhiteSpace(target)) return;
 
         ShowToast("WAV dönüştürülüyor...");
-        try
-        {
-            var res = await AudioExporterService.ExportToWavAsync(track.FilePath, target, start, end);
-            ShowToast($"WAV kaydedildi ({res.DurationSeconds:F1}s · {FormatFileSize(res.BytesWritten)})");
-            WindowHostBridge.OpenInExplorer?.Invoke(res.OutputPath);
-        }
-        catch (Exception ex)
-        {
-            ShowToast($"WAV hatası: {ex.Message}");
-        }
-    }
+        var res = await AudioExporterService.ExportToWavAsync(track.FilePath, target, start, end);
+        ShowToast($"WAV kaydedildi ({res.DurationSeconds:F1}s · {FormatFileSize(res.BytesWritten)})");
+        WindowHostBridge.OpenInExplorer?.Invoke(res.OutputPath);
+    });
 
     async Task ExportTracksToWavFolderAsync(List<TrackItem> tracks)
     {
@@ -622,7 +615,10 @@ public partial class Home
                 totalBytes += res.BytesWritten;
                 lastOut = res.OutputPath;
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Log($"Toplu WAV dışa aktarım hatası ('{tr.FileName}'): {ex.Message}", isRun: IsLogEnabled);
+            }
         }
 
         ShowToast(ok > 0
@@ -747,7 +743,8 @@ public partial class Home
             PlaylistService.SelectTrackRange(FilteredTracks, FilteredTracks[nextIdx]);
         else
             PlaylistService.SetSelectedTrack(FilteredTracks[nextIdx]);
-        try { await JS.InvokeVoidAsync("mcpVisualizer.scrollTracksToIndex", nextIdx); } catch { }
+        try { await JS.InvokeVoidAsync("mcpVisualizer.scrollTracksToIndex", nextIdx); }
+        catch (Exception ex) { Log($"scrollTracksToIndex failed: {ex.Message}", isRun: IsLogEnabled); }
     }
 
     async Task ScanNewFilesInPlaylistFoldersAsync(PlaylistDocument pl)

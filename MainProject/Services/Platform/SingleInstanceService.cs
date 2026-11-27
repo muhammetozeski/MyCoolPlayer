@@ -101,9 +101,12 @@ public static class SingleInstanceService
 
     public static void Shutdown()
     {
-        try { _serverCts?.Cancel(); } catch { }
-        try { _mutex?.ReleaseMutex(); } catch { }
-        try { _mutex?.Dispose(); } catch { }
+        try { _serverCts?.Cancel(); }
+        catch (Exception ex) { Log($"SingleInstance cancel failed: {ex.Message}", isRun: IsLogEnabled); }
+        try { _mutex?.ReleaseMutex(); }
+        catch (Exception ex) { Log($"SingleInstance mutex release failed: {ex.Message}", isRun: IsLogEnabled); }
+        try { _mutex?.Dispose(); }
+        catch (Exception ex) { Log($"SingleInstance mutex dispose failed: {ex.Message}", isRun: IsLogEnabled); }
         _mutex = null;
     }
 }

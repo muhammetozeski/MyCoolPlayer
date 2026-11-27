@@ -9,6 +9,7 @@ namespace MyCoolPlayer.Platforms.Windows;
 /// </summary>
 internal static class WindowsTrayService
 {
+    const bool IsLogEnabled = true;
     public const uint WM_TRAYICON = 0x8042; // WM_APP + 0x42
 
     const uint NIM_ADD = 0x00000000;
@@ -230,12 +231,14 @@ internal static class WindowsTrayService
         if (_installed && _hwnd != IntPtr.Zero)
         {
             var nid = BuildData(0, string.Empty);
-            try { Shell_NotifyIconW(NIM_DELETE, ref nid); } catch { }
+            try { Shell_NotifyIconW(NIM_DELETE, ref nid); }
+            catch (Exception ex) { Log($"Tray icon remove failed: {ex.Message}", isRun: IsLogEnabled); }
             _installed = false;
         }
         if (_ownedIcon != IntPtr.Zero)
         {
-            try { DestroyIcon(_ownedIcon); } catch { }
+            try { DestroyIcon(_ownedIcon); }
+            catch (Exception ex) { Log($"Tray icon destroy failed: {ex.Message}", isRun: IsLogEnabled); }
             _ownedIcon = IntPtr.Zero;
         }
         _activeIcon = IntPtr.Zero;

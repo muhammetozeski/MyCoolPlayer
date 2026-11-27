@@ -72,7 +72,10 @@ public sealed class FfmpegPipeStream : IAudioTrackStream
                 return;
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            Log($"FFmpeg TagLib probe skipped for '{Path.GetFileName(filePath)}': {ex.Message}", isRun: IsLogEnabled);
+        }
 
         if (_disposed) return;
         try
@@ -98,7 +101,10 @@ public sealed class FfmpegPipeStream : IAudioTrackStream
             if (double.TryParse(output, NumberStyles.Float, CultureInfo.InvariantCulture, out double secs) && secs > 0)
                 Interlocked.Exchange(ref _durationTicks, TimeSpan.FromSeconds(secs).Ticks);
         }
-        catch { }
+        catch (Exception ex)
+        {
+            Log($"ffprobe duration probe failed for '{Path.GetFileName(filePath)}': {ex.Message}", isRun: IsLogEnabled);
+        }
     }
 
     void StartPipe(double seekSeconds)
@@ -158,7 +164,11 @@ public sealed class FfmpegPipeStream : IAudioTrackStream
                 if (!string.IsNullOrWhiteSpace(err) && !_disposed)
                     Log($"FFmpeg stderr for '{Path.GetFileName(_filePath)}': {err.Trim()}", isRun: IsLogEnabled);
             }
-            catch { }
+            catch (Exception ex)
+            {
+                if (!_disposed)
+                    Log($"FFmpeg stderr reader stopped for '{Path.GetFileName(_filePath)}': {ex.Message}", isRun: IsLogEnabled);
+            }
         });
 
         var cts = new CancellationTokenSource();
@@ -293,16 +303,19 @@ public sealed class FfmpegPipeStream : IAudioTrackStream
 
     void StopPipe()
     {
-        try { _pumpCts?.Cancel(); } catch { }
+        try { _pumpCts?.Cancel(); }
+        catch (Exception ex) { Log($"FFmpeg pump cancel failed: {ex.Message}", isRun: IsLogEnabled); }
         try
         {
             if (_process is { HasExited: false })
                 _process.Kill(entireProcessTree: true);
         }
-        catch { }
-        try { _process?.Dispose(); } catch { }
+        catch (Exception ex) { Log($"FFmpeg process kill failed: {ex.Message}", isRun: IsLogEnabled); }
+        try { _process?.Dispose(); }
+        catch (Exception ex) { Log($"FFmpeg process dispose failed: {ex.Message}", isRun: IsLogEnabled); }
         _process = null;
-        try { _pumpCts?.Dispose(); } catch { }
+        try { _pumpCts?.Dispose(); }
+        catch (Exception ex) { Log($"FFmpeg pump CTS dispose failed: {ex.Message}", isRun: IsLogEnabled); }
         _pumpCts = null;
     }
 

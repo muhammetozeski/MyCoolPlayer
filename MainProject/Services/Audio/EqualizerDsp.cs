@@ -7,6 +7,7 @@ public sealed record CustomEqPreset(string Name, float[] Gains, float PreampDb, 
 /// <summary>Zero-allocation 10-band stereo biquad peaking equalizer DSP running inline in the master audio pipe.</summary>
 public sealed class EqualizerDsp
 {
+    const bool IsLogEnabled = true;
     public static readonly float[] BandFrequencies = [32f, 64f, 125f, 250f, 500f, 1000f, 2000f, 4000f, 8000f, 16000f];
     public static readonly string[] BandLabels = ["32", "64", "125", "250", "500", "1K", "2K", "4K", "8K", "16K"];
 
@@ -251,7 +252,10 @@ public sealed class EqualizerDsp
                     _customPresets.Add(p);
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            Log($"EQ özel ön ayarları okunamadı: {ex.Message}", isRun: IsLogEnabled);
+        }
     }
 
     void PersistCustomPresets()
@@ -262,7 +266,10 @@ public sealed class EqualizerDsp
             string json = JsonSerializer.Serialize(_customPresets, new JsonSerializerOptions { WriteIndented = true });
             File.WriteAllText(CustomPresetsFilePath, json);
         }
-        catch { }
+        catch (Exception ex)
+        {
+            Log($"EQ özel ön ayarları kaydedilemedi: {ex.Message}", isRun: IsLogEnabled);
+        }
     }
 
     public string SerializeGains() =>

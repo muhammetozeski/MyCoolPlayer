@@ -241,7 +241,11 @@ public partial class Home
             WindowHostBridge.OpenInExplorer?.Invoke(AppPaths.SoundFontsDirectory);
             ShowToast("SoundFonts (.sf2) klasörü açıldı");
         }
-        catch { }
+        catch (Exception ex)
+        {
+            Log($"SoundFonts klasörü açılamadı: {ex.Message}", isRun: IsLogEnabled);
+            ShowToast("SoundFonts klasörü açılamadı");
+        }
     }
 
     void AddSiblingTracksFromFolder(TrackItem track)

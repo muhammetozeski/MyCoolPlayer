@@ -10,6 +10,7 @@ namespace MyCoolPlayer.MainProject.Services.Platform;
 /// </summary>
 public static class WindowsShellIntegrationService
 {
+    const bool IsLogEnabled = true;
     const string ProgId = "MyCoolPlayer.Playlist";
     const string ExtKey = @"Software\Classes\.mcppl";
     const string ProgKey = @"Software\Classes\" + ProgId;
@@ -70,7 +71,7 @@ public static class WindowsShellIntegrationService
         }
         catch (Exception ex)
         {
-            Log($"WindowsShellIntegrationService.Register failed: {ex.Message}", isRun: true);
+            Log($"WindowsShellIntegrationService.Register failed: {ex.Message}", isRun: IsLogEnabled);
             return false;
         }
     }
@@ -82,20 +83,22 @@ public static class WindowsShellIntegrationService
         {
             foreach (string sub in new[] { ExtKey, ProgKey, AudioShellKey, DirShellKey })
             {
-                try { Registry.CurrentUser.DeleteSubKeyTree(sub, throwOnMissingSubKey: false); } catch { }
+                try { Registry.CurrentUser.DeleteSubKeyTree(sub, throwOnMissingSubKey: false); }
+                catch (Exception ex) { Log($"Shell registry delete failed for '{sub}': {ex.Message}", isRun: IsLogEnabled); }
             }
             NotifyShellChanged();
             return true;
         }
         catch (Exception ex)
         {
-            Log($"WindowsShellIntegrationService.Unregister failed: {ex.Message}", isRun: true);
+            Log($"WindowsShellIntegrationService.Unregister failed: {ex.Message}", isRun: IsLogEnabled);
             return false;
         }
     }
 
     static void NotifyShellChanged()
     {
-        try { SHChangeNotify(0x08000000, 0x0000, IntPtr.Zero, IntPtr.Zero); } catch { }
+        try { SHChangeNotify(0x08000000, 0x0000, IntPtr.Zero, IntPtr.Zero); }
+        catch (Exception ex) { Log($"SHChangeNotify failed: {ex.Message}", isRun: IsLogEnabled); }
     }
 }

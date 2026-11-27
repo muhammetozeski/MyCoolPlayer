@@ -404,6 +404,7 @@ public static class LayoutService
 
     static void NotifyChanged()
     {
-        try { LayoutChanged?.Invoke(); } catch { }
+        try { LayoutChanged?.Invoke(); }
+        catch (Exception ex) { Log($"LayoutChanged handler failed: {ex.Message}", isRun: IsLogEnabled); }
     }
 }
