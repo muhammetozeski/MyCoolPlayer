@@ -10,14 +10,17 @@ public static class CulturePanelClasses
 
     public const string Header = "CulturePanelHeader";
     public const string HeaderTop = "CulturePanelHeaderTop";
+    public const string PassportRow = "CulturePanelPassportRow";
+    public const string EraBadge = "CulturePanelEraBadge";
     public const string HeaderIdentity = "CulturePanelHeaderIdentity";
+    public const string TrackLine = "CulturePanelTrackLine";
     public const string TrackTitle = "CulturePanelTrackTitle";
+    public const string TrackMetaSeparator = "CulturePanelTrackMetaSeparator";
     public const string TrackArtist = "CulturePanelTrackArtist";
+    public const string PassportSubtitle = "CulturePanelPassportSubtitle";
     public const string ActionButton = "CulturePanelActionButton";
     public const string MetaRow = "CulturePanelMetaRow";
     public const string MetaBadge = "CulturePanelMetaBadge";
-    public const string MetaLabel = "CulturePanelMetaLabel";
-    public const string MetaValue = "CulturePanelMetaValue";
 
     public const string TabBar = "CulturePanelTabBar";
     public const string TabButton = "CulturePanelTabButton";
@@ -28,6 +31,7 @@ public static class CulturePanelClasses
     public const string Stack = "CulturePanelStack";
     public const string Card = "CulturePanelCard";
     public const string CardAccent = "CulturePanelCardAccent";
+    public const string CardSpotlight = "CulturePanelCardSpotlight";
     public const string CardWarning = "CulturePanelCardWarning";
     public const string CardHeader = "CulturePanelCardHeader";
     public const string CardTitle = "CulturePanelCardTitle";
@@ -44,8 +48,14 @@ public static class CulturePanelClasses
     public const string MiracleBarTrack = "CulturePanelMiracleBarTrack";
     public const string MiracleBarEncoded = "CulturePanelMiracleBarEncoded";
     public const string MiracleBarDecoded = "CulturePanelMiracleBarDecoded";
-    public const string MiracleHeadline = "CulturePanelMiracleHeadline";
+    public const string MiracleScaleNote = "CulturePanelMiracleScaleNote";
 
+    public const string SpotlightMeta = "CulturePanelSpotlightMeta";
+    public const string SpotlightActionButton = "CulturePanelSpotlightActionButton";
+    public const string SpotlightPre = "CulturePanelSpotlightPre";
+    public const string SpotlightPreArt = "CulturePanelSpotlightPreArt";
+
+    public const string LoopNotice = "CulturePanelLoopNotice";
     public const string LoopModesRow = "CulturePanelLoopModesRow";
     public const string ModeButton = "CulturePanelModeButton";
     public const string ModeButtonActive = "CulturePanelModeButtonActive";
