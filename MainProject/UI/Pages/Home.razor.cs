@@ -658,6 +658,8 @@ public partial class Home
             ContextMenuItem.Cmd("Ada Göre (A–Z)", () => { PlaylistService.SortPlaylists("name-asc"); ShowToast("Playlistler A–Z sıralandı"); }),
             ContextMenuItem.Cmd("Parça Sayısına Göre", () => { PlaylistService.SortPlaylists("count-desc"); ShowToast("Playlistler parça sayısına göre sıralandı"); }),
             ContextMenuItem.Cmd("Toplam Süreye Göre", () => { PlaylistService.SortPlaylists("duration-desc"); ShowToast("Playlistler toplam süreye göre sıralandı"); }),
+            ContextMenuItem.Cmd("En Çok Dinlenenler Üstte", () => { PlaylistService.SortPlaylists("plays-desc"); ShowToast("En çok dinlenen playlistler üste alındı"); }),
+            ContextMenuItem.Cmd("En Çok Puanlılar Üstte", () => { PlaylistService.SortPlaylists("rated-desc"); ShowToast("En çok puanlı playlistler üste alındı"); }),
             ContextMenuItem.Cmd("Eksik Parçası Olanlar Üstte", () => { PlaylistService.SortPlaylists("missing-desc"); ShowToast("Eksik parçalı playlistler üste alındı"); }),
             ContextMenuItem.Sep(),
             ContextMenuItem.CmdAsync("Tüm Playlistleri GUID ile Onar", RepairAllPlaylistsAsync),
@@ -1114,6 +1116,8 @@ public partial class Home
         items.Add(ContextMenuItem.Cmd("Playlist Adına Göre (A–Z)", () => { PlaylistService.SortPlaylists("name-asc"); ShowToast("Playlistler A–Z sıralandı"); }));
         items.Add(ContextMenuItem.Cmd("Parça Sayısına Göre", () => { PlaylistService.SortPlaylists("count-desc"); ShowToast("Playlistler parça sayısına göre sıralandı"); }));
         items.Add(ContextMenuItem.Cmd("Toplam Süreye Göre", () => { PlaylistService.SortPlaylists("duration-desc"); ShowToast("Playlistler toplam süreye göre sıralandı"); }));
+        items.Add(ContextMenuItem.Cmd("En Çok Dinlenenler Üstte", () => { PlaylistService.SortPlaylists("plays-desc"); ShowToast("En çok dinlenen playlistler üste alındı"); }));
+        items.Add(ContextMenuItem.Cmd("En Çok Puanlılar Üstte", () => { PlaylistService.SortPlaylists("rated-desc"); ShowToast("En çok puanlı playlistler üste alındı"); }));
         items.Add(ContextMenuItem.Cmd("Eksik Parçası Olanlar Üstte", () => { PlaylistService.SortPlaylists("missing-desc"); ShowToast("Eksik parçalı playlistler üste alındı"); }));
         items.Add(ContextMenuItem.Sep());
         items.Add(ContextMenuItem.CmdAsync(Strings.FindUncategorizedLabel, FindUncategorizedInFolderAsync));
@@ -1742,6 +1746,9 @@ public partial class Home
             new("KOMUT", "Playlistleri Kısayol [1–9] Sırasına Diz", "1–9 kısayol atanmış listeleri en üste al", () => { PlaylistService.SortPlaylists("hotkey"); ShowToast("Playlistler kısayol sırasına dizildi"); return Task.CompletedTask; }),
             new("KOMUT", "Kısayolları [1–9] Sırayla Otomatik Ata", "İlk 9 playliste mevcut sırasıyla [1]–[9] kısayol tuşlarını ata", () => { int n = PlaylistService.AutoAssignHotkeySlots(); ShowToast($"İlk {n} playliste [1–{n}] kısayolları atandı"); return Task.CompletedTask; }),
             new("KOMUT", "Playlistleri A–Z Sırala", "Tüm playlistleri alfabetik sırala", () => { PlaylistService.SortPlaylists("name-asc"); ShowToast("Playlistler A–Z sıralandı"); return Task.CompletedTask; }),
+            new("KOMUT", "Playlistleri En Çok Dinlenene Göre Sırala", "Toplam çalma sayısına göre en aktif listeleri üste al", () => { PlaylistService.SortPlaylists("plays-desc"); ShowToast("En çok dinlenen playlistler üste alındı"); return Task.CompletedTask; }),
+            new("KOMUT", "Playlistleri Puan Sayısına Göre Sırala", "En çok yıldızlanmış playlistleri üste al", () => { PlaylistService.SortPlaylists("rated-desc"); ShowToast("En çok puanlı playlistler üste alındı"); return Task.CompletedTask; }),
+            new("KOMUT", "Parça Sonuna 10 sn Kala Atla (Outro)", "Çalan parçanın bitimine 10 saniye kala zıpla", () => { SeekToOutro(10); return Task.CompletedTask; }),
             new("KOMUT", Strings.BatchStampGuidLabel, "Tüm playlistlerde ⧇ ADS + Comment damgala", BatchStampAllPlaylistsAsync),
             new("KOMUT", "Aktif Playlist Süre & Sanatçı Tara", "Eksik süre ve sanatçı etiketlerini doldur", EnrichActivePlaylistMetadataAsync),
             new("KOMUT", "Listedeki Klasörlerden Yeni Müzikleri Tara", "Aktif playlist klasörlerindeki yeni dosyaları listeye ekle", () => ActivePlaylist is { } ap ? ScanNewFilesInPlaylistFoldersAsync(ap) : Task.CompletedTask),
@@ -2156,6 +2163,8 @@ public partial class Home
         "stop-after" => RunAction(ToggleStopAfterCurrentTrack),
         "focus-mode" => RunAction(ToggleFocusMode),
         "sleep-cycle" => RunAction(() => CycleSleepTimer()),
+        "waveform-toggle" => RunAction(ToggleSeekWaveform),
+        "auto-rms" => RunAction(ToggleAutoNormalizeLoudness),
         "reverse-pl" => RunAction(() => { if (ActivePlaylist is { } ap) { PlaylistService.SortTracks(ap, "reverse"); ShowToast($"'{ap.Name}' sırası tersine çevrildi (Ctrl+Z)"); } }),
         _ => Task.CompletedTask
     };
@@ -2812,9 +2821,20 @@ public partial class Home
                 string txt = $"{cur.DisplayTitle} · -{TrackItem.FormatTime(rem)} kaldı";
                 WindowHostBridge.CopyTextToClipboard?.Invoke(txt);
                 ShowToast("Kalan süre panoya kopyalandı");
-            }, disabled: cur is null || dur <= TimeSpan.Zero)
+            }, disabled: cur is null || dur <= TimeSpan.Zero),
+            ContextMenuItem.Sep(),
+            ContextMenuItem.Cmd("Son 10 Saniyeye Atla (Outro Kontrolü)", () => SeekToOutro(10), disabled: !AudioEngine.CanSeek || dur.TotalSeconds <= 11),
+            ContextMenuItem.Cmd("Bu Parçadan Sonra Durdur", ToggleStopAfterCurrentTrack, "Alt+S", isChecked: AudioEngine.StopAfterCurrentTrack)
         ];
         OpenContextMenu(e, "Süre Göstergesi", items);
+    }
+
+    void SeekToOutro(double secondsFromEnd = 10)
+    {
+        if (!AudioEngine.CanSeek || AudioEngine.Duration.TotalSeconds <= 2) return;
+        double target = Math.Max(0, AudioEngine.Duration.TotalSeconds - secondsFromEnd);
+        AudioEngine.Seek(TimeSpan.FromSeconds(target));
+        ShowToast($"Son {secondsFromEnd:0} saniyeye atlandı ({TrackItem.FormatTime(TimeSpan.FromSeconds(target))})");
     }
 
     void ToggleAlwaysOnTop()

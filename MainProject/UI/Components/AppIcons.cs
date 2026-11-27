@@ -101,6 +101,8 @@ public static class AppIcons
         "stop-after" => Stop(12),
         "focus-mode" => Shade(13),
         "sleep-cycle" => Bolt(13),
+        "waveform-toggle" => Equalizer(13),
+        "auto-rms" => VolumeHigh(13),
         "queue-mgr" => ListMusic(13),
         "named-bookmark" => Bookmark(13),
         "analyze-loudness" => Equalizer(13),

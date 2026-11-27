@@ -107,7 +107,9 @@ public static class LayoutService
         ["theme-cycle"] = new("theme-cycle", "Tema Değiştir", "Cycle Theme", ShowText: true),
         ["stop-after"] = new("stop-after", "Parça Sonu Dur", "Stop After Track", ShowText: true),
         ["focus-mode"] = new("focus-mode", "Odak Modu", "Focus Mode", ShowText: true),
-        ["sleep-cycle"] = new("sleep-cycle", "Uyku Döngüsü", "Sleep Cycle", ShowText: true)
+        ["sleep-cycle"] = new("sleep-cycle", "Uyku Döngüsü", "Sleep Cycle", ShowText: true),
+        ["waveform-toggle"] = new("waveform-toggle", "Dalga Formu", "Waveform Seek", ShowText: true),
+        ["auto-rms"] = new("auto-rms", "Oto RMS", "Auto RMS", ShowText: true)
     };
 
     static WorkspaceLayoutConfig _config = BuildDefaultConfig(120, 80, 1600, 900);

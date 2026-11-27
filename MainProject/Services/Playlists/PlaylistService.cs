@@ -419,6 +419,8 @@ public static class PlaylistService
             "name-asc" => [.. _playlists.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)],
             "count-desc" => [.. _playlists.OrderByDescending(p => p.Tracks.Count).ThenBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)],
             "duration-desc" => [.. _playlists.OrderByDescending(p => p.Tracks.Sum(t => t.DurationSeconds > 0 ? t.DurationSeconds : 0)).ThenBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)],
+            "plays-desc" => [.. _playlists.OrderByDescending(p => p.Tracks.Sum(t => t.PlayCount)).ThenBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)],
+            "rated-desc" => [.. _playlists.OrderByDescending(p => p.Tracks.Count(t => t.Rating > 0)).ThenByDescending(p => p.Tracks.Sum(t => t.Rating)).ThenBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)],
             "missing-desc" => [.. _playlists.OrderByDescending(p => p.MissingCount).ThenByDescending(p => p.Tracks.Count).ThenBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)],
             _ => [.. _playlists.OrderBy(p => p.HotkeySlot ?? 99).ThenBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)]
         };
