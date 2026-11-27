@@ -1603,6 +1603,14 @@ public partial class Home
         ShowToast(minutes is > 0 ? $"Uyku zamanlayıcısı: {minutes} dk (son 15 sn fade-out)" : "Uyku zamanlayıcısı iptal edildi");
     }
 
+    void ExtendSleepTimer(int addMinutes)
+    {
+        if (AudioEngine.SleepTimerRemaining is not { } rem) return;
+        int nextMin = Math.Clamp((int)Math.Ceiling(rem.TotalMinutes) + addMinutes, 1, 240);
+        AudioEngine.SetSleepTimerMinutes(nextMin);
+        ShowToast($"Uyku zamanlayıcısı +{addMinutes} dk uzatıldı ({nextMin} dk)");
+    }
+
     void CopyCurrentTrackTitle()
     {
         if (AudioEngine.CurrentTrack is not { } cur) return;
@@ -2383,6 +2391,11 @@ public partial class Home
 
     void OnTrackRowClick(MouseEventArgs e, TrackItem track)
     {
+        if (e.AltKey)
+        {
+            OpenTrackInspector(track);
+            return;
+        }
         if (e.CtrlKey)
             PlaylistService.ToggleTrackSelection(track);
         else if (e.ShiftKey)

@@ -536,7 +536,9 @@
                 </div>
                 <button type="button" class="mcp-vmode" title="Not / #etiket düzenle (E)"
                         @onclick="@(() => StartEditTrackNote(tr))">Not</button>
-                <span class="mcp-fmt-tag cat-@((int)tr.Category)">@tr.FormatBadge</span>
+                <button type="button" class="mcp-fmt-tag cat-@((int)tr.Category) clickable"
+                        title="Tıkla: @FormatCatalog.GetCategoryDisplayName(tr.Category) süz · Shift+Tık: Sadece @tr.FormatBadge süz"
+                        @onclick="@(e => { OnFormatBadgeClick(e, tr); CloseTrackInspector(); })">@tr.FormatBadge</button>
             </div>
         </div>
         <div class="mcp-insp-grid">
@@ -1016,8 +1018,12 @@
                         }
                         @if (AudioEngine.SleepTimerRemaining is { } rem)
                         {
-                            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-status-pill warn" title="Uyku zamanlayıcısını iptal et"
-                                        OnClick="@(() => SetSleepTimer(null))">@($"{(int)rem.TotalMinutes:D2}:{rem.Seconds:D2}")</CoreButton>
+                            <button type="button" class="mcp-status-pill warn"
+                                    title="Sol Tık: Uyku zamanlayıcısını iptal et · Sağ Tık: +10 dk uzat"
+                                    @onclick="@(() => SetSleepTimer(null))"
+                                    @oncontextmenu:preventDefault="true"
+                                    @oncontextmenu:stopPropagation="true"
+                                    @oncontextmenu="@(() => ExtendSleepTimer(10))">@($"{(int)rem.TotalMinutes:D2}:{rem.Seconds:D2}")</button>
                         }
                         else if (AudioEngine.StopAfterCurrentTrack)
                         {
