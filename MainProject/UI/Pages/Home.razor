@@ -655,7 +655,11 @@
                 </div>
             </div>
             <div class="mcp-insp-row"><span>GUID (⧇)</span><code class="mcp-insp-path copyable" title="Tıkla: ⧇GUID⧇ kimliğini panoya kopyala" @onclick="@(() => { if (!string.IsNullOrEmpty(tr.TrackGuid)) { string full = TrackIdentityService.FormatDelimitedGuid(tr.TrackGuid); WindowHostBridge.CopyTextToClipboard?.Invoke(full); ShowToast($"GUID kopyalandı: {full}"); } })">@(!string.IsNullOrEmpty(tr.TrackGuid) ? TrackIdentityService.FormatDelimitedGuid(tr.TrackGuid) : "Henüz damgalanmadı")</code></div>
-            <div class="mcp-insp-row">
+            <div class="mcp-insp-row"
+                 @onwheel="@(e => OnInspectorGainWheel(e, tr))"
+                 @onwheel:preventDefault="true"
+                 @ondblclick="@(() => SetTrackGainDb(tr, 0f))"
+                 title="Fare tekerleği: ±0.5 dB ince ayar · Çift Tık: 0 dB sıfırla">
                 <span>Parça Ses Telafisi (@($"{tr.GainDb:+0.#;-0.#;0} dB"))</span>
                 <div class="mcp-insp-badges">
                     @foreach (float gDb in new[] { -6f, -3f, 0f, 3f, 6f })

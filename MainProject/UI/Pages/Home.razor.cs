@@ -1291,6 +1291,9 @@ public partial class Home
         items.Add(ContextMenuItem.Cmd("Kısadan Uzuna Sırala", () => { AudioEngine.SortUpNext("duration-asc"); ShowToast("Kuyruk süreye göre sıralandı"); }, disabled: AudioEngine.UpNextQueue.Count < 2));
         items.Add(ContextMenuItem.Cmd("Yinelenenleri Temizle", () => { int rem = AudioEngine.DeduplicateUpNext(); ShowToast(rem > 0 ? $"{rem} yinelenen kuyruktan çıkarıldı" : "Kuyrukta yinelenen yok"); }, disabled: AudioEngine.UpNextQueue.Count < 2));
         items.Add(ContextMenuItem.Cmd("Kuyruktan Yeni Playlist Oluştur", CreatePlaylistFromUpNextQueue, disabled: AudioEngine.UpNextQueue.Count == 0));
+        if (ActivePlaylist is { } activePl)
+            items.Add(ContextMenuItem.Cmd($"Kuyruğu '{activePl.Name}' İçine Ekle", AddUpNextToActivePlaylist, disabled: AudioEngine.UpNextQueue.Count == 0));
+        items.Add(ContextMenuItem.Cmd("Kuyruk Yollarını Kopyala", () => CopyTrackPathsToClipboard(AudioEngine.UpNextQueue.ToList()), disabled: AudioEngine.UpNextQueue.Count == 0));
         items.Add(ContextMenuItem.Cmd("Sıradakine Geç", () => _ = AudioEngine.NextAsync(), disabled: AudioEngine.UpNextQueue.Count == 0));
         items.Add(ContextMenuItem.Cmd("Kuyruğu Temizle", () => { AudioEngine.ClearUpNext(); ShowToast("Sıradaki kuyruğu temizlendi"); }, danger: true, disabled: AudioEngine.UpNextQueue.Count == 0));
         OpenContextMenu(e, "Sıradaki Çal Kuyruğu", items);
@@ -3176,6 +3179,24 @@ public partial class Home
         ShowToast(MathF.Abs(db) < 0.05f ? "Parça ses telafisi: 0 dB" : $"Parça ses telafisi: {db:+0.#;-0.#;0} dB");
     }
 
+    void OnInspectorGainWheel(WheelEventArgs e, TrackItem track)
+    {
+        float step = e.DeltaY < 0 ? 0.5f : -0.5f;
+        float next = MathF.Round(Math.Clamp(track.GainDb + step, -12f, 12f) * 2f) / 2f;
+        SetTrackGainDb(track, next);
+    }
+
+    void AddUpNextToActivePlaylist()
+    {
+        if (ActivePlaylist is not { } pl || AudioEngine.UpNextQueue.Count == 0) return;
+        int added = 0;
+        foreach (var t in AudioEngine.UpNextQueue)
+        {
+            if (PlaylistService.AddTrack(pl, t)) added++;
+        }
+        ShowToast(added > 0 ? $"{added} kuyruk parçası '{pl.Name}' içine eklendi" : $"Kuyruktaki tüm parçalar zaten '{pl.Name}' içinde");
+    }
+
     async Task AnalyzeInspectedTrackLoudnessAsync(TrackItem track)
     {
         if (IsAnalyzingLoudness || !File.Exists(track.FilePath)) return;
@@ -4903,6 +4924,20 @@ public partial class Home
                 {
                     if (PlaylistService.SelectedTracks.Count > 1) StartBatchEditTrackNotes(PlaylistService.SelectedTracks.ToList());
                     else if ((SelectedTrack ?? AudioEngine.CurrentTrack) is { } tNote) StartEditTrackNote(tNote);
+                }
+                else if (ctrl && (code == "BracketLeft" || code == "BracketRight"))
+                {
+                    double delta = code == "BracketLeft" ? -0.5 : +0.5;
+                    if (shift)
+                    {
+                        AudioEngine.NudgeLoopB(delta);
+                        if (AudioEngine.LoopB is { } nb) ShowToast($"B Sınırı: {TrackItem.FormatTime(nb)}");
+                    }
+                    else
+                    {
+                        AudioEngine.NudgeLoopA(delta);
+                        if (AudioEngine.LoopA is { } na) ShowToast($"A Sınırı: {TrackItem.FormatTime(na)}");
+                    }
                 }
                 else if (key == "[") { AudioEngine.SetLoopAHere(); ShowToast($"Döngü A: {TrackItem.FormatTime(AudioEngine.Position)}"); }
                 else if (key == "]") { AudioEngine.SetLoopBHere(); ShowToast($"Döngü B: {TrackItem.FormatTime(AudioEngine.Position)}"); }
