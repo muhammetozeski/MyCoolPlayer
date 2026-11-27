@@ -617,6 +617,7 @@ public partial class Home
             ContextMenuItem.Cmd("Sırayı Tersine Çevir", () => { if (pl is not null) { PlaylistService.SortTracks(pl, "reverse"); ShowToast("Liste sırası tersine çevrildi (Ctrl+Z)"); } }, disabled: pl is null),
             ContextMenuItem.Sep(),
             ContextMenuItem.Cmd("Tümünü Seç", () => { PlaylistService.SelectAllTracks(FilteredTracks); ShowToast($"{FilteredTracks.Count} parça seçildi"); }, "Ctrl+A", disabled: FilteredTracks.Count == 0),
+            ContextMenuItem.Cmd($"Görünen {FilteredTracks.Count} Parçayı Kuyruğa Ekle", () => { AudioEngine.EnqueueUpNextRange(FilteredTracks); ShowToast($"{FilteredTracks.Count} parça kuyruğa eklendi"); }, disabled: FilteredTracks.Count == 0),
             ContextMenuItem.Cmd($"Süzülen {FilteredTracks.Count} Parçadan Yeni Playlist", CreatePlaylistFromFilteredTracks, disabled: FilteredTracks.Count == 0 || (!HasActiveTrackFilter && string.IsNullOrWhiteSpace(SearchQuery))),
             ContextMenuItem.Cmd(PlaylistService.CanUndo ? $"Geri Al ({PlaylistService.LastUndoLabel})" : "Geri Al", UndoLastPlaylistAction, "Ctrl+Z", disabled: !PlaylistService.CanUndo),
             ContextMenuItem.CmdAsync("Tüm Süre & Sanatçıları Tara", EnrichActivePlaylistMetadataAsync, disabled: pl is null),
@@ -981,6 +982,11 @@ public partial class Home
             {
                 items.Add(ContextMenuItem.Cmd("B Sınırı -0.5 sn", () => { AudioEngine.NudgeLoopB(-0.5); ShowToast($"B: {TrackItem.FormatTime(AudioEngine.LoopB!.Value)}"); }));
                 items.Add(ContextMenuItem.Cmd("B Sınırı +0.5 sn", () => { AudioEngine.NudgeLoopB(+0.5); ShowToast($"B: {TrackItem.FormatTime(AudioEngine.LoopB!.Value)}"); }));
+                if (AudioEngine.LoopA is not null)
+                {
+                    items.Add(ContextMenuItem.Cmd("A-B Aralığını Yarıya İndir (÷2)", () => { AudioEngine.ScaleAbLoop(0.5); ShowToast($"A-B: {TrackItem.FormatTime(AudioEngine.LoopA!.Value)} – {TrackItem.FormatTime(AudioEngine.LoopB!.Value)}"); }));
+                    items.Add(ContextMenuItem.Cmd("A-B Aralığını İki Katına Çıkar (×2)", () => { AudioEngine.ScaleAbLoop(2.0); ShowToast($"A-B: {TrackItem.FormatTime(AudioEngine.LoopA!.Value)} – {TrackItem.FormatTime(AudioEngine.LoopB!.Value)}"); }));
+                }
             }
             items.Add(ContextMenuItem.Cmd("A-B Döngüsünü Temizle", () => { AudioEngine.ClearAbLoop(); ShowToast("A-B döngüsü temizlendi"); }, "\\", danger: true));
         }
@@ -1743,6 +1749,33 @@ public partial class Home
         AudioEngine.Volume = MathF.Abs(AudioEngine.Volume - 1.0f) < 0.02f ? 0.85f : 1.0f;
         ApplicationServices.SaveSettings();
         ShowToast($"Ses: {(int)Math.Round(AudioEngine.Volume * 100)}%");
+    }
+
+    void OpenVolumeContextMenu(MouseEventArgs e)
+    {
+        void SetVol(float v)
+        {
+            AudioEngine.IsMuted = false;
+            AudioEngine.Volume = v;
+            ApplicationServices.SaveSettings();
+            ShowToast($"Ses: {(int)Math.Round(v * 100)}%");
+        }
+        int curPct = (int)Math.Round(AudioEngine.Volume * 100);
+        List<ContextMenuItem> items =
+        [
+            ContextMenuItem.Section("Hızlı Ses Seviyeleri"),
+            ContextMenuItem.Cmd("%25", () => SetVol(0.25f), isChecked: !AudioEngine.IsMuted && Math.Abs(curPct - 25) <= 1),
+            ContextMenuItem.Cmd("%50", () => SetVol(0.50f), isChecked: !AudioEngine.IsMuted && Math.Abs(curPct - 50) <= 1),
+            ContextMenuItem.Cmd("%75", () => SetVol(0.75f), isChecked: !AudioEngine.IsMuted && Math.Abs(curPct - 75) <= 1),
+            ContextMenuItem.Cmd("%85 (Varsayılan)", () => SetVol(0.85f), isChecked: !AudioEngine.IsMuted && Math.Abs(curPct - 85) <= 1),
+            ContextMenuItem.Cmd("%100 (Doğal)", () => SetVol(1.00f), isChecked: !AudioEngine.IsMuted && Math.Abs(curPct - 100) <= 1),
+            ContextMenuItem.Sep(),
+            ContextMenuItem.Cmd("%125 (Preamp Boost)", () => SetVol(1.25f), isChecked: !AudioEngine.IsMuted && Math.Abs(curPct - 125) <= 1),
+            ContextMenuItem.Cmd("%150 (Maks Boost)", () => SetVol(1.50f), isChecked: !AudioEngine.IsMuted && Math.Abs(curPct - 150) <= 1),
+            ContextMenuItem.Sep(),
+            ContextMenuItem.Cmd(AudioEngine.IsMuted ? "Sesi Aç (Unmute)" : "Sesi Kapat (Mute)", ToggleMute, "M", isChecked: AudioEngine.IsMuted)
+        ];
+        OpenContextMenu(e, "Ses Seviyesi", items);
     }
 
     void OnSeekWheel(WheelEventArgs e)

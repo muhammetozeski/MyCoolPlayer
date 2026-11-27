@@ -776,6 +776,18 @@ public static class AudioEngine
         NotifyStateChanged();
     }
 
+    public static void ScaleAbLoop(double factor)
+    {
+        if (LoopA is not { } a || LoopB is not { } b || Duration <= TimeSpan.Zero || factor <= 0) return;
+        double span = Math.Max(0.25, (b - a).TotalSeconds);
+        double nextSpan = Math.Clamp(span * factor, 0.25, Duration.TotalSeconds);
+        TimeSpan nextB = a + TimeSpan.FromSeconds(nextSpan);
+        if (nextB > Duration) nextB = Duration;
+        if (nextB <= a + TimeSpan.FromMilliseconds(250)) return;
+        LoopB = nextB;
+        NotifyStateChanged();
+    }
+
     public static void SetSleepTimerMinutes(int? minutes)
     {
         _sleepDeadlineUtc = minutes is > 0 ? DateTimeOffset.UtcNow.AddMinutes(minutes.Value) : null;

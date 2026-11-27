@@ -1009,7 +1009,13 @@
 
                 @RenderButtonZone(LayoutService.ZoneTransport, isTransport: true)
 
-                <div class="mcp-tr-right" @onwheel="OnVolumeWheel" @onwheel:preventDefault="true" title="Fare tekerleği ile ses ayarla">
+                <div class="mcp-tr-right"
+                     @onwheel="OnVolumeWheel"
+                     @onwheel:preventDefault="true"
+                     @oncontextmenu:preventDefault="true"
+                     @oncontextmenu:stopPropagation="true"
+                     @oncontextmenu="OpenVolumeContextMenu"
+                     title="Fare tekerleği: ±5% · Shift+Tekerlek: ±1% · Sağ Tık: Hızlı seviyeler">
                     <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"mcp-ico-btn {(AudioEngine.IsMuted ? "muted-on" : "")}")" OnClick="ToggleMute" title="@Strings.Mute">
                         @AppIcons.ForAction("mute", false, AudioEngine.IsMuted, AudioEngine.Volume)
                     </CoreButton>
