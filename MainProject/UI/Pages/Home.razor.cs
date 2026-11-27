@@ -699,7 +699,9 @@ public partial class Home
         List<ContextMenuItem> items =
         [
             ContextMenuItem.CmdAsync("Oynat", () => PlayTrackFromActivePlaylistAsync(track), "Enter"),
-            ContextMenuItem.Cmd("Hemen Sonraki Çal", () => { AudioEngine.PlayNextInQueue(track); ShowToast($"Sonraki: {track.DisplayTitle}"); }),
+            selected is not null
+                ? ContextMenuItem.Cmd($"Seçili {selected.Count} Parçayı Hemen Sonraki Çal", () => { AudioEngine.PlayNextRangeInQueue(selected); ShowToast($"{selected.Count} parça sıranın başına eklendi"); })
+                : ContextMenuItem.Cmd("Hemen Sonraki Çal", () => { AudioEngine.PlayNextInQueue(track); ShowToast($"Sonraki: {track.DisplayTitle}"); }),
             selected is not null
                 ? ContextMenuItem.Cmd($"Seçili {selected.Count} Parçayı Kuyruğa Ekle", () => { AudioEngine.EnqueueUpNextRange(selected); ShowToast($"{selected.Count} parça kuyruğa eklendi"); })
                 : ContextMenuItem.Cmd("Kuyruğa Ekle (Sıranın Sonuna)", () => { AudioEngine.EnqueueUpNext(track); ShowToast($"Kuyruğa eklendi: {track.DisplayTitle}"); }),
@@ -799,8 +801,6 @@ public partial class Home
         items.Add(selected is not null
             ? ContextMenuItem.CmdAsync($"Seçili {selected.Count} Parçayı Klasöre Kopyala...", () => CopyTracksToFolderAsync(selected))
             : ContextMenuItem.CmdAsync("Dosyayı Klasöre Kopyala...", () => CopyTracksToFolderAsync([track]), disabled: !File.Exists(track.FilePath)));
-        if (selected is not null)
-            items.Add(ContextMenuItem.Cmd($"Seçili {selected.Count} Parçadan Yeni Playlist", () => CreatePlaylistFromSelectedTracks(selected)));
         items.Add(selected is not null
             ? ContextMenuItem.CmdAsync($"Seçili {selected.Count} Parçanın Sesini Ölç (-14 dBFS)", () => AnalyzeTracksLoudnessAsync(selected), disabled: IsAnalyzingLoudness)
             : ContextMenuItem.CmdAsync("Parça Sesini Ölç (-14 dBFS)", () => AnalyzeInspectedTrackLoudnessAsync(track), disabled: IsAnalyzingLoudness || !File.Exists(track.FilePath)));
@@ -2418,6 +2418,16 @@ public partial class Home
 
     #region Playlists, Search & Files
     void SelectPlaylist(PlaylistDocument pl) => PlaylistService.SetActivePlaylist(pl);
+
+    void OnPlaylistRowClick(MouseEventArgs e, PlaylistDocument pl)
+    {
+        SelectPlaylist(pl);
+        if (e.AltKey)
+            OpenPlaylistStatsModal(pl);
+    }
+
+    Task OnPlaylistRowDblClickAsync(MouseEventArgs e, PlaylistDocument pl)
+        => e.ShiftKey ? ShuffleAndPlayPlaylistAsync(pl) : PlayPlaylistFromStartAsync(pl);
     void ToggleNewPlaylistBox() { ShowNewPlaylistInput = !ShowNewPlaylistInput; NewPlaylistName = string.Empty; }
 
     void OnNewPlaylistKeyDown(KeyboardEventArgs e)

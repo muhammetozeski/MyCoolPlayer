@@ -644,6 +644,15 @@ public static class AudioEngine
         NotifyStateChanged();
     }
 
+    /// <summary>Places a batch of tracks at the front of the priority Up Next queue, preserving their order.</summary>
+    public static void PlayNextRangeInQueue(IEnumerable<TrackItem> tracks)
+    {
+        var list = tracks.ToList();
+        if (list.Count == 0) return;
+        _upNext.InsertRange(0, list);
+        NotifyStateChanged();
+    }
+
     /// <summary>Appends a track to the end of the priority Up Next queue.</summary>
     public static void EnqueueUpNext(TrackItem track)
     {

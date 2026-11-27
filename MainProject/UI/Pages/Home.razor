@@ -56,13 +56,19 @@
                     @onclick="ToggleRemainingTimeDisplay">@TrackItem.FormatTime(DisplayPosition) / @FormatRightDurationText()</button>
             @if (AudioEngine.UpNextQueue.Count > 0)
             {
-                <button type="button" class="mcp-status-pill queue" title="Sıradaki Çal Kuyruğu (@AudioEngine.UpNextQueue.Count)"
-                        @onclick="@(() => UpNextModalOpen = true)">Q:@AudioEngine.UpNextQueue.Count</button>
+                <button type="button" class="mcp-status-pill queue" title="@BuildUpNextTooltip()"
+                        @onclick="@(() => UpNextModalOpen = true)"
+                        @oncontextmenu:preventDefault="true"
+                        @oncontextmenu:stopPropagation="true"
+                        @oncontextmenu="@(e => OpenUpNextContextMenu(e))">Q:@AudioEngine.UpNextQueue.Count</button>
             }
             @if (AudioEngine.LoopA is { } shLa)
             {
-                <button type="button" class="mcp-ab-chip" title="Sol Tık: A noktasına sar · Sağ Tık: A-B temizle"
+                <button type="button" class="mcp-ab-chip" title="Sol Tık: A noktasına sar · Tekerlek: ±2 sn · Shift+Tekerlek: ×2/÷2 · Sağ Tık: Temizle"
                         @onclick="@(() => AudioEngine.Seek(shLa))"
+                        @onwheel="OnAbChipWheel"
+                        @onwheel:preventDefault="true"
+                        @onwheel:stopPropagation="true"
                         @oncontextmenu:preventDefault="true"
                         @oncontextmenu:stopPropagation="true"
                         @oncontextmenu="@(() => AudioEngine.ClearAbLoop())">A-B</button>
@@ -1213,8 +1219,8 @@
                          data-dnd-id="@pl.Id"
                          data-dnd-index="@plIdx"
                          data-dnd-label="@pl.Name"
-                         @onclick="@(() => SelectPlaylist(pl))"
-                         @ondblclick="@(() => PlayPlaylistFromStartAsync(pl))"
+                         @onclick="@(e => OnPlaylistRowClick(e, pl))"
+                         @ondblclick="@(e => OnPlaylistRowDblClickAsync(e, pl))"
                          @onmouseup="@(e => OnPlaylistRowAuxClick(e, pl))"
                          @oncontextmenu:preventDefault="true"
                          @oncontextmenu:stopPropagation="true"
