@@ -586,7 +586,7 @@ window.mcpVisualizer = (() => {
             const isCtrlShortcut = isCopyKey || (e.ctrlKey && !e.altKey && (e.key === "a" || e.key === "A" || e.key === "z" || e.key === "Z" || e.key === "k" || e.key === "K" || e.key === "h" || e.key === "H" || e.key === "v" || e.key === "V"));
             const isAbKey = !e.ctrlKey && !e.altKey && (e.key === "[" || e.key === "]" || e.key === "{" || e.key === "}" || e.key === "\\" || e.key === "," || e.key === "." || e.code === "BracketLeft" || e.code === "BracketRight");
             const isNavEnter = e.code === "Enter" && !e.ctrlKey && !e.altKey && tag !== "button" && tag !== "a";
-            const isSingleKey = !e.ctrlKey && !e.altKey && "mMnNpPbBgGrRjJkKqQsSlLiIeE".includes(e.key) && e.key.length === 1;
+            const isSingleKey = !e.ctrlKey && !e.altKey && "mMnNpPbBgGrRjJkKqQsSlLiIeEvV".includes(e.key) && e.key.length === 1;
             const isAltMove = e.altKey && !e.ctrlKey && (e.code === "ArrowUp" || e.code === "ArrowDown" || e.code === "Enter");
             if (isAltMove) {
                 e.preventDefault();

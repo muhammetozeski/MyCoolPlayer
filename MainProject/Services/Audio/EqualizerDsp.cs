@@ -112,6 +112,58 @@ public sealed class EqualizerDsp
         return target;
     }
 
+    /// <summary>Serializes all 10 bands, Preamp, Balance and StereoWidth into a shareable single-line string.</summary>
+    public string ExportToString()
+    {
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        string bands = string.Join(',', _gainsDb.Select(g => g.ToString("0.#", inv)));
+        return $"MCP-EQ:{bands}|P:{PreampDb.ToString("0.#", inv)}|B:{Balance.ToString("0.##", inv)}|W:{StereoWidth.ToString("0.##", inv)}";
+    }
+
+    /// <summary>Imports a shareable MCP-EQ:... string from clipboard and applies it live.</summary>
+    public bool TryImportFromString(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return false;
+        string s = raw.Trim();
+        if (!s.StartsWith("MCP-EQ:", StringComparison.OrdinalIgnoreCase)) return false;
+        string[] parts = s[7..].Split('|', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0) return false;
+        string[] bandStrs = parts[0].Split(',', StringSplitOptions.RemoveEmptyEntries);
+        if (bandStrs.Length != 10) return false;
+
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        float[] parsed = new float[10];
+        for (int i = 0; i < 10; i++)
+        {
+            if (!float.TryParse(bandStrs[i].Trim(), System.Globalization.NumberStyles.Float, inv, out float db))
+                return false;
+            parsed[i] = Math.Clamp(db, -12f, 12f);
+        }
+
+        for (int i = 0; i < 10; i++)
+        {
+            _gainsDb[i] = parsed[i];
+            UpdateBand(i, parsed[i]);
+        }
+
+        for (int k = 1; k < parts.Length; k++)
+        {
+            string p = parts[k].Trim();
+            if (p.StartsWith("P:", StringComparison.OrdinalIgnoreCase) && float.TryParse(p[2..], System.Globalization.NumberStyles.Float, inv, out float pre))
+                PreampDb = Math.Clamp(pre, -6f, 6f);
+            else if (p.StartsWith("B:", StringComparison.OrdinalIgnoreCase) && float.TryParse(p[2..], System.Globalization.NumberStyles.Float, inv, out float bal))
+                Balance = Math.Clamp(bal, -1f, 1f);
+            else if (p.StartsWith("W:", StringComparison.OrdinalIgnoreCase) && float.TryParse(p[2..], System.Globalization.NumberStyles.Float, inv, out float wid))
+                StereoWidth = Math.Clamp(wid, 0f, 1.5f);
+        }
+
+        Enabled = true;
+        Bypassed = false;
+        ActivePreset = "Custom";
+        SaveToSettings();
+        return true;
+    }
+
     public bool DeleteCustomPreset(string name)
     {
         int removed = _customPresets.RemoveAll(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));

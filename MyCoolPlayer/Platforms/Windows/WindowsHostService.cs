@@ -1083,6 +1083,24 @@ internal static class WindowsHostService
                 catch { }
             });
 
+        WindowHostBridge.ReadClipboardTextAsync = () =>
+        {
+            var tcs = new TaskCompletionSource<string>();
+            mainNative.DispatcherQueue.TryEnqueue(async () =>
+            {
+                try
+                {
+                    var content = global::Windows.ApplicationModel.DataTransfer.Clipboard.GetContent();
+                    if (content.Contains(global::Windows.ApplicationModel.DataTransfer.StandardDataFormats.Text))
+                        tcs.TrySetResult(await content.GetTextAsync());
+                    else
+                        tcs.TrySetResult(string.Empty);
+                }
+                catch { tcs.TrySetResult(string.Empty); }
+            });
+            return tcs.Task;
+        };
+
         WindowHostBridge.ReadClipboardPathsAsync = () =>
         {
             var tcs = new TaskCompletionSource<string[]>();

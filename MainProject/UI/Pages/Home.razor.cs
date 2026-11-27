@@ -714,6 +714,12 @@ public partial class Home
                 ? ContextMenuItem.Cmd($"Seçili {selected.Count} Parçaya Not / #Etiket Ekle...", () => StartBatchEditTrackNotes(selected))
                 : ContextMenuItem.Cmd("Not / Etiket Düzenle...", () => StartEditTrackNote(track)),
             ContextMenuItem.Sep(),
+            ContextMenuItem.Section(selected is not null ? $"Hızlı Puan ({selected.Count} Parça)" : "Hızlı Puan"),
+            ContextMenuItem.Cmd("★★★★★ (5 Yıldız)", () => RateTrackOrSelection(track, 5), "Ctrl+5", isChecked: selected is null && track.Rating == 5),
+            ContextMenuItem.Cmd("★★★★☆ (4 Yıldız)", () => RateTrackOrSelection(track, 4), "Ctrl+4", isChecked: selected is null && track.Rating == 4),
+            ContextMenuItem.Cmd("★★★☆☆ (3 Yıldız)", () => RateTrackOrSelection(track, 3), "Ctrl+3", isChecked: selected is null && track.Rating == 3),
+            ContextMenuItem.Cmd("Puanı Temizle", () => RateTrackOrSelection(track, 0), "Ctrl+0", disabled: selected is null && track.Rating == 0),
+            ContextMenuItem.Sep(),
             ContextMenuItem.Section(selected is not null ? $"{selected.Count} Parçayı Playliste Ekle" : "Playliste Ekle")
         ];
 
@@ -1735,6 +1741,8 @@ public partial class Home
             }, isChecked: AudioEngine.Equalizer.Enabled),
             ContextMenuItem.Cmd("A/B Bypass (Ham Sesle Karşılaştır)", ToggleEqBypass, isChecked: AudioEngine.Equalizer.Bypassed),
             ContextMenuItem.Cmd("Otomatik Headroom (Clipping Önle)", ApplyEqAutoHeadroom),
+            ContextMenuItem.Cmd("EQ Ayarını Panoya Kopyala", CopyEqToClipboard),
+            ContextMenuItem.CmdAsync("Panodan EQ Yapıştır", PasteEqFromClipboardAsync),
             ContextMenuItem.Cmd("Tüm EQ Ayarlarını Sıfırla (Flat / 0 dB / C)", ResetAllEqSettings),
             ContextMenuItem.Sep(),
             ContextMenuItem.Section("Ön Ayarlar")
@@ -1766,6 +1774,28 @@ public partial class Home
     {
         float p = AudioEngine.Equalizer.ApplyAutoHeadroom();
         ShowToast($"Otomatik Headroom: Preamp {p:+0.#;-0.#;0} dB");
+    }
+
+    void CopyEqToClipboard()
+    {
+        string text = AudioEngine.Equalizer.ExportToString();
+        WindowHostBridge.CopyTextToClipboard?.Invoke(text);
+        ShowToast("EQ ayarı panoya kopyalandı");
+    }
+
+    async Task PasteEqFromClipboardAsync()
+    {
+        if (WindowHostBridge.ReadClipboardTextAsync is null) return;
+        string raw = await WindowHostBridge.ReadClipboardTextAsync();
+        if (AudioEngine.Equalizer.TryImportFromString(raw))
+        {
+            ShowToast("EQ ayarı panodan uygulandı");
+            StateHasChanged();
+        }
+        else
+        {
+            ShowToast("Panoda geçerli MCP-EQ ayarı bulunamadı");
+        }
     }
 
     void ResetAllEqSettings()
@@ -4229,6 +4259,15 @@ public partial class Home
             default:
                 if (key == "0" && !ctrl) { if (AudioEngine.CanSeek) { AudioEngine.Seek(TimeSpan.Zero); ShowToast("Başa sarıldı (00:00)"); } }
                 else if (key is "m" or "M") ToggleMute();
+                else if (key is "v" or "V")
+                {
+                    int curIdx = Array.FindIndex(VisualizerModes, m => string.Equals(m.Id, SelectedVisualizerMode, StringComparison.OrdinalIgnoreCase));
+                    if (curIdx < 0) curIdx = 0;
+                    int step = shift ? -1 : 1;
+                    var next = VisualizerModes[(curIdx + step + VisualizerModes.Length) % VisualizerModes.Length];
+                    await SelectVisualizerModeAsync(next.Id);
+                    ShowToast($"Görselleştirici: {next.Label()}");
+                }
                 else if (key is "n" or "N") await NextTrackAsync();
                 else if (key is "p" or "P") await PreviousTrackAsync();
                 else if (key is "b" or "B")
