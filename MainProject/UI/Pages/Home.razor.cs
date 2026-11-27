@@ -606,6 +606,7 @@ public partial class Home
             ContextMenuItem.Sep(),
             ContextMenuItem.CmdAsync("Tüm Playlistleri GUID ile Onar", RepairAllPlaylistsAsync),
             ContextMenuItem.CmdAsync("Tüm Playlistlerde Eksikleri Raporla (.txt)...", ExportAllMissingReportAsync),
+            ContextMenuItem.Cmd("Tüm Playlist Özetini Kopyala (Markdown)", CopyAllPlaylistsOverviewMarkdown, disabled: PlaylistService.Playlists.Count == 0),
             ContextMenuItem.CmdAsync("Tüm Playlistleri .m3u8 Klasörüne Aktar...", ExportAllPlaylistsM3u8Async),
             ContextMenuItem.Cmd(Strings.BackupWorkspaceLabel, CreateWorkspaceBackupZip)
         ];
@@ -2173,6 +2174,35 @@ public partial class Home
         ShowToast($"Görselleştirici: {next.Label()}");
     }
 
+    async Task OnVisualizerModesWheel(WheelEventArgs e)
+    {
+        int curIdx = Array.FindIndex(VisualizerModes, m => string.Equals(m.Id, SelectedVisualizerMode, StringComparison.OrdinalIgnoreCase));
+        if (curIdx < 0) curIdx = 0;
+        int step = e.DeltaY < 0 ? -1 : 1;
+        var next = VisualizerModes[(curIdx + step + VisualizerModes.Length) % VisualizerModes.Length];
+        await SelectVisualizerModeAsync(next.Id);
+        ShowToast($"Görselleştirici: {next.Label()}");
+    }
+
+    void CopyAllPlaylistsOverviewMarkdown()
+    {
+        if (PlaylistService.Playlists.Count == 0) return;
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("| # | Playlist | Parça | Süre | Boyut | Baskın Tür |");
+        sb.AppendLine("| --- | --- | ---: | ---: | ---: | --- |");
+        int i = 1;
+        foreach (var pl in PlaylistService.Playlists)
+        {
+            var st = PlaylistService.GetPlaylistStats(pl);
+            string dur = st.TotalDuration.TotalHours >= 1 ? st.TotalDuration.ToString(@"hh\:mm\:ss") : st.TotalDuration.ToString(@"mm\:ss");
+            string sz = st.TotalBytes > 0 ? FormatFileSize(st.TotalBytes) : "—";
+            string topFmt = st.ExtensionCounts.OrderByDescending(kv => kv.Value).FirstOrDefault().Key is { Length: > 0 } ext ? $".{ext}" : "—";
+            sb.AppendLine($"| {i++} | {pl.Name.Replace("|", "\\|")} | {st.TotalTracks} | {dur} | {sz} | {topFmt} |");
+        }
+        WindowHostBridge.CopyTextToClipboard?.Invoke(sb.ToString().TrimEnd());
+        ShowToast($"{PlaylistService.Playlists.Count} playlist özeti Markdown olarak kopyalandı");
+    }
+
     void OnVisualizerWheel(WheelEventArgs e)
     {
         float delta = e.DeltaY < 0 ? 0.15f : -0.15f;
@@ -3024,6 +3054,7 @@ public partial class Home
             ContextMenuItem.Cmd("Kısa parçalar (dur<2m)", () => AppendSearchOperator("dur<2m"), "dur<"),
             ContextMenuItem.Cmd("Küçük dosyalar (size<200kb)", () => AppendSearchOperator("size<200kb"), "size<"),
             ContextMenuItem.Cmd("Büyük dosyalar (size>5mb)", () => AppendSearchOperator("size>5mb"), "size>"),
+            ContextMenuItem.Cmd("Son 7 günün dosyaları (age<7d)", () => AppendSearchOperator("age<7d"), "age<"),
             ContextMenuItem.Cmd("Sık dinlenenler (pc>=3)", () => AppendSearchOperator("pc>=3"), "pc>="),
             ContextMenuItem.Cmd("Hiç dinlenmemişler (unplayed)", () => AppendSearchOperator("unplayed"), "pc:0"),
             ContextMenuItem.Sep(),
@@ -4368,6 +4399,20 @@ public partial class Home
             long sz = TryGetTrackFileSize(t);
             return sz >= 0 && sz < ltBytes;
         }
+        if (tok.StartsWith("age<=", StringComparison.OrdinalIgnoreCase) && TryParseAgeDays(tok[5..], out double maxAgeD))
+        {
+            double age = TryGetTrackAgeDays(t);
+            return age >= 0 && age <= maxAgeD;
+        }
+        if (tok.StartsWith("age<", StringComparison.OrdinalIgnoreCase) && TryParseAgeDays(tok[4..], out double ltAgeD))
+        {
+            double age = TryGetTrackAgeDays(t);
+            return age >= 0 && age < ltAgeD;
+        }
+        if (tok.StartsWith("age>=", StringComparison.OrdinalIgnoreCase) && TryParseAgeDays(tok[5..], out double minAgeD))
+            return TryGetTrackAgeDays(t) >= minAgeD;
+        if (tok.StartsWith("age>", StringComparison.OrdinalIgnoreCase) && TryParseAgeDays(tok[4..], out double gtAgeD))
+            return TryGetTrackAgeDays(t) > gtAgeD;
         if (tok.Equals("has:bm", StringComparison.OrdinalIgnoreCase))
             return t.Bookmarks.Count > 0;
         if (tok.Equals("has:note", StringComparison.OrdinalIgnoreCase))
@@ -4395,6 +4440,32 @@ public partial class Home
         if (t.IsMissing || string.IsNullOrWhiteSpace(t.FilePath)) return -1;
         try { return File.Exists(t.FilePath) ? new FileInfo(t.FilePath).Length : -1; }
         catch { return -1; }
+    }
+
+    static double TryGetTrackAgeDays(TrackItem t)
+    {
+        if (t.IsMissing || string.IsNullOrWhiteSpace(t.FilePath)) return -1;
+        try { return File.Exists(t.FilePath) ? Math.Max(0, (DateTime.UtcNow - File.GetLastWriteTimeUtc(t.FilePath)).TotalDays) : -1; }
+        catch { return -1; }
+    }
+
+    static bool TryParseAgeDays(string raw, out double days)
+    {
+        days = 0;
+        if (string.IsNullOrWhiteSpace(raw)) return false;
+        string s = raw.Trim().ToLowerInvariant();
+        double mult = 1.0;
+        if (s.EndsWith('y')) { mult = 365.0; s = s[..^1]; }
+        else if (s.EndsWith('m')) { mult = 30.0; s = s[..^1]; }
+        else if (s.EndsWith('w')) { mult = 7.0; s = s[..^1]; }
+        else if (s.EndsWith('h')) { mult = 1.0 / 24.0; s = s[..^1]; }
+        else if (s.EndsWith('d') || s.EndsWith('g')) { s = s[..^1]; }
+        if (double.TryParse(s, CultureInfo.InvariantCulture, out double val) && val >= 0)
+        {
+            days = val * mult;
+            return true;
+        }
+        return false;
     }
 
     static bool TryParseByteSize(string raw, out long bytes)

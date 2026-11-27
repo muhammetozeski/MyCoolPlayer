@@ -993,7 +993,13 @@
                     }
                 </div>
 
-                <div class="mcp-vmodes">
+                <div class="mcp-vmodes"
+                     title="Fare Tekerleği: Önceki/Sonraki görselleştirici modu · Sağ Tık: Seçenekler"
+                     @onwheel="OnVisualizerModesWheel"
+                     @onwheel:preventDefault="true"
+                     @oncontextmenu:preventDefault="true"
+                     @oncontextmenu:stopPropagation="true"
+                     @oncontextmenu="OpenVisualizerContextMenu">
                     @foreach (var vm in VisualizerModes)
                     {
                         string id = vm.Id;
