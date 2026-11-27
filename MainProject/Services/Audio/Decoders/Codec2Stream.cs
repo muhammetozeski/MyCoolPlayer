@@ -186,9 +186,9 @@ internal static partial class Codec2Native
 }
 
 /// <summary>
-/// Direct native Codec 2 (.c2) vocoder decoder upsampled to 48 kHz stereo float with O(1) seek-synced
-/// per-frame bitstream, fundamental pitch, voicing/plosive, LSP formant, Mel spectral envelope telemetry,
-/// and live vocoder DSP hardware controls.
+/// True on-demand streaming native Codec 2 (.c2) vocoder decoder upsampled to 48 kHz stereo float with O(1) open,
+/// O(1) frame-index seeking with 2-frame LPC/700C warmup, live vocoder DSP controls, and lazy single-frame
+/// bitstream, pitch, voicing/plosive, LSP formant, and Mel spectral envelope telemetry.
 /// </summary>
 public sealed class Codec2Stream :
     IAudioTrackStream,
@@ -204,6 +204,7 @@ public sealed class Codec2Stream :
     const int ModeOffset = 5;
     const int FlagsOffset = 6;
     const int LpcOrder = 10;
+    const int SeekWarmupFrames = 2;
     static readonly byte[] Magic = [0xC0, 0xDE, 0xC2];
 
     readonly record struct Codec2FrameTelemetry(
@@ -227,14 +228,43 @@ public sealed class Codec2Stream :
     readonly int _bitsPerFrame;
     readonly int _bytesPerFrame;
     readonly int _frameCount;
+    readonly long _totalSourceSamples;
     readonly byte[] _frameBytes;
     readonly BitSegment[] _bitSegments;
     readonly LoopPolicyController _loopController = new(AppConstants.MasterSampleRate, naturallyLoops: false);
 
-    float[] _monoSamples = [];
-    Codec2FrameTelemetry[] _frameTelemetry = [];
+    // Zero-alloc streaming decode scratch buffers
+    readonly byte[] _decodeBitsScratch;
+    readonly short[] _decodeSpeechScratch;
+    float[] _currFramePcm;
+    float[] _nextFramePcm;
+
+    // Reusable single-frame telemetry scratch buffers
+    readonly float[] _lspBuf = new float[LpcOrder];
+    readonly float[] _xqBuf = new float[2];
+    readonly byte[] _modelBuf = new byte[2048];
+    readonly float[] _melFreqs;
+    readonly float[] _rateKNoMeanBuf;
+
+    IntPtr _codec;
+    bool _disposed;
+    Codec2Native.C2Const _c2Const;
+    bool _helperSymbolsAvailable = true;
+
+    int _currFrameIdx = -1;
+    int _nextFrameIdx = -1;
+    bool _pendingWarmup;
+    bool _hasDecodedAnyFrame;
     double _sourcePosition;
     volatile bool _ended;
+
+    // Cached lazy telemetry for the most recently queried frame
+    int _cachedTelemetryFrameIdx = -1;
+    double _cachedTelemetryBer = -1.0;
+    bool _cachedTelemetryGray;
+    bool _cachedTelemetryPf700c;
+    Codec2FrameTelemetry _cachedTelemetry;
+    byte[] _cachedTelemetryRawFrame = [];
 
     // Hardware / vocoder DSP options
     bool _lpcPostFilter = true;
@@ -250,7 +280,7 @@ public sealed class Codec2Stream :
     /// <summary>Display name of the libcodec2 decoder and active bitrate mode.</summary>
     public string DecoderName => $"libcodec2 ({_modeLabel} bps)";
 
-    /// <summary>Total speech stream duration.</summary>
+    /// <summary>Total speech stream duration computed in O(1) from frame geometry.</summary>
     public TimeSpan Duration { get; }
 
     /// <summary>Indicates random-access seeking is supported.</summary>
@@ -269,7 +299,8 @@ public sealed class Codec2Stream :
         {
             lock (_sync)
             {
-                return TimeSpan.FromSeconds(_sourcePosition / _sourceSampleRate);
+                double clamped = Math.Clamp(_sourcePosition, 0.0, _totalSourceSamples);
+                return TimeSpan.FromSeconds(clamped / _sourceSampleRate);
             }
         }
     }
@@ -315,7 +346,7 @@ public sealed class Codec2Stream :
 
     #endregion
 
-    /// <summary>Opens and decodes a Codec 2 (.c2) file while retaining raw compressed frames and precomputed vocoder telemetry.</summary>
+    /// <summary>Opens a Codec 2 (.c2) file in O(1) without eager decoding, retaining compressed frames and one native vocoder handle.</summary>
     /// <param name="filePath">Absolute path to the .c2 file.</param>
     public Codec2Stream(string filePath)
     {
@@ -334,113 +365,77 @@ public sealed class Codec2Stream :
         _stepRatio = (double)_sourceSampleRate / AppConstants.MasterSampleRate;
         _bitSegments = BuildBitSegments(_mode);
 
-        IntPtr probe = Codec2Native.codec2_create(_mode);
-        if (probe == IntPtr.Zero)
+        _codec = Codec2Native.codec2_create(_mode);
+        if (_codec == IntPtr.Zero)
             throw new InvalidOperationException($"libcodec2 could not initialize mode {_modeLabel}.");
 
         try
         {
-            _samplesPerFrame = Codec2Native.codec2_samples_per_frame(probe);
-            _bitsPerFrame = Codec2Native.codec2_bits_per_frame(probe);
-            _bytesPerFrame = Codec2Native.codec2_bytes_per_frame(probe);
+            _samplesPerFrame = Codec2Native.codec2_samples_per_frame(_codec);
+            _bitsPerFrame = Codec2Native.codec2_bits_per_frame(_codec);
+            _bytesPerFrame = Codec2Native.codec2_bytes_per_frame(_codec);
             if (_bytesPerFrame <= 0)
                 _bytesPerFrame = (_bitsPerFrame + 7) / 8;
             if (_samplesPerFrame <= 0 || _bytesPerFrame <= 0)
                 throw new InvalidOperationException("libcodec2 reported invalid frame dimensions.");
+
+            ApplyNativeDspSettings(_codec);
+
+            _frameCount = (data.Length - HeaderSize) / _bytesPerFrame;
+            _totalSourceSamples = (long)_frameCount * _samplesPerFrame;
+            Duration = TimeSpan.FromSeconds((double)_totalSourceSamples / _sourceSampleRate);
+
+            int payloadLen = checked(_frameCount * _bytesPerFrame);
+            _frameBytes = new byte[payloadLen];
+            if (payloadLen > 0)
+                Array.Copy(data, HeaderSize, _frameBytes, 0, payloadLen);
+
+            _decodeBitsScratch = new byte[_bytesPerFrame];
+            _decodeSpeechScratch = new short[_samplesPerFrame];
+            _currFramePcm = new float[_samplesPerFrame];
+            _nextFramePcm = new float[_samplesPerFrame];
+
+            _melFreqs = InitializeHelperTables();
+            _rateKNoMeanBuf = _melFreqs.Length > 0 ? new float[_melFreqs.Length] : [];
         }
-        finally
+        catch
         {
-            Codec2Native.codec2_destroy(probe);
+            ReleaseNativeHandle();
+            throw;
         }
-
-        _frameCount = (data.Length - HeaderSize) / _bytesPerFrame;
-        int payloadLen = checked(_frameCount * _bytesPerFrame);
-        _frameBytes = new byte[payloadLen];
-        if (payloadLen > 0)
-            Array.Copy(data, HeaderSize, _frameBytes, 0, payloadLen);
-
-        DecodeAllFramesLocked();
-        Duration = TimeSpan.FromSeconds((double)_monoSamples.Length / _sourceSampleRate);
     }
 
-    void DecodeAllFramesLocked()
-    {
-        IntPtr codec = Codec2Native.codec2_create(_mode);
-        if (codec == IntPtr.Zero)
-            throw new InvalidOperationException($"libcodec2 could not initialize mode {_modeLabel}.");
+    /// <summary>Finalizer ensuring native libcodec2 handle release if Dispose was not called.</summary>
+    ~Codec2Stream() => ReleaseNativeHandle();
 
+    float[] InitializeHelperTables()
+    {
+        float[] melFreqs = [];
         try
         {
-            ApplyNativeDspSettings(codec);
-
-            float[] samples = new float[checked(_frameCount * _samplesPerFrame)];
-            Codec2FrameTelemetry[] telemetry = new Codec2FrameTelemetry[_frameCount];
-
-            byte[] bits = new byte[_bytesPerFrame];
-            short[] speech = new short[_samplesPerFrame];
-            bool helperSymbolsAvailable = true;
-
-            Codec2Native.C2Const c2Const = default;
-            float[] melFreqs = [];
-            try
+            _c2Const = Codec2Native.c2const_create(_sourceSampleRate, 0.01f);
+            if (_mode == 8)
             {
-                c2Const = Codec2Native.c2const_create(_sourceSampleRate, 0.01f);
-                if (_mode == 8)
-                {
-                    melFreqs = new float[20];
-                    Codec2Native.mel_sample_freqs_kHz(melFreqs, 20, FtoMel(200f), FtoMel(3700f));
-                }
-                else if (_mode == 10)
-                {
-                    melFreqs = new float[29];
-                    Codec2Native.n2_mel_sample_freqs_kHz(melFreqs, 29);
-                }
-                else if (_mode == 11)
-                {
-                    melFreqs = new float[40];
-                    Codec2Native.n2_mel_sample_freqs_kHz(melFreqs, 40);
-                }
+                melFreqs = new float[20];
+                Codec2Native.mel_sample_freqs_kHz(melFreqs, 20, FtoMel(200f), FtoMel(3700f));
             }
-            catch (EntryPointNotFoundException ex)
+            else if (_mode == 10)
             {
-                helperSymbolsAvailable = false;
-                Log($"libcodec2 optional helper symbol unavailable; using fallback math: {ex.Message}", isRun: IsLogEnabled);
+                melFreqs = new float[29];
+                Codec2Native.n2_mel_sample_freqs_kHz(melFreqs, 29);
             }
-
-            float berFraction = (float)(_hfRadioBerPercent / 100.0);
-            float[] lspBuf = new float[LpcOrder];
-            float[] xqBuf = new float[2];
-            byte[] modelBuf = new byte[2048];
-
-            for (int f = 0; f < _frameCount; f++)
+            else if (_mode == 11)
             {
-                Array.Copy(_frameBytes, f * _bytesPerFrame, bits, 0, _bytesPerFrame);
-
-                if (berFraction > 0.0001f)
-                {
-                    InjectDeterministicBitErrors(bits, _bitsPerFrame, berFraction, f);
-                    Codec2Native.codec2_decode_ber(codec, speech, bits, berFraction);
-                }
-                else
-                {
-                    Codec2Native.codec2_decode(codec, speech, bits);
-                }
-
-                int dstBase = f * _samplesPerFrame;
-                for (int s = 0; s < _samplesPerFrame; s++)
-                    samples[dstBase + s] = speech[s] / 32768f;
-
-                telemetry[f] = ExtractFrameTelemetry(
-                    codec, bits, ref c2Const, melFreqs, lspBuf, xqBuf, modelBuf, ref helperSymbolsAvailable);
+                melFreqs = new float[40];
+                Codec2Native.n2_mel_sample_freqs_kHz(melFreqs, 40);
             }
-
-            _monoSamples = samples;
-            _frameTelemetry = telemetry;
         }
-        finally
+        catch (EntryPointNotFoundException ex)
         {
-            Codec2Native.codec2_destroy(codec);
+            _helperSymbolsAvailable = false;
+            Log($"libcodec2 optional helper symbol unavailable; using fallback math: {ex.Message}", isRun: IsLogEnabled);
         }
+        return melFreqs;
     }
 
     void ApplyNativeDspSettings(IntPtr codec)
@@ -454,6 +449,76 @@ public sealed class Codec2Stream :
             Codec2Native.codec2_700c_post_filter(codec, _postFilter700c);
             Codec2Native.codec2_700c_eq(codec, _eq700c);
         }
+    }
+
+    void DecodeFrameRawLocked(int frameIndex)
+    {
+        Array.Copy(_frameBytes, frameIndex * _bytesPerFrame, _decodeBitsScratch, 0, _bytesPerFrame);
+        float berFraction = (float)(_hfRadioBerPercent / 100.0);
+        if (berFraction > 0.0001f)
+        {
+            InjectDeterministicBitErrors(_decodeBitsScratch, _bitsPerFrame, berFraction, frameIndex);
+            Codec2Native.codec2_decode_ber(_codec, _decodeSpeechScratch, _decodeBitsScratch, berFraction);
+        }
+        else
+        {
+            Codec2Native.codec2_decode(_codec, _decodeSpeechScratch, _decodeBitsScratch);
+        }
+        _hasDecodedAnyFrame = true;
+    }
+
+    void DecodeFrameToFloatLocked(int frameIndex, float[] destination)
+    {
+        DecodeFrameRawLocked(frameIndex);
+        for (int s = 0; s < _samplesPerFrame; s++)
+            destination[s] = _decodeSpeechScratch[s] / 32768f;
+    }
+
+    void EnsureCurrentFrameLocked(int targetFrameIdx)
+    {
+        if (!_pendingWarmup && _currFrameIdx == targetFrameIdx)
+            return;
+
+        if (!_pendingWarmup && _nextFrameIdx == targetFrameIdx)
+        {
+            (_currFramePcm, _nextFramePcm) = (_nextFramePcm, _currFramePcm);
+            _currFrameIdx = targetFrameIdx;
+            _nextFrameIdx = -1;
+            return;
+        }
+
+        if (_pendingWarmup)
+        {
+            _pendingWarmup = false;
+            if (targetFrameIdx == 0 && _hasDecodedAnyFrame)
+            {
+                IntPtr fresh = Codec2Native.codec2_create(_mode);
+                if (fresh != IntPtr.Zero)
+                {
+                    Codec2Native.codec2_destroy(_codec);
+                    _codec = fresh;
+                    ApplyNativeDspSettings(_codec);
+                }
+            }
+            else
+            {
+                int warmupStart = Math.Max(0, targetFrameIdx - SeekWarmupFrames);
+                for (int f = warmupStart; f < targetFrameIdx; f++)
+                    DecodeFrameRawLocked(f);
+            }
+        }
+
+        DecodeFrameToFloatLocked(targetFrameIdx, _currFramePcm);
+        _currFrameIdx = targetFrameIdx;
+        _nextFrameIdx = -1;
+    }
+
+    void EnsureNextFrameLocked(int nextFrameIdx)
+    {
+        if (_nextFrameIdx == nextFrameIdx)
+            return;
+        DecodeFrameToFloatLocked(nextFrameIdx, _nextFramePcm);
+        _nextFrameIdx = nextFrameIdx;
     }
 
     static void InjectDeterministicBitErrors(byte[] bits, int totalBits, float berFraction, int frameIndex)
@@ -471,17 +536,9 @@ public sealed class Codec2Stream :
         }
     }
 
-    Codec2FrameTelemetry ExtractFrameTelemetry(
-        IntPtr codec,
-        byte[] bits,
-        ref Codec2Native.C2Const c2Const,
-        float[] melFreqs,
-        float[] lspBuf,
-        float[] xqBuf,
-        byte[] modelBuf,
-        ref bool helperSymbolsAvailable)
+    Codec2FrameTelemetry ExtractFrameTelemetryLocked(byte[] bits)
     {
-        float rawEnergy = Codec2Native.codec2_get_energy(codec, bits);
+        float rawEnergy = Codec2Native.codec2_get_energy(_codec, bits);
         float energyDb = float.IsFinite(rawEnergy) && rawEnergy > 1e-7f
             ? (_mode is 8 or 10 or 11 ? rawEnergy : 10f * MathF.Log10(rawEnergy))
             : -60f;
@@ -492,8 +549,8 @@ public sealed class Codec2Stream :
         float[] melEnv = [];
         int bitPos = 0;
 
-        float woMin = c2Const.Wo_min > 0f ? c2Const.Wo_min : (2f * MathF.PI / (_sourceSampleRate * 0.02f));
-        float woMax = c2Const.Wo_max > 0f ? c2Const.Wo_max : (2f * MathF.PI / (_sourceSampleRate * 0.0025f));
+        float woMin = _c2Const.Wo_min > 0f ? _c2Const.Wo_min : (2f * MathF.PI / (_sourceSampleRate * 0.02f));
+        float woMax = _c2Const.Wo_max > 0f ? _c2Const.Wo_max : (2f * MathF.PI / (_sourceSampleRate * 0.0025f));
 
         switch (_mode)
         {
@@ -507,8 +564,8 @@ public sealed class Codec2Stream :
                 for (int i = 0; i < LpcOrder; i++) lspIdx[i] = UnpackBits(bits, ref bitPos, 5);
                 bool voiced = (v0 | v1) != 0;
                 voicingState = voiced ? "Voiced" : "Unvoiced";
-                if (voiced) f0Hz = DecodeWoHz(ref c2Const, woIdx, 7, woMin, woMax, ref helperSymbolsAvailable);
-                formants = DecodeLspHz(lspIdx, lspBuf, isDiff: true, isVq: false, ref helperSymbolsAvailable);
+                if (voiced) f0Hz = DecodeWoHzLocked(woIdx, 7, woMin, woMax);
+                formants = DecodeLspHzLocked(lspIdx, isDiff: true, isVq: false);
                 break;
             }
             case 1: // 2400 bps
@@ -519,8 +576,8 @@ public sealed class Codec2Stream :
                 int[] lspIdx = UnpackScalarLspIndexes(bits, ref bitPos, gray: false);
                 bool voiced = (v0 | v1) != 0;
                 voicingState = voiced ? "Voiced" : "Unvoiced";
-                if (voiced) f0Hz = DecodeWoEHz(ref c2Const, modelBuf, xqBuf, woEIdx, woMin, woMax, ref helperSymbolsAvailable);
-                formants = DecodeLspHz(lspIdx, lspBuf, isDiff: false, isVq: false, ref helperSymbolsAvailable);
+                if (voiced) f0Hz = DecodeWoEHzLocked(woEIdx, woMin, woMax);
+                formants = DecodeLspHzLocked(lspIdx, isDiff: false, isVq: false);
                 break;
             }
             case 2: // 1600 bps
@@ -536,8 +593,8 @@ public sealed class Codec2Stream :
                 int[] lspIdx = UnpackScalarLspIndexes(bits, ref bitPos, gray: false);
                 bool voiced = (v0 | v1 | v2 | v3) != 0;
                 voicingState = voiced ? "Voiced" : "Unvoiced";
-                if (voiced) f0Hz = DecodeWoHz(ref c2Const, (v2 | v3) != 0 ? wo3 : wo1, 7, woMin, woMax, ref helperSymbolsAvailable);
-                formants = DecodeLspHz(lspIdx, lspBuf, isDiff: false, isVq: false, ref helperSymbolsAvailable);
+                if (voiced) f0Hz = DecodeWoHzLocked((v2 | v3) != 0 ? wo3 : wo1, 7, woMin, woMax);
+                formants = DecodeLspHzLocked(lspIdx, isDiff: false, isVq: false);
                 break;
             }
             case 3: // 1400 bps
@@ -551,8 +608,8 @@ public sealed class Codec2Stream :
                 int[] lspIdx = UnpackScalarLspIndexes(bits, ref bitPos, gray: false);
                 bool voiced = (v0 | v1 | v2 | v3) != 0;
                 voicingState = voiced ? "Voiced" : "Unvoiced";
-                if (voiced) f0Hz = DecodeWoEHz(ref c2Const, modelBuf, xqBuf, (v2 | v3) != 0 ? woE3 : woE1, woMin, woMax, ref helperSymbolsAvailable);
-                formants = DecodeLspHz(lspIdx, lspBuf, isDiff: false, isVq: false, ref helperSymbolsAvailable);
+                if (voiced) f0Hz = DecodeWoEHzLocked((v2 | v3) != 0 ? woE3 : woE1, woMin, woMax);
+                formants = DecodeLspHzLocked(lspIdx, isDiff: false, isVq: false);
                 break;
             }
             case 4: // 1300 bps
@@ -566,8 +623,8 @@ public sealed class Codec2Stream :
                 int[] lspIdx = UnpackScalarLspIndexes(bits, ref bitPos, _grayCoding);
                 bool voiced = (v0 | v1 | v2 | v3) != 0;
                 voicingState = voiced ? "Voiced" : "Unvoiced";
-                if (voiced) f0Hz = DecodeWoHz(ref c2Const, woIdx, 7, woMin, woMax, ref helperSymbolsAvailable);
-                formants = DecodeLspHz(lspIdx, lspBuf, isDiff: false, isVq: false, ref helperSymbolsAvailable);
+                if (voiced) f0Hz = DecodeWoHzLocked(woIdx, 7, woMin, woMax);
+                formants = DecodeLspHzLocked(lspIdx, isDiff: false, isVq: false);
                 break;
             }
             case 5: // 1200 bps
@@ -581,8 +638,8 @@ public sealed class Codec2Stream :
                 int[] vqIdx = [UnpackBits(bits, ref bitPos, 9), UnpackBits(bits, ref bitPos, 9), UnpackBits(bits, ref bitPos, 9)];
                 bool voiced = (v0 | v1 | v2 | v3) != 0;
                 voicingState = voiced ? "Voiced" : "Unvoiced";
-                if (voiced) f0Hz = DecodeWoEHz(ref c2Const, modelBuf, xqBuf, (v2 | v3) != 0 ? woE3 : woE1, woMin, woMax, ref helperSymbolsAvailable);
-                formants = DecodeLspHz(vqIdx, lspBuf, isDiff: false, isVq: true, ref helperSymbolsAvailable);
+                if (voiced) f0Hz = DecodeWoEHzLocked((v2 | v3) != 0 ? woE3 : woE1, woMin, woMax);
+                formants = DecodeLspHzLocked(vqIdx, isDiff: false, isVq: true);
                 break;
             }
             case 8: // 700C
@@ -604,7 +661,7 @@ public sealed class Codec2Stream :
                     voicingState = "Voiced";
                     f0Hz = DecodeNewAmpLogWoHz(woIdx, 63, woMin, woMax, _sourceSampleRate);
                 }
-                melEnv = DecodeMelEnvelope(8, idx, melFreqs, out float meanDb, ref helperSymbolsAvailable);
+                melEnv = DecodeMelEnvelopeLocked(8, idx, out float meanDb);
                 if (float.IsFinite(meanDb)) energyDb = meanDb;
                 break;
             }
@@ -629,7 +686,7 @@ public sealed class Codec2Stream :
                     voicingState = "Voiced";
                     f0Hz = DecodeNewAmpLogWoHz(woIdx, 62, woMin, woMax, _sourceSampleRate);
                 }
-                melEnv = DecodeMelEnvelope(_mode, idx, melFreqs, out float meanDb, ref helperSymbolsAvailable);
+                melEnv = DecodeMelEnvelopeLocked(_mode, idx, out float meanDb);
                 if (float.IsFinite(meanDb)) energyDb = meanDb;
                 break;
             }
@@ -638,20 +695,20 @@ public sealed class Codec2Stream :
         return new Codec2FrameTelemetry(f0Hz, voicingState, energyDb, formants, melEnv);
     }
 
-    float DecodeWoHz(ref Codec2Native.C2Const c2Const, int index, int bits, float woMin, float woMax, ref bool available)
+    float DecodeWoHzLocked(int index, int bits, float woMin, float woMax)
     {
         float wo;
-        if (available)
+        if (_helperSymbolsAvailable)
         {
             try
             {
-                wo = Codec2Native.decode_Wo(ref c2Const, index, bits);
+                wo = Codec2Native.decode_Wo(ref _c2Const, index, bits);
                 if (float.IsFinite(wo) && wo > 0f)
                     return wo * _sourceSampleRate / (2f * MathF.PI);
             }
             catch (EntryPointNotFoundException)
             {
-                available = false;
+                _helperSymbolsAvailable = false;
             }
         }
         float step = (woMax - woMin) / (1 << bits);
@@ -659,21 +716,21 @@ public sealed class Codec2Stream :
         return wo * _sourceSampleRate / (2f * MathF.PI);
     }
 
-    float DecodeWoEHz(ref Codec2Native.C2Const c2Const, byte[] modelBuf, float[] xqBuf, int n1, float woMin, float woMax, ref bool available)
+    float DecodeWoEHzLocked(int n1, float woMin, float woMax)
     {
-        if (available)
+        if (_helperSymbolsAvailable)
         {
             try
             {
-                Array.Clear(modelBuf, 0, 16);
-                Codec2Native.decode_WoE(ref c2Const, modelBuf, out _, xqBuf, n1);
-                float wo = BitConverter.ToSingle(modelBuf, 0);
+                Array.Clear(_modelBuf, 0, 16);
+                Codec2Native.decode_WoE(ref _c2Const, _modelBuf, out _, _xqBuf, n1);
+                float wo = BitConverter.ToSingle(_modelBuf, 0);
                 if (float.IsFinite(wo) && wo > 0.001f && wo < MathF.PI)
                     return wo * _sourceSampleRate / (2f * MathF.PI);
             }
             catch (EntryPointNotFoundException)
             {
-                available = false;
+                _helperSymbolsAvailable = false;
             }
         }
         float fallbackWo = woMin + ((n1 & 0x7F) / 128f) * (woMax - woMin);
@@ -691,52 +748,52 @@ public sealed class Codec2Stream :
         return wo * sampleRate / (2f * MathF.PI);
     }
 
-    float[] DecodeLspHz(int[] indexes, float[] lspBuf, bool isDiff, bool isVq, ref bool available)
+    float[] DecodeLspHzLocked(int[] indexes, bool isDiff, bool isVq)
     {
-        if (!available) return [];
+        if (!_helperSymbolsAvailable) return [];
         try
         {
-            Array.Clear(lspBuf);
+            Array.Clear(_lspBuf);
             if (isVq)
-                Codec2Native.decode_lsps_vq(indexes, lspBuf, LpcOrder, 3);
+                Codec2Native.decode_lsps_vq(indexes, _lspBuf, LpcOrder, 3);
             else if (isDiff)
-                Codec2Native.decode_lspds_scalar(lspBuf, indexes, LpcOrder);
+                Codec2Native.decode_lspds_scalar(_lspBuf, indexes, LpcOrder);
             else
-                Codec2Native.decode_lsps_scalar(lspBuf, indexes, LpcOrder);
+                Codec2Native.decode_lsps_scalar(_lspBuf, indexes, LpcOrder);
 
             float[] hz = new float[LpcOrder];
             float scale = _sourceSampleRate / (2f * MathF.PI);
             for (int i = 0; i < LpcOrder; i++)
-                hz[i] = float.IsFinite(lspBuf[i]) ? Math.Clamp(lspBuf[i] * scale, 0f, _sourceSampleRate * 0.5f) : 0f;
+                hz[i] = float.IsFinite(_lspBuf[i]) ? Math.Clamp(_lspBuf[i] * scale, 0f, _sourceSampleRate * 0.5f) : 0f;
             return hz;
         }
         catch (EntryPointNotFoundException)
         {
-            available = false;
+            _helperSymbolsAvailable = false;
             return [];
         }
     }
 
-    float[] DecodeMelEnvelope(int mode, int[] indexes, float[] melFreqs, out float meanDb, ref bool available)
+    float[] DecodeMelEnvelopeLocked(int mode, int[] indexes, out float meanDb)
     {
         meanDb = float.NaN;
-        if (!available || melFreqs.Length == 0) return [];
+        if (!_helperSymbolsAvailable || _melFreqs.Length == 0) return [];
         try
         {
-            int k = melFreqs.Length;
+            int k = _melFreqs.Length;
             float[] rateK = new float[k];
-            float[] rateKNoMean = new float[k];
+            Array.Clear(_rateKNoMeanBuf);
             if (mode == 8)
-                Codec2Native.newamp1_indexes_to_rate_K_vec(rateK, rateKNoMean, melFreqs, k, out meanDb, indexes, IntPtr.Zero, _postFilter700c ? 1 : 0);
+                Codec2Native.newamp1_indexes_to_rate_K_vec(rateK, _rateKNoMeanBuf, _melFreqs, k, out meanDb, indexes, IntPtr.Zero, _postFilter700c ? 1 : 0);
             else if (mode == 10)
-                Codec2Native.newamp2_indexes_to_rate_K_vec(rateK, rateKNoMean, melFreqs, k, out meanDb, indexes, 1.0f);
+                Codec2Native.newamp2_indexes_to_rate_K_vec(rateK, _rateKNoMeanBuf, _melFreqs, k, out meanDb, indexes, 1.0f);
             else
-                Codec2Native.newamp2_16k_indexes_to_rate_K_vec(rateK, rateKNoMean, melFreqs, k, out meanDb, indexes, 1.0f);
+                Codec2Native.newamp2_16k_indexes_to_rate_K_vec(rateK, _rateKNoMeanBuf, _melFreqs, k, out meanDb, indexes, 1.0f);
             return rateK;
         }
         catch (EntryPointNotFoundException)
         {
-            available = false;
+            _helperSymbolsAvailable = false;
             return [];
         }
     }
@@ -843,7 +900,7 @@ public sealed class Codec2Stream :
 
     #region Audio Streaming & Seek
 
-    /// <summary>Reads linearly upsampled 48 kHz stereo float audio from the decoded mono buffer.</summary>
+    /// <summary>Decodes frames on demand and writes linearly upsampled 48 kHz stereo float audio.</summary>
     /// <param name="buffer">Destination stereo float buffer.</param>
     /// <param name="offset">Start offset in <paramref name="buffer"/>.</param>
     /// <param name="count">Number of float samples requested.</param>
@@ -852,33 +909,53 @@ public sealed class Codec2Stream :
     {
         lock (_sync)
         {
-            if (_ended) return 0;
-            if (_monoSamples.Length == 0)
+            if (_disposed || _codec == IntPtr.Zero || _ended)
+                return 0;
+            if (_totalSourceSamples <= 0)
             {
                 _ended = true;
                 _loopController.MarkEnded();
                 return 0;
             }
+
             int framesRequested = count / 2;
             int framesWritten = 0;
 
             for (int i = 0; i < framesRequested; i++)
             {
-                int idx = (int)_sourcePosition;
-                if (idx >= _monoSamples.Length)
+                long idx = (long)_sourcePosition;
+                if (idx >= _totalSourceSamples)
                 {
                     _ended = true;
                     _loopController.MarkEnded();
                     break;
                 }
 
-                float s0 = _monoSamples[idx];
-                float s1 = idx + 1 < _monoSamples.Length ? _monoSamples[idx + 1] : s0;
-                float frac = (float)(_sourcePosition - idx);
-                float sample = s0 + (s1 - s0) * frac;
+                int frameIdx = (int)(idx / _samplesPerFrame);
+                int sampleInFrame = (int)(idx - ((long)frameIdx * _samplesPerFrame));
+                EnsureCurrentFrameLocked(frameIdx);
 
-                buffer[offset + i * 2] = sample;
-                buffer[offset + i * 2 + 1] = sample;
+                float s0 = _currFramePcm[sampleInFrame];
+                float s1;
+                if (sampleInFrame + 1 < _samplesPerFrame)
+                {
+                    s1 = _currFramePcm[sampleInFrame + 1];
+                }
+                else if (frameIdx + 1 < _frameCount)
+                {
+                    EnsureNextFrameLocked(frameIdx + 1);
+                    s1 = _nextFramePcm[0];
+                }
+                else
+                {
+                    s1 = s0;
+                }
+
+                float frac = (float)(_sourcePosition - idx);
+                float sample = s0 + ((s1 - s0) * frac);
+
+                buffer[offset + (i * 2)] = sample;
+                buffer[offset + (i * 2) + 1] = sample;
                 _sourcePosition += _stepRatio;
                 framesWritten++;
             }
@@ -887,14 +964,18 @@ public sealed class Codec2Stream :
         }
     }
 
-    /// <summary>Seeks directly to the specified playback timestamp.</summary>
+    /// <summary>Seeks directly to the specified playback timestamp in O(1) with 2-frame LPC/700C warmup on next decode.</summary>
     /// <param name="position">Target playback timestamp.</param>
     public void Seek(TimeSpan position)
     {
         lock (_sync)
         {
-            double clamped = Math.Clamp(position.TotalSeconds, 0, Duration.TotalSeconds);
+            if (_disposed || _codec == IntPtr.Zero) return;
+            double clamped = Math.Clamp(position.TotalSeconds, 0.0, Duration.TotalSeconds);
             _sourcePosition = clamped * _sourceSampleRate;
+            _currFrameIdx = -1;
+            _nextFrameIdx = -1;
+            _pendingWarmup = true;
             _ended = false;
             _loopController.ResetOnSeek(TimeSpan.FromSeconds(clamped));
         }
@@ -1027,7 +1108,7 @@ public sealed class Codec2Stream :
         }
     }
 
-    /// <summary>Applies a vocoder DSP or HF BER option and re-decodes the tiny bitstream in memory while keeping position.</summary>
+    /// <summary>Applies a vocoder DSP or HF BER option live to the active native handle without re-decoding the file.</summary>
     /// <param name="optionId">Option identifier.</param>
     /// <param name="value">Invariant string value.</param>
     /// <returns>True when recognized and applied.</returns>
@@ -1035,6 +1116,7 @@ public sealed class Codec2Stream :
     {
         lock (_sync)
         {
+            if (_disposed || _codec == IntPtr.Zero) return false;
             switch (optionId)
             {
                 case "lpc_post_filter":
@@ -1065,7 +1147,9 @@ public sealed class Codec2Stream :
                     return false;
             }
 
-            DecodeAllFramesLocked();
+            ApplyNativeDspSettings(_codec);
+            _nextFrameIdx = -1;
+            _cachedTelemetryFrameIdx = -1;
             return true;
         }
     }
@@ -1116,24 +1200,46 @@ public sealed class Codec2Stream :
         }
     }
 
-    /// <summary>Returns O(1) seek-synced live bitstream matrix, pitch, voicing/plosive state, LSP formants, and Mel envelope.</summary>
+    /// <summary>Lazily extracts and returns O(1) current-frame bitstream, pitch, voicing/plosive state, LSP formants, and Mel envelope.</summary>
     /// <returns>Telemetry snapshot containing a <see cref="BitstreamVisualBlock"/> and live vocoder register table.</returns>
     public MathWaveTelemetrySnapshot? GetMathWaveTelemetry()
     {
         lock (_sync)
         {
-            if (_frameCount <= 0 || _frameTelemetry.Length == 0) return null;
+            if (_disposed || _codec == IntPtr.Zero || _frameCount <= 0)
+                return null;
 
             int frameIdx = Math.Clamp((int)(_sourcePosition / Math.Max(1, _samplesPerFrame)), 0, _frameCount - 1);
-            Codec2FrameTelemetry ft = _frameTelemetry[frameIdx];
 
-            byte[] rawFrame = new byte[_bytesPerFrame];
-            Array.Copy(_frameBytes, frameIdx * _bytesPerFrame, rawFrame, 0, _bytesPerFrame);
+            if (_cachedTelemetryFrameIdx != frameIdx
+                || Math.Abs(_cachedTelemetryBer - _hfRadioBerPercent) > 0.0001
+                || _cachedTelemetryGray != _grayCoding
+                || _cachedTelemetryPf700c != _postFilter700c)
+            {
+                byte[] frameBuf = new byte[_bytesPerFrame];
+                Array.Copy(_frameBytes, frameIdx * _bytesPerFrame, frameBuf, 0, _bytesPerFrame);
+
+                float berFraction = (float)(_hfRadioBerPercent / 100.0);
+                if (berFraction > 0.0001f)
+                    InjectDeterministicBitErrors(frameBuf, _bitsPerFrame, berFraction, frameIdx);
+
+                _cachedTelemetry = ExtractFrameTelemetryLocked(frameBuf);
+                _cachedTelemetryRawFrame = frameBuf;
+                _cachedTelemetryFrameIdx = frameIdx;
+                _cachedTelemetryBer = _hfRadioBerPercent;
+                _cachedTelemetryGray = _grayCoding;
+                _cachedTelemetryPf700c = _postFilter700c;
+            }
+
+            Codec2FrameTelemetry ft = _cachedTelemetry;
+            byte[] rawFrame = _cachedTelemetryRawFrame;
 
             string hexBits = Convert.ToHexString(rawFrame);
-            string pitchText = ft.FundamentalHz > 1f ? $"{ft.FundamentalHz:F1} Hz" : "--";
+            string pitchText = ft.FundamentalHz > 1f
+                ? $"{ft.FundamentalHz.ToString("F1", CultureInfo.InvariantCulture)} Hz"
+                : "--";
             string formantSummary = ft.FormantHz.Length >= 5
-                ? $"F1~{ft.FormantHz[0]:F0} / F2~{ft.FormantHz[2]:F0} / F3~{ft.FormantHz[4]:F0} Hz"
+                ? $"F1~{ft.FormantHz[0].ToString("F0", CultureInfo.InvariantCulture)} / F2~{ft.FormantHz[2].ToString("F0", CultureInfo.InvariantCulture)} / F3~{ft.FormantHz[4].ToString("F0", CultureInfo.InvariantCulture)} Hz"
                 : (ft.MelEnvelopeDb.Length > 0 ? $"{ft.MelEnvelopeDb.Length}-band Mel Envelope" : "--");
 
             List<IReadOnlyList<string>> rows =
@@ -1142,9 +1248,9 @@ public sealed class Codec2Stream :
                 ["Raw Hex Bytes", hexBits],
                 ["Excitation State", ft.VoicingState],
                 ["Fundamental Pitch (F0)", pitchText],
-                ["Frame Energy", $"{ft.EnergyDb:F1} dB"],
+                ["Frame Energy", $"{ft.EnergyDb.ToString("F1", CultureInfo.InvariantCulture)} dB"],
                 ["Vocal Tract Spectrum", formantSummary],
-                ["HF Radio BER Sim", $"{_hfRadioBerPercent:0.0}%"]
+                ["HF Radio BER Sim", $"{_hfRadioBerPercent.ToString("0.0", CultureInfo.InvariantCulture)}%"]
             ];
 
             string subtitle = $"Codec 2 Mode {_modeLabel} ({_bitrateBps} bps) | {_bitsPerFrame} bits/frame | {ft.VoicingState} | F0 {pitchText}";
@@ -1174,6 +1280,24 @@ public sealed class Codec2Stream :
 
     #endregion
 
-    /// <summary>Releases managed decoder state.</summary>
-    public void Dispose() { }
+    void ReleaseNativeHandle()
+    {
+        lock (_sync)
+        {
+            if (_disposed) return;
+            _disposed = true;
+            if (_codec != IntPtr.Zero)
+            {
+                Codec2Native.codec2_destroy(_codec);
+                _codec = IntPtr.Zero;
+            }
+        }
+    }
+
+    /// <summary>Releases the native libcodec2 vocoder handle.</summary>
+    public void Dispose()
+    {
+        ReleaseNativeHandle();
+        GC.SuppressFinalize(this);
+    }
 }
