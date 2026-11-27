@@ -763,6 +763,40 @@ public static class AudioEngine
         NotifyStateChanged();
     }
 
+    /// <summary>Sets A or B loop boundary directly at a visual seek-bar timestamp (auto-orders A &lt; B).</summary>
+    public static string SetAbPointAt(TimeSpan target)
+    {
+        if (!CanSeek || Duration <= TimeSpan.Zero) return string.Empty;
+        TimeSpan clamped = target < TimeSpan.Zero ? TimeSpan.Zero : (target > Duration ? Duration : target);
+        string state;
+        if (LoopA is null || LoopB is not null)
+        {
+            LoopA = clamped;
+            LoopB = null;
+            state = "A";
+        }
+        else
+        {
+            TimeSpan a = LoopA.Value;
+            TimeSpan start = clamped < a ? clamped : a;
+            TimeSpan end = clamped < a ? a : clamped;
+            if (end <= start + TimeSpan.FromMilliseconds(250))
+            {
+                LoopA = clamped;
+                LoopB = null;
+                state = "A";
+            }
+            else
+            {
+                LoopA = start;
+                LoopB = end;
+                state = "AB";
+            }
+        }
+        NotifyStateChanged();
+        return state;
+    }
+
     public static void SetQuickAbLoop(double durationSeconds)
     {
         if (!CanSeek || Duration <= TimeSpan.FromSeconds(1) || durationSeconds <= 0.25) return;

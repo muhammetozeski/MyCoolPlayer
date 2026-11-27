@@ -851,7 +851,8 @@
             <pre class="mcp-nfo-box">@shownText</pre>
         }
         <div class="mcp-dialog-acts">
-            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="@(() => WindowHostBridge.CopyTextToClipboard?.Invoke(scDoc.RawText))">Kopyala</CoreButton>
+            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="@(() => { WindowHostBridge.CopyTextToClipboard?.Invoke(scDoc.RawText); ShowToast("Yan dosya metni kopyalandı"); })">Kopyala</CoreButton>
+            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn" OnClick="@(() => WindowHostBridge.OpenInExplorer?.Invoke(scDoc.FilePath))">Klasörde Göster</CoreButton>
             <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="@(() => SidecarModalOpen = false)">@Strings.Close</CoreButton>
         </div>
     }
@@ -1021,7 +1022,9 @@
                     }
                     <input type="range" min="0" max="1000" step="1"
                            value="@SeekSliderValue"
+                           @onpointerdown="OnSeekPointerDown"
                            @oninput="OnSeekInput"
+                           title="Tıkla/Sürükle: Sar · Shift+Tık: A–B döngüsü koy · Alt+Tık: Bu ana yer imi (⚑) ekle"
                            disabled="@(!AudioEngine.CanSeek || AudioEngine.Duration <= TimeSpan.Zero)"
                            class="mcp-slider mcp-seek-slider" />
                     @if (AudioEngine.CurrentTrack is { Bookmarks.Count: > 0 } curBm && AudioEngine.Duration.TotalSeconds > 0.5)

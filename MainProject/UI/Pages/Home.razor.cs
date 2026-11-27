@@ -819,6 +819,7 @@ public partial class Home
         List<ContextMenuItem> items =
         [
             ContextMenuItem.CmdAsync("Baştan Oynat", () => PlayPlaylistFromStartAsync(pl)),
+            ContextMenuItem.CmdAsync("Rastgele Çal", () => ShuffleAndPlayPlaylistAsync(pl), disabled: pl.Tracks.Count == 0),
             ContextMenuItem.Cmd("İstatistikler...", () => OpenPlaylistStatsModal(pl)),
             ContextMenuItem.Cmd($"Tüm Parçaları Kuyruğa Ekle ({pl.Tracks.Count})", () => { AudioEngine.EnqueueUpNextRange(pl.Tracks); ShowToast($"'{pl.Name}' ({pl.Tracks.Count} parça) kuyruğa eklendi"); }, disabled: pl.Tracks.Count == 0),
             ContextMenuItem.Cmd("Yeniden Adlandır...", () => StartRenamePlaylist(pl)),
@@ -2111,13 +2112,60 @@ public partial class Home
         ShowToast($"Kuyruğa eklendi: {target.DisplayTitle}");
     }
 
+    bool _pendingSeekShift;
+    bool _pendingSeekAlt;
+
+    void OnSeekPointerDown(PointerEventArgs e)
+    {
+        _pendingSeekShift = e.ShiftKey;
+        _pendingSeekAlt = e.AltKey;
+    }
+
     void OnSeekInput(ChangeEventArgs e)
     {
-        if (double.TryParse(e.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out double val))
+        bool isShift = _pendingSeekShift;
+        bool isAlt = _pendingSeekAlt;
+        _pendingSeekShift = false;
+        _pendingSeekAlt = false;
+
+        if (!double.TryParse(e.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out double val))
+            return;
+
+        double ratio = Math.Clamp(val / 1000.0, 0, 1);
+        if (AudioEngine.Duration > TimeSpan.Zero && (isShift || isAlt))
         {
-            AudioEngine.SeekNormalized(val / 1000.0);
-            DisplayPosition = AudioEngine.Position;
+            TimeSpan target = TimeSpan.FromSeconds(ratio * AudioEngine.Duration.TotalSeconds);
+            if (isAlt && AudioEngine.CurrentTrack is { } cur)
+            {
+                var bm = PlaylistService.AddTrackBookmark(cur, target.TotalSeconds);
+                ShowToast($"Yer imi eklendi: {bm.Label}");
+                return;
+            }
+            if (isShift)
+            {
+                string st = AudioEngine.SetAbPointAt(target);
+                if (st == "A" && AudioEngine.LoopA is { } la)
+                    ShowToast($"A noktası: {TrackItem.FormatTime(la)}");
+                else if (st == "AB" && AudioEngine.LoopA is { } a && AudioEngine.LoopB is { } b)
+                    ShowToast($"A–B döngüsü: {TrackItem.FormatTime(a)} → {TrackItem.FormatTime(b)}");
+                return;
+            }
         }
+
+        AudioEngine.SeekNormalized(ratio);
+        DisplayPosition = AudioEngine.Position;
+    }
+
+    async Task ShuffleAndPlayPlaylistAsync(PlaylistDocument pl)
+    {
+        if (pl.Tracks.Count == 0) return;
+        PlaylistService.SetActivePlaylist(pl);
+        AudioEngine.Shuffle = true;
+        var candidates = pl.Tracks.Where(t => !t.IsMissing).ToList();
+        if (candidates.Count == 0) candidates = pl.Tracks;
+        var pick = candidates[Random.Shared.Next(candidates.Count)];
+        await AudioEngine.PlayFromListAsync(pl.Tracks, pick);
+        ShowToast($"Rastgele çalınıyor: {pl.Name}");
     }
 
     void OnVolumeInput(ChangeEventArgs e)
