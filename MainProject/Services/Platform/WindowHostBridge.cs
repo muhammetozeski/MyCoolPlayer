@@ -82,6 +82,7 @@ public static class WindowHostBridge
 
     public static Action<string>? OpenInExplorer { get; set; }
     public static Action<string>? CopyTextToClipboard { get; set; }
+    public static Func<Task<string[]>>? ReadClipboardPathsAsync { get; set; }
 
     public static Func<Task<string[]>>? PickAudioFilesAsync { get; set; }
     public static Func<Task<string?>>? PickPlaylistFileAsync { get; set; }

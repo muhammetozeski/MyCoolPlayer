@@ -1083,6 +1083,44 @@ internal static class WindowsHostService
                 catch { }
             });
 
+        WindowHostBridge.ReadClipboardPathsAsync = () =>
+        {
+            var tcs = new TaskCompletionSource<string[]>();
+            mainNative.DispatcherQueue.TryEnqueue(async () =>
+            {
+                try
+                {
+                    var content = global::Windows.ApplicationModel.DataTransfer.Clipboard.GetContent();
+                    List<string> paths = [];
+                    if (content.Contains(global::Windows.ApplicationModel.DataTransfer.StandardDataFormats.StorageItems))
+                    {
+                        var items = await content.GetStorageItemsAsync();
+                        foreach (var item in items)
+                        {
+                            if (!string.IsNullOrWhiteSpace(item.Path))
+                                paths.Add(item.Path);
+                        }
+                    }
+                    else if (content.Contains(global::Windows.ApplicationModel.DataTransfer.StandardDataFormats.Text))
+                    {
+                        string raw = await content.GetTextAsync();
+                        foreach (string line in raw.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+                        {
+                            string cleaned = line.Trim().Trim('"', '\'');
+                            if (cleaned.Length >= 3 && (File.Exists(cleaned) || Directory.Exists(cleaned)))
+                                paths.Add(cleaned);
+                        }
+                    }
+                    tcs.TrySetResult(paths.ToArray());
+                }
+                catch
+                {
+                    tcs.TrySetResult([]);
+                }
+            });
+            return tcs.Task;
+        };
+
         WindowHostBridge.GetOpenWindowsInfo = () =>
             OpenWindows.Values.Select(hw =>
             {

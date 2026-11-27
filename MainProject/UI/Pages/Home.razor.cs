@@ -638,6 +638,7 @@ public partial class Home
         [
             ContextMenuItem.CmdAsync("Dosya Ekle...", AddAudioFilesAsync),
             ContextMenuItem.CmdAsync("Klasör Ekle...", AddFolderFilesAsync),
+            ContextMenuItem.CmdAsync("Panodan Dosya / Yol Yapıştır", PastePathsFromClipboardAsync, "Ctrl+V"),
             ContextMenuItem.CmdAsync("Playlist Aç...", ImportExternalPlaylistAsync),
             ContextMenuItem.Sep(),
             ContextMenuItem.Section("Kategoriye Göre Süz"),
@@ -698,7 +699,9 @@ public partial class Home
 
         List<ContextMenuItem> items =
         [
-            ContextMenuItem.CmdAsync("Oynat", () => PlayTrackFromActivePlaylistAsync(track), "Enter"),
+            selected is not null
+                ? ContextMenuItem.CmdAsync($"Seçili {selected.Count} Parçayı Çal", () => PlaySelectedTracksNowAsync(selected), "Enter")
+                : ContextMenuItem.CmdAsync("Oynat", () => PlayTrackFromActivePlaylistAsync(track), "Enter"),
             selected is not null
                 ? ContextMenuItem.Cmd($"Seçili {selected.Count} Parçayı Hemen Sonraki Çal", () => { AudioEngine.PlayNextRangeInQueue(selected); ShowToast($"{selected.Count} parça sıranın başına eklendi"); })
                 : ContextMenuItem.Cmd("Hemen Sonraki Çal", () => { AudioEngine.PlayNextInQueue(track); ShowToast($"Sonraki: {track.DisplayTitle}"); }),
@@ -1526,6 +1529,7 @@ public partial class Home
             new("KOMUT", "Sıradaki Çal Kuyruğunu Karıştır", "Öncelikli kuyruk sırasını rastgele karıştır", () => { AudioEngine.ShuffleUpNext(); ShowToast(AudioEngine.UpNextQueue.Count >= 2 ? "Sıradaki kuyruğu karıştırıldı" : "Karıştırmak için en az 2 parça gerekli"); return Task.CompletedTask; }),
             new("KOMUT", "Sıradaki Çal Kuyruğunu Tersine Çevir", "Öncelikli kuyruktaki parça sırasını ters çevir", () => { AudioEngine.ReverseUpNext(); ShowToast(AudioEngine.UpNextQueue.Count >= 2 ? "Sıradaki kuyruğu tersine çevrildi" : "Tersine çevirmek için en az 2 parça gerekli"); return Task.CompletedTask; }),
             new("KOMUT", "UserData Klasörünü Aç", "Playlistler, ayarlar, yedekler ve GUID indeksi klasörünü Explorer'da aç", () => { OpenUserDataFolder(); return Task.CompletedTask; }),
+            new("KOMUT", "Panodan Dosya / Klasör Yapıştır", "Explorer'dan kopyalanan müzikleri veya dosya yollarını aktif playliste ekle (Ctrl+V)", PastePathsFromClipboardAsync),
             new("KOMUT", "Aktif Playlisti Markdown Tablosu Olarak Kopyala", "Puan, süre ve notlarla Markdown tablosunu panoya al", () => { if (ActivePlaylist is { } ap) { WindowHostBridge.CopyTextToClipboard?.Invoke(PlaylistService.FormatPlaylistAsMarkdown(ap)); ShowToast($"'{ap.Name}' Markdown olarak kopyalandı"); } return Task.CompletedTask; }),
             new("KOMUT", "Aktif Playlisti CSV Olarak Dışa Aktar (.csv)...", "Excel uyumlu UTF-8 CSV dosyası oluştur", () => ActivePlaylist is { } ap ? ExportPlaylistCsvAsync(ap) : Task.CompletedTask),
             new("KOMUT", "Aktif Playlist Sırasını Tersine Çevir", "Parça sırasını ters çevir (Ctrl+Z ile geri alınabilir)", () => { if (ActivePlaylist is { } ap) { PlaylistService.SortTracks(ap, "reverse"); ShowToast($"'{ap.Name}' sırası tersine çevrildi (Ctrl+Z)"); } return Task.CompletedTask; }),
@@ -3553,6 +3557,27 @@ public partial class Home
     void HandleNativeFilesDropped(string[] paths) =>
         _ = InvokeAsync(() => { IngestDroppedOrPickedPaths(paths); StateHasChanged(); });
 
+    async Task PastePathsFromClipboardAsync()
+    {
+        if (WindowHostBridge.ReadClipboardPathsAsync is null) return;
+        string[] paths = await WindowHostBridge.ReadClipboardPathsAsync();
+        if (paths.Length == 0)
+        {
+            ShowToast("Panoda geçerli müzik dosyası veya klasör yolu yok");
+            return;
+        }
+        IngestDroppedOrPickedPaths(paths);
+    }
+
+    async Task PlaySelectedTracksNowAsync(List<TrackItem> selected)
+    {
+        var playable = selected.Where(t => !t.IsMissing).ToList();
+        if (playable.Count == 0) playable = selected;
+        if (playable.Count == 0) return;
+        await AudioEngine.PlayFromListAsync(playable, playable[0]);
+        ShowToast($"Seçili {playable.Count} parça oynatılıyor");
+    }
+
     void HandleExternalOpenPaths(string[] paths) =>
         _ = InvokeAsync(() =>
         {
@@ -3985,6 +4010,13 @@ public partial class Home
                 else CopyTrackNamesToClipboard(targets);
                 await InvokeAsync(StateHasChanged);
             }
+            return;
+        }
+
+        if (ctrl && key is "v" or "V")
+        {
+            await PastePathsFromClipboardAsync();
+            await InvokeAsync(StateHasChanged);
             return;
         }
 
