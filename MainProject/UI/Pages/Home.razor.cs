@@ -2728,10 +2728,39 @@ public partial class Home
 
     void ToggleCurrentTrackInPlaylist(PlaylistDocument target)
     {
+        if (PlaylistService.SelectedTracks.Count > 1)
+        {
+            var batch = PlaylistService.SelectedTracks.ToList();
+            int addedCount = PlaylistService.AddTracks(target, batch);
+            ShowToast(addedCount > 0 ? $"{addedCount} seçili parça → {target.Name}" : $"Seçili parçalar zaten '{target.Name}' içinde");
+            return;
+        }
         TrackItem? candidate = AudioEngine.CurrentTrack ?? SelectedTrack;
         if (candidate is null) { ShowToast("Önce bir parça seç veya çal"); return; }
         bool added = PlaylistService.ToggleTrackInPlaylist(target, candidate);
         ShowToast(added ? $"'{candidate.DisplayTitle}' → {target.Name}" : $"'{candidate.DisplayTitle}' ← {target.Name} çıkarıldı");
+    }
+
+    void OpenSelectionSummaryContextMenu(MouseEventArgs e)
+    {
+        var selected = PlaylistService.SelectedTracks.ToList();
+        if (selected.Count < 2) return;
+        List<ContextMenuItem> items =
+        [
+            ContextMenuItem.CmdAsync($"Seçili {selected.Count} Parçayı Çal", () => PlaySelectedTracksNowAsync(selected), "Enter"),
+            ContextMenuItem.Cmd($"Seçili {selected.Count} Parçayı Hemen Sonraki Çal", () => { AudioEngine.PlayNextRangeInQueue(selected); ShowToast($"{selected.Count} parça sıranın başına eklendi"); }),
+            ContextMenuItem.Cmd($"Seçili {selected.Count} Parçayı Kuyruğa Ekle", () => { AudioEngine.EnqueueUpNextRange(selected); ShowToast($"{selected.Count} parça kuyruğa eklendi"); }),
+            ContextMenuItem.Sep(),
+            ContextMenuItem.Cmd($"Seçili {selected.Count} Parçadan Yeni Playlist", CreatePlaylistFromSelectedTracks),
+            ContextMenuItem.Cmd($"Seçili {selected.Count} Parçaya Not / #Etiket Ekle...", () => StartBatchEditTrackNotes(selected), "E"),
+            ContextMenuItem.CmdAsync($"Seçili {selected.Count} Parçanın Sesini Ölç (-14 dBFS)", () => AnalyzeTracksLoudnessAsync(selected), disabled: IsAnalyzingLoudness),
+            ContextMenuItem.CmdAsync($"Seçili {selected.Count} Parçayı .wav Klasörüne Dönüştür...", () => ExportTracksToWavFolderAsync(selected)),
+            ContextMenuItem.Sep(),
+            ContextMenuItem.Cmd("Seçimi Tersine Çevir", () => { int n = PlaylistService.InvertTrackSelection(FilteredTracks); ShowToast($"{n} parça seçildi"); }),
+            ContextMenuItem.Cmd("Seçimi Temizle", () => PlaylistService.ClearTrackSelection(), "Esc"),
+            ContextMenuItem.Cmd($"Seçili {selected.Count} Parçayı Kaldır", () => RemoveSelectedOrSingleTracks(-1), "Del", danger: true)
+        ];
+        OpenContextMenu(e, FormatSelectionSummary(), items);
     }
 
     void RateTrackOrSelection(TrackItem fallback, int stars)
@@ -4536,6 +4565,24 @@ public partial class Home
                     if (AudioEngine.LoopA is { } sa && AudioEngine.LoopB is { } sb) ShowToast($"A-B: {TrackItem.FormatTime(sa)} – {TrackItem.FormatTime(sb)}");
                 }
                 else if (key == "\\") { AudioEngine.ClearAbLoop(); ShowToast("A-B döngüsü temizlendi"); }
+                else if (key == "<")
+                {
+                    if (AudioEngine.LoopA is not null && AudioEngine.LoopB is not null)
+                    {
+                        AudioEngine.ScaleAbLoop(0.5);
+                        ShowToast($"A-B (÷2): {TrackItem.FormatTime(AudioEngine.LoopA!.Value)} – {TrackItem.FormatTime(AudioEngine.LoopB!.Value)}");
+                    }
+                    else JumpToAdjacentBookmark(-1);
+                }
+                else if (key == ">")
+                {
+                    if (AudioEngine.LoopA is not null && AudioEngine.LoopB is not null)
+                    {
+                        AudioEngine.ScaleAbLoop(2.0);
+                        ShowToast($"A-B (×2): {TrackItem.FormatTime(AudioEngine.LoopA!.Value)} – {TrackItem.FormatTime(AudioEngine.LoopB!.Value)}");
+                    }
+                    else JumpToAdjacentBookmark(+1);
+                }
                 else if (key == ",") JumpToAdjacentBookmark(-1);
                 else if (key == ".") JumpToAdjacentBookmark(+1);
                 break;

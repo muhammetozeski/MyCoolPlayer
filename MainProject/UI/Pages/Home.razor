@@ -115,10 +115,13 @@
                 }
                 @if (PlaylistService.SelectedTracks.Count > 1)
                 {
-                    <button type="button" class="mcp-hdr-pill sel" title="Tıkla: Çoklu seçimi temizle"
+                    <button type="button" class="mcp-hdr-pill sel" title="Sol Tık: Çoklu seçimi temizle · Sağ Tık: Toplu işlemler menüsü"
                             @onpointerdown:stopPropagation="true"
                             @onclick:stopPropagation="true"
-                            @onclick="@(() => PlaylistService.ClearTrackSelection())">@FormatSelectionSummary() ×</button>
+                            @onclick="@(() => PlaylistService.ClearTrackSelection())"
+                            @oncontextmenu:preventDefault="true"
+                            @oncontextmenu:stopPropagation="true"
+                            @oncontextmenu="OpenSelectionSummaryContextMenu">@FormatSelectionSummary() ×</button>
                 }
                 @if (HasActiveTrackFilter)
                 {
@@ -353,6 +356,13 @@
             </div>
         }
     <div class="mcp-dialog-acts">
+        @if (st.MissingTracks > 0)
+        {
+            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn"
+                        OnClick="@(async () => { ClosePlaylistStatsModal(); var rep = await PlaylistService.RepairPlaylistAsync(spl, BuildRepairSearchRoots()); ShowToast(rep.RepairedCount > 0 ? $"{rep.RepairedCount} parça onarıldı" : "Eşleşme bulunamadı"); })">GUID ile Onar</CoreButton>
+        }
+        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn"
+                    OnClick="@(() => { WindowHostBridge.CopyTextToClipboard?.Invoke(PlaylistService.FormatPlaylistAsMarkdown(spl)); ShowToast($"'{spl.Name}' Markdown olarak kopyalandı"); })">Markdown Kopyala</CoreButton>
         <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-btn primary" OnClick="ClosePlaylistStatsModal">@Strings.Ok</CoreButton>
     </div>
     }
@@ -1293,11 +1303,12 @@
                         </span>
 
                         @{
-                            bool isMember = PlaylistService.ContainsTrack(pl, AudioEngine.CurrentTrack ?? SelectedTrack);
+                            int multiCnt = PlaylistService.SelectedTracks.Count;
+                            bool isMember = multiCnt <= 1 && PlaylistService.ContainsTrack(pl, AudioEngine.CurrentTrack ?? SelectedTrack);
                         }
                         <button type="button"
                                 class="mcp-pl-add @(isMember ? "in-pl" : "")"
-                                title="@(isMember ? "Bu playlistte zaten var · Tıkla: Çıkar" : "Çalan veya seçili parçayı bu playliste ekle")"
+                                title="@(multiCnt > 1 ? $"Seçili {multiCnt} parçayı '{pl.Name}' listesine ekle" : (isMember ? "Bu playlistte zaten var · Tıkla: Çıkar" : "Çalan veya seçili parçayı bu playliste ekle"))"
                                 @onclick:stopPropagation="true"
                                 @onclick="@(() => ToggleCurrentTrackInPlaylist(pl))">@(isMember ? "✓" : "+")</button>
                     </div>
