@@ -892,6 +892,8 @@ public partial class Home
         items.Add(ContextMenuItem.Cmd("En Çok Dinlenenler (Top 50)", () => CreateSmartPlaylistFromMenu("most-played")));
         items.Add(ContextMenuItem.Cmd("Hiç Dinlenmemişler", () => CreateSmartPlaylistFromMenu("unplayed")));
         items.Add(ContextMenuItem.Cmd("Puanlanmamışlar", () => CreateSmartPlaylistFromMenu("unrated")));
+        items.Add(ContextMenuItem.Cmd("Yer İmli Parçalar (⚑)", () => CreateSmartPlaylistFromMenu("bookmarked")));
+        items.Add(ContextMenuItem.Cmd("Not & Etiketli Parçalar (#)", () => CreateSmartPlaylistFromMenu("noted")));
         items.Add(ContextMenuItem.Cmd("Çoklu Listedeki Ortak Parçalar", CreateCrossPlaylistDuplicatesFromMenu));
         items.Add(ContextMenuItem.Sep());
         items.Add(ContextMenuItem.Section("Playlistleri Sırala"));
@@ -1302,6 +1304,8 @@ public partial class Home
             new("KOMUT", "Çoklu Listedeki Ortak Parçalar", "2+ playlistte birden bulunan parçaları inceleme listesinde topla", () => { CreateCrossPlaylistDuplicatesFromMenu(); return Task.CompletedTask; }),
             new("KOMUT", "Retro & Demoscene Seçkisi", "Tüm Keygen, Konsol, Egzotik ve Codec2 parçalarını topla", () => { CreateSmartPlaylistFromMenu("retro"); return Task.CompletedTask; }),
             new("KOMUT", "Hiç Dinlenmemişler", "Henüz 0 kez çalınan parçaları kürasyon listesinde topla", () => { CreateSmartPlaylistFromMenu("unplayed"); return Task.CompletedTask; }),
+            new("KOMUT", "Yer İmli Parçalar (⚑)", "İçinde zaman damgalı yer imi bulunan tüm parçaları topla", () => { CreateSmartPlaylistFromMenu("bookmarked"); return Task.CompletedTask; }),
+            new("KOMUT", "Not & Etiketli Parçalar (#)", "Not veya #etiket eklediğin tüm parçaları topla", () => { CreateSmartPlaylistFromMenu("noted"); return Task.CompletedTask; }),
             new("KOMUT", "Playlistleri Kısayol [1–9] Sırasına Diz", "1–9 kısayol atanmış listeleri en üste al", () => { PlaylistService.SortPlaylists("hotkey"); ShowToast("Playlistler kısayol sırasına dizildi"); return Task.CompletedTask; }),
             new("KOMUT", "Playlistleri A–Z Sırala", "Tüm playlistleri alfabetik sırala", () => { PlaylistService.SortPlaylists("name-asc"); ShowToast("Playlistler A–Z sıralandı"); return Task.CompletedTask; }),
             new("KOMUT", Strings.BatchStampGuidLabel, "Tüm playlistlerde ⧇ ADS + Comment damgala", BatchStampAllPlaylistsAsync),
@@ -3034,6 +3038,14 @@ public partial class Home
         if (created is null) { ShowToast("Bu ölçüte uyan parça bulunamadı"); return; }
         PlaylistService.SetActivePlaylist(created);
         ShowToast($"'{created.Name}' ({created.Tracks.Count} parça) oluşturuldu");
+    }
+
+    void OnNowMetaClick(TrackItem cur)
+    {
+        if (cur.Category == AudioFormatCategory.Keygen)
+            ToggleWindow(LayoutService.PanelTracker);
+        else
+            ToggleWindow(LayoutService.PanelEq);
     }
 
     void CreateCrossPlaylistDuplicatesFromMenu()
