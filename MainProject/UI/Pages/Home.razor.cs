@@ -1102,6 +1102,7 @@ public partial class Home
         items.Add(ContextMenuItem.Cmd("Tüm Parça Yollarını Kopyala", () => CopyTrackPathsToClipboard(pl.Tracks), disabled: pl.Tracks.Count == 0));
         items.Add(ContextMenuItem.Cmd("Markdown Tablosu Olarak Kopyala", () => { WindowHostBridge.CopyTextToClipboard?.Invoke(PlaylistService.FormatPlaylistAsMarkdown(pl)); ShowToast($"'{pl.Name}' Markdown olarak kopyalandı"); }));
         items.Add(ContextMenuItem.CmdAsync("CSV Tablosu Olarak Dışa Aktar (.csv)...", () => ExportPlaylistCsvAsync(pl)));
+        items.Add(ContextMenuItem.CmdAsync("HTML Raporu Olarak Dışa Aktar (.html)...", () => ExportPlaylistHtmlAsync(pl)));
         if (pl.MissingCount > 0)
             items.Add(ContextMenuItem.CmdAsync($"Eksik Parçaları .txt Raporla ({pl.MissingCount})...", () => ExportMissingReportAsync(pl)));
         items.Add(ContextMenuItem.CmdAsync("Dosyalarla Klasöre Paketle (USB)...", () => ExportPlaylistBundleAsync(pl)));
@@ -1653,6 +1654,7 @@ public partial class Home
             new("KOMUT", "Panodan Dosya / Klasör Yapıştır", "Explorer'dan kopyalanan müzikleri veya dosya yollarını aktif playliste ekle (Ctrl+V)", PastePathsFromClipboardAsync),
             new("KOMUT", "Aktif Playlisti Markdown Tablosu Olarak Kopyala", "Puan, süre ve notlarla Markdown tablosunu panoya al", () => { if (ActivePlaylist is { } ap) { WindowHostBridge.CopyTextToClipboard?.Invoke(PlaylistService.FormatPlaylistAsMarkdown(ap)); ShowToast($"'{ap.Name}' Markdown olarak kopyalandı"); } return Task.CompletedTask; }),
             new("KOMUT", "Aktif Playlisti CSV Olarak Dışa Aktar (.csv)...", "Excel uyumlu UTF-8 CSV dosyası oluştur", () => ActivePlaylist is { } ap ? ExportPlaylistCsvAsync(ap) : Task.CompletedTask),
+            new("KOMUT", "Aktif Playlisti HTML Raporu Olarak Dışa Aktar (.html)...", "Aranabilir, tek-dosya koyu stüdyo HTML tablosu oluştur", () => ActivePlaylist is { } ap ? ExportPlaylistHtmlAsync(ap) : Task.CompletedTask),
             new("KOMUT", "Aktif Playlist Sırasını Tersine Çevir", "Parça sırasını ters çevir (Ctrl+Z ile geri alınabilir)", () => { if (ActivePlaylist is { } ap) { PlaylistService.SortTracks(ap, "reverse"); ShowToast($"'{ap.Name}' sırası tersine çevrildi (Ctrl+Z)"); } return Task.CompletedTask; }),
             new("KOMUT", "Dosya Adından Sanatçı - Başlık Ayrıştır", "Aktif listede 'Sanatçı - Parça' dosya adlarını temizle (Ctrl+Z)", () => { if (ActivePlaylist is { } ap) { int c = PlaylistService.ParseArtistsFromFilenames(ap); ShowToast(c > 0 ? $"{c} parçada Sanatçı & Başlık ayrıştırıldı" : "Ayrıştırılacak parça bulunamadı"); } return Task.CompletedTask; }),
             new("KOMUT", "Aktif Listeyi Kategorilere Göre Böl", "Mevcut listeyi bozmadan kategori alt-listeleri oluştur", () => { if (ActivePlaylist is { } ap) { var p = PlaylistService.SplitPlaylistByCategory(ap); ShowToast(p.Count > 0 ? $"{p.Count} kategori alt-listesi oluşturuldu" : "Bölünecek 2+ kategori yok"); } return Task.CompletedTask; }),
@@ -3256,6 +3258,19 @@ public partial class Home
             OpenTrackInspector(cur);
     }
 
+    void OnInspectorHeadWheel(WheelEventArgs e)
+    {
+        if (FilteredTracks.Count < 2) return;
+        StepInspectedTrack(e.DeltaY < 0 ? -1 : +1);
+    }
+
+    void OnGuidChipAuxClick(MouseEventArgs e, TrackItem track)
+    {
+        if (e.Button != 1 || !File.Exists(track.FilePath)) return;
+        string? g = TrackIdentityService.EnsureTrackGuid(track, writeCommentTag: false);
+        ShowToast(!string.IsNullOrEmpty(g) ? $"GUID doğrulandı: ⧇{g[..8]}…" : "GUID damgalanamadı");
+    }
+
     async Task OnUpNextPillAuxClick(MouseEventArgs e)
     {
         if (e.Button == 1 && AudioEngine.UpNextQueue.Count > 0)
@@ -4322,6 +4337,16 @@ public partial class Home
         var (exported, tracks) = PlaylistService.ExportAllPlaylistsAsMcppl(folder);
         ShowToast($"{exported} playlist ({tracks} parça) .mcppl olarak yedeklendi");
         WindowHostBridge.OpenInExplorer?.Invoke(folder);
+    }
+
+    async Task ExportPlaylistHtmlAsync(PlaylistDocument pl)
+    {
+        if (WindowHostBridge.PickSaveFileAsync is null) return;
+        string? target = await WindowHostBridge.PickSaveFileAsync(pl.Name, ".html");
+        if (string.IsNullOrWhiteSpace(target)) return;
+        int n = PlaylistService.ExportAsHtml(pl, target);
+        ShowToast($"'{pl.Name}' ({n} parça) HTML raporu olarak aktarıldı");
+        WindowHostBridge.OpenInExplorer?.Invoke(target);
     }
 
     void CopyTrackNamesToClipboard(List<TrackItem> tracks)

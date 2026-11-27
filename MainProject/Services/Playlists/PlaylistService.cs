@@ -1870,6 +1870,33 @@ public static class PlaylistService
         return sb.ToString().TrimEnd();
     }
 
+    /// <summary>Exports a self-contained dark studio offline HTML report with instant live search filtering.</summary>
+    public static int ExportAsHtml(PlaylistDocument playlist, string targetPath)
+    {
+        static string H(string? s) => System.Net.WebUtility.HtmlEncode(s ?? string.Empty);
+        double totalSec = playlist.Tracks.Where(t => t.DurationSeconds > 0).Sum(t => t.DurationSeconds);
+        string totalDur = TimeSpan.FromSeconds(totalSec).TotalHours >= 1
+            ? TimeSpan.FromSeconds(totalSec).ToString(@"hh\:mm\:ss")
+            : TimeSpan.FromSeconds(totalSec).ToString(@"mm\:ss");
+        var sb = new StringBuilder();
+        sb.AppendLine("<!DOCTYPE html><html lang=\"tr\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">");
+        sb.AppendLine($"<title>{H(playlist.Name)} — MyCoolPlayer</title>");
+        sb.AppendLine("<style>body{margin:0;padding:20px;background:#090b10;color:#e2e8f0;font:13px/1.45 'Segoe UI',system-ui,sans-serif}h1{margin:0 0 6px;font-size:18px;color:#f8fafc}.meta{color:#94a3b8;font-size:12px;margin-bottom:14px}input{width:100%;max-width:380px;padding:7px 10px;margin-bottom:12px;background:#111622;color:#f1f5f9;border:1px solid #263147;border-radius:6px;outline:none}table{width:100%;border-collapse:collapse;background:#0e131e;border:1px solid #1e293b;border-radius:8px;overflow:hidden}th,td{padding:7px 10px;border-bottom:1px solid #172033;text-align:left}th{background:#121929;color:#94a3b8;font-size:11px;text-transform:uppercase;letter-spacing:.4px}tr:hover{background:#151e30}.num,.dur,.pc{text-align:right;font-variant-numeric:tabular-nums;color:#94a3b8}.fmt{display:inline-block;padding:1px 6px;border-radius:4px;background:#1e293b;color:#7dd3fc;font:600 11px Consolas,monospace}.star{color:#fbbf24}.note{color:#a78bfa;font-size:12px}</style></head><body>");
+        sb.AppendLine($"<h1>{H(playlist.Name)}</h1>");
+        sb.AppendLine($"<div class=\"meta\">{playlist.Tracks.Count} parça · Toplam süre: {H(totalDur)} · MyCoolPlayer HTML Raporu</div>");
+        sb.AppendLine("<input id=\"q\" type=\"search\" placeholder=\"Parça, sanatçı, format veya #etiket ara...\" oninput=\"const v=this.value.toLowerCase();for(const r of document.querySelectorAll('tbody tr'))r.style.display=r.textContent.toLowerCase().includes(v)?'':'none';\">");
+        sb.AppendLine("<table><thead><tr><th class=\"num\">#</th><th>Parça</th><th>Sanatçı</th><th>Format</th><th class=\"dur\">Süre</th><th>Puan</th><th class=\"pc\">Çalma</th><th>Not / #Etiket</th></tr></thead><tbody>");
+        for (int i = 0; i < playlist.Tracks.Count; i++)
+        {
+            var t = playlist.Tracks[i];
+            string stars = t.Rating > 0 ? new string('★', Math.Clamp(t.Rating, 1, 5)) : "";
+            sb.AppendLine($"<tr><td class=\"num\">{i + 1}</td><td>{H(t.DisplayTitle)}</td><td>{H(t.Artist)}</td><td><span class=\"fmt\">{H(t.FormatBadge)}</span></td><td class=\"dur\">{H(t.DurationSeconds > 0 ? t.FormattedDuration : "")}</td><td class=\"star\">{stars}</td><td class=\"pc\">{(t.PlayCount > 0 ? t.PlayCount.ToString() : "")}</td><td class=\"note\">{H(t.Note)}</td></tr>");
+        }
+        sb.AppendLine("</tbody></table></body></html>");
+        File.WriteAllText(targetPath, sb.ToString(), new UTF8Encoding(false));
+        return playlist.Tracks.Count;
+    }
+
     public static string FormatPlaylistAsMarkdown(PlaylistDocument playlist)
     {
         static string Esc(string? s) => (s ?? string.Empty).Replace("|", "\\|").Replace("\r", " ").Replace("\n", " ").Trim();

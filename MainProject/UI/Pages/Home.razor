@@ -599,7 +599,10 @@
     @if (InspectedTrack is { } tr)
     {
         var desc = FormatCatalog.Describe(tr.Extension);
-        <div class="mcp-insp-head">
+        <div class="mcp-insp-head"
+             title="Fare Tekerleği: Önceki / Sonraki parçayı incele"
+             @onwheel="OnInspectorHeadWheel"
+             @onwheel:preventDefault="true">
             <div class="mcp-insp-title-wrap">
                 @if (!string.IsNullOrEmpty(InspectedCoverDataUri))
                 {
@@ -619,7 +622,8 @@
                 <div class="mcp-insp-stars"
                      title="Tıkla veya Fare Tekerleği: ★0–★5 puan ver"
                      @onwheel="@(e => OnTrackRatingWheel(e, tr))"
-                     @onwheel:preventDefault="true">
+                     @onwheel:preventDefault="true"
+                     @onwheel:stopPropagation="true">
                     @for (int st = 1; st <= 5; st++)
                     {
                         int starVal = st;
@@ -1172,8 +1176,9 @@
                         @if (AudioEngine.CurrentTrack is { TrackGuid: { Length: > 0 } g } curTrack)
                         {
                             string fullGuid = TrackIdentityService.FormatDelimitedGuid(g);
-                            <button type="button" class="mcp-guid-chip" title="Sol Tık: Parça Bilgisi · Sağ Tık: @fullGuid kopyala"
+                            <button type="button" class="mcp-guid-chip" title="Sol Tık: Parça Bilgisi · Orta Tık: GUID Doğrula/Damgala · Sağ Tık: @fullGuid kopyala"
                                     @onclick="@(() => OpenTrackInspector(curTrack))"
+                                    @onmouseup="@(e => OnGuidChipAuxClick(e, curTrack))"
                                     @oncontextmenu:preventDefault="true"
                                     @oncontextmenu:stopPropagation="true"
                                     @oncontextmenu="@(() => { WindowHostBridge.CopyTextToClipboard?.Invoke(fullGuid); ShowToast($"GUID kopyalandı: {fullGuid}"); })">⧇@g[..6]</button>
