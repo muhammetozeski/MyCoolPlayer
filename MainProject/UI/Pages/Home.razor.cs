@@ -817,6 +817,14 @@ public partial class Home
             items.Add(ContextMenuItem.Cmd($"Bu Sanatçıyı Süz ({art})", () => { SearchQuery = art; ShowToast($"Sanatçı süzgeci: {art}"); }));
             items.Add(ContextMenuItem.Cmd($"Yeni Playlist: {art}", () => CreatePlaylistFromSameArtist(art)));
         }
+        else if (Path.GetFileNameWithoutExtension(track.FilePath).Contains(" - ", StringComparison.Ordinal))
+        {
+            items.Add(ContextMenuItem.Cmd("Dosya Adından Sanatçı Ayrıştır", () =>
+            {
+                if (PlaylistService.ParseSingleTrackArtistFromFilename(track))
+                    ShowToast($"Ayrıştırıldı: {track.Artist} — {track.DisplayTitle}");
+            }));
+        }
         if (!string.IsNullOrWhiteSpace(track.Extension))
         {
             string ext = track.Extension;
@@ -1225,6 +1233,8 @@ public partial class Home
         items.Add(ContextMenuItem.Cmd("Kuyruk Yöneticisini Aç...", () => UpNextModalOpen = true));
         items.Add(ContextMenuItem.Cmd("Kuyruğu Karıştır", () => { AudioEngine.ShuffleUpNext(); ShowToast("Sıradaki kuyruğu karıştırıldı"); }, disabled: AudioEngine.UpNextQueue.Count < 2));
         items.Add(ContextMenuItem.Cmd("Kuyruğu Tersine Çevir", () => { AudioEngine.ReverseUpNext(); ShowToast("Sıradaki kuyruğu tersine çevrildi"); }, disabled: AudioEngine.UpNextQueue.Count < 2));
+        items.Add(ContextMenuItem.Cmd("Puana Göre Sırala (★5→★1)", () => { AudioEngine.SortUpNext("rating"); ShowToast("Kuyruk puana göre sıralandı"); }, disabled: AudioEngine.UpNextQueue.Count < 2));
+        items.Add(ContextMenuItem.Cmd("Kısadan Uzuna Sırala", () => { AudioEngine.SortUpNext("duration-asc"); ShowToast("Kuyruk süreye göre sıralandı"); }, disabled: AudioEngine.UpNextQueue.Count < 2));
         items.Add(ContextMenuItem.Cmd("Yinelenenleri Temizle", () => { int rem = AudioEngine.DeduplicateUpNext(); ShowToast(rem > 0 ? $"{rem} yinelenen kuyruktan çıkarıldı" : "Kuyrukta yinelenen yok"); }, disabled: AudioEngine.UpNextQueue.Count < 2));
         items.Add(ContextMenuItem.Cmd("Kuyruktan Yeni Playlist Oluştur", CreatePlaylistFromUpNextQueue, disabled: AudioEngine.UpNextQueue.Count == 0));
         items.Add(ContextMenuItem.Cmd("Sıradakine Geç", () => _ = AudioEngine.NextAsync(), disabled: AudioEngine.UpNextQueue.Count == 0));

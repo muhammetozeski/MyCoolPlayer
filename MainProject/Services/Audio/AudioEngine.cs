@@ -737,6 +737,22 @@ public static class AudioEngine
         NotifyStateChanged();
     }
 
+    public static void SortUpNext(string mode)
+    {
+        if (_upNext.Count < 2) return;
+        List<TrackItem> sorted = mode switch
+        {
+            "rating" => [.. _upNext.OrderByDescending(t => t.Rating).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
+            "duration-asc" => [.. _upNext.OrderBy(t => t.DurationSeconds <= 0 ? double.MaxValue : t.DurationSeconds).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
+            "title" => [.. _upNext.OrderBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
+            _ => _upNext
+        };
+        if (ReferenceEquals(sorted, _upNext)) return;
+        _upNext.Clear();
+        _upNext.AddRange(sorted);
+        NotifyStateChanged();
+    }
+
     public static void ClearHistory()
     {
         if (_history.Count == 0 && _historyEntries.Count == 0) return;

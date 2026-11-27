@@ -651,6 +651,36 @@ public static class PlaylistService
         return removed;
     }
 
+    /// <summary>Parses "Artist - Title" from a single track's filename and syncs across all matching playlist entries.</summary>
+    public static bool ParseSingleTrackArtistFromFilename(TrackItem track)
+    {
+        string raw = Path.GetFileNameWithoutExtension(track.FilePath);
+        int sep = raw.IndexOf(" - ", StringComparison.Ordinal);
+        if (sep <= 0 || sep + 3 >= raw.Length) return false;
+        string art = raw[..sep].Trim();
+        string ttl = raw[(sep + 3)..].Trim();
+        if (art.Length == 0 || ttl.Length == 0) return false;
+
+        track.Artist = art;
+        track.Title = ttl;
+        foreach (var pl in _playlists)
+        {
+            bool dirty = false;
+            foreach (var t in pl.Tracks)
+            {
+                bool same = string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase) ||
+                    (!string.IsNullOrWhiteSpace(track.TrackGuid) && string.Equals(t.TrackGuid, track.TrackGuid, StringComparison.OrdinalIgnoreCase));
+                if (!same) continue;
+                t.Artist = art;
+                t.Title = ttl;
+                dirty = true;
+            }
+            if (dirty) SavePlaylist(pl);
+        }
+        NotifyChanged();
+        return true;
+    }
+
     public static int ParseArtistsFromFilenames(PlaylistDocument playlist)
     {
         List<(TrackItem Track, string Artist, string Title)> updates = [];
@@ -1505,6 +1535,8 @@ public static class PlaylistService
             if (dur > 0.1) { track.DurationSeconds = dur; any = true; }
             if (!string.IsNullOrWhiteSpace(artist)) { track.Artist = artist; any = true; }
             if (!string.IsNullOrWhiteSpace(title)) { track.Title = title; any = true; }
+            if (string.IsNullOrWhiteSpace(track.Artist) && ParseSingleTrackArtistFromFilename(track))
+                any = true;
             if (!any) return false;
 
             foreach (var pl in _playlists)
