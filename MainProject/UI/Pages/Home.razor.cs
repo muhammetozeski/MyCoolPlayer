@@ -911,6 +911,18 @@ public partial class Home
                 }
             }));
         }
+        if (pl.Tracks.Select(t => t.FolderName).Where(f => !string.IsNullOrWhiteSpace(f)).Distinct(StringComparer.OrdinalIgnoreCase).Count() >= 2)
+        {
+            items.Add(ContextMenuItem.Cmd("Klasörlere Göre Alt-Listelere Böl", () =>
+            {
+                var parts = PlaylistService.SplitPlaylistByFolder(pl);
+                if (parts.Count > 0)
+                {
+                    PlaylistService.SetActivePlaylist(parts[0]);
+                    ShowToast($"{parts.Count} klasör alt-listesi oluşturuldu");
+                }
+            }));
+        }
         items.Add(ContextMenuItem.Cmd("Çoklu Listedeki Ortak Parçalar", CreateCrossPlaylistDuplicatesFromMenu));
         items.Add(ContextMenuItem.Sep());
         items.Add(ContextMenuItem.Section("Playlistleri Sırala"));
@@ -1214,6 +1226,31 @@ public partial class Home
         ShowToast($"Kuyruğa eklendi: {track.DisplayTitle}");
     }
 
+    void OnInspectorPlaylistChipClick(MouseEventArgs e, PlaylistDocument pl, TrackItem track, bool isMember)
+    {
+        if (e.ShiftKey)
+        {
+            PlaylistService.SetActivePlaylist(pl);
+            CloseTrackInspector();
+            return;
+        }
+        if (isMember)
+        {
+            int idx = pl.Tracks.FindIndex(t => string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase) ||
+                (!string.IsNullOrWhiteSpace(track.TrackGuid) && string.Equals(t.TrackGuid, track.TrackGuid, StringComparison.OrdinalIgnoreCase)));
+            if (idx >= 0)
+            {
+                PlaylistService.RemoveTrackAt(pl, idx);
+                ShowToast($"'{pl.Name}' listesinden çıkarıldı");
+            }
+        }
+        else
+        {
+            PlaylistService.AddTrack(pl, track);
+            ShowToast($"'{pl.Name}' listesine eklendi");
+        }
+    }
+
     void CreatePlaylistFromSameFolder(TrackItem track)
     {
         string? dir = Path.GetDirectoryName(track.FilePath);
@@ -1314,6 +1351,8 @@ public partial class Home
             new("KOMUT", "Aktif Playlisti Markdown Tablosu Olarak Kopyala", "Puan, süre ve notlarla Markdown tablosunu panoya al", () => { if (ActivePlaylist is { } ap) { WindowHostBridge.CopyTextToClipboard?.Invoke(PlaylistService.FormatPlaylistAsMarkdown(ap)); ShowToast($"'{ap.Name}' Markdown olarak kopyalandı"); } return Task.CompletedTask; }),
             new("KOMUT", "Aktif Playlisti CSV Olarak Dışa Aktar (.csv)...", "Excel uyumlu UTF-8 CSV dosyası oluştur", () => ActivePlaylist is { } ap ? ExportPlaylistCsvAsync(ap) : Task.CompletedTask),
             new("KOMUT", "Aktif Playlist Sırasını Tersine Çevir", "Parça sırasını ters çevir (Ctrl+Z ile geri alınabilir)", () => { if (ActivePlaylist is { } ap) { PlaylistService.SortTracks(ap, "reverse"); ShowToast($"'{ap.Name}' sırası tersine çevrildi (Ctrl+Z)"); } return Task.CompletedTask; }),
+            new("KOMUT", "Dosya Adından Sanatçı - Başlık Ayrıştır", "Aktif listede 'Sanatçı - Parça' dosya adlarını temizle (Ctrl+Z)", () => { if (ActivePlaylist is { } ap) { int c = PlaylistService.ParseArtistsFromFilenames(ap); ShowToast(c > 0 ? $"{c} parçada Sanatçı & Başlık ayrıştırıldı" : "Ayrıştırılacak parça bulunamadı"); } return Task.CompletedTask; }),
+            new("KOMUT", "Aktif Listeyi Kategorilere Göre Böl", "Mevcut listeyi bozmadan kategori alt-listeleri oluştur", () => { if (ActivePlaylist is { } ap) { var p = PlaylistService.SplitPlaylistByCategory(ap); ShowToast(p.Count > 0 ? $"{p.Count} kategori alt-listesi oluşturuldu" : "Bölünecek 2+ kategori yok"); } return Task.CompletedTask; }),
             new("KOMUT", "İsimli Yer İmi Ekle (Shift+B)", "Aktif saniyeye özel etiketli yer imi koy", () => { OpenNamedBookmarkDialog(); return Task.CompletedTask; }),
             new("KOMUT", "Parça Bilgisi & GUID İncele (I)", "Kapak, puan, ses telafisi ve ⧇GUID durumu", () => { if ((SelectedTrack ?? AudioEngine.CurrentTrack) is { } ti) OpenTrackInspector(ti); return Task.CompletedTask; }),
             new("KOMUT", "Hızlı 5 sn A-B Döngüsü", "Mevcut saniyeden 5 saniyelik A-B döngüsü kur", () => { AudioEngine.SetQuickAbLoop(5); return Task.CompletedTask; }),
@@ -3617,6 +3656,16 @@ public partial class Home
                 }
                 else if (key == "[") { AudioEngine.SetLoopAHere(); ShowToast($"Döngü A: {TrackItem.FormatTime(AudioEngine.Position)}"); }
                 else if (key == "]") { AudioEngine.SetLoopBHere(); ShowToast($"Döngü B: {TrackItem.FormatTime(AudioEngine.Position)}"); }
+                else if (key == "{" || (code == "BracketLeft" && shift))
+                {
+                    AudioEngine.ShiftAbLoop(-2.0);
+                    if (AudioEngine.LoopA is { } sa && AudioEngine.LoopB is { } sb) ShowToast($"A-B: {TrackItem.FormatTime(sa)} – {TrackItem.FormatTime(sb)}");
+                }
+                else if (key == "}" || (code == "BracketRight" && shift))
+                {
+                    AudioEngine.ShiftAbLoop(+2.0);
+                    if (AudioEngine.LoopA is { } sa && AudioEngine.LoopB is { } sb) ShowToast($"A-B: {TrackItem.FormatTime(sa)} – {TrackItem.FormatTime(sb)}");
+                }
                 else if (key == "\\") { AudioEngine.ClearAbLoop(); ShowToast("A-B döngüsü temizlendi"); }
                 else if (key == ",") JumpToAdjacentBookmark(-1);
                 else if (key == ".") JumpToAdjacentBookmark(+1);

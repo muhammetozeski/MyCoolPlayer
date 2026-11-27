@@ -704,6 +704,24 @@ public static class PlaylistService
         return created;
     }
 
+    public static List<PlaylistDocument> SplitPlaylistByFolder(PlaylistDocument source)
+    {
+        var groups = source.Tracks
+            .Where(t => !string.IsNullOrWhiteSpace(t.FolderName))
+            .GroupBy(t => t.FolderName, StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(g => g.Count())
+            .Take(12)
+            .ToList();
+        if (groups.Count < 2) return [];
+        List<PlaylistDocument> created = [];
+        foreach (var grp in groups)
+        {
+            var pl = CreatePlaylistFromTracks($"{source.Name} · {grp.Key}", grp.ToList());
+            created.Add(pl);
+        }
+        return created;
+    }
+
     /// <summary>
     /// Scans a user-chosen folder and collects ONLY audio files that do not yet exist in any playlist
     /// (checked by both full path and move-proof GUID), creating a new curation playlist for them.

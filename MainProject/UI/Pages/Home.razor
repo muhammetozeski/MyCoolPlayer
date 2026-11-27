@@ -627,15 +627,18 @@
             @{
                 var memberLists = PlaylistService.GetPlaylistsContaining(tr);
             }
-            @if (memberLists.Count > 0)
+            @if (PlaylistService.Playlists.Count > 0)
             {
                 <div class="mcp-insp-row @(tr.Bookmarks.Count == 0 ? "span2" : "")">
-                    <span>Bulunduğu Playlistler (@memberLists.Count)</span>
+                    <span>Playlist Üyeliği (@memberLists.Count/@PlaylistService.Playlists.Count)</span>
                     <div class="mcp-insp-badges">
-                        @foreach (var ml in memberLists)
+                        @foreach (var plItem in PlaylistService.Playlists)
                         {
-                            var jumpPl = ml;
-                            <button type="button" class="mcp-stat-pill jump" @onclick="@(() => { PlaylistService.SetActivePlaylist(jumpPl); CloseTrackInspector(); })">@ml.Name</button>
+                            var targetPl = plItem;
+                            bool isIn = memberLists.Contains(targetPl);
+                            <button type="button" class="mcp-stat-pill @(isIn ? "jump" : "")"
+                                    title="@(isIn ? $"Tıkla: '{targetPl.Name}' listesinden çıkar · Shift+Tık: Listeye git" : $"Tıkla: '{targetPl.Name}' listesine ekle")"
+                                    @onclick="@(e => OnInspectorPlaylistChipClick(e, targetPl, tr, isIn))">@(isIn ? $"✓ {targetPl.Name}" : $"+ {targetPl.Name}")</button>
                         }
                     </div>
                 </div>
