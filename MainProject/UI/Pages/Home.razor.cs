@@ -514,6 +514,20 @@ public partial class Home
             items.Add(ContextMenuItem.Cmd("Oynatma Hızını 1.0x Sıfırla", () => SetPlaybackSpeed(1.0f), disabled: MathF.Abs(AudioEngine.PlaybackSpeed - 1.0f) < 0.01f));
             items.Add(ContextMenuItem.Sep());
         }
+        else if (btn.ActionId == "repeat")
+        {
+            items.Add(ContextMenuItem.Cmd("Tekrarlama Kapalı", () => { AudioEngine.Repeat = RepeatMode.Off; ShowToast("Tekrarlama: Kapalı"); }, isChecked: AudioEngine.Repeat == RepeatMode.Off));
+            items.Add(ContextMenuItem.Cmd("Tüm Listeyi Tekrarla", () => { AudioEngine.Repeat = RepeatMode.All; ShowToast("Tekrarlama: Tümü"); }, isChecked: AudioEngine.Repeat == RepeatMode.All));
+            items.Add(ContextMenuItem.Cmd("Tek Parçayı Tekrarla", () => { AudioEngine.Repeat = RepeatMode.One; ShowToast("Tekrarlama: Tek Parça"); }, isChecked: AudioEngine.Repeat == RepeatMode.One));
+            items.Add(ContextMenuItem.Sep());
+        }
+        else if (btn.ActionId == "shuffle")
+        {
+            items.Add(ContextMenuItem.Cmd(AudioEngine.Shuffle ? "Karışık Çalmayı Kapat" : "Karışık Çalmayı Aç", () => { AudioEngine.ToggleShuffle(); ShowToast(AudioEngine.Shuffle ? "Karışık: Açık" : "Karışık: Kapalı"); }, isChecked: AudioEngine.Shuffle));
+            items.Add(ContextMenuItem.CmdAsync("Aktif Listeden Rastgele Çal", PlayRandomInActivePlaylistAsync, "Shift+R"));
+            items.Add(ContextMenuItem.CmdAsync("Koleksiyondan Rastgele Keşfet", PlayRandomDiscoveryAsync, "R"));
+            items.Add(ContextMenuItem.Sep());
+        }
 
         items.AddRange([
             ContextMenuItem.Cmd("Bu Butonu Kopyala", () => { LayoutService.MoveOrCloneButton(zoneId, btn.InstanceId, zoneId, LayoutService.GetZoneButtons(zoneId).FindIndex(x => x.InstanceId == btn.InstanceId) + 1, copy: true); ShowToast("Buton kopyalandı"); }),
@@ -749,6 +763,7 @@ public partial class Home
         {
             string art = track.Artist;
             items.Add(ContextMenuItem.Cmd($"Bu Sanatçıyı Süz ({art})", () => { SearchQuery = art; ShowToast($"Sanatçı süzgeci: {art}"); }));
+            items.Add(ContextMenuItem.Cmd($"Yeni Playlist: {art}", () => CreatePlaylistFromSameArtist(art)));
         }
         items.Add(selected is not null
             ? ContextMenuItem.CmdAsync($"Seçili {selected.Count} Parçayı Klasöre Kopyala...", () => CopyTracksToFolderAsync(selected))
@@ -2771,6 +2786,40 @@ public partial class Home
         ShowToast(string.IsNullOrEmpty(SearchQuery) ? "Puan süzgeci temizlendi" : $"Süzgeç: ★{rating}+");
     }
 
+    void OnTrackArtistClick(MouseEventArgs e, string artist)
+    {
+        if (e.ShiftKey)
+        {
+            CreatePlaylistFromSameArtist(artist);
+            return;
+        }
+        ToggleArtistFilter(artist);
+    }
+
+    void CreatePlaylistFromSameArtist(string artist)
+    {
+        string clean = artist.Trim();
+        if (clean.Length == 0) return;
+        HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+        List<TrackItem> matches = [];
+        foreach (var pl in PlaylistService.Playlists)
+        {
+            foreach (var t in pl.Tracks)
+            {
+                if (!string.IsNullOrWhiteSpace(t.Artist) &&
+                    t.Artist.Equals(clean, StringComparison.OrdinalIgnoreCase) &&
+                    seen.Add(t.FilePath))
+                {
+                    matches.Add(t);
+                }
+            }
+        }
+        if (matches.Count == 0) { ShowToast($"'{clean}' için parça bulunamadı"); return; }
+        var created = PlaylistService.CreatePlaylistFromTracks(clean, matches);
+        PlaylistService.SetActivePlaylist(created);
+        ShowToast($"'{created.Name}' oluşturuldu ({created.Tracks.Count} parça)");
+    }
+
     void ToggleArtistFilter(string artist)
     {
         string a = artist.Trim();
@@ -2865,6 +2914,7 @@ public partial class Home
             ContextMenuItem.Cmd("Sanatçısız parçalar (-has:artist)", () => AppendSearchOperator("-has:artist")),
             ContextMenuItem.Cmd("Eksik dosyalar (missing)", () => AppendSearchOperator("missing")),
             ContextMenuItem.Sep(),
+            ContextMenuItem.Cmd($"Arama Sonucundan Yeni Playlist ({FilteredTracks.Count})", CreatePlaylistFromFilteredTracks, disabled: string.IsNullOrWhiteSpace(SearchQuery) || FilteredTracks.Count == 0),
             ContextMenuItem.Cmd("Aramayı Temizle", () => { SearchQuery = string.Empty; ShowToast("Arama temizlendi"); }, disabled: string.IsNullOrWhiteSpace(SearchQuery))
         ];
         OpenContextMenu(e, "Akıllı Arama Operatörleri", items);

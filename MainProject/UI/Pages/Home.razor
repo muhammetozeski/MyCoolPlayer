@@ -1388,9 +1388,9 @@
                                 {
                                     string trArtist = track.Artist;
                                     <button type="button" class="mcp-tartist clickable"
-                                            title="Tıkla: Bu sanatçıya göre süz (@trArtist)"
+                                            title="Sol Tık: Sanatçıya göre süz (@trArtist) · Shift+Tık: Bu sanatçıdan yeni playlist"
                                             @onclick:stopPropagation="true"
-                                            @onclick="@(() => ToggleArtistFilter(trArtist))"> · @trArtist</button>
+                                            @onclick="@(e => OnTrackArtistClick(e, trArtist))"> · @trArtist</button>
                                 }
                             </div>
 
