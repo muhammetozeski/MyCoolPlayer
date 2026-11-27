@@ -2872,6 +2872,45 @@ public partial class Home
         RefreshFilteredTracks();
     }
 
+    async Task OnTrackSearchKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape")
+        {
+            if (!string.IsNullOrEmpty(SearchQuery))
+            {
+                PlaylistService.RecordRecentSearch(SearchQuery);
+                OnSearchChanged(string.Empty);
+            }
+            return;
+        }
+        if (e.Key == "Enter")
+        {
+            PlaylistService.RecordRecentSearch(SearchQuery);
+            var first = FilteredTracks.FirstOrDefault(t => !t.IsMissing) ?? FilteredTracks.FirstOrDefault();
+            if (first is not null)
+                await PlayTrackFromActivePlaylistAsync(first);
+        }
+    }
+
+    async Task OnHistorySearchKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") { HistoryModalOpen = false; return; }
+        if (e.Key == "Enter")
+        {
+            var first = GetFilteredHistoryEntries().FirstOrDefault();
+            if (first is not null)
+            {
+                HistoryModalOpen = false;
+                await AudioEngine.PlayTrackAsync(first.Track);
+            }
+        }
+    }
+
+    void OnTrackerOrderWheel(WheelEventArgs e)
+    {
+        StepTrackerOrder(e.DeltaY < 0 ? -1 : +1);
+    }
+
     void MoveTrackInActive(int fromIdx, int toIdx)
     {
         if (ActivePlaylist is null) return;

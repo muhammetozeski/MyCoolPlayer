@@ -461,10 +461,11 @@
     {
         <div class="mcp-inline-bar">
             <CoreInput IsGrouped="false"
-                       Placeholder="Geçmişte ara (parça, sanatçı, format)..."
+                       Placeholder="Geçmişte ara (Enter: çal)..."
                        Value="@HistorySearchQuery"
                        ValueChanged="@(v => HistorySearchQuery = v ?? string.Empty)"
-                       CustomClass="mcp-raw-input" />
+                       CustomClass="mcp-raw-input"
+                       @onkeydown="OnHistorySearchKeyDown" />
             @if (!string.IsNullOrEmpty(HistorySearchQuery))
             {
                 <button type="button" class="mcp-search-clr" title="Temizle" @onclick="@(() => HistorySearchQuery = string.Empty)">×</button>
@@ -1308,6 +1309,7 @@
                                Value="@SearchQuery"
                                ValueChanged="OnSearchChanged"
                                CustomClass="mcp-search-input"
+                               @onkeydown="OnTrackSearchKeyDown"
                                @onblur="@(() => PlaylistService.RecordRecentSearch(SearchQuery))" />
                     @if (!string.IsNullOrEmpty(SearchQuery))
                     {
@@ -1470,7 +1472,10 @@
             {
                 <div class="mcp-trk-top">
                     <span class="mcp-trk-type">@trk.TrackerType</span>
-                    <span class="mcp-trk-ord-ctl">
+                    <span class="mcp-trk-ord-ctl"
+                          title="Pattern Sırası (ORD) · Fare Tekerleği: Önceki/Sonraki"
+                          @onwheel="OnTrackerOrderWheel"
+                          @onwheel:preventDefault="true">
                         <button type="button" title="Önceki Pattern (ORD)" @onclick="@(() => StepTrackerOrder(-1))">‹</button>
                         <button type="button" class="mcp-trk-ord-jump" title="Tıkla: Doğrudan bir Order bölümüne atla"
                                 @onclick="OpenTrackerOrderPickerMenu">ORD @trk.CurrentOrder.ToString("D2")/@trk.TotalOrders.ToString("D2")</button>
