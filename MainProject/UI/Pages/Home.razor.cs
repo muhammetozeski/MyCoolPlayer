@@ -1025,6 +1025,8 @@ public partial class Home
                     items.Add(ContextMenuItem.Cmd("A-B Aralığını İki Katına Çıkar (×2)", () => { AudioEngine.ScaleAbLoop(2.0); ShowToast($"A-B: {TrackItem.FormatTime(AudioEngine.LoopA!.Value)} – {TrackItem.FormatTime(AudioEngine.LoopB!.Value)}"); }));
                     items.Add(ContextMenuItem.Cmd("A-B Penceresini -2 sn Kaydır", () => { AudioEngine.ShiftAbLoop(-2.0); ShowToast($"A-B: {TrackItem.FormatTime(AudioEngine.LoopA!.Value)} – {TrackItem.FormatTime(AudioEngine.LoopB!.Value)}"); }));
                     items.Add(ContextMenuItem.Cmd("A-B Penceresini +2 sn Kaydır", () => { AudioEngine.ShiftAbLoop(+2.0); ShowToast($"A-B: {TrackItem.FormatTime(AudioEngine.LoopA!.Value)} – {TrackItem.FormatTime(AudioEngine.LoopB!.Value)}"); }));
+                    if (cur is not null)
+                        items.Add(ContextMenuItem.Cmd("A-B Aralığını Yer İmi Yap (A & B)", () => SaveAbLoopAsBookmarks(cur)));
                 }
             }
             items.Add(ContextMenuItem.Cmd("A-B Döngüsünü Temizle", () => { AudioEngine.ClearAbLoop(); ShowToast("A-B döngüsü temizlendi"); }, "\\", danger: true));
@@ -1050,6 +1052,76 @@ public partial class Home
             }
         }
         OpenContextMenu(e, "Zaman Çubuğu & Yer İmleri", items);
+    }
+
+    void OpenCueBookmarkContextMenu(MouseEventArgs e, TrackItem track, TrackCueBookmark bm)
+    {
+        double sec = bm.Seconds;
+        string lbl = bm.Label;
+        var ordered = track.Bookmarks.OrderBy(b => b.Seconds).ToList();
+        var nextBm = ordered.FirstOrDefault(b => b.Seconds > sec + 0.3);
+        string loopLabel = nextBm is not null
+            ? $"Sonraki Yer İmine A–B Kur ({TrackItem.FormatTime(TimeSpan.FromSeconds(sec))} → {TrackItem.FormatTime(TimeSpan.FromSeconds(nextBm.Seconds))})"
+            : $"Buradan Sona A–B Kur ({TrackItem.FormatTime(TimeSpan.FromSeconds(sec))} → Son)";
+
+        List<ContextMenuItem> items =
+        [
+            ContextMenuItem.CmdAsync($"▸ Bu Yer İmine Atla ({TrackItem.FormatTime(TimeSpan.FromSeconds(sec))})", () => PlayTrackAtBookmarkAsync(track, sec, lbl)),
+            ContextMenuItem.CmdAsync(loopLabel, () => LoopFromBookmarkToNextAsync(track, bm)),
+            ContextMenuItem.Cmd("A Noktası Yap", () =>
+            {
+                AudioEngine.SetAbPointAt(TimeSpan.FromSeconds(sec));
+                ShowToast($"A noktası: {TrackItem.FormatTime(TimeSpan.FromSeconds(sec))}");
+            }, disabled: AudioEngine.CurrentTrack is null || !string.Equals(AudioEngine.CurrentTrack.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase)),
+            ContextMenuItem.Sep(),
+            ContextMenuItem.Cmd("Adını Düzenle...", () =>
+            {
+                NamedBookmarkTrack = track;
+                NamedBookmarkSeconds = sec;
+                NamedBookmarkLabel = lbl;
+            }),
+            ContextMenuItem.Cmd("Zaman Damgasını Kopyala", () =>
+            {
+                string ts = TrackItem.FormatTime(TimeSpan.FromSeconds(sec));
+                WindowHostBridge.CopyTextToClipboard?.Invoke($"{track.DisplayTitle} @ {ts} — {lbl}");
+                ShowToast($"Kopyalandı: {ts}");
+            }),
+            ContextMenuItem.Sep(),
+            ContextMenuItem.Cmd("Bu Yer İmini Sil", () =>
+            {
+                PlaylistService.RemoveTrackBookmark(track, sec);
+                ShowToast($"Yer imi silindi: {lbl}");
+            }, danger: true)
+        ];
+        OpenContextMenu(e, $"⚑ {lbl}", items);
+    }
+
+    async Task LoopFromBookmarkToNextAsync(TrackItem track, TrackCueBookmark bm)
+    {
+        if (AudioEngine.CurrentTrack is null || !string.Equals(AudioEngine.CurrentTrack.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase))
+            await PlayTrackFromActivePlaylistAsync(track);
+
+        double endSec = track.Bookmarks.OrderBy(b => b.Seconds).FirstOrDefault(b => b.Seconds > bm.Seconds + 0.3)?.Seconds
+            ?? AudioEngine.Duration.TotalSeconds;
+        TimeSpan start = TimeSpan.FromSeconds(bm.Seconds);
+        TimeSpan end = TimeSpan.FromSeconds(endSec);
+        if (AudioEngine.SetAbLoopRange(start, end))
+        {
+            AudioEngine.Seek(start);
+            ShowToast($"A–B döngüsü: {TrackItem.FormatTime(start)} → {TrackItem.FormatTime(end)}");
+        }
+        else
+        {
+            ShowToast("A–B aralığı kurulamadı");
+        }
+    }
+
+    void SaveAbLoopAsBookmarks(TrackItem track)
+    {
+        if (AudioEngine.LoopA is not { } a || AudioEngine.LoopB is not { } b) return;
+        PlaylistService.AddTrackBookmark(track, a.TotalSeconds, $"A-B Başlangıç ({TrackItem.FormatTime(a)})");
+        PlaylistService.AddTrackBookmark(track, b.TotalSeconds, $"A-B Bitiş ({TrackItem.FormatTime(b)})");
+        ShowToast($"A–B aralığı 2 yer imi olarak kaydedildi ({TrackItem.FormatTime(a)} – {TrackItem.FormatTime(b)})");
     }
 
     void OpenUpNextContextMenu(MouseEventArgs e)

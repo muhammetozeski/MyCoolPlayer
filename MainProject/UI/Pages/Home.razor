@@ -641,11 +641,15 @@
                     <div class="mcp-insp-badges">
                         @foreach (var bm in tr.Bookmarks.ToList())
                         {
+                            var capBm = bm;
                             double sec = bm.Seconds;
                             string lbl = bm.Label;
                             <span class="mcp-bm-chip">
-                                <button type="button" class="mcp-bm-go" title="@TrackItem.FormatTime(TimeSpan.FromSeconds(sec)) konumundan başlat"
-                                        @onclick="@(() => PlayTrackAtBookmarkAsync(tr, sec, lbl))">⚑ @lbl</button>
+                                <button type="button" class="mcp-bm-go" title="@TrackItem.FormatTime(TimeSpan.FromSeconds(sec)) konumundan başlat · Sağ Tık: A–B &amp; Menü"
+                                        @onclick="@(() => PlayTrackAtBookmarkAsync(tr, sec, lbl))"
+                                        @oncontextmenu:preventDefault="true"
+                                        @oncontextmenu:stopPropagation="true"
+                                        @oncontextmenu="@(e => OpenCueBookmarkContextMenu(e, tr, capBm))">⚑ @lbl</button>
                                 <button type="button" class="mcp-bm-del" title="Yer imini sil"
                                         @onclick="@(() => { PlaylistService.RemoveTrackBookmark(tr, sec); ShowToast($"Yer imi silindi: {lbl}"); })">×</button>
                             </span>
@@ -1031,13 +1035,17 @@
                     {
                         @foreach (var bm in curBm.Bookmarks)
                         {
+                            var capBm = bm;
                             double pct = Math.Clamp(bm.Seconds / AudioEngine.Duration.TotalSeconds * 100.0, 0, 100);
                             double sec = bm.Seconds;
                             <button type="button" class="mcp-cue-mark"
                                     style="left:@(pct.ToString("F2", System.Globalization.CultureInfo.InvariantCulture))%;"
-                                    title="Yer İmi: @bm.Label (Tıkla: Atla · Sağ Tık: Menü)"
+                                    title="Yer İmi: @bm.Label (Sol Tık: Atla · Sağ Tık: A–B &amp; Menü)"
                                     @onclick:stopPropagation="true"
-                                    @onclick="@(() => AudioEngine.Seek(TimeSpan.FromSeconds(sec)))"></button>
+                                    @onclick="@(() => AudioEngine.Seek(TimeSpan.FromSeconds(sec)))"
+                                    @oncontextmenu:preventDefault="true"
+                                    @oncontextmenu:stopPropagation="true"
+                                    @oncontextmenu="@(e => OpenCueBookmarkContextMenu(e, curBm, capBm))"></button>
                         }
                     }
                 </div>

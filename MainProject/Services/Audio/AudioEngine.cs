@@ -797,6 +797,20 @@ public static class AudioEngine
         return state;
     }
 
+    /// <summary>Sets both A and B loop boundaries directly (e.g. from two cue bookmarks).</summary>
+    public static bool SetAbLoopRange(TimeSpan start, TimeSpan end)
+    {
+        if (!CanSeek || Duration <= TimeSpan.Zero) return false;
+        TimeSpan s = start < TimeSpan.Zero ? TimeSpan.Zero : (start > Duration ? Duration : start);
+        TimeSpan e = end < TimeSpan.Zero ? TimeSpan.Zero : (end > Duration ? Duration : end);
+        if (e < s) (s, e) = (e, s);
+        if (e <= s + TimeSpan.FromMilliseconds(250)) return false;
+        LoopA = s;
+        LoopB = e;
+        NotifyStateChanged();
+        return true;
+    }
+
     public static void SetQuickAbLoop(double durationSeconds)
     {
         if (!CanSeek || Duration <= TimeSpan.FromSeconds(1) || durationSeconds <= 0.25) return;
