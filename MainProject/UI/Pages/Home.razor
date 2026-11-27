@@ -1055,8 +1055,11 @@
                 @if (AudioEngine.LoopA is { } la)
                 {
                     <button type="button" class="mcp-ab-chip"
-                            title="Sol Tık: A noktasına sar · Shift+Tık: A-B .wav klip kaydet · Sağ Tık: Temizle"
+                            title="Sol Tık: A noktasına sar · Shift+Tık: A-B .wav klip · Tekerlek: ±2 sn kaydır · Shift+Tekerlek: ×2/÷2 · Sağ Tık: Temizle"
                             @onclick="@(e => OnAbChipClickAsync(e, la))"
+                            @onwheel="OnAbChipWheel"
+                            @onwheel:preventDefault="true"
+                            @onwheel:stopPropagation="true"
                             @oncontextmenu:preventDefault="true"
                             @oncontextmenu:stopPropagation="true"
                             @oncontextmenu="@(() => { AudioEngine.ClearAbLoop(); ShowToast("A-B döngüsü temizlendi"); })">A @TrackItem.FormatTime(la)@(AudioEngine.LoopB is { } lb ? $" → B {TrackItem.FormatTime(lb)}" : " …")</button>
@@ -1118,13 +1121,15 @@
                         @if (AudioEngine.SleepTimerRemaining is { } rem)
                         {
                             <button type="button" class="mcp-status-pill warn"
-                                    title="Sol Tık: Uyku zamanlayıcısını iptal et · Sağ Tık: +10 dk uzat"
+                                    title="Sol Tık: İptal · Tekerlek: ±5 dk (Shift: ±1 dk) · Sağ Tık: +10 dk uzat"
                                     @onclick="@(() => SetSleepTimer(null))"
+                                    @onwheel="OnSleepTimerWheel"
+                                    @onwheel:preventDefault="true"
                                     @oncontextmenu:preventDefault="true"
                                     @oncontextmenu:stopPropagation="true"
                                     @oncontextmenu="@(() => ExtendSleepTimer(10))">@($"{(int)rem.TotalMinutes:D2}:{rem.Seconds:D2}")</button>
                         }
-                        else if (AudioEngine.StopAfterCurrentTrack)
+                        @if (AudioEngine.StopAfterCurrentTrack)
                         {
                             <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-status-pill warn" title="Parça sonu durdurmayı iptal et"
                                         OnClick="@(() => { AudioEngine.StopAfterCurrentTrack = false; })">Son</CoreButton>
@@ -1437,14 +1442,18 @@
                     <span>SPD @trk.Speed</span>
                     <span>@trk.ChannelCount CH</span>
                     <button type="button" class="mcp-trk-pill @(Math.Abs(trk.TempoFactor - 1.0) > 0.02 ? "on" : "")"
-                            title="Tracker Tempo · Sol Tık: Değiştir · Sağ Tık: 1.0x"
+                            title="Tracker Tempo · Sol Tık: Döngü · Tekerlek: ±0.05x · Sağ Tık: 1.0x"
                             @onclick="CycleTrackerTempo"
+                            @onwheel="OnTrackerTempoWheel"
+                            @onwheel:preventDefault="true"
                             @oncontextmenu:preventDefault="true"
                             @oncontextmenu:stopPropagation="true"
                             @oncontextmenu="@(() => SetTrackerTempo(1.0))">TMP @($"{trk.TempoFactor:0.##}x")</button>
                     <button type="button" class="mcp-trk-pill @(Math.Abs(trk.PitchFactor - 1.0) > 0.02 ? "on" : "")"
-                            title="Tracker Pitch · Sol Tık: Değiştir · Sağ Tık: 1.0x"
+                            title="Tracker Pitch · Sol Tık: Döngü · Tekerlek: ±0.05x · Sağ Tık: 1.0x"
                             @onclick="CycleTrackerPitch"
+                            @onwheel="OnTrackerPitchWheel"
+                            @onwheel:preventDefault="true"
                             @oncontextmenu:preventDefault="true"
                             @oncontextmenu:stopPropagation="true"
                             @oncontextmenu="@(() => SetTrackerPitch(1.0))">PCH @($"{trk.PitchFactor:0.##}x")</button>

@@ -1807,6 +1807,33 @@ public partial class Home
         ShowToast($"Uyku zamanlayıcısı +{addMinutes} dk uzatıldı ({nextMin} dk)");
     }
 
+    void OnSleepTimerWheel(WheelEventArgs e)
+    {
+        if (AudioEngine.SleepTimerRemaining is not { } rem) return;
+        int step = e.ShiftKey ? 1 : 5;
+        int delta = e.DeltaY < 0 ? step : -step;
+        int nextMin = Math.Clamp((int)Math.Ceiling(rem.TotalMinutes) + delta, 1, 240);
+        AudioEngine.SetSleepTimerMinutes(nextMin);
+        ShowToast($"Uyku zamanlayıcısı: {nextMin} dk");
+    }
+
+    void OnAbChipWheel(WheelEventArgs e)
+    {
+        if (AudioEngine.LoopA is null || AudioEngine.LoopB is null) return;
+        if (e.ShiftKey)
+        {
+            double factor = e.DeltaY < 0 ? 2.0 : 0.5;
+            AudioEngine.ScaleAbLoop(factor);
+        }
+        else
+        {
+            double delta = e.DeltaY < 0 ? 2.0 : -2.0;
+            AudioEngine.ShiftAbLoop(delta);
+        }
+        if (AudioEngine.LoopA is { } a && AudioEngine.LoopB is { } b)
+            ShowToast($"A-B: {TrackItem.FormatTime(a)} – {TrackItem.FormatTime(b)}");
+    }
+
     void OnNowTitleClick(MouseEventArgs e)
     {
         if (AudioEngine.CurrentTrack is not { } cur) return;
@@ -2428,6 +2455,13 @@ public partial class Home
         }
     }
 
+    void OnTrackerTempoWheel(WheelEventArgs e)
+    {
+        double cur = LiveTracker?.TempoFactor ?? 1.0;
+        double next = Math.Round(Math.Clamp(cur + (e.DeltaY < 0 ? 0.05 : -0.05), 0.5, 2.0), 2);
+        SetTrackerTempo(next);
+    }
+
     void CycleTrackerPitch()
     {
         double cur = LiveTracker?.PitchFactor ?? 1.0;
@@ -2443,6 +2477,13 @@ public partial class Home
             ShowToast($"Tracker Pitch: {factor:0.##}x");
             StateHasChanged();
         }
+    }
+
+    void OnTrackerPitchWheel(WheelEventArgs e)
+    {
+        double cur = LiveTracker?.PitchFactor ?? 1.0;
+        double next = Math.Round(Math.Clamp(cur + (e.DeltaY < 0 ? 0.05 : -0.05), 0.5, 2.0), 2);
+        SetTrackerPitch(next);
     }
 
     static readonly int[] TrackerInterpCycle = [8, 1, 2];
