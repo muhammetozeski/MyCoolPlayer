@@ -618,6 +618,7 @@ public partial class Home
             ContextMenuItem.Cmd("Sırayı Tersine Çevir", () => { if (pl is not null) { PlaylistService.SortTracks(pl, "reverse"); ShowToast("Liste sırası tersine çevrildi (Ctrl+Z)"); } }, disabled: pl is null),
             ContextMenuItem.Sep(),
             ContextMenuItem.Cmd("Tümünü Seç", () => { PlaylistService.SelectAllTracks(FilteredTracks); ShowToast($"{FilteredTracks.Count} parça seçildi"); }, "Ctrl+A", disabled: FilteredTracks.Count == 0),
+            ContextMenuItem.Cmd("Seçimi Tersine Çevir", () => { int n = PlaylistService.InvertTrackSelection(FilteredTracks); ShowToast($"{n} parça seçildi"); }, disabled: FilteredTracks.Count == 0),
             ContextMenuItem.Cmd($"Görünen {FilteredTracks.Count} Parçayı Kuyruğa Ekle", () => { AudioEngine.EnqueueUpNextRange(FilteredTracks); ShowToast($"{FilteredTracks.Count} parça kuyruğa eklendi"); }, disabled: FilteredTracks.Count == 0),
             ContextMenuItem.Cmd($"Süzülen {FilteredTracks.Count} Parçadan Yeni Playlist", CreatePlaylistFromFilteredTracks, disabled: FilteredTracks.Count == 0 || (!HasActiveTrackFilter && string.IsNullOrWhiteSpace(SearchQuery))),
             ContextMenuItem.Cmd(PlaylistService.CanUndo ? $"Geri Al ({PlaylistService.LastUndoLabel})" : "Geri Al", UndoLastPlaylistAction, "Ctrl+Z", disabled: !PlaylistService.CanUndo),
@@ -779,6 +780,7 @@ public partial class Home
         items.Add(ContextMenuItem.Cmd("Klasörde Göster", () => WindowHostBridge.OpenInExplorer?.Invoke(track.FilePath)));
         items.Add(ContextMenuItem.Sep());
         items.Add(ContextMenuItem.Cmd("Tümünü Seç", () => { PlaylistService.SelectAllTracks(FilteredTracks); ShowToast($"{FilteredTracks.Count} parça seçildi"); }, "Ctrl+A"));
+        items.Add(ContextMenuItem.Cmd("Seçimi Tersine Çevir", () => { int n = PlaylistService.InvertTrackSelection(FilteredTracks); ShowToast($"{n} parça seçildi"); }));
         if (PlaylistService.SelectedTracks.Count > 1)
             items.Add(ContextMenuItem.Cmd("Seçimi Temizle", () => PlaylistService.ClearTrackSelection(), "Esc"));
         items.Add(ContextMenuItem.Cmd(PlaylistService.CanUndo ? $"Geri Al ({PlaylistService.LastUndoLabel})" : "Geri Al", UndoLastPlaylistAction, "Ctrl+Z", disabled: !PlaylistService.CanUndo));
@@ -897,6 +899,18 @@ public partial class Home
         items.Add(ContextMenuItem.Cmd("Puanlanmamışlar", () => CreateSmartPlaylistFromMenu("unrated")));
         items.Add(ContextMenuItem.Cmd("Yer İmli Parçalar (⚑)", () => CreateSmartPlaylistFromMenu("bookmarked")));
         items.Add(ContextMenuItem.Cmd("Not & Etiketli Parçalar (#)", () => CreateSmartPlaylistFromMenu("noted")));
+        if (pl.Tracks.Select(t => t.Category).Distinct().Count() >= 2)
+        {
+            items.Add(ContextMenuItem.Cmd("Kategorilere Göre Alt-Listelere Böl", () =>
+            {
+                var parts = PlaylistService.SplitPlaylistByCategory(pl);
+                if (parts.Count > 0)
+                {
+                    PlaylistService.SetActivePlaylist(parts[0]);
+                    ShowToast($"{parts.Count} kategori alt-listesi oluşturuldu");
+                }
+            }));
+        }
         items.Add(ContextMenuItem.Cmd("Çoklu Listedeki Ortak Parçalar", CreateCrossPlaylistDuplicatesFromMenu));
         items.Add(ContextMenuItem.Sep());
         items.Add(ContextMenuItem.Section("Playlistleri Sırala"));
@@ -996,6 +1010,8 @@ public partial class Home
                 {
                     items.Add(ContextMenuItem.Cmd("A-B Aralığını Yarıya İndir (÷2)", () => { AudioEngine.ScaleAbLoop(0.5); ShowToast($"A-B: {TrackItem.FormatTime(AudioEngine.LoopA!.Value)} – {TrackItem.FormatTime(AudioEngine.LoopB!.Value)}"); }));
                     items.Add(ContextMenuItem.Cmd("A-B Aralığını İki Katına Çıkar (×2)", () => { AudioEngine.ScaleAbLoop(2.0); ShowToast($"A-B: {TrackItem.FormatTime(AudioEngine.LoopA!.Value)} – {TrackItem.FormatTime(AudioEngine.LoopB!.Value)}"); }));
+                    items.Add(ContextMenuItem.Cmd("A-B Penceresini -2 sn Kaydır", () => { AudioEngine.ShiftAbLoop(-2.0); ShowToast($"A-B: {TrackItem.FormatTime(AudioEngine.LoopA!.Value)} – {TrackItem.FormatTime(AudioEngine.LoopB!.Value)}"); }));
+                    items.Add(ContextMenuItem.Cmd("A-B Penceresini +2 sn Kaydır", () => { AudioEngine.ShiftAbLoop(+2.0); ShowToast($"A-B: {TrackItem.FormatTime(AudioEngine.LoopA!.Value)} – {TrackItem.FormatTime(AudioEngine.LoopB!.Value)}"); }));
                 }
             }
             items.Add(ContextMenuItem.Cmd("A-B Döngüsünü Temizle", () => { AudioEngine.ClearAbLoop(); ShowToast("A-B döngüsü temizlendi"); }, "\\", danger: true));

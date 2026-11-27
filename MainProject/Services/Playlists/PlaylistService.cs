@@ -167,6 +167,21 @@ public static class PlaylistService
         try { ActiveSelectionChanged?.Invoke(); } catch { }
     }
 
+    public static int InvertTrackSelection(IReadOnlyList<TrackItem> visibleTracks)
+    {
+        HashSet<TrackItem> next = [];
+        foreach (var t in visibleTracks)
+        {
+            if (!_selectedTracks.Contains(t)) next.Add(t);
+        }
+        _selectedTracks.Clear();
+        foreach (var t in next) _selectedTracks.Add(t);
+        SelectedTrack = _selectedTracks.FirstOrDefault();
+        _selectionAnchor = SelectedTrack;
+        try { ActiveSelectionChanged?.Invoke(); } catch { }
+        return _selectedTracks.Count;
+    }
+
     public static void ClearTrackSelection()
     {
         if (_selectedTracks.Count == 0 && SelectedTrack is null) return;
@@ -673,6 +688,20 @@ public static class PlaylistService
 
         if (picked.Tracks.Count == 0) return null;
         return CreatePlaylistFromTracks(picked.Name, picked.Tracks);
+    }
+
+    public static List<PlaylistDocument> SplitPlaylistByCategory(PlaylistDocument source)
+    {
+        var groups = source.Tracks.GroupBy(t => t.Category).Where(g => g.Any()).ToList();
+        if (groups.Count < 2) return [];
+        List<PlaylistDocument> created = [];
+        foreach (var grp in groups.OrderByDescending(g => g.Count()))
+        {
+            string catName = FormatCatalog.GetCategoryDisplayName(grp.Key);
+            var pl = CreatePlaylistFromTracks($"{source.Name} · {catName}", grp.ToList());
+            created.Add(pl);
+        }
+        return created;
     }
 
     /// <summary>
