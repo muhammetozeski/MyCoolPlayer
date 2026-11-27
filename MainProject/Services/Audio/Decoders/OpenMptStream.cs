@@ -423,6 +423,17 @@ public sealed class OpenMptStream : IAudioTrackStream
         }
     }
 
+    public bool SetChannelMuteMask(Func<int, int, bool> shouldMute)
+    {
+        lock (_sync)
+        {
+            if (_disposed || _extModule == IntPtr.Zero || _setChannelMute is null || _channelCount <= 0) return false;
+            for (int c = 0; c < _channelCount; c++)
+                _setChannelMute(_extModule, c, shouldMute(c, _channelCount) ? 1 : 0);
+            return true;
+        }
+    }
+
     public void UnmuteAllChannels()
     {
         lock (_sync)

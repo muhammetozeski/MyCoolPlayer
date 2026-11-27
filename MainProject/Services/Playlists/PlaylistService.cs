@@ -1998,6 +1998,40 @@ public static class PlaylistService
         return playlist.Tracks.Count;
     }
 
+    /// <summary>Exports full playlist metadata and tracks as clean indented UTF-8 JSON for scripts and archival.</summary>
+    public static int ExportAsJson(PlaylistDocument playlist, string targetPath)
+    {
+        var payload = new
+        {
+            name = playlist.Name,
+            exportedAtUtc = DateTime.UtcNow.ToString("O"),
+            trackCount = playlist.Tracks.Count,
+            totalDurationSec = Math.Round(playlist.Tracks.Where(t => t.DurationSeconds > 0).Sum(t => t.DurationSeconds), 2),
+            tracks = playlist.Tracks.Select((t, i) => new
+            {
+                index = i + 1,
+                guid = t.TrackGuid,
+                title = t.DisplayTitle,
+                artist = t.Artist,
+                filePath = t.FilePath,
+                format = t.FormatBadge,
+                durationSec = Math.Round(t.DurationSeconds, 2),
+                rating = t.Rating,
+                playCount = t.PlayCount,
+                gainDb = MathF.Round(t.GainDb, 2),
+                note = t.Note,
+                bookmarks = t.Bookmarks.Select(b => new { seconds = Math.Round(b.Seconds, 2), label = b.Label }).ToArray()
+            }).ToArray()
+        };
+        var opts = new System.Text.Json.JsonSerializerOptions
+        {
+            WriteIndented = true,
+            Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+        };
+        File.WriteAllText(targetPath, System.Text.Json.JsonSerializer.Serialize(payload, opts), new UTF8Encoding(false));
+        return playlist.Tracks.Count;
+    }
+
     public static string FormatPlaylistAsMarkdown(PlaylistDocument playlist)
     {
         static string Esc(string? s) => (s ?? string.Empty).Replace("|", "\\|").Replace("\r", " ").Replace("\n", " ").Trim();

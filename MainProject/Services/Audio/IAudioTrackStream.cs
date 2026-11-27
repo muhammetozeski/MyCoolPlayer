@@ -41,6 +41,7 @@ public interface IAudioTrackStream : ISampleProvider, IDisposable
     bool ToggleChannelMute(int channel) => false;
     bool SoloChannel(int channel) => false;
     bool InvertChannelMutes() => false;
+    bool SetChannelMuteMask(Func<int, int, bool> shouldMute) => false;
     void UnmuteAllChannels() { }
     bool SeekOrder(int order) => false;
     bool SetTrackerTempoFactor(double factor) => false;

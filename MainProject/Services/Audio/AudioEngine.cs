@@ -178,6 +178,7 @@ public static class AudioEngine
     public static bool ToggleTrackerChannelMute(int ch) => _activeStream?.ToggleChannelMute(ch) ?? false;
     public static bool SoloTrackerChannel(int ch) => _activeStream?.SoloChannel(ch) ?? false;
     public static bool InvertTrackerChannelMutes() => _activeStream?.InvertChannelMutes() ?? false;
+    public static bool SetTrackerChannelMuteMask(Func<int, int, bool> shouldMute) => _activeStream?.SetChannelMuteMask(shouldMute) ?? false;
     public static void UnmuteAllTrackerChannels() => _activeStream?.UnmuteAllChannels();
     public static bool StepTrackerOrder(int delta)
     {

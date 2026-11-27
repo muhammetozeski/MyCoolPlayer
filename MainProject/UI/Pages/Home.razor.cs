@@ -1127,6 +1127,7 @@ public partial class Home
         items.Add(ContextMenuItem.Cmd("Markdown Tablosu Olarak Kopyala", () => { WindowHostBridge.CopyTextToClipboard?.Invoke(PlaylistService.FormatPlaylistAsMarkdown(pl)); ShowToast($"'{pl.Name}' Markdown olarak kopyalandı"); }));
         items.Add(ContextMenuItem.CmdAsync("CSV Tablosu Olarak Dışa Aktar (.csv)...", () => ExportPlaylistCsvAsync(pl)));
         items.Add(ContextMenuItem.CmdAsync("HTML Raporu Olarak Dışa Aktar (.html)...", () => ExportPlaylistHtmlAsync(pl)));
+        items.Add(ContextMenuItem.CmdAsync("JSON Olarak Dışa Aktar (.json)...", () => ExportPlaylistJsonAsync(pl)));
         if (pl.MissingCount > 0)
             items.Add(ContextMenuItem.CmdAsync($"Eksik Parçaları .txt Raporla ({pl.MissingCount})...", () => ExportMissingReportAsync(pl)));
         items.Add(ContextMenuItem.CmdAsync("Dosyalarla Klasöre Paketle (USB)...", () => ExportPlaylistBundleAsync(pl)));
@@ -1705,6 +1706,8 @@ public partial class Home
             new("KOMUT", "Pencere Opaklığını Döngüle (Alt+O)", $"Aktif: %{AppSettings.WindowOpacity.Value} (%100 → %90 → %80)", () => { CycleWindowOpacity(); return Task.CompletedTask; }),
             new("KOMUT", "Odak Modu Aç / Kapat (Alt+F)", _focusHiddenPanels is { Count: > 0 } ? $"Aktif ({_focusHiddenPanels.Count} panel gizli)" : "Yalnızca ana çaları bırak, yan panelleri gizle", () => { ToggleFocusMode(); return Task.CompletedTask; }),
             new("KOMUT", "Uyku Zamanlayıcısı Döngüsü (Alt+Z)", AudioEngine.SleepTimerRemaining is { } srem ? $"Aktif: {Math.Ceiling(srem.TotalMinutes):0} dk" : "Kapalı → 15 dk → 30 dk → 60 dk", () => { CycleSleepTimer(); return Task.CompletedTask; }),
+            new("KOMUT", "Dalga Formu Seek Bar Aç / Kapat (Alt+V)", AppSettings.ShowSeekWaveform.Value ? "Açık" : "Kapalı", () => { ToggleSeekWaveform(); return Task.CompletedTask; }),
+            new("KOMUT", "Aktif Playlisti JSON Olarak Dışa Aktar (.json)...", "Tüm parça alanlarını (GUID, puan, yer imi, not) JSON olarak kaydet", () => ActivePlaylist is { } ap ? ExportPlaylistJsonAsync(ap) : Task.CompletedTask),
             new("KOMUT", "Rastgele Keşif Çal (R)", "Koleksiyondan rastgele bir parçaya zıpla", PlayRandomDiscoveryAsync),
             new("KOMUT", "Parça İçinde Rastgele Bir Konuma Zıpla", "Çalan parçanın %10–%85 arasında rastgele bir saniyesine atla", () => { SeekRandomPosition(); return Task.CompletedTask; }),
             new("KOMUT", "Aktif Listeden Rastgele 15 Parçalık Mini Liste", "Aktif playlistten rastgele en fazla 15 parçalık yeni seçki oluştur", () => { if (ActivePlaylist is { } ap && PlaylistService.CreateRandomSamplePlaylist(ap, 15) is { } s) { PlaylistService.SetActivePlaylist(s); ShowToast($"'{s.Name}' oluşturuldu ({s.Tracks.Count} parça)"); } return Task.CompletedTask; }),
@@ -1902,6 +1905,10 @@ public partial class Home
             ContextMenuItem.Cmd("Sonraki Pattern (ORD +1)", () => StepTrackerOrder(+1), disabled: LiveTracker is null || LiveTracker.TotalOrders <= 1),
             ContextMenuItem.Cmd("Örnek Adlarını (Samples) Göster", () => ShowTrackerSamples = !ShowTrackerSamples, isChecked: ShowTrackerSamples, disabled: LiveTracker?.SampleNames is not { Length: > 0 }),
             ContextMenuItem.Cmd("Susturmaları Tersine Çevir (Invert)", InvertTrackerChannelMutes, disabled: LiveTracker is null),
+            ContextMenuItem.Cmd("Yalnızca Tek Kanallar (C1, C3…)", () => ApplyTrackerChannelMask("Tek Kanallar", (c, _) => c % 2 == 1), disabled: LiveTracker is null || LiveTracker.ChannelCount < 2),
+            ContextMenuItem.Cmd("Yalnızca Çift Kanallar (C2, C4…)", () => ApplyTrackerChannelMask("Çift Kanallar", (c, _) => c % 2 == 0), disabled: LiveTracker is null || LiveTracker.ChannelCount < 2),
+            ContextMenuItem.Cmd("Yalnızca İlk Yarı Kanallar", () => ApplyTrackerChannelMask("İlk Yarı Kanallar", (c, n) => c >= n / 2), disabled: LiveTracker is null || LiveTracker.ChannelCount < 2),
+            ContextMenuItem.Cmd("Yalnızca İkinci Yarı Kanallar", () => ApplyTrackerChannelMask("İkinci Yarı Kanallar", (c, n) => c < n / 2), disabled: LiveTracker is null || LiveTracker.ChannelCount < 2),
             ContextMenuItem.Cmd("Tüm Kanalları Aç (Unmute)", UnmuteAllTrackerChannels, disabled: LiveTracker is null),
             ContextMenuItem.Sep(),
             ContextMenuItem.Section("Tracker Tempo"),
@@ -3187,6 +3194,16 @@ public partial class Home
         {
             LiveTracker = AudioEngine.GetTrackerSnapshot();
             ShowToast("Tracker kanal susturmaları tersine çevrildi");
+            StateHasChanged();
+        }
+    }
+
+    void ApplyTrackerChannelMask(string label, Func<int, int, bool> shouldMute)
+    {
+        if (AudioEngine.SetTrackerChannelMuteMask(shouldMute))
+        {
+            LiveTracker = AudioEngine.GetTrackerSnapshot();
+            ShowToast($"Tracker kanalları: {label}");
             StateHasChanged();
         }
     }
@@ -4561,6 +4578,16 @@ public partial class Home
         WindowHostBridge.OpenInExplorer?.Invoke(target);
     }
 
+    async Task ExportPlaylistJsonAsync(PlaylistDocument pl)
+    {
+        if (WindowHostBridge.PickSaveFileAsync is null) return;
+        string? target = await WindowHostBridge.PickSaveFileAsync(pl.Name, ".json");
+        if (string.IsNullOrWhiteSpace(target)) return;
+        int n = PlaylistService.ExportAsJson(pl, target);
+        ShowToast($"'{pl.Name}' ({n} parça) JSON olarak aktarıldı");
+        WindowHostBridge.OpenInExplorer?.Invoke(target);
+    }
+
     void CopyTrackNamesToClipboard(List<TrackItem> tracks)
     {
         if (tracks.Count == 0) return;
@@ -5345,6 +5372,15 @@ public partial class Home
                 break;
             case "AltKeyZ":
                 CycleSleepTimer(cancel: shift);
+                break;
+            case "AltKeyV":
+                ToggleSeekWaveform();
+                break;
+            case "Minus":
+                SetPlaybackSpeed(MathF.Round(Math.Clamp(AudioEngine.PlaybackSpeed - (shift ? 0.10f : 0.05f), 0.5f, 2.0f), 2));
+                break;
+            case "Equal":
+                SetPlaybackSpeed(MathF.Round(Math.Clamp(AudioEngine.PlaybackSpeed + (shift ? 0.10f : 0.05f), 0.5f, 2.0f), 2));
                 break;
             case "Backspace":
                 if (shift && LiveTracker is not null)

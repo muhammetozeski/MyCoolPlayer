@@ -588,13 +588,14 @@ window.mcpVisualizer = (() => {
                 || (e.ctrlKey && !e.altKey && (e.code === "BracketLeft" || e.code === "BracketRight"));
             const isNavEnter = e.code === "Enter" && !e.ctrlKey && !e.altKey && tag !== "button" && tag !== "a";
             const isSingleKey = !e.ctrlKey && !e.altKey && "cCmMnNpPbBgGrRjJkKqQsSlLiIeEvVtTxX".includes(e.key) && e.key.length === 1;
-            const isAltMove = e.altKey && !e.ctrlKey && (e.code === "ArrowUp" || e.code === "ArrowDown" || e.code === "ArrowLeft" || e.code === "ArrowRight" || e.code === "Enter" || e.code === "KeyX" || e.code === "KeyT" || e.code === "KeyS" || e.code === "KeyA" || e.code === "KeyO" || e.code === "KeyW" || e.code === "KeyL" || e.code === "KeyF" || e.code === "KeyZ");
+            const isSpeedKey = !e.ctrlKey && !e.altKey && (e.code === "Minus" || e.code === "Equal");
+            const isAltMove = e.altKey && !e.ctrlKey && (e.code === "ArrowUp" || e.code === "ArrowDown" || e.code === "ArrowLeft" || e.code === "ArrowRight" || e.code === "Enter" || e.code === "KeyX" || e.code === "KeyT" || e.code === "KeyS" || e.code === "KeyA" || e.code === "KeyO" || e.code === "KeyW" || e.code === "KeyL" || e.code === "KeyF" || e.code === "KeyZ" || e.code === "KeyV");
             if (isAltMove) {
                 e.preventDefault();
                 dotNetRef.invokeMethodAsync("HandleGlobalKey", "Alt" + e.code, e.key, false, e.shiftKey);
                 return;
             }
-            if (isDigit || isRatingKey || isCtrlShortcut || isAbKey || isNavEnter || isSingleKey || e.code === "F1" || e.code === "F2" || e.code === "Space" || e.code === "Delete" || e.code === "Backspace" || e.code === "Escape" || e.code === "Home" || e.code === "End" || e.code === "PageUp" || e.code === "PageDown" || e.code === "ArrowRight" || e.code === "ArrowLeft" || e.code === "ArrowUp" || e.code === "ArrowDown") {
+            if (isDigit || isRatingKey || isCtrlShortcut || isAbKey || isNavEnter || isSingleKey || isSpeedKey || e.code === "F1" || e.code === "F2" || e.code === "Space" || e.code === "Delete" || e.code === "Backspace" || e.code === "Escape" || e.code === "Home" || e.code === "End" || e.code === "PageUp" || e.code === "PageDown" || e.code === "ArrowRight" || e.code === "ArrowLeft" || e.code === "ArrowUp" || e.code === "ArrowDown") {
                 e.preventDefault();
                 dotNetRef.invokeMethodAsync("HandleGlobalKey", e.code, e.key, e.ctrlKey, e.shiftKey);
             }
