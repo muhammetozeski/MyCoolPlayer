@@ -10,6 +10,7 @@ internal static class NativeLibraryLoader
 {
     const bool IsLogEnabled = true;
     static int _registered;
+    static int _managedPreloaded;
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     static extern bool SetDllDirectoryW(string lpPathName);
@@ -57,6 +58,51 @@ internal static class NativeLibraryLoader
         }
 
         AssemblyLoadContext.Default.Resolving += ResolveManagedDecoderAssembly;
+    }
+
+    /// <summary>
+    /// Preloads bundled Release NostalgicPlayer/LibSidPlayFp managed assemblies from <c>Decoders\Nostalgic\</c>
+    /// into <see cref="AssemblyLoadContext.Default"/> on first use so stale leftover DLLs in the host output root
+    /// can never shadow the portable Release builds.
+    /// </summary>
+    internal static void EnsureManagedDecodersPreloaded()
+    {
+        if (Interlocked.Exchange(ref _managedPreloaded, 1) == 1)
+            return;
+
+        string[] dirs =
+        [
+            Path.Combine(AppPaths.DecodersDirectory, "Nostalgic"),
+            Path.Combine(AppPaths.PayloadDirectory, "Decoders", "Nostalgic"),
+            Path.Combine(AppPaths.Root, "Decoders", "Nostalgic")
+        ];
+
+        string? targetDir = dirs.FirstOrDefault(Directory.Exists);
+        if (string.IsNullOrEmpty(targetDir))
+            return;
+
+        HashSet<string> loadedNames = new(
+            AssemblyLoadContext.Default.Assemblies
+                .Select(static a => a.GetName().Name)
+                .Where(static n => !string.IsNullOrEmpty(n))!,
+            StringComparer.OrdinalIgnoreCase);
+
+        foreach (string dllPath in Directory.EnumerateFiles(targetDir, "*.dll", SearchOption.TopDirectoryOnly))
+        {
+            string simpleName = Path.GetFileNameWithoutExtension(dllPath);
+            if (loadedNames.Contains(simpleName))
+                continue;
+
+            try
+            {
+                AssemblyLoadContext.Default.LoadFromAssemblyPath(dllPath);
+                loadedNames.Add(simpleName);
+            }
+            catch (Exception ex)
+            {
+                Log($"Skipped preloading managed decoder assembly '{simpleName}' from '{dllPath}': {ex.Message}", isRun: IsLogEnabled);
+            }
+        }
     }
 
     static Assembly? ResolveManagedDecoderAssembly(AssemblyLoadContext alc, AssemblyName assemblyName)

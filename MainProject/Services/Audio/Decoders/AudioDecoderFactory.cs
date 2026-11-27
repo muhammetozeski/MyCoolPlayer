@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace MyCoolPlayer.MainProject.Services.Audio.Decoders;
 
 /// <summary>
@@ -36,6 +38,24 @@ public static class AudioDecoderFactory
 
         throw new AggregateException($"No decoder could open '{Path.GetFileName(filePath)}'.", failures);
     }
+
+    static IAudioTrackStream OpenSidStream(string filePath)
+    {
+        NativeLibraryLoader.EnsureManagedDecodersPreloaded();
+        return CreateSidStreamCore(filePath);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static IAudioTrackStream CreateSidStreamCore(string filePath) => new SidStream(filePath);
+
+    static IAudioTrackStream OpenNostalgicModuleStream(string filePath)
+    {
+        NativeLibraryLoader.EnsureManagedDecodersPreloaded();
+        return CreateNostalgicModuleStreamCore(filePath);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static IAudioTrackStream CreateNostalgicModuleStreamCore(string filePath) => new NostalgicModuleStream(filePath);
 
     static IEnumerable<(string Name, Func<string, IAudioTrackStream> Opener)> GetDecoderChain(string ext)
     {
@@ -78,7 +98,7 @@ public static class AudioDecoderFactory
             case ".sid":
             case ".psid":
             case ".rsid":
-                yield return ("LibSidPlayFp", static p => new SidStream(p));
+                yield return ("LibSidPlayFp", OpenSidStream);
                 yield return ("FFmpeg", static p => new FfmpegPipeStream(p));
                 break;
 
@@ -86,7 +106,7 @@ public static class AudioDecoderFactory
             case ".fc":
             case ".fc13":
             case ".fc14":
-                yield return ("NostalgicPlayer", static p => new NostalgicModuleStream(p));
+                yield return ("NostalgicPlayer", OpenNostalgicModuleStream);
                 yield return ("OpenMPT", static p => new OpenMptStream(p));
                 yield return ("FFmpeg", static p => new FfmpegPipeStream(p));
                 break;
@@ -95,7 +115,7 @@ public static class AudioDecoderFactory
             case ".bp":
             case ".bp2":
             case ".bp3":
-                yield return ("NostalgicPlayer", static p => new NostalgicModuleStream(p));
+                yield return ("NostalgicPlayer", OpenNostalgicModuleStream);
                 yield return ("FFmpeg", static p => new FfmpegPipeStream(p));
                 break;
 
