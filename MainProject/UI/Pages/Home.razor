@@ -50,7 +50,7 @@
                           @oncontextmenu:stopPropagation="true"
                           @oncontextmenu="OpenCurrentTrackContextMenu">@shCur.DisplayTitle</span>
                 }
-                else if (ActiveSettingsTab == 2)
+                else
                 {
                     <span class="mcp-shade-title muted">MYCOOLPLAYER</span>
                 }
@@ -1458,7 +1458,7 @@
                         </div>
                     </div>
                 }
-                else if (ActiveSettingsTab == 2)
+                else
                 {
                     <Virtualize Items="@IndexedTracks" Context="row" ItemSize="30" OverscanCount="12">
                         @{
