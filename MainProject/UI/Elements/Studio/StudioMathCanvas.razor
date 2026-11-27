@@ -1,0 +1,315 @@
+@namespace MyCoolPlayer.MainProject.UI.Elements.Studio
+@inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
+@using MyCoolPlayer.MainProject.Localization
+@using MyCoolPlayer.MainProject.Services.Audio
+
+<StudioMathCanvasCss />
+
+@{
+    string activeMode = NormalizeMode(Mode);
+    string activeVariant = NormalizeVariant(PhaseVariant);
+    bool isPhaseAttractor = string.Equals(activeMode, ModePhaseAttractor, StringComparison.OrdinalIgnoreCase);
+    bool isCorrscope = string.Equals(activeMode, ModeCorrscope, StringComparison.OrdinalIgnoreCase);
+    bool showDecoderPanel = ShowGeometryDecoder && !isCorrscope;
+
+    string stageClasses = showDecoderPanel
+        ? $"{StudioMathCanvasClasses.Stage} {StudioMathCanvasClasses.StageWithDecoder}"
+        : (ShowGeometryDecoder
+            ? $"{StudioMathCanvasClasses.Stage} {StudioMathCanvasClasses.StageFull}"
+            : $"{StudioMathCanvasClasses.Stage} {StudioMathCanvasClasses.StageFull} {StudioMathCanvasClasses.StageFill}");
+
+    string guideText = ResolveGeometryGuide(activeMode, activeVariant);
+    string axisTag = ResolveAxisTag(activeMode, activeVariant);
+    (string formatCueBadge, string? formatLensText) = ResolveFormatFamilyCue(FormatKey);
+    string channelCueBadge = ActiveChannelCount > 0
+        ? $"{ActiveChannelCount} CH"
+        : (IsStereo ? "2 CH" : "1 CH");
+    string stereoCueBadge = IsStereo ? "Stereo L/R" : "Mono";
+    object effectiveTheme = ThemeConfig ?? BuildDefaultThemeConfig();
+}
+
+<div class="@($"{StudioMathCanvasClasses.Root} {CustomClass}".Trim())">
+    @if (ShowToolbar)
+    {
+        <div class="@StudioMathCanvasClasses.Toolbar">
+            <div class="@StudioMathCanvasClasses.ModeGroup">
+                @foreach ((string id, Func<string> label) in CanvasModes)
+                {
+                    string modeId = id;
+                    bool isActive = string.Equals(activeMode, modeId, StringComparison.OrdinalIgnoreCase);
+                    <StudioButton @key="modeId"
+                                  CustomClass="@($"{StudioMathCanvasClasses.ToolbarButton} {(isActive ? StudioMathCanvasClasses.ToolbarButtonActive : string.Empty)}".Trim())"
+                                  OnClick="@(() => HandleModeSelectedAsync(modeId))">
+                        @label()
+                    </StudioButton>
+                }
+            </div>
+
+            @if (isPhaseAttractor)
+            {
+                <div class="@StudioMathCanvasClasses.VariantGroup">
+                    @foreach ((string id, Func<string> label) in PhaseVariants)
+                    {
+                        string variantId = id;
+                        bool isActive = string.Equals(activeVariant, variantId, StringComparison.OrdinalIgnoreCase);
+                        <StudioButton @key="variantId"
+                                      CustomClass="@($"{StudioMathCanvasClasses.VariantButton} {(isActive ? StudioMathCanvasClasses.VariantButtonActive : string.Empty)}".Trim())"
+                                      OnClick="@(() => HandleVariantSelectedAsync(variantId))">
+                            @label()
+                        </StudioButton>
+                    }
+                </div>
+            }
+            else if (isCorrscope)
+            {
+                <span class="@StudioMathCanvasClasses.ToolbarHint">@Strings.VizCorrscopeHint</span>
+            }
+        </div>
+    }
+
+    <div class="@stageClasses">
+        <div class="@StudioMathCanvasClasses.CanvasBox">
+            <CoreCanvas @ref="_canvas"
+                        CanvasId="@CanvasId"
+                        CustomClass="@StudioMathCanvasClasses.CanvasElement"
+                        Mode="@activeMode"
+                        PhaseVariant="@activeVariant"
+                        ThemeConfig="@effectiveTheme"
+                        OnChannelAction="OnChannelAction" />
+        </div>
+
+        @if (showDecoderPanel)
+        {
+            <div class="@StudioMathCanvasClasses.DecoderCard">
+                <div class="@StudioMathCanvasClasses.DecoderHeader">
+                    <span class="@StudioMathCanvasClasses.DecoderTitle">@Strings.ChipLabGeometryGuideTitle</span>
+                    <span class="@StudioMathCanvasClasses.DecoderAxisBadge">@axisTag</span>
+                </div>
+
+                <CoreTooltip Text="@guideText" Flat="true">
+                    <div class="@StudioMathCanvasClasses.DecoderGuideText">@guideText</div>
+                </CoreTooltip>
+
+                @if (!string.IsNullOrWhiteSpace(formatLensText))
+                {
+                    <CoreTooltip Text="@formatLensText" Flat="true">
+                        <div class="@StudioMathCanvasClasses.DecoderLensText">@formatLensText</div>
+                    </CoreTooltip>
+                }
+
+                <div class="@StudioMathCanvasClasses.DecoderCueRow">
+                    <span class="@StudioMathCanvasClasses.CueBadgeCyan">@formatCueBadge</span>
+                    <span class="@StudioMathCanvasClasses.CueBadgeEmerald">@channelCueBadge</span>
+                    <span class="@StudioMathCanvasClasses.CueBadgeAmber">@stereoCueBadge</span>
+                </div>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    /// <summary>Phase-space attractor visualizer mode identifier.</summary>
+    public const string ModePhaseAttractor = "phase-attractor";
+
+    /// <summary>Polar harmonic orbit visualizer mode identifier.</summary>
+    public const string ModePolarWave = "polar-wave";
+
+    /// <summary>Per-channel Corrscope oscilloscope visualizer mode identifier.</summary>
+    public const string ModeCorrscope = "corrscope";
+
+    /// <summary>Time-delay phase projection variant (<c>x(t)</c> vs <c>x(t-tau)</c>).</summary>
+    public const string VariantDelay = "delay";
+
+    /// <summary>Amplitude-derivative phase projection variant (<c>x(t)</c> vs <c>x'(t)</c>).</summary>
+    public const string VariantDerivative = "derivative";
+
+    /// <summary>Stereo vectorscope projection variant (<c>L(t)</c> vs <c>R(t)</c>).</summary>
+    public const string VariantStereoXy = "stereo-xy";
+
+    static readonly (string Id, Func<string> Label)[] CanvasModes =
+    [
+        (ModePhaseAttractor, static () => Strings.VizPhaseAttractor),
+        (ModePolarWave, static () => Strings.VizPolarWave),
+        (ModeCorrscope, static () => Strings.VizCorrscope)
+    ];
+
+    static readonly (string Id, Func<string> Label)[] PhaseVariants =
+    [
+        (VariantDelay, static () => Strings.VizPhaseModeDelay),
+        (VariantDerivative, static () => Strings.VizPhaseModeDerivative),
+        (VariantStereoXy, static () => Strings.VizPhaseModeStereoXy)
+    ];
+
+    CoreCanvas? _canvas;
+
+    /// <summary>DOM identifier bound to the inner <see cref="CoreCanvas"/> instance.</summary>
+    [Parameter] public string CanvasId { get; set; } = "studio-math-canvas";
+
+    /// <summary>Active mathematical visualizer mode (<c>phase-attractor</c>, <c>polar-wave</c>, or <c>corrscope</c>).</summary>
+    [Parameter] public string Mode { get; set; } = ModePhaseAttractor;
+
+    /// <summary>Active phase-attractor projection variant (<c>delay</c>, <c>derivative</c>, or <c>stereo-xy</c>).</summary>
+    [Parameter] public string PhaseVariant { get; set; } = VariantDelay;
+
+    /// <summary>Optional JS theme token payload forwarded to <see cref="CoreCanvas"/>; falls back to active <see cref="AppColors"/>.</summary>
+    [Parameter] public object? ThemeConfig { get; set; }
+
+    /// <summary>Canonical lowercase format key of the playing track used to tailor live geometry cues.</summary>
+    [Parameter] public string FormatKey { get; set; } = string.Empty;
+
+    /// <summary>Number of active chip or polyphonic channels shown as a live cue badge.</summary>
+    [Parameter] public int ActiveChannelCount { get; set; }
+
+    /// <summary>Indicates whether the current audio output is stereo rather than mono.</summary>
+    [Parameter] public bool IsStereo { get; set; } = true;
+
+    /// <summary>Shows the compact single-row mode and phase-variant selector toolbar when true.</summary>
+    [Parameter] public bool ShowToolbar { get; set; } = true;
+
+    /// <summary>Shows the side Live Geometry Decoder card beside attractor and polar modes; auto-collapses in Corrscope mode.</summary>
+    [Parameter] public bool ShowGeometryDecoder { get; set; } = true;
+
+    /// <summary>Optional extra CSS class applied to the root container.</summary>
+    [Parameter] public string CustomClass { get; set; } = string.Empty;
+
+    /// <summary>Invoked when the user selects a different math visualizer mode from the toolbar.</summary>
+    [Parameter] public EventCallback<string> OnModeChanged { get; set; }
+
+    /// <summary>Invoked when the user selects a different phase-attractor projection variant from the toolbar.</summary>
+    [Parameter] public EventCallback<string> OnPhaseVariantChanged { get; set; }
+
+    /// <summary>Invoked when the user clicks or right-clicks a Corrscope channel lane to mute or solo it.</summary>
+    [Parameter] public EventCallback<CoreCanvas.CanvasChannelAction> OnChannelAction { get; set; }
+
+    /// <summary>Indicates whether the underlying <see cref="CoreCanvas"/> renderer is mounted and initialized.</summary>
+    public bool IsReady => _canvas?.IsReady ?? false;
+
+    /// <summary>Forwards a visualizer mode, theme, and phase-variant configuration update to the inner <see cref="CoreCanvas"/>.</summary>
+    /// <param name="mode">Visualizer mode identifier.</param>
+    /// <param name="themeConfig">Optional JS theme token payload; defaults to <see cref="ThemeConfig"/> or active <see cref="AppColors"/>.</param>
+    /// <param name="token">Optional cancellation token.</param>
+    /// <param name="phaseVariant">Optional phase-attractor projection variant.</param>
+    /// <returns>Completed value task once the update finishes.</returns>
+    public ValueTask SetConfigAsync(string mode, object? themeConfig = null, CancellationToken token = default, string? phaseVariant = null)
+        => _canvas is null
+            ? ValueTask.CompletedTask
+            : _canvas.UpdateConfigAsync(mode, themeConfig ?? ThemeConfig ?? BuildDefaultThemeConfig(), token, phaseVariant ?? PhaseVariant);
+
+    /// <summary>Forwards one captured spectrum and phase-sample audio frame to the inner <see cref="CoreCanvas"/>.</summary>
+    /// <param name="frame">Audio visualizer frame produced by <see cref="SpectrumAnalyzer"/>.</param>
+    /// <param name="token">Optional cancellation token.</param>
+    /// <returns>Completed value task once the frame is submitted.</returns>
+    public ValueTask RenderFrameAsync(VisualizerFrame frame, CancellationToken token = default)
+        => _canvas is null
+            ? ValueTask.CompletedTask
+            : _canvas.RenderFrameAsync(frame, token);
+
+    /// <summary>Forwards a multi-channel Corrscope waveform payload to the inner <see cref="CoreCanvas"/>.</summary>
+    /// <param name="payload">Corrscope payload containing per-channel mono sample arrays and trigger metadata.</param>
+    /// <param name="token">Optional cancellation token.</param>
+    /// <returns>Completed value task once the scope frame is submitted.</returns>
+    public ValueTask RenderChannelScopeAsync(object payload, CancellationToken token = default)
+        => _canvas is null
+            ? ValueTask.CompletedTask
+            : _canvas.RenderChannelScopeAsync(payload, token);
+
+    async Task HandleModeSelectedAsync(string modeId)
+    {
+        Mode = modeId;
+        if (OnModeChanged.HasDelegate)
+            await OnModeChanged.InvokeAsync(modeId);
+    }
+
+    async Task HandleVariantSelectedAsync(string variantId)
+    {
+        PhaseVariant = variantId;
+        if (OnPhaseVariantChanged.HasDelegate)
+            await OnPhaseVariantChanged.InvokeAsync(variantId);
+    }
+
+    /// <summary>Normalizes a mode parameter to a non-empty visualizer mode identifier.</summary>
+    static string NormalizeMode(string? mode)
+        => string.IsNullOrWhiteSpace(mode) ? ModePhaseAttractor : mode.Trim();
+
+    /// <summary>Normalizes a phase-variant parameter to a supported projection identifier.</summary>
+    static string NormalizeVariant(string? variant)
+        => string.IsNullOrWhiteSpace(variant) ? VariantDelay : variant.Trim();
+
+    /// <summary>Selects the localized geometry guide copy matching the active visualizer mode and phase projection.</summary>
+    static string ResolveGeometryGuide(string mode, string variant)
+    {
+        if (string.Equals(mode, ModePolarWave, StringComparison.OrdinalIgnoreCase))
+            return Strings.ChipLabGeometryGuidePolar;
+
+        return variant.ToLowerInvariant() switch
+        {
+            VariantDerivative => Strings.ChipLabGeometryGuideDerivative,
+            VariantStereoXy => Strings.ChipLabGeometryGuideStereoXy,
+            _ => Strings.ChipLabGeometryGuideAttractor
+        };
+    }
+
+    /// <summary>Returns the concise mathematical coordinate axis tag for the active projection.</summary>
+    static string ResolveAxisTag(string mode, string variant)
+    {
+        if (string.Equals(mode, ModePolarWave, StringComparison.OrdinalIgnoreCase))
+            return "r(θ)";
+
+        return variant.ToLowerInvariant() switch
+        {
+            VariantDerivative => "(x, x')",
+            VariantStereoXy => "(L, R)",
+            _ => "(x, x-τ)"
+        };
+    }
+
+    /// <summary>Maps a canonical format key to a concise wave-geometry family cue badge and optional localized lens caption.</summary>
+    static (string BadgeLabel, string? LensText) ResolveFormatFamilyCue(string? formatKey)
+    {
+        string key = (formatKey ?? string.Empty).Trim().TrimStart('.').ToLowerInvariant();
+        if (key.Length == 0)
+            return ("PCM Wave", null);
+
+        string upper = key.ToUpperInvariant();
+        return key switch
+        {
+            "sid" or "psid" or "rsid" => ("SID · PWM / Filter", Strings.ChipLabCaptionFilter),
+            "opl" or "dro" or "imf" or "rad" or "hsc" or "amd" or "lds" or "sa2" or "a2m" or "laa" or "cmf" or "rol" or "adl" or "d00" or "adlib" or "ksm" or "fmx"
+                => ($"{upper} · FM Lissajous", Strings.ChipLabCaptionFmOp),
+            "ahx" or "hvl" or "fc13" or "fc14" or "bp" or "bp2" or "bp3"
+                => ($"{upper} · Wavetable", Strings.ChipLabCaptionWavetable),
+            "v2m" => ("V2M · Synth / Formant", Strings.ChipLabCaptionFormant),
+            "ym" or "ay" or "sc68" or "sndh" or "sap" or "kss"
+                => ($"{upper} · PSG / Env", Strings.ChipLabCaptionEnvelope),
+            "nsf" or "nsfe" or "gbs" or "hes" or "vgm" or "vgz" or "gym"
+                => ($"{upper} · Pulse Corners", null),
+            "spc" => ("SPC · BRR / Echo", null),
+            "c2" or "codec2" => ("Codec2 · Vocoder F0", Strings.ChipLabCaptionBitstream),
+            "mid" or "midi" or "rmi" or "kar" => ("MIDI · 16-CH", Strings.ChipLabCaptionPianoRoll),
+            "xm" or "it" or "mod" or "s3m" or "mo3" or "mtm" or "umx" or "med" or "okt" or "669" or "stm" or "far" or "ult" or "ptm" or "amf" or "dbm" or "dmf" or "dsm" or "gdm" or "j2b" or "mdl" or "psm" or "plm"
+                => ($"{upper} · Tracker PCM", null),
+            _ => ($"{upper} · PCM Wave", null)
+        };
+    }
+
+    /// <summary>Builds a theme token payload from <see cref="AppColors"/> when the host does not supply an explicit <see cref="ThemeConfig"/>.</summary>
+    static object BuildDefaultThemeConfig() => new
+    {
+        primary = AppColors.Primary.ToRgbaHex(false),
+        secondary = AppColors.PrimaryLight.ToRgbaHex(false),
+        accent = AppColors.Accent.ToRgbaHex(false),
+        success = AppColors.Success.ToRgbaHex(false),
+        error = AppColors.Error.ToRgbaHex(false),
+        bg = AppColors.BackgroundDeep.ToRgbaHex(false),
+        textPrimary = AppColors.TextPrimary.ToRgbaHex(false),
+        textSecondary = AppColors.TextSecondary.ToRgbaHex(false),
+        textMuted = AppColors.TextMuted.ToRgbaHex(false),
+        border = AppColors.GlassBorderDefault.ToRgbaHex(false),
+        telemetryCyan = AppColors.TelemetryCyan.ToRgbaHex(false),
+        telemetryAmber = AppColors.TelemetryAmber.ToRgbaHex(false),
+        telemetryEmerald = AppColors.TelemetryEmerald.ToRgbaHex(false),
+        telemetryMagenta = AppColors.TelemetryMagenta.ToRgbaHex(false),
+        telemetryDim = AppColors.TelemetryDim.ToRgbaHex(false),
+        showPeaks = true
+    };
+}

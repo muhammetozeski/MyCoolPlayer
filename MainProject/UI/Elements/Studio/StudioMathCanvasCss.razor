@@ -1,0 +1,258 @@
+@namespace MyCoolPlayer.MainProject.UI.Elements.Studio
+@inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
+@{
+    string Fs(double px) => AppStyles.ScaleFontSize(px);
+    int Fw(int weight) => AppStyles.ResolveFontWeight(weight);
+
+    string primary = AppColors.Primary.ToRgbaHex(true);
+    string primaryLight = AppColors.PrimaryLight.ToRgbaHex(true);
+    string bgDeep = AppColors.BackgroundDeep.ToRgbaHex(true);
+    string surfSubtle = AppColors.SurfaceSubtle.ToRgbaHex(true);
+    string surfNormal = AppColors.SurfaceNormal.ToRgbaHex(true);
+    string surfStrong = AppColors.SurfaceStrong.ToRgbaHex(true);
+    string surfDark = AppColors.SurfaceDarken.ToRgbaHex(true);
+    string surfTint = AppColors.SurfaceTintPrimary.ToRgbaHex(true);
+    string borderDef = AppColors.GlassBorderDefault.ToRgbaHex(true);
+    string borderTop = AppColors.GlassBorderTop.ToRgbaHex(true);
+
+    string textPrimary = AppColors.TextPrimary.ToRgbaHex(true);
+    string textSecondary = AppColors.TextSecondary.ToRgbaHex(true);
+    string textMuted = AppColors.TextMuted.ToRgbaHex(true);
+
+    string cyan = AppColors.TelemetryCyan.ToRgbaHex(true);
+    string cyanTint = AppColors.TelemetryCyan.WithAlpha(0.14f).ToRgbaHex(true);
+    string cyanBorder = AppColors.TelemetryCyan.WithAlpha(0.40f).ToRgbaHex(true);
+    string emerald = AppColors.TelemetryEmerald.ToRgbaHex(true);
+    string emeraldTint = AppColors.TelemetryEmerald.WithAlpha(0.14f).ToRgbaHex(true);
+    string emeraldBorder = AppColors.TelemetryEmerald.WithAlpha(0.40f).ToRgbaHex(true);
+    string amber = AppColors.TelemetryAmber.ToRgbaHex(true);
+    string amberTint = AppColors.TelemetryAmber.WithAlpha(0.14f).ToRgbaHex(true);
+    string amberBorder = AppColors.TelemetryAmber.WithAlpha(0.42f).ToRgbaHex(true);
+    string magenta = AppColors.TelemetryMagenta.ToRgbaHex(true);
+    string magentaTint = AppColors.TelemetryMagenta.WithAlpha(0.14f).ToRgbaHex(true);
+    string magentaBorder = AppColors.TelemetryMagenta.WithAlpha(0.38f).ToRgbaHex(true);
+}
+<style>
+    .@(StudioMathCanvasClasses.Root) {
+        display: flex;
+        flex-direction: column;
+        width: @(AppMeasures.Percent.Full)%;
+        min-width: 0;
+        min-height: 0;
+        background: @bgDeep;
+        overflow: hidden;
+    }
+
+    .@(StudioMathCanvasClasses.Toolbar) {
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: @(AppMeasures.Space.Px4)px @(AppMeasures.Space.Px6)px;
+        min-height: @(AppMeasures.Size.Px32)px;
+        padding: @(AppMeasures.Space.Px4)px @(AppMeasures.Space.Px8)px;
+        background: @surfNormal;
+        border-bottom: @(AppMeasures.Border.Thin)px solid @borderDef;
+    }
+
+    .@(StudioMathCanvasClasses.ModeGroup),
+    .@(StudioMathCanvasClasses.VariantGroup) {
+        display: inline-flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: @(AppMeasures.Space.Px4)px;
+        min-width: 0;
+    }
+
+    .@(StudioMathCanvasClasses.ToolbarButton),
+    .@(StudioMathCanvasClasses.VariantButton) {
+        min-height: @(AppMeasures.Size.Px22)px;
+        padding: @(AppMeasures.Space.Px2)px @(AppMeasures.Space.Px6)px;
+        border-radius: @(AppMeasures.Radius.Px4)px;
+        border: @(AppMeasures.Border.Thin)px solid @borderDef;
+        background: @surfDark;
+        color: @textSecondary;
+        font-size: @Fs(AppMeasures.Font.XSmall);
+        font-weight: @Fw(AppMeasures.Weight.Medium);
+        white-space: nowrap;
+        transition: background @(AppMeasures.Duration.Instant)s, border-color @(AppMeasures.Duration.Instant)s, color @(AppMeasures.Duration.Instant)s;
+    }
+
+    .@(StudioMathCanvasClasses.ToolbarButton):hover,
+    .@(StudioMathCanvasClasses.VariantButton):hover {
+        background: @surfStrong;
+        border-color: @borderTop;
+        color: @textPrimary;
+    }
+
+    .@(StudioMathCanvasClasses.ToolbarButtonActive) {
+        background: @surfTint;
+        border-color: @primary;
+        color: @primaryLight;
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+    }
+
+    .@(StudioMathCanvasClasses.VariantButtonActive) {
+        background: @cyanTint;
+        border-color: @cyanBorder;
+        color: @cyan;
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+    }
+
+    .@(StudioMathCanvasClasses.ToolbarHint) {
+        font-size: @Fs(AppMeasures.Font.XSmall);
+        color: @textMuted;
+        white-space: nowrap;
+    }
+
+    .@(StudioMathCanvasClasses.Stage) {
+        position: relative;
+        height: @(AppMeasures.Size.Px180)px;
+        min-height: @(AppMeasures.Size.Px180)px;
+        width: @(AppMeasures.Percent.Full)%;
+        background: @bgDeep;
+        overflow: hidden;
+    }
+
+    .@(StudioMathCanvasClasses.StageWithDecoder) {
+        display: grid;
+        grid-template-columns: clamp(@(AppMeasures.Size.Px180)px, 35%, @(AppMeasures.Size.Px220)px) minmax(0, 1fr);
+    }
+
+    .@(StudioMathCanvasClasses.StageFull) {
+        display: flex;
+        flex-direction: column;
+    }
+
+    .@(StudioMathCanvasClasses.StageFill) {
+        flex: 1;
+        height: @(AppMeasures.Percent.Full)%;
+        min-height: @(AppMeasures.Size.Px120)px;
+    }
+
+    .@(StudioMathCanvasClasses.CanvasBox) {
+        position: relative;
+        flex: 1;
+        width: @(AppMeasures.Percent.Full)%;
+        height: @(AppMeasures.Percent.Full)%;
+        min-width: 0;
+        min-height: 0;
+        background: @bgDeep;
+        overflow: hidden;
+    }
+
+    .@(StudioMathCanvasClasses.StageWithDecoder) .@(StudioMathCanvasClasses.CanvasBox) {
+        border-right: @(AppMeasures.Border.Thin)px solid @borderDef;
+    }
+
+    .@(StudioMathCanvasClasses.CanvasElement) {
+        width: @(AppMeasures.Percent.Full)%;
+        height: @(AppMeasures.Percent.Full)%;
+        display: block;
+    }
+
+    .@(StudioMathCanvasClasses.DecoderCard) {
+        display: flex;
+        flex-direction: column;
+        gap: @(AppMeasures.Space.Px6)px;
+        padding: @(AppMeasures.Space.Px8)px @(AppMeasures.Space.Px10)px;
+        min-width: 0;
+        min-height: 0;
+        height: @(AppMeasures.Percent.Full)%;
+        background: @surfSubtle;
+        overflow: hidden;
+        box-sizing: border-box;
+    }
+
+    .@(StudioMathCanvasClasses.DecoderHeader) {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: @(AppMeasures.Space.Px6)px;
+        min-width: 0;
+    }
+
+    .@(StudioMathCanvasClasses.DecoderTitle) {
+        font-size: @Fs(AppMeasures.Font.Small);
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+        color: @textPrimary;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .@(StudioMathCanvasClasses.DecoderAxisBadge) {
+        flex-shrink: 0;
+        padding: @(AppMeasures.Space.Px2)px @(AppMeasures.Space.Px6)px;
+        border-radius: @(AppMeasures.Radius.Px4)px;
+        background: @magentaTint;
+        border: @(AppMeasures.Border.Thin)px solid @magentaBorder;
+        color: @magenta;
+        font-family: @AppMeasures.Font.MonoStack;
+        font-size: @Fs(AppMeasures.Font.XSmall);
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+    }
+
+    .@(StudioMathCanvasClasses.DecoderGuideText) {
+        font-size: @Fs(AppMeasures.Font.XSmall);
+        line-height: @AppMeasures.LineHeight.Snug;
+        color: @textSecondary;
+        display: -webkit-box;
+        -webkit-line-clamp: 3;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+    }
+
+    .@(StudioMathCanvasClasses.DecoderLensText) {
+        font-size: @Fs(AppMeasures.Font.XSmall);
+        line-height: @AppMeasures.LineHeight.Tight;
+        color: @textMuted;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .@(StudioMathCanvasClasses.DecoderCueRow) {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: @(AppMeasures.Space.Px4)px;
+        margin-top: auto;
+    }
+
+    .@(StudioMathCanvasClasses.CueBadgeCyan),
+    .@(StudioMathCanvasClasses.CueBadgeEmerald),
+    .@(StudioMathCanvasClasses.CueBadgeAmber) {
+        display: inline-flex;
+        align-items: center;
+        padding: @(AppMeasures.Space.Px2)px @(AppMeasures.Space.Px6)px;
+        border-radius: @(AppMeasures.Radius.Px4)px;
+        font-family: @AppMeasures.Font.MonoStack;
+        font-size: @Fs(AppMeasures.Font.XSmall);
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+        font-variant-numeric: tabular-nums;
+        border: @(AppMeasures.Border.Thin)px solid transparent;
+        white-space: nowrap;
+    }
+
+    .@(StudioMathCanvasClasses.CueBadgeCyan) {
+        background: @cyanTint;
+        border-color: @cyanBorder;
+        color: @cyan;
+    }
+
+    .@(StudioMathCanvasClasses.CueBadgeEmerald) {
+        background: @emeraldTint;
+        border-color: @emeraldBorder;
+        color: @emerald;
+    }
+
+    .@(StudioMathCanvasClasses.CueBadgeAmber) {
+        background: @amberTint;
+        border-color: @amberBorder;
+        color: @amber;
+    }
+</style>
