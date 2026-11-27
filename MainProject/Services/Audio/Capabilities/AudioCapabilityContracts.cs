@@ -180,6 +180,7 @@ public sealed record HardwareOptionChoice(string Value, string Label);
 /// <param name="Step">Increment step when <paramref name="Kind"/> is <see cref="HardwareOptionKind.Range"/>.</param>
 /// <param name="CurrentValue">Current active value serialized as an invariant string.</param>
 /// <param name="RequiresRestart">True when applying this option briefly re-initializes the underlying audio engine.</param>
+/// <param name="PersistPreference">True when user changes to this option should persist across tracks and sessions; false for transient per-track sliders.</param>
 public sealed record HardwareOptionSpec(
     string Id,
     string Label,
@@ -192,15 +193,30 @@ public sealed record HardwareOptionSpec(
     double Max = 0.0,
     double Step = 1.0,
     string CurrentValue = "",
-    bool RequiresRestart = false)
+    bool RequiresRestart = false,
+    bool PersistPreference = true)
 {
     /// <summary>Selectable choices for <see cref="HardwareOptionKind.Choice"/> options (never null).</summary>
     public IReadOnlyList<HardwareOptionChoice> Choices { get; init; } = Choices ?? [];
 }
 
+/// <summary>Named multi-option hardware preset enabling one-click era or acoustic A/B comparisons.</summary>
+/// <param name="Id">Stable machine identifier for the preset (for example <c>amiga500</c> or <c>studio_clean</c>).</param>
+/// <param name="Label">Concise human-readable preset name displayed on the preset selector.</param>
+/// <param name="Description">Short explanation of the hardware configuration or era acoustics.</param>
+/// <param name="Values">Map of <see cref="HardwareOptionSpec.Id"/> keys to invariant option values.</param>
+public sealed record HardwarePresetSpec(
+    string Id,
+    string Label,
+    string Description,
+    IReadOnlyDictionary<string, string> Values);
+
 /// <summary>Optional decoder capability exposing live hardware emulation switches, chip revisions, and acoustic filters.</summary>
 public interface IChipHardwareOptions
 {
+    /// <summary>Stable lowercase scope key identifying this decoder family for option persistence (for example <c>openmpt</c>, <c>gme</c>, <c>midi</c>, <c>codec2</c>).</summary>
+    string HardwareScopeKey { get; }
+
     /// <summary>Returns the current list of hardware emulation options and their active values.</summary>
     /// <returns>Ordered list of self-describing hardware option specifications.</returns>
     IReadOnlyList<HardwareOptionSpec> GetHardwareOptions();
@@ -210,6 +226,10 @@ public interface IChipHardwareOptions
     /// <param name="value">New invariant string value to apply.</param>
     /// <returns>True if the option was recognized and updated; otherwise false.</returns>
     bool ApplyHardwareOption(string optionId, string value);
+
+    /// <summary>Returns optional one-click era or acoustic presets that atomically configure multiple hardware options.</summary>
+    /// <returns>Ordered list of hardware presets, or an empty list when none are declared.</returns>
+    IReadOnlyList<HardwarePresetSpec> GetHardwarePresets() => [];
 }
 
 #endregion
@@ -368,7 +388,8 @@ public sealed record LiveTelemetryTable(
 /// <summary>Base record for all visual telemetry widgets rendered inside the Chip &amp; Math Lab panel.</summary>
 /// <param name="Title">Widget title shown in the block header.</param>
 /// <param name="Group">Logical grouping category for layout clustering.</param>
-public abstract record TelemetryVisualBlock(string Title, string Group);
+/// <param name="Caption">Optional localized one-line micro-caption explaining what the visualization shows.</param>
+public abstract record TelemetryVisualBlock(string Title, string Group, string Caption = "");
 
 /// <summary>Live wavetable synthesis block supporting dynamic 4..128-byte signed waveforms and optional AHX/HVL performance lists.</summary>
 /// <param name="Title">Block heading (for example voice name).</param>
@@ -380,6 +401,7 @@ public abstract record TelemetryVisualBlock(string Title, string Group);
 /// <param name="RingModActive">True when ring modulation or hard sync is active on this voice.</param>
 /// <param name="PListRows">Optional performance-list or macro sequence rows.</param>
 /// <param name="PListCursor">Zero-based active row index inside <paramref name="PListRows"/>, or <c>-1</c> if inactive.</param>
+/// <param name="Caption">Optional localized one-line micro-caption explaining what this block shows.</param>
 public sealed record WavetableVisualBlock(
     string Title,
     string Group,
@@ -389,7 +411,8 @@ public sealed record WavetableVisualBlock(
     int FilterPos = 0,
     bool RingModActive = false,
     IReadOnlyList<string>? PListRows = null,
-    int PListCursor = -1) : TelemetryVisualBlock(Title, Group)
+    int PListCursor = -1,
+    string Caption = "") : TelemetryVisualBlock(Title, Group, Caption)
 {
     /// <summary>Optional performance-list or macro sequence rows (never null).</summary>
     public IReadOnlyList<string> PListRows { get; init; } = PListRows ?? [];
@@ -434,6 +457,7 @@ public readonly record struct BitSegment(int StartBit, int BitCount, BitSegmentR
 /// <param name="EnergyDb">Current frame energy in decibels.</param>
 /// <param name="FormantHz">Decoded formant or LSP frequencies in hertz.</param>
 /// <param name="MelEnvelopeDb">Optional Mel or LPC spectral envelope amplitudes in decibels.</param>
+/// <param name="Caption">Optional localized one-line micro-caption explaining what this block shows.</param>
 public sealed record BitstreamVisualBlock(
     string Title,
     string Group,
@@ -446,7 +470,8 @@ public sealed record BitstreamVisualBlock(
     string VoicingState,
     float EnergyDb,
     IReadOnlyList<float>? FormantHz = null,
-    IReadOnlyList<float>? MelEnvelopeDb = null) : TelemetryVisualBlock(Title, Group)
+    IReadOnlyList<float>? MelEnvelopeDb = null,
+    string Caption = "") : TelemetryVisualBlock(Title, Group, Caption)
 {
     /// <summary>Bit-field layout segments for the frame (never null).</summary>
     public IReadOnlyList<BitSegment> Segments { get; init; } = Segments ?? [];
@@ -479,10 +504,12 @@ public sealed record PianoRollChannelRow(
 /// <param name="Title">Block heading.</param>
 /// <param name="Group">Logical group name.</param>
 /// <param name="Channels">Per-channel 128-note bitmask snapshots.</param>
+/// <param name="Caption">Optional localized one-line micro-caption explaining what this block shows.</param>
 public sealed record PianoRoll128VisualBlock(
     string Title,
     string Group,
-    IReadOnlyList<PianoRollChannelRow>? Channels = null) : TelemetryVisualBlock(Title, Group)
+    IReadOnlyList<PianoRollChannelRow>? Channels = null,
+    string Caption = "") : TelemetryVisualBlock(Title, Group, Caption)
 {
     /// <summary>Per-channel 128-note bitmask snapshots (never null).</summary>
     public IReadOnlyList<PianoRollChannelRow> Channels { get; init; } = Channels ?? [];
@@ -507,6 +534,7 @@ public readonly record struct FormantBand(string Name, float FreqHz, float Bandw
 /// <param name="Aspiration">Normalized breath aspiration level.</param>
 /// <param name="Frication">Normalized consonant frication noise level.</param>
 /// <param name="Bands">Active formant resonator bands.</param>
+/// <param name="Caption">Optional localized one-line micro-caption explaining what this block shows.</param>
 public sealed record FormantResonatorVisualBlock(
     string Title,
     string Group,
@@ -518,7 +546,8 @@ public sealed record FormantResonatorVisualBlock(
     float Voicing,
     float Aspiration,
     float Frication,
-    IReadOnlyList<FormantBand>? Bands = null) : TelemetryVisualBlock(Title, Group)
+    IReadOnlyList<FormantBand>? Bands = null,
+    string Caption = "") : TelemetryVisualBlock(Title, Group, Caption)
 {
     /// <summary>Active formant resonator bands (never null).</summary>
     public IReadOnlyList<FormantBand> Bands { get; init; } = Bands ?? [];
@@ -532,6 +561,7 @@ public sealed record FormantResonatorVisualBlock(
 /// <param name="EnvLevel">Instantaneous hardware envelope output level.</param>
 /// <param name="EnvFreqHz">Envelope cycle frequency in hertz.</param>
 /// <param name="ActiveSpecialFxBadges">Active hardware trick badges (for example <c>SID Voice</c>, <c>Sync Buzzer</c>, <c>DigiDrum</c>).</param>
+/// <param name="Caption">Optional localized one-line micro-caption explaining what this block shows.</param>
 public sealed record EnvelopeShapeVisualBlock(
     string Title,
     string Group,
@@ -539,7 +569,8 @@ public sealed record EnvelopeShapeVisualBlock(
     string ShapeGlyph,
     int EnvLevel,
     float EnvFreqHz,
-    IReadOnlyList<string>? ActiveSpecialFxBadges = null) : TelemetryVisualBlock(Title, Group)
+    IReadOnlyList<string>? ActiveSpecialFxBadges = null,
+    string Caption = "") : TelemetryVisualBlock(Title, Group, Caption)
 {
     /// <summary>Active hardware trick badges (never null).</summary>
     public IReadOnlyList<string> ActiveSpecialFxBadges { get; init; } = ActiveSpecialFxBadges ?? [];
@@ -568,6 +599,7 @@ public sealed record FmOpSlotSnapshot(
 /// <param name="EquationText">Live mathematical wave equation reflecting the active topology.</param>
 /// <param name="IsFourOp">True when this channel is operating in 4-operator OPL3 mode.</param>
 /// <param name="Operators">Ordered operator slot snapshots belonging to this channel.</param>
+/// <param name="Caption">Optional localized one-line micro-caption explaining what this block shows.</param>
 public sealed record FmOperatorVisualBlock(
     string Title,
     string Group,
@@ -575,7 +607,8 @@ public sealed record FmOperatorVisualBlock(
     string TopologyLabel,
     string EquationText,
     bool IsFourOp,
-    IReadOnlyList<FmOpSlotSnapshot>? Operators = null) : TelemetryVisualBlock(Title, Group)
+    IReadOnlyList<FmOpSlotSnapshot>? Operators = null,
+    string Caption = "") : TelemetryVisualBlock(Title, Group, Caption)
 {
     /// <summary>Ordered operator slot snapshots (never null).</summary>
     public IReadOnlyList<FmOpSlotSnapshot> Operators { get; init; } = Operators ?? [];
@@ -590,6 +623,7 @@ public sealed record FmOperatorVisualBlock(
 /// <param name="ResonanceNormalized">Normalized filter resonance/Q factor in the range <c>0..1</c>.</param>
 /// <param name="RoutedVoicesLabel">Summary of voices routed through the filter (for example <c>V1, V3</c>).</param>
 /// <param name="Details">Optional extra technical readout lines (such as raw 11-bit cutoff register values).</param>
+/// <param name="Caption">Optional localized one-line micro-caption explaining what this block shows.</param>
 public sealed record FilterResponseVisualBlock(
     string Title,
     string Group,
@@ -598,7 +632,8 @@ public sealed record FilterResponseVisualBlock(
     float CutoffNormalized,
     float ResonanceNormalized,
     string RoutedVoicesLabel,
-    IReadOnlyList<string>? Details = null) : TelemetryVisualBlock(Title, Group)
+    IReadOnlyList<string>? Details = null,
+    string Caption = "") : TelemetryVisualBlock(Title, Group, Caption)
 {
     /// <summary>Optional extra technical readout lines (never null).</summary>
     public IReadOnlyList<string> Details { get; init; } = Details ?? [];

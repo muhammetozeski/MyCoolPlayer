@@ -400,14 +400,8 @@ public sealed class OpenMptStream :
     int _volumeRamping = -1;
     double _oplVolumeFactor = 1.0;
 
-    // Loop policy state (defaults to PlayOnce so offline scans never loop forever)
-    LoopPolicyConfig _loopPolicy = new(LoopPolicyMode.PlayOnce);
-    int _completedLoops;
-    bool _isFadingOut;
-    bool _hasReachedPolicyEnd;
-    long _totalFramesRendered;
-    int _fadeTotalFrames;
-    int _fadeRemainingFrames;
+    // Loop policy controller (defaults to PlayOnce so offline scans never loop forever)
+    readonly LoopPolicyController _loopController = new(AppConstants.MasterSampleRate);
     float[] _readScratch = [];
 
     /// <summary>Output IEEE float stereo 48 kHz wave format.</summary>
@@ -463,34 +457,19 @@ public sealed class OpenMptStream :
     public TimeSpan? EmbeddedFadeDuration => null;
 
     /// <summary>Number of complete loop cycles elapsed during playback.</summary>
-    public int CompletedLoops => _completedLoops;
+    public int CompletedLoops => _loopController.CompletedLoops;
 
     /// <summary>True while executing the smart fade-out tail.</summary>
-    public bool IsFadingOut => _isFadingOut;
+    public bool IsFadingOut => _loopController.IsFadingOut;
 
     /// <summary>Currently active loop policy mode.</summary>
-    public LoopPolicyMode ActiveLoopPolicy => _loopPolicy.Mode;
+    public LoopPolicyMode ActiveLoopPolicy => _loopController.ActiveLoopPolicy;
 
     /// <summary>True once the loop policy has finished and terminated playback.</summary>
-    public bool HasReachedPolicyEnd => _hasReachedPolicyEnd;
+    public bool HasReachedPolicyEnd => _loopController.HasReachedPolicyEnd;
 
-    /// <summary>Concise human-readable loop status badge.</summary>
-    public string LoopStatusBadge
-    {
-        get
-        {
-            if (!_naturallyLoops)
-                return "1x";
-            return _loopPolicy.Mode switch
-            {
-                LoopPolicyMode.Infinite => "\u221E",
-                LoopPolicyMode.SmartFadeOut => _isFadingOut
-                    ? "Fade"
-                    : $"Loop {Math.Min(_completedLoops + 1, Math.Max(1, _loopPolicy.TargetLoops))}/{Math.Max(1, _loopPolicy.TargetLoops)}",
-                _ => "1x"
-            };
-        }
-    }
+    /// <summary>Localized human-readable loop status badge.</summary>
+    public string LoopStatusBadge => _loopController.LoopStatusBadge;
 
     #endregion
 
@@ -818,6 +797,7 @@ public sealed class OpenMptStream :
         }
 
         _sectionMarkers = [.. markers.OrderBy(m => m.Time)];
+        _loopController.ConfigureTrack(_naturallyLoops);
     }
 
     /// <summary>Selects a different subsong inside the module and refreshes its order/loop metadata.</summary>
@@ -832,7 +812,7 @@ public sealed class OpenMptStream :
             if (OpenMptNative.openmpt_module_select_subsong(_module, target) == 0) return false;
             _currentSubsong = target;
             RefreshSubsongMetadataLocked();
-            ApplyLoopPolicyLocked(_loopPolicy);
+            ApplyLoopPolicyLocked(_loopController.Config);
             _ended = false;
             return true;
         }
@@ -868,18 +848,9 @@ public sealed class OpenMptStream :
 
     void ApplyLoopPolicyLocked(LoopPolicyConfig config)
     {
-        _loopPolicy = config;
-        _completedLoops = 0;
-        _isFadingOut = false;
-        _hasReachedPolicyEnd = false;
-        _totalFramesRendered = 0;
-        _fadeTotalFrames = 0;
-        _fadeRemainingFrames = 0;
+        _loopController.ApplyPolicy(config);
 
-        bool shouldLoop = _naturallyLoops
-            && config.Mode is LoopPolicyMode.Infinite or LoopPolicyMode.SmartFadeOut;
-
-        if (shouldLoop)
+        if (_loopController.ShouldLoop)
         {
             // Use repeat_count=0 + play.at_end="continue" so libopenmpt yields 0 frames at each loop boundary,
             // allowing exact live CompletedLoops counting and deterministic SmartFadeOut triggering.
@@ -929,18 +900,9 @@ public sealed class OpenMptStream :
 
             if (framesRead <= 0)
             {
-                bool continueLoop = _naturallyLoops
-                    && _loopPolicy.Mode is LoopPolicyMode.Infinite or LoopPolicyMode.SmartFadeOut;
-
-                if (continueLoop && !_hasReachedPolicyEnd)
+                if (_loopController.ShouldLoop && !_loopController.HasReachedPolicyEnd)
                 {
-                    _completedLoops++;
-
-                    if (_loopPolicy.Mode == LoopPolicyMode.SmartFadeOut && !_isFadingOut
-                        && _completedLoops >= Math.Max(1, _loopPolicy.TargetLoops))
-                    {
-                        StartSmartFadeOutLocked();
-                    }
+                    _loopController.NotifyLoopCompleted();
 
                     // libopenmpt play.at_end="continue" resumes from loop start on the very next read
                     framesRead = (int)OpenMptNative.openmpt_module_read_interleaved_float_stereo(
@@ -949,52 +911,22 @@ public sealed class OpenMptStream :
 
                 if (framesRead <= 0)
                 {
-                    _hasReachedPolicyEnd = true;
+                    _loopController.MarkEnded();
                     _ended = true;
                     return 0;
                 }
             }
 
-            _totalFramesRendered += framesRead;
+            _loopController.AdvanceFrames(framesRead);
 
-            if (_loopPolicy.Mode == LoopPolicyMode.SmartFadeOut && _naturallyLoops && !_isFadingOut)
-            {
-                double elapsedSec = (double)_totalFramesRendered / AppConstants.MasterSampleRate;
-                if (elapsedSec >= Math.Max(10, _loopPolicy.MaxDurationSeconds))
-                    StartSmartFadeOutLocked();
-            }
-
-            if (_isFadingOut)
-            {
-                int total = Math.Max(1, _fadeTotalFrames);
-                for (int f = 0; f < framesRead; f++)
-                {
-                    float gain = _fadeRemainingFrames > 0 ? (float)_fadeRemainingFrames / total : 0f;
-                    target[f * 2] *= gain;
-                    target[f * 2 + 1] *= gain;
-                    if (_fadeRemainingFrames > 0) _fadeRemainingFrames--;
-                }
-
-                if (_fadeRemainingFrames <= 0)
-                {
-                    _hasReachedPolicyEnd = true;
-                    _ended = true;
-                }
-            }
+            if (_loopController.ApplyFade(target.AsSpan(0, framesRead * 2), framesRead))
+                _ended = true;
 
             if (offset != 0)
                 Array.Copy(target, 0, buffer, offset, framesRead * 2);
 
             return framesRead * 2;
         }
-    }
-
-    void StartSmartFadeOutLocked()
-    {
-        _isFadingOut = true;
-        int fadeSec = Math.Clamp(_loopPolicy.FadeOutSeconds, 1, 15);
-        _fadeTotalFrames = fadeSec * AppConstants.MasterSampleRate;
-        _fadeRemainingFrames = _fadeTotalFrames;
     }
 
     /// <summary>Seeks playback to the specified timeline timestamp.</summary>
@@ -1007,10 +939,7 @@ public sealed class OpenMptStream :
             double target = Math.Clamp(position.TotalSeconds, 0, _duration.TotalSeconds);
             OpenMptNative.openmpt_module_set_position_seconds(_module, target);
             _ended = false;
-            _hasReachedPolicyEnd = false;
-            _isFadingOut = false;
-            _fadeRemainingFrames = 0;
-            _totalFramesRendered = (long)(target * AppConstants.MasterSampleRate);
+            _loopController.ResetOnSeek(TimeSpan.FromSeconds(target));
         }
     }
 
@@ -1030,6 +959,7 @@ public sealed class OpenMptStream :
 
             List<CultureField> fields =
             [
+                new("Decoder Engine", "libopenmpt", "Engine"),
                 new("Format", formatDisplay, "Engine"),
                 new("Channels", _channelCount.ToString(CultureInfo.InvariantCulture), "Structure"),
                 new("Orders", _totalOrders.ToString(CultureInfo.InvariantCulture), "Structure"),
@@ -1097,6 +1027,57 @@ public sealed class OpenMptStream :
     #endregion
 
     #region IChipHardwareOptions Implementation
+
+    /// <summary>Stable hardware persistence scope key for OpenMPT tracker preferences.</summary>
+    public string HardwareScopeKey => "openmpt";
+
+    /// <summary>Returns one-click tracker era presets (Amiga 500, Amiga 1200, DOS Raw, Studio Clean).</summary>
+    /// <returns>Ordered list of OpenMPT hardware presets.</returns>
+    public IReadOnlyList<HardwarePresetSpec> GetHardwarePresets() =>
+    [
+        new HardwarePresetSpec(
+            Id: "amiga500",
+            Label: "Amiga 500 (1987)",
+            Description: "Paula BLEP + warm 4.4 kHz A500 LED filter, 50% Amiga crossfeed, 1-tap RAW.",
+            Values: new Dictionary<string, string>
+            {
+                ["amiga_emulation"] = "true",
+                ["amiga_type"] = "a500",
+                ["stereo_separation"] = "50",
+                ["interpolation"] = "1"
+            }),
+        new HardwarePresetSpec(
+            Id: "amiga1200",
+            Label: "Amiga 1200 (1992)",
+            Description: "Paula BLEP + brighter A1200 filter, 75% stereo separation, 2-tap linear.",
+            Values: new Dictionary<string, string>
+            {
+                ["amiga_emulation"] = "true",
+                ["amiga_type"] = "a1200",
+                ["stereo_separation"] = "75",
+                ["interpolation"] = "2"
+            }),
+        new HardwarePresetSpec(
+            Id: "dos_raw",
+            Label: "DOS Raw (No Interp)",
+            Description: "Crisp Sound Blaster / GUS crunch: Paula off, 1-tap RAW, 100% stereo.",
+            Values: new Dictionary<string, string>
+            {
+                ["amiga_emulation"] = "false",
+                ["interpolation"] = "1",
+                ["stereo_separation"] = "100"
+            }),
+        new HardwarePresetSpec(
+            Id: "studio_clean",
+            Label: "Studio Clean (Sinc)",
+            Description: "Modern anti-aliased playback: Paula off, 8-tap Windowed Sinc, 100% stereo.",
+            Values: new Dictionary<string, string>
+            {
+                ["amiga_emulation"] = "false",
+                ["interpolation"] = "8",
+                ["stereo_separation"] = "100"
+            })
+    ];
 
     /// <summary>Returns all live OpenMPT hardware/resampling options and their current values.</summary>
     /// <returns>Ordered hardware option specifications.</returns>
@@ -1413,10 +1394,7 @@ public sealed class OpenMptStream :
             int clamped = Math.Clamp(order, 0, _totalOrders - 1);
             double newPos = OpenMptNative.openmpt_module_set_position_order_row(_module, clamped, 0);
             _ended = false;
-            _hasReachedPolicyEnd = false;
-            _isFadingOut = false;
-            _fadeRemainingFrames = 0;
-            _totalFramesRendered = (long)(Math.Max(0, newPos) * AppConstants.MasterSampleRate);
+            _loopController.ResetOnSeek(TimeSpan.FromSeconds(Math.Max(0, newPos)));
             return true;
         }
     }
@@ -1690,6 +1668,7 @@ public sealed class OpenMptStream :
                 byte cmdParam = OpenMptNative.openmpt_module_get_pattern_row_channel_command(_module, pattern, row, c, OpenMptNative.CommandParameter);
 
                 string cell = OpenMptNative.FormatCell(_module, pattern, row, c);
+                string effectBadge = DecodeMusicalEffectBadgeLocked(pattern, row, c, cmdVolFx, cmdVol, cmdFx, cmdParam);
                 float vuL = Math.Clamp(OpenMptNative.openmpt_module_get_current_channel_vu_left(_module, c), 0f, 1f);
                 float vuR = Math.Clamp(OpenMptNative.openmpt_module_get_current_channel_vu_right(_module, c), 0f, 1f);
                 double pan = _extModule != IntPtr.Zero && _getChannelPanning is not null ? _getChannelPanning(_extModule, c) : 0.0;
@@ -1699,6 +1678,7 @@ public sealed class OpenMptStream :
                 [
                     _channelNames[c],
                     cell,
+                    effectBadge,
                     $"{cmdNote:X2}/{cmdInst:X2}/{cmdVolFx:X2}:{cmdVol:X2}/{cmdFx:X2}:{cmdParam:X2}",
                     panStr,
                     $"{(int)(vuL * 100):D2}% / {(int)(vuR * 100):D2}%",
@@ -1710,12 +1690,139 @@ public sealed class OpenMptStream :
             string subtitle = $"Ord {order:D2}/{_totalOrders:D2} | Pat {pattern:D2} Row {row:D2} | {bpm:F1} BPM Spd {speed} | {activeVoices} NNA Voices | {filterDesc}";
             var table = new LiveTelemetryTable(
                 Subtitle: subtitle,
-                Columns: ["Channel", "Pattern Cell", "Raw (N/I/VFx:V/Fx:P)", "Pan", "VU L/R", "State"],
+                Columns: ["Channel", "Pattern Cell", "Musical Effect", "Raw (N/I/VFx:V/Fx:P)", "Pan", "VU L/R", "State"],
                 Rows: rows);
 
-            return new MathWaveTelemetrySnapshot(DecoderName, table);
+            string engineLabel = !string.IsNullOrWhiteSpace(_trackerType)
+                ? $"{_trackerType} · {_channelCount} CH"
+                : $"{_trackerShortType.ToUpperInvariant()} · {_channelCount} CH";
+
+            return new MathWaveTelemetrySnapshot(engineLabel, table);
         }
     }
+
+    string DecodeMusicalEffectBadgeLocked(int pattern, int row, int channel, byte cmdVolFx, byte cmdVol, byte cmdFx, byte cmdParam)
+    {
+        if (cmdFx != 0)
+        {
+            string fxChar = OpenMptNative.ConsumeUtf8String(
+                OpenMptNative.openmpt_module_format_pattern_row_channel_command(_module, pattern, row, channel, OpenMptNative.CommandEffect));
+            if (fxChar.Length > 0 && fxChar[0] != '.')
+            {
+                char sym = char.ToUpperInvariant(fxChar[0]);
+                string? label = IsProTrackerStyleFormat(_trackerShortType)
+                    ? DecodeProTrackerEffect(sym, cmdParam)
+                    : DecodeImpulseTrackerEffect(sym, cmdParam);
+                if (!string.IsNullOrEmpty(label))
+                    return $"{label} ({sym}{cmdParam:X2})";
+            }
+        }
+
+        if (cmdVolFx != 0)
+        {
+            string vfxChar = OpenMptNative.ConsumeUtf8String(
+                OpenMptNative.openmpt_module_format_pattern_row_channel_command(_module, pattern, row, channel, OpenMptNative.CommandVolumeEffect));
+            if (vfxChar.Length > 0 && vfxChar[0] != '.')
+            {
+                string? vLabel = char.ToLowerInvariant(vfxChar[0]) switch
+                {
+                    'v' => "SetVol",
+                    'p' => "Pan",
+                    'a' or 'b' or 'c' or 'd' => "VolSlide",
+                    'e' => "Porta↓",
+                    'f' => "Porta↑",
+                    'g' => "TonePorta",
+                    'h' => "Vib",
+                    'l' or 'r' => "PanSlide",
+                    _ => null
+                };
+                if (!string.IsNullOrEmpty(vLabel))
+                    return $"{vLabel} ({vfxChar[0]}{cmdVol:X2})";
+            }
+        }
+
+        return "--";
+    }
+
+    static bool IsProTrackerStyleFormat(string shortType) => shortType.ToLowerInvariant() is
+        "mod" or "xm" or "mtm" or "med" or "okt" or "wow" or "nst" or "stk" or "m15" or "ice" or "st26" or "sfx" or "stp";
+
+    static string? DecodeProTrackerEffect(char sym, byte param) => sym switch
+    {
+        '0' when param != 0 => "Arp",
+        '1' => "Porta↑",
+        '2' => "Porta↓",
+        '3' => "TonePorta",
+        '4' => "Vib",
+        '5' => "Porta+Vol",
+        '6' => "Vib+Vol",
+        '7' => "Tremolo",
+        '8' => "Pan",
+        '9' => "Offset",
+        'A' => "VolSlide",
+        'B' => "Bxx Loop",
+        'C' => "SetVol",
+        'D' => "Break",
+        'E' => (param >> 4) switch
+        {
+            0x0 => (param & 1) == 0 ? "Paula LED ON" : "Paula LED OFF",
+            0x1 => "FinePorta↑",
+            0x2 => "FinePorta↓",
+            0x6 => "PatLoop",
+            0x9 => "Retrig",
+            0xA => "FineVol↑",
+            0xB => "FineVol↓",
+            0xC => "NoteCut",
+            0xD => "NoteDelay",
+            _ => "ExtFx"
+        },
+        'F' => param < 0x20 ? "Speed" : "Tempo",
+        'G' => "GlobalVol",
+        'H' => "GlobVolSlide",
+        'P' => "PanSlide",
+        'R' => "Retrig",
+        'T' => "Tremor",
+        _ => null
+    };
+
+    static string? DecodeImpulseTrackerEffect(char sym, byte param) => sym switch
+    {
+        'A' => "Speed",
+        'B' => "Bxx Loop",
+        'C' => "Break",
+        'D' => "VolSlide",
+        'E' => "Porta↓",
+        'F' => "Porta↑",
+        'G' => "TonePorta",
+        'H' => "Vib",
+        'I' => "Tremor",
+        'J' => "Arp",
+        'K' => "Vib+Vol",
+        'L' => "Porta+Vol",
+        'M' => "ChanVol",
+        'N' => "ChanVolSlide",
+        'O' => "Offset",
+        'P' => "PanSlide",
+        'Q' => "Retrig",
+        'R' => "Tremolo",
+        'S' => (param >> 4) switch
+        {
+            0x0 => (param & 1) == 0 ? "Paula LED ON" : "Paula LED OFF",
+            0x8 => "Pan",
+            0xB => "PatLoop",
+            0xC => "NoteCut",
+            0xD => "NoteDelay",
+            _ => "ExtFx"
+        },
+        'T' => "Tempo",
+        'U' => "FineVib",
+        'V' => "GlobalVol",
+        'W' => "GlobVolSlide",
+        'X' => "Pan",
+        'Y' => "Panbrello",
+        'Z' => "Filter",
+        _ => null
+    };
 
     #endregion
 

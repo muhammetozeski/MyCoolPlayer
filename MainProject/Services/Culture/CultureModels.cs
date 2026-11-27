@@ -36,13 +36,15 @@ public sealed record FormatCultureEntry(
 /// <param name="HumanOriginalSize">Formatted encoded size string (for example <c>4.8 KB</c>).</param>
 /// <param name="HumanPcmSize">Formatted uncompressed PCM size string (for example <c>34.6 MB</c>).</param>
 /// <param name="Headline">Concise comparison headline explaining the ratio.</param>
+/// <param name="HumanScaleNote">Real arithmetic human-scale comparison note (for example 1.44 MB floppy capacity or bitrate savings).</param>
 public sealed record CompressionMiracleSummary(
     long OriginalBytes,
     long EstimatedPcmBytes,
     double Ratio,
     string HumanOriginalSize,
     string HumanPcmSize,
-    string Headline);
+    string Headline,
+    string HumanScaleNote = "");
 
 /// <summary>Extracted embedded greetings, sample-name messages, or tracker comment block.</summary>
 /// <param name="SourceLabel">Origin description (for example <c>Sample Names</c>, <c>Song Message</c>, or <c>Header Comment</c>).</param>

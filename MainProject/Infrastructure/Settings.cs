@@ -87,6 +87,9 @@ public static class Settings
 
     /// <summary>When true, format-embedded fade durations (such as SPC or NSFE) take precedence over <see cref="LoopFadeSeconds"/>.</summary>
     public static readonly Setting<bool> LoopPreferEmbeddedFade = new(true);
+
+    /// <summary>Persisted per-decoder hardware emulation options serialized as a JSON dictionary keyed by <c>scopeKey.optionId</c>.</summary>
+    public static readonly Setting<string> DecoderHardwareOptionsJson = new("{}", isOptional: true);
 }
 
 public interface ISetting

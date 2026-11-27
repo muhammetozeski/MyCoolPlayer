@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Globalization;
+using System.Text.Json;
 using MyCoolPlayer.MainProject.DataModels;
 using MyCoolPlayer.MainProject.Services.Audio.Capabilities;
 using MyCoolPlayer.MainProject.Services.Audio.Decoders;
@@ -241,12 +243,20 @@ public static class AudioEngine
     public static RichCultureSnapshot? GetRichCultureMetadata() =>
         _activeStream is IRichCultureMetadata meta ? meta.GetCultureMetadata() : null;
 
+    static readonly object HardwareOptionsLock = new();
+    static Dictionary<string, string>? _savedHardwareOptions;
+
     /// <summary>Returns live hardware emulation options exposed by the active decoder.</summary>
     /// <returns>Ordered hardware option specifications, or an empty list if unsupported.</returns>
     public static IReadOnlyList<HardwareOptionSpec> GetHardwareOptions() =>
         _activeStream is IChipHardwareOptions hw ? hw.GetHardwareOptions() : [];
 
-    /// <summary>Applies a hardware emulation option value to the active decoder and refreshes engine state.</summary>
+    /// <summary>Returns optional one-click era or acoustic hardware presets exposed by the active decoder.</summary>
+    /// <returns>Ordered hardware preset specifications, or an empty list if unsupported.</returns>
+    public static IReadOnlyList<HardwarePresetSpec> GetHardwarePresets() =>
+        _activeStream is IChipHardwareOptions hw ? hw.GetHardwarePresets() : [];
+
+    /// <summary>Applies a hardware emulation option value to the active decoder, persists preference if enabled, and refreshes engine state.</summary>
     /// <param name="optionId">Stable option identifier.</param>
     /// <param name="value">Invariant string value.</param>
     /// <returns>True when the option was applied.</returns>
@@ -254,13 +264,166 @@ public static class AudioEngine
     {
         if (_activeStream is not IChipHardwareOptions hw) return false;
         bool ok = hw.ApplyHardwareOption(optionId, value);
-        if (ok)
+        if (!ok) return false;
+
+        string scopeKey = hw.HardwareScopeKey;
+        if (!string.IsNullOrWhiteSpace(scopeKey))
         {
-            ActiveDecoderName = _activeStream.DecoderName;
-            ActiveComment = _activeStream.EmbeddedComment;
-            NotifyStateChanged();
+            IReadOnlyList<HardwareOptionSpec> specs = hw.GetHardwareOptions();
+            HardwareOptionSpec? matched = null;
+            for (int i = 0; i < specs.Count; i++)
+            {
+                if (string.Equals(specs[i].Id, optionId, StringComparison.Ordinal))
+                {
+                    matched = specs[i];
+                    break;
+                }
+            }
+
+            if (matched is { PersistPreference: true })
+            {
+                string canonical = string.IsNullOrEmpty(matched.CurrentValue) ? value : matched.CurrentValue;
+                lock (HardwareOptionsLock)
+                {
+                    Dictionary<string, string> cache = EnsureHardwareOptionsLoadedLocked();
+                    cache[$"{scopeKey}.{matched.Id}"] = canonical;
+                    Settings.DecoderHardwareOptionsJson.Value = JsonSerializer.Serialize(cache);
+                }
+                ApplicationServices.SaveSettings();
+            }
         }
-        return ok;
+
+        ActiveDecoderName = _activeStream.DecoderName;
+        ActiveComment = _activeStream.EmbeddedComment;
+        NotifyStateChanged();
+        return true;
+    }
+
+    /// <summary>Atomically applies a multi-option era or acoustic hardware preset, persisting all persistable options and notifying once.</summary>
+    /// <param name="presetId">Stable preset identifier from <see cref="HardwarePresetSpec.Id"/>.</param>
+    /// <returns>True when the preset matched and updated at least one option.</returns>
+    public static bool ApplyHardwarePreset(string presetId)
+    {
+        if (_activeStream is not IChipHardwareOptions hw || string.IsNullOrWhiteSpace(presetId))
+            return false;
+
+        IReadOnlyList<HardwarePresetSpec> presets = hw.GetHardwarePresets();
+        HardwarePresetSpec? target = null;
+        for (int i = 0; i < presets.Count; i++)
+        {
+            if (string.Equals(presets[i].Id, presetId, StringComparison.OrdinalIgnoreCase))
+            {
+                target = presets[i];
+                break;
+            }
+        }
+        if (target is null || target.Values.Count == 0) return false;
+
+        bool anyApplied = false;
+        foreach (KeyValuePair<string, string> kv in target.Values)
+        {
+            if (hw.ApplyHardwareOption(kv.Key, kv.Value))
+                anyApplied = true;
+        }
+        if (!anyApplied) return false;
+
+        string scopeKey = hw.HardwareScopeKey;
+        if (!string.IsNullOrWhiteSpace(scopeKey))
+        {
+            IReadOnlyList<HardwareOptionSpec> updatedSpecs = hw.GetHardwareOptions();
+            bool persistedAny = false;
+            lock (HardwareOptionsLock)
+            {
+                Dictionary<string, string> cache = EnsureHardwareOptionsLoadedLocked();
+                for (int i = 0; i < updatedSpecs.Count; i++)
+                {
+                    HardwareOptionSpec spec = updatedSpecs[i];
+                    if (!spec.PersistPreference || !target.Values.ContainsKey(spec.Id))
+                        continue;
+                    cache[$"{scopeKey}.{spec.Id}"] = spec.CurrentValue;
+                    persistedAny = true;
+                }
+                if (persistedAny)
+                    Settings.DecoderHardwareOptionsJson.Value = JsonSerializer.Serialize(cache);
+            }
+            if (persistedAny)
+                ApplicationServices.SaveSettings();
+        }
+
+        ActiveDecoderName = _activeStream.DecoderName;
+        ActiveComment = _activeStream.EmbeddedComment;
+        NotifyStateChanged();
+        return true;
+    }
+
+    static void ApplySavedHardwareOptions(IAudioTrackStream stream)
+    {
+        if (stream is not IChipHardwareOptions hw) return;
+        string scopeKey = hw.HardwareScopeKey;
+        if (string.IsNullOrWhiteSpace(scopeKey)) return;
+
+        IReadOnlyList<HardwareOptionSpec> specs = hw.GetHardwareOptions();
+        if (specs.Count == 0) return;
+
+        List<(string Id, string Value)> toApply = [];
+        lock (HardwareOptionsLock)
+        {
+            Dictionary<string, string> cache = EnsureHardwareOptionsLoadedLocked();
+            if (cache.Count == 0) return;
+            for (int i = 0; i < specs.Count; i++)
+            {
+                HardwareOptionSpec spec = specs[i];
+                if (!spec.PersistPreference) continue;
+                string fullKey = $"{scopeKey}.{spec.Id}";
+                if (cache.TryGetValue(fullKey, out string? savedVal)
+                    && !string.IsNullOrWhiteSpace(savedVal)
+                    && !string.Equals(savedVal, spec.CurrentValue, StringComparison.Ordinal))
+                {
+                    toApply.Add((spec.Id, savedVal));
+                }
+            }
+        }
+
+        for (int i = 0; i < toApply.Count; i++)
+            hw.ApplyHardwareOption(toApply[i].Id, toApply[i].Value);
+    }
+
+    static Dictionary<string, string> EnsureHardwareOptionsLoadedLocked()
+    {
+        if (_savedHardwareOptions is not null)
+            return _savedHardwareOptions;
+
+        _savedHardwareOptions = ParseHardwareOptionsJson(Settings.DecoderHardwareOptionsJson.Value);
+        return _savedHardwareOptions;
+    }
+
+    static void ReloadHardwareOptionsCache()
+    {
+        lock (HardwareOptionsLock)
+        {
+            _savedHardwareOptions = ParseHardwareOptionsJson(Settings.DecoderHardwareOptionsJson.Value);
+        }
+    }
+
+    static Dictionary<string, string> ParseHardwareOptionsJson(string? json)
+    {
+        Dictionary<string, string> result = new(StringComparer.OrdinalIgnoreCase);
+        if (string.IsNullOrWhiteSpace(json)) return result;
+        try
+        {
+            Dictionary<string, string>? parsed = JsonSerializer.Deserialize<Dictionary<string, string>>(json);
+            if (parsed is null) return result;
+            foreach (KeyValuePair<string, string> kv in parsed)
+            {
+                if (!string.IsNullOrWhiteSpace(kv.Key) && kv.Value is not null)
+                    result[kv.Key] = kv.Value;
+            }
+        }
+        catch (Exception ex)
+        {
+            Log($"Failed to parse DecoderHardwareOptionsJson; using defaults: {ex.Message}", isRun: IsLogEnabled);
+        }
+        return result;
     }
 
     /// <summary>Returns live per-channel chip mixer entries from the active decoder.</summary>
@@ -471,6 +634,12 @@ public static class AudioEngine
     {
         int valid = taps is 1 or 2 or 4 or 8 ? taps : 8;
         Settings.TrackerInterpolation.Value = valid;
+        lock (HardwareOptionsLock)
+        {
+            Dictionary<string, string> cache = EnsureHardwareOptionsLoadedLocked();
+            cache["openmpt.interpolation"] = valid.ToString(CultureInfo.InvariantCulture);
+            Settings.DecoderHardwareOptionsJson.Value = JsonSerializer.Serialize(cache);
+        }
         ApplicationServices.SaveSettings();
         if (_activeStream is OpenMptStream ompt)
             return ompt.SetInterpolation(valid);
@@ -481,6 +650,7 @@ public static class AudioEngine
 
     public static void Initialize()
     {
+        ReloadHardwareOptionsCache();
         MasterPipe.Volume = Math.Clamp(Settings.Volume.Value, 0f, 1.5f);
         MasterPipe.IsMuted = Settings.IsMuted.Value;
         MasterPipe.PlaybackSpeed = Math.Clamp(Settings.PlaybackSpeed.Value, 0.5f, 2.0f);
@@ -686,7 +856,8 @@ public static class AudioEngine
                 return false;
             }
 
-            // Apply live smart loop policy ONLY for active playback (never on offline factory opens)
+            // Restore persisted hardware emulation preferences and apply live smart loop policy for active playback
+            ApplySavedHardwareOptions(newStream);
             if (newStream is ILoopPolicyStream loopStream)
                 loopStream.ApplyLoopPolicy(BuildLoopPolicyFromSettings());
 

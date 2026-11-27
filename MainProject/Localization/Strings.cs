@@ -226,4 +226,24 @@ public static class Strings
     public static string VizPhaseModeDerivative = "Türev (x, x')";
     public static string VizPhaseModeStereoXy = "Stereo XY (L, R)";
     public static string VizCorrscopeHint = "Sol Tık: Sustur · Sağ Tık: Solo";
+
+    public static string CultureFloppyScaleFormat = "1,44 MB'lık 1994 disketine ~{0} adet sığar — sıkıştırılmamış PCM WAV'a kıyasla {1}× daha küçük.";
+    public static string CultureCompactScaleFormat = "~{0} kbps ortalama akış — 1.411 kbps CD WAV'a kıyasla {1}× tasarruf.";
+    public static string CultureReadAll = "Tamamını Oku →";
+    public static string CultureNaturalEndNotice = "Bu parça doğal olarak sona erer; sonsuz döngü ve akıllı fade yalnızca doğal döngülü parçalarda etkindir.";
+    public static string CultureDemosceneSpotlightTitle = "Demoscene / NFO Vitrini";
+    public static string PlayerPassportTooltip = "Format & Kültür pasaportunu aç (format tarihi, sıkıştırma oranı ve gizli notlar)";
+    public static string ChipLabEraPresetsTitle = "Dönem Ön Ayarları";
+    public static string ChipLabGeometryGuideTitle = "Ne Görüyorum?";
+    public static string ChipLabGeometryGuideAttractor = "Her nokta x(t) ile gecikmeli x(t-τ) değerini eşler: saf sinüs çember, kare dalga köşeler arası sıçrama, FM sentez gül düğümü çizer.";
+    public static string ChipLabGeometryGuideDerivative = "Genlik x ile anlık değişim hızı x' eşlenir: keskin transient ve sert armonikler yörüngede sivri çıkıntılar oluşturur.";
+    public static string ChipLabGeometryGuideStereoXy = "Sol ve sağ kanallar X/Y eksenlerinde çizilir: dikey çizgi mono, genişleyen bulut stereo ayrımı ve Amiga/konsol panlamasını gösterir.";
+    public static string ChipLabGeometryGuidePolar = "Dalga formu kutupsal çembere sarılır: temel frekans döngüsü ve armonik oranlar dönen geometrik taç yaprakları oluşturur.";
+    public static string ChipLabCaptionWavetable = "Tek döngülük canlı dalga tablosu belleği; sentezleyicinin her ses için anlık okuduğu örnek eğrisi.";
+    public static string ChipLabCaptionBitstream = "Her karenin ham bitleri: seslendirme (V), temel perde (F0), enerji ve vokal formant parametreleri.";
+    public static string ChipLabCaptionPianoRoll = "16 MIDI kanalında o an basılı tutulan 128 nota bit maskesi, program yaması ve pitch-bend sapması.";
+    public static string ChipLabCaptionFormant = "İnsan ses yolunu taklit eden F1–F3 rezonatör bantları ve o an sentezlenen hece uyarımı.";
+    public static string ChipLabCaptionEnvelope = "Donanım zarf üretecinin aktif şekil kaydı (0–15), frekansı ve özel çip efektleri.";
+    public static string ChipLabCaptionFmOp = "Modülatör ve taşıyıcı FM operatörlerinin topolojisi, dalga denklemi ve canlı ADSR zayıflaması.";
+    public static string ChipLabCaptionFilter = "Analog veya dijital çip filtresinin canlı kesim (cutoff), rezonans (Q) ve yönlendirilen ses eğrisi.";
 }

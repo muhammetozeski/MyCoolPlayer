@@ -26,6 +26,7 @@ public static class FormatCultureCatalog
     const double BytesPerKilobyte = 1024.0;
     const double BytesPerMegabyte = 1024.0 * 1024.0;
     const double BytesPerGigabyte = 1024.0 * 1024.0 * 1024.0;
+    const long FloppyDiskBytes = 1_474_560L;
 
     static readonly JsonSerializerOptions SerializerOptions = new()
     {
@@ -157,6 +158,7 @@ public static class FormatCultureCatalog
         string humanPcm = FormatByteSize(estimatedPcmBytes, culture);
         string formattedRatio = FormatRatio(ratio, culture);
         string headline = FormatHeadline(resolvedLang, culture, humanOriginal, humanPcm, ratio, formattedRatio);
+        string humanScaleNote = FormatHumanScaleNote(resolvedLang, culture, originalBytes, referenceSeconds, ratio, formattedRatio);
 
         return new CompressionMiracleSummary(
             originalBytes,
@@ -164,7 +166,8 @@ public static class FormatCultureCatalog
             ratio,
             humanOriginal,
             humanPcm,
-            headline);
+            headline,
+            humanScaleNote);
     }
 
     /// <summary>
@@ -501,6 +504,64 @@ public static class FormatCultureCatalog
         return resolvedLang == EnglishLanguageCode
             ? string.Format(culture, "{0} → {1} ({2}× smaller)", humanOriginal, humanPcm, formattedRatio)
             : string.Format(culture, "{0} → {1} ({2}×)", humanOriginal, humanPcm, formattedRatio);
+    }
+
+    static string FormatHumanScaleNote(
+        string resolvedLang,
+        CultureInfo culture,
+        long originalBytes,
+        double referenceSeconds,
+        double ratio,
+        string formattedRatio)
+    {
+        if (originalBytes <= 0 || ratio < SignificantCompressionRatioThreshold)
+            return string.Empty;
+
+        string activeLoc = ResolveLanguageCode(LocManager.Current);
+
+        if (originalBytes < FloppyDiskBytes)
+        {
+            long floppyCount = Math.Max(1L, FloppyDiskBytes / originalBytes);
+            string formattedCount = floppyCount.ToString("N0", culture);
+            if (resolvedLang == activeLoc && !string.IsNullOrWhiteSpace(Strings.CultureFloppyScaleFormat))
+            {
+                try
+                {
+                    return string.Format(culture, Strings.CultureFloppyScaleFormat, formattedCount, formattedRatio);
+                }
+                catch (FormatException ex)
+                {
+                    Log($"Invalid CultureFloppyScaleFormat string: {ex.Message}", isRun: IsLogEnabled);
+                }
+            }
+
+            return resolvedLang == EnglishLanguageCode
+                ? string.Format(culture, "~{0} files fit on a single 1.44 MB 1994 floppy — {1}× smaller than uncompressed PCM WAV.", formattedCount, formattedRatio)
+                : string.Format(culture, "1,44 MB'lık 1994 disketine ~{0} adet sığar — sıkıştırılmamış PCM WAV'a kıyasla {1}× daha küçük.", formattedCount, formattedRatio);
+        }
+
+        if (referenceSeconds > 0.0)
+        {
+            double kbps = (originalBytes * 8.0) / (referenceSeconds * 1000.0);
+            string formattedKbps = kbps >= 10.0 ? kbps.ToString("N0", culture) : kbps.ToString("F1", culture);
+            if (resolvedLang == activeLoc && !string.IsNullOrWhiteSpace(Strings.CultureCompactScaleFormat))
+            {
+                try
+                {
+                    return string.Format(culture, Strings.CultureCompactScaleFormat, formattedKbps, formattedRatio);
+                }
+                catch (FormatException ex)
+                {
+                    Log($"Invalid CultureCompactScaleFormat string: {ex.Message}", isRun: IsLogEnabled);
+                }
+            }
+
+            return resolvedLang == EnglishLanguageCode
+                ? string.Format(culture, "~{0} kbps average stream — {1}× smaller than 1,411 kbps CD WAV.", formattedKbps, formattedRatio)
+                : string.Format(culture, "~{0} kbps ortalama akış — 1.411 kbps CD WAV'a kıyasla {1}× tasarruf.", formattedKbps, formattedRatio);
+        }
+
+        return string.Empty;
     }
 
     #endregion

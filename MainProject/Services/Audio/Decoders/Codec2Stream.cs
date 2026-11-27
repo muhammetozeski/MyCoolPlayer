@@ -229,6 +229,7 @@ public sealed class Codec2Stream :
     readonly int _frameCount;
     readonly byte[] _frameBytes;
     readonly BitSegment[] _bitSegments;
+    readonly LoopPolicyController _loopController = new(AppConstants.MasterSampleRate, naturallyLoops: false);
 
     float[] _monoSamples = [];
     Codec2FrameTelemetry[] _frameTelemetry = [];
@@ -276,7 +277,7 @@ public sealed class Codec2Stream :
     #region ILoopPolicyStream Properties
 
     /// <summary>Codec 2 speech recordings do not naturally loop.</summary>
-    public bool NaturallyLoops => false;
+    public bool NaturallyLoops => _loopController.NaturallyLoops;
 
     /// <summary>Not applicable for finite speech recordings.</summary>
     public TimeSpan? IntroDuration => null;
@@ -288,23 +289,29 @@ public sealed class Codec2Stream :
     public TimeSpan? EmbeddedFadeDuration => null;
 
     /// <summary>Always 0 for non-looping speech streams.</summary>
-    public int CompletedLoops => 0;
+    public int CompletedLoops => _loopController.CompletedLoops;
 
     /// <summary>Always false for non-looping speech streams.</summary>
-    public bool IsFadingOut => false;
+    public bool IsFadingOut => _loopController.IsFadingOut;
 
     /// <summary>Speech recordings always play once to completion.</summary>
-    public LoopPolicyMode ActiveLoopPolicy => LoopPolicyMode.PlayOnce;
+    public LoopPolicyMode ActiveLoopPolicy => _loopController.ActiveLoopPolicy;
 
     /// <summary>True once playback reaches end-of-stream.</summary>
-    public bool HasReachedPolicyEnd => _ended;
+    public bool HasReachedPolicyEnd => _ended || _loopController.HasReachedPolicyEnd;
 
-    /// <summary>Concise loop policy badge (<c>1x</c>).</summary>
-    public string LoopStatusBadge => "1x";
+    /// <summary>Localized loop status badge (<see cref="Strings.LoopNaturalEndBadge"/>).</summary>
+    public string LoopStatusBadge => _loopController.LoopStatusBadge;
 
-    /// <summary>No-op because Codec 2 speech streams always play once.</summary>
+    /// <summary>Applies the loop policy configuration (non-looping speech streams always terminate naturally).</summary>
     /// <param name="config">Requested loop configuration.</param>
-    public void ApplyLoopPolicy(LoopPolicyConfig config) { }
+    public void ApplyLoopPolicy(LoopPolicyConfig config)
+    {
+        lock (_sync)
+        {
+            _loopController.ApplyPolicy(config);
+        }
+    }
 
     #endregion
 
@@ -849,6 +856,7 @@ public sealed class Codec2Stream :
             if (_monoSamples.Length == 0)
             {
                 _ended = true;
+                _loopController.MarkEnded();
                 return 0;
             }
             int framesRequested = count / 2;
@@ -860,6 +868,7 @@ public sealed class Codec2Stream :
                 if (idx >= _monoSamples.Length)
                 {
                     _ended = true;
+                    _loopController.MarkEnded();
                     break;
                 }
 
@@ -887,12 +896,57 @@ public sealed class Codec2Stream :
             double clamped = Math.Clamp(position.TotalSeconds, 0, Duration.TotalSeconds);
             _sourcePosition = clamped * _sourceSampleRate;
             _ended = false;
+            _loopController.ResetOnSeek(TimeSpan.FromSeconds(clamped));
         }
     }
 
     #endregion
 
     #region IChipHardwareOptions Implementation
+
+    /// <summary>Stable hardware persistence scope key for Codec 2 vocoder preferences.</summary>
+    public string HardwareScopeKey => "codec2";
+
+    /// <summary>Returns one-click vocoder acoustic presets (Clean Vocoder, Raw Sinusoidal, HF Radio Static).</summary>
+    /// <returns>Ordered list of Codec 2 presets.</returns>
+    public IReadOnlyList<HardwarePresetSpec> GetHardwarePresets()
+    {
+        Dictionary<string, string> clean = new() { ["hf_radio_ber"] = "0.0" };
+        Dictionary<string, string> raw = new() { ["hf_radio_ber"] = "0.0" };
+        if (_mode is >= 0 and <= 5)
+        {
+            clean["lpc_post_filter"] = "true";
+            clean["lpc_bass_boost"] = "true";
+            raw["lpc_post_filter"] = "false";
+            raw["lpc_bass_boost"] = "false";
+        }
+        else if (_mode == 8)
+        {
+            clean["post_filter_700c"] = "true";
+            clean["eq_700c"] = "true";
+            raw["post_filter_700c"] = "false";
+            raw["eq_700c"] = "false";
+        }
+
+        return
+        [
+            new HardwarePresetSpec(
+                Id: "clean_vocoder",
+                Label: "Clean Vocoder",
+                Description: "Formant post-filtering enabled with 0% simulated shortwave radio bit errors.",
+                Values: clean),
+            new HardwarePresetSpec(
+                Id: "raw_sinusoidal",
+                Label: "Raw Sinusoidal (No Filter)",
+                Description: "Bypasses post-filters to expose the raw harmonic sinusoidal speech synthesis model.",
+                Values: raw),
+            new HardwarePresetSpec(
+                Id: "hf_shortwave",
+                Label: "HF Radio Static (BER 3%)",
+                Description: "Simulates noisy HF shortwave propagation with 3.0% live bit error injection.",
+                Values: new Dictionary<string, string> { ["hf_radio_ber"] = "3.0" })
+        ];
+    }
 
     /// <summary>Returns live Codec 2 vocoder post-filter, EQ, Gray coding, and HF radio BER simulator controls.</summary>
     /// <returns>Ordered hardware option specifications.</returns>
@@ -966,7 +1020,8 @@ public sealed class Codec2Stream :
                 Min: 0.0,
                 Max: 15.0,
                 Step: 0.5,
-                CurrentValue: _hfRadioBerPercent.ToString("0.0", CultureInfo.InvariantCulture)));
+                CurrentValue: _hfRadioBerPercent.ToString("0.0", CultureInfo.InvariantCulture),
+                PersistPreference: false));
 
             return opts;
         }
@@ -1031,6 +1086,7 @@ public sealed class Codec2Stream :
 
             List<CultureField> fields =
             [
+                new("Decoder Engine", "libcodec2", "Engine"),
                 new("Header Version", $"v{_versionMajor}.{_versionMinor}", "Container", Monospace: true),
                 new("Header Flags", $"0x{_flags:X2}", "Container", Monospace: true),
                 new("Vocoder Mode", $"{_modeLabel} ({_bitrateBps} bps)", "Vocoder"),
@@ -1109,9 +1165,10 @@ public sealed class Codec2Stream :
                 VoicingState: ft.VoicingState,
                 EnergyDb: ft.EnergyDb,
                 FormantHz: ft.FormantHz,
-                MelEnvelopeDb: ft.MelEnvelopeDb);
+                MelEnvelopeDb: ft.MelEnvelopeDb,
+                Caption: Strings.ChipLabCaptionBitstream);
 
-            return new MathWaveTelemetrySnapshot(DecoderName, table, [bitBlock]);
+            return new MathWaveTelemetrySnapshot($"Codec 2 · {_modeLabel} bps", table, [bitBlock]);
         }
     }
 

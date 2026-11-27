@@ -218,4 +218,23 @@
   <s name="VizPhaseModeDerivative">Derivative (x, x')</s>
   <s name="VizPhaseModeStereoXy">Stereo XY (L, R)</s>
   <s name="VizCorrscopeHint">Left Click: Mute · Right Click: Solo</s>
+  <s name="CultureFloppyScaleFormat">~{0} files fit on a single 1.44 MB 1994 floppy — {1}× smaller than uncompressed PCM WAV.</s>
+  <s name="CultureCompactScaleFormat">~{0} kbps average stream — {1}× smaller than 1,411 kbps CD WAV.</s>
+  <s name="CultureReadAll">Read All →</s>
+  <s name="CultureNaturalEndNotice">This track ends naturally; infinite loop and smart fade apply only to naturally looping tracks.</s>
+  <s name="CultureDemosceneSpotlightTitle">Demoscene / NFO Spotlight</s>
+  <s name="PlayerPassportTooltip">Open Format &amp; Culture passport (format history, compression ratio, and hidden notes)</s>
+  <s name="ChipLabEraPresetsTitle">Era Presets</s>
+  <s name="ChipLabGeometryGuideTitle">What Am I Seeing?</s>
+  <s name="ChipLabGeometryGuideAttractor">Each point maps x(t) against delayed x(t-τ): pure sine draws a circle, square waves jump between corners, FM blooms into rose knots.</s>
+  <s name="ChipLabGeometryGuideDerivative">Maps amplitude x against instantaneous slope x': sharp transients and rich harmonics carve pointed spikes on the orbit.</s>
+  <s name="ChipLabGeometryGuideStereoXy">Plots Left vs Right channels on X/Y: a vertical line is mono, while wide lobes reveal stereo panning and Amiga/console separation.</s>
+  <s name="ChipLabGeometryGuidePolar">Wraps the waveform around a polar ring: fundamental cycles and harmonic ratios form rotating geometric petals.</s>
+  <s name="ChipLabCaptionWavetable">Live single-cycle wavetable memory actively read by the synthesizer for each voice.</s>
+  <s name="ChipLabCaptionBitstream">Raw bits of the active speech frame: voicing (V), pitch (F0), energy, and vocal formant parameters.</s>
+  <s name="ChipLabCaptionPianoRoll">Live 128-note bitmask held across 16 MIDI channels, showing active patch and pitch-bend deflection.</s>
+  <s name="ChipLabCaptionFormant">Vocal-tract F1–F3 formant resonator bands and live syllable excitation.</s>
+  <s name="ChipLabCaptionEnvelope">Active hardware envelope generator shape register (0–15), frequency, and special chip FX.</s>
+  <s name="ChipLabCaptionFmOp">Modulator and carrier FM operator topology, live wave equation, and ADSR attenuation.</s>
+  <s name="ChipLabCaptionFilter">Live cutoff, resonance (Q), and voice routing curve of the analog or digital chip filter.</s>
 </strings>

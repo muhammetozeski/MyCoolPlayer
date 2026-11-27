@@ -76,7 +76,6 @@ public sealed class MidiSynthStream :
         public int ChorusSend;
         public bool SustainPedal;
         public int PitchBend;
-        public bool Muted;
         public ulong ActiveNotesLow;
         public ulong ActiveNotesHigh;
         public float Activity;
@@ -90,6 +89,8 @@ public sealed class MidiSynthStream :
     readonly string _formatKey;
     readonly long _originalFileBytes;
     readonly MidiChannelState[] _channels = new MidiChannelState[MidiChannelCount];
+    readonly ChipChannelScopeMixer _channelMixer = new(MidiChannelCount, AppConstants.MasterSampleRate, enableScope: false);
+    readonly LoopPolicyController _loopController = new(AppConstants.MasterSampleRate);
 
     SoundFont _soundFont = null!;
     Synthesizer _synth = null!;
@@ -105,16 +106,7 @@ public sealed class MidiSynthStream :
     float[] _leftBuf = new float[2048];
     float[] _rightBuf = new float[2048];
     bool _ended;
-
-    // Loop policy state (default PlayOnce for safe offline scans)
-    LoopPolicyConfig _loopPolicy = new(LoopPolicyMode.PlayOnce);
     TimeSpan _lastSeqPosition = TimeSpan.Zero;
-    int _completedLoops;
-    bool _isFadingOut;
-    bool _hasReachedPolicyEnd;
-    long _totalFramesRendered;
-    int _fadeTotalFrames;
-    int _fadeRemainingFrames;
 
     /// <summary>Output IEEE float stereo 48 kHz wave format.</summary>
     public WaveFormat WaveFormat { get; } = WaveFormat.CreateIeeeFloatWaveFormat(AppConstants.MasterSampleRate, AppConstants.MasterChannels);
@@ -172,34 +164,19 @@ public sealed class MidiSynthStream :
     public TimeSpan? EmbeddedFadeDuration => null;
 
     /// <summary>Number of completed loop cycles elapsed.</summary>
-    public int CompletedLoops => _completedLoops;
+    public int CompletedLoops => _loopController.CompletedLoops;
 
     /// <summary>True while executing the end-of-policy fade-out tail.</summary>
-    public bool IsFadingOut => _isFadingOut;
+    public bool IsFadingOut => _loopController.IsFadingOut;
 
     /// <summary>Active loop termination policy mode.</summary>
-    public LoopPolicyMode ActiveLoopPolicy => _loopPolicy.Mode;
+    public LoopPolicyMode ActiveLoopPolicy => _loopController.ActiveLoopPolicy;
 
     /// <summary>True once playback has terminated under the active loop policy.</summary>
-    public bool HasReachedPolicyEnd => _hasReachedPolicyEnd;
+    public bool HasReachedPolicyEnd => _loopController.HasReachedPolicyEnd;
 
-    /// <summary>Concise human-readable loop status badge.</summary>
-    public string LoopStatusBadge
-    {
-        get
-        {
-            if (!NaturallyLoops)
-                return "1x";
-            return _loopPolicy.Mode switch
-            {
-                LoopPolicyMode.Infinite => "\u221E",
-                LoopPolicyMode.SmartFadeOut => _isFadingOut
-                    ? "Fade"
-                    : $"Loop {Math.Min(_completedLoops + 1, Math.Max(1, _loopPolicy.TargetLoops))}/{Math.Max(1, _loopPolicy.TargetLoops)}",
-                _ => "1x"
-            };
-        }
-    }
+    /// <summary>Localized human-readable loop status badge.</summary>
+    public string LoopStatusBadge => _loopController.LoopStatusBadge;
 
     #endregion
 
@@ -244,6 +221,7 @@ public sealed class MidiSynthStream :
                 : new MidiFile(ms));
 
         Duration = _midiFile.Length > TimeSpan.Zero ? _midiFile.Length : TimeSpan.FromSeconds(1);
+        _loopController.ConfigureTrack(NaturallyLoops);
 
         ResetChannelStatesLocked(preserveMutes: false);
 
@@ -310,22 +288,21 @@ public sealed class MidiSynthStream :
 
     void ResetChannelStatesLocked(bool preserveMutes)
     {
+        if (!preserveMutes)
+            _channelMixer.ResetMutes();
         for (int i = 0; i < MidiChannelCount; i++)
         {
-            bool wasMuted = preserveMutes && _channels[i].Muted;
             _channels[i] = new MidiChannelState
             {
                 Volume = 100,
                 Expression = 127,
                 Pan = 64,
-                Muted = wasMuted,
                 LastNote = -1
             };
         }
     }
 
-    bool ShouldSequencerLoopLocked() =>
-        NaturallyLoops && _loopPolicy.Mode is LoopPolicyMode.Infinite or LoopPolicyMode.SmartFadeOut;
+    bool ShouldSequencerLoopLocked() => _loopController.ShouldLoop;
 
     void RebuildSynthesizerLocked(bool preservePosition)
     {
@@ -383,7 +360,7 @@ public sealed class MidiSynthStream :
                 state.LastNote = data1;
                 float vel = data2 / 127f;
                 if (vel > state.Activity) state.Activity = vel;
-                if (!state.Muted)
+                if (_channelMixer.IsAudible(channel))
                     synth.ProcessMidiMessage(channel, command, data1, data2);
                 return;
 
@@ -475,13 +452,7 @@ public sealed class MidiSynthStream :
         lock (_sync)
         {
             bool prevShouldLoop = ShouldSequencerLoopLocked();
-            _loopPolicy = config;
-            _completedLoops = 0;
-            _isFadingOut = false;
-            _hasReachedPolicyEnd = false;
-            _totalFramesRendered = 0;
-            _fadeTotalFrames = 0;
-            _fadeRemainingFrames = 0;
+            _loopController.ApplyPolicy(config);
 
             bool nextShouldLoop = ShouldSequencerLoopLocked();
             if (prevShouldLoop != nextShouldLoop)
@@ -530,66 +501,28 @@ public sealed class MidiSynthStream :
 
             TimeSpan nowPos = _sequencer.Position;
             if (ShouldSequencerLoopLocked() && nowPos + TimeSpan.FromMilliseconds(250) < _lastSeqPosition)
-            {
-                _completedLoops++;
-                if (_loopPolicy.Mode == LoopPolicyMode.SmartFadeOut && !_isFadingOut
-                    && _completedLoops >= Math.Max(1, _loopPolicy.TargetLoops))
-                {
-                    StartSmartFadeOutLocked();
-                }
-            }
+                _loopController.NotifyLoopCompleted();
             _lastSeqPosition = nowPos;
-            _totalFramesRendered += frames;
 
-            if (_loopPolicy.Mode == LoopPolicyMode.SmartFadeOut && NaturallyLoops && !_isFadingOut)
+            _loopController.AdvanceFrames(frames);
+
+            for (int i = 0; i < frames; i++)
             {
-                double elapsedSec = (double)_totalFramesRendered / AppConstants.MasterSampleRate;
-                if (elapsedSec >= Math.Max(10, _loopPolicy.MaxDurationSeconds))
-                    StartSmartFadeOutLocked();
+                buffer[offset + i * 2] = _leftBuf[i];
+                buffer[offset + i * 2 + 1] = _rightBuf[i];
             }
 
-            if (_isFadingOut)
-            {
-                int total = Math.Max(1, _fadeTotalFrames);
-                for (int i = 0; i < frames; i++)
-                {
-                    float g = _fadeRemainingFrames > 0 ? (float)_fadeRemainingFrames / total : 0f;
-                    buffer[offset + i * 2] = _leftBuf[i] * g;
-                    buffer[offset + i * 2 + 1] = _rightBuf[i] * g;
-                    if (_fadeRemainingFrames > 0) _fadeRemainingFrames--;
-                }
-
-                if (_fadeRemainingFrames <= 0)
-                {
-                    _hasReachedPolicyEnd = true;
-                    _ended = true;
-                }
-            }
-            else
-            {
-                for (int i = 0; i < frames; i++)
-                {
-                    buffer[offset + i * 2] = _leftBuf[i];
-                    buffer[offset + i * 2 + 1] = _rightBuf[i];
-                }
-            }
+            if (_loopController.ApplyFade(buffer.AsSpan(offset, frames * 2), frames))
+                _ended = true;
 
             if (!ShouldSequencerLoopLocked() && _sequencer.EndOfSequence && _sequencer.Position >= Duration)
             {
-                _hasReachedPolicyEnd = true;
+                _loopController.MarkEnded();
                 _ended = true;
             }
 
             return frames * 2;
         }
-    }
-
-    void StartSmartFadeOutLocked()
-    {
-        _isFadingOut = true;
-        int fadeSec = Math.Clamp(_loopPolicy.FadeOutSeconds, 1, 15);
-        _fadeTotalFrames = fadeSec * AppConstants.MasterSampleRate;
-        _fadeRemainingFrames = _fadeTotalFrames;
     }
 
     /// <summary>Seeks playback to the specified timeline position by resetting and fast-forwarding the sequencer.</summary>
@@ -602,12 +535,9 @@ public sealed class MidiSynthStream :
             ResetChannelStatesLocked(preserveMutes: true);
             _sequencer.Play(_midiFile, loop: ShouldSequencerLoopLocked());
             _ended = false;
-            _hasReachedPolicyEnd = false;
-            _isFadingOut = false;
-            _fadeRemainingFrames = 0;
             _lastSeqPosition = TimeSpan.Zero;
             FastForwardSequencerLocked(position);
-            _totalFramesRendered = (long)(Math.Max(0, _sequencer.Position.TotalSeconds) * AppConstants.MasterSampleRate);
+            _loopController.ResetOnSeek(_sequencer.Position);
         }
     }
 
@@ -640,28 +570,18 @@ public sealed class MidiSynthStream :
     {
         lock (_sync)
         {
-            int unmutedCount = 0;
-            int singleUnmuted = -1;
-            for (int c = 0; c < MidiChannelCount; c++)
-            {
-                if (!_channels[c].Muted)
-                {
-                    unmutedCount++;
-                    singleUnmuted = c;
-                }
-            }
-
             ChipChannelInfo[] result = new ChipChannelInfo[MidiChannelCount];
             for (int c = 0; c < MidiChannelCount; c++)
             {
                 ref readonly MidiChannelState st = ref _channels[c];
+                bool audible = _channelMixer.IsAudible(c);
                 string programName = ResolveProgramNameLocked(c);
                 string label = _scan.ChannelTrackNames.TryGetValue(c, out string? trkName) && !string.IsNullOrWhiteSpace(trkName)
                     ? $"Ch {c + 1:D2} {trkName} ({programName})"
                     : $"Ch {c + 1:D2} {programName}";
 
                 float pan = Math.Clamp(st.Pan / 127f, 0f, 1f);
-                float act = st.Muted ? 0f : Math.Clamp(st.Activity, 0f, 1f);
+                float act = !audible ? 0f : Math.Clamp(st.Activity, 0f, 1f);
                 float vuL = act * MathF.Min(1f, (1f - pan) * 1.4f + 0.3f);
                 float vuR = act * MathF.Min(1f, pan * 1.4f + 0.3f);
 
@@ -677,8 +597,8 @@ public sealed class MidiSynthStream :
                     Name: label,
                     Group: c == 9 ? "Percussion" : _scan.SynthStandard,
                     HardwareBadge: c == 9 ? "DRUM" : $"P{st.Program:D3}",
-                    Muted: st.Muted,
-                    Soloed: unmutedCount == 1 && singleUnmuted == c,
+                    Muted: !audible,
+                    Soloed: _channelMixer.IsSoloed(c),
                     VuLeft: vuL,
                     VuRight: vuR,
                     ActiveNoteText: noteText,
@@ -695,9 +615,8 @@ public sealed class MidiSynthStream :
     {
         lock (_sync)
         {
-            if ((uint)channelIndex >= MidiChannelCount) return;
-            _channels[channelIndex].Muted = muted;
-            if (muted) _synth.NoteOffAll(channelIndex, immediate: true);
+            if (!_channelMixer.SetMute(channelIndex, muted)) return;
+            SilenceInaudibleChannelsLocked();
         }
     }
 
@@ -724,10 +643,8 @@ public sealed class MidiSynthStream :
     {
         lock (_sync)
         {
-            if ((uint)channel >= MidiChannelCount) return false;
-            bool next = !_channels[channel].Muted;
-            _channels[channel].Muted = next;
-            if (next) _synth.NoteOffAll(channel, immediate: true);
+            if (!_channelMixer.ToggleMute(channel)) return false;
+            SilenceInaudibleChannelsLocked();
             return true;
         }
     }
@@ -739,19 +656,8 @@ public sealed class MidiSynthStream :
     {
         lock (_sync)
         {
-            if ((uint)channel >= MidiChannelCount) return false;
-            bool alreadySolo = true;
-            for (int c = 0; c < MidiChannelCount; c++)
-            {
-                if (c == channel && _channels[c].Muted) { alreadySolo = false; break; }
-                if (c != channel && !_channels[c].Muted) { alreadySolo = false; break; }
-            }
-            for (int c = 0; c < MidiChannelCount; c++)
-            {
-                bool shouldMute = !alreadySolo && c != channel;
-                _channels[c].Muted = shouldMute;
-                if (shouldMute) _synth.NoteOffAll(c, immediate: true);
-            }
+            if (!_channelMixer.ToggleSolo(channel)) return false;
+            SilenceInaudibleChannelsLocked();
             return true;
         }
     }
@@ -762,12 +668,8 @@ public sealed class MidiSynthStream :
     {
         lock (_sync)
         {
-            for (int c = 0; c < MidiChannelCount; c++)
-            {
-                bool next = !_channels[c].Muted;
-                _channels[c].Muted = next;
-                if (next) _synth.NoteOffAll(c, immediate: true);
-            }
+            if (!_channelMixer.InvertMutes()) return false;
+            SilenceInaudibleChannelsLocked();
             return true;
         }
     }
@@ -779,12 +681,8 @@ public sealed class MidiSynthStream :
     {
         lock (_sync)
         {
-            for (int c = 0; c < MidiChannelCount; c++)
-            {
-                bool mute = shouldMute(c, MidiChannelCount);
-                _channels[c].Muted = mute;
-                if (mute) _synth.NoteOffAll(c, immediate: true);
-            }
+            if (!_channelMixer.SetMuteMask(shouldMute)) return false;
+            SilenceInaudibleChannelsLocked();
             return true;
         }
     }
@@ -794,14 +692,46 @@ public sealed class MidiSynthStream :
     {
         lock (_sync)
         {
-            for (int c = 0; c < MidiChannelCount; c++)
-                _channels[c].Muted = false;
+            _channelMixer.ResetMutes();
         }
+    }
+
+    void SilenceInaudibleChannelsLocked()
+    {
+        for (int c = 0; c < MidiChannelCount; c++)
+            if (!_channelMixer.IsAudible(c)) _synth.NoteOffAll(c, immediate: true);
     }
 
     #endregion
 
     #region IChipHardwareOptions Implementation
+
+    /// <summary>Stable hardware persistence scope key for MIDI synthesizer preferences.</summary>
+    public string HardwareScopeKey => "midi";
+
+    /// <summary>Returns one-click GM synthesizer presets (GM Hall vs Dry Synth).</summary>
+    /// <returns>Ordered list of MIDI hardware presets.</returns>
+    public IReadOnlyList<HardwarePresetSpec> GetHardwarePresets() =>
+    [
+        new HardwarePresetSpec(
+            Id: "concert_hall",
+            Label: "GM Hall (Reverb+Chorus)",
+            Description: "Enables General MIDI concert hall reverb and chorus with 128-voice polyphony.",
+            Values: new Dictionary<string, string>
+            {
+                ["reverb_chorus"] = "true",
+                ["max_polyphony"] = "128"
+            }),
+        new HardwarePresetSpec(
+            Id: "dry_direct",
+            Label: "Dry Synth",
+            Description: "Bypasses GM reverb and chorus for direct, dry SoundFont wavetable output.",
+            Values: new Dictionary<string, string>
+            {
+                ["reverb_chorus"] = "false",
+                ["max_polyphony"] = "128"
+            })
+    ];
 
     /// <summary>Returns live SoundFont selection, Reverb/Chorus, Polyphony, and Speed options.</summary>
     /// <returns>Ordered hardware option specifications.</returns>
@@ -865,7 +795,8 @@ public sealed class MidiSynthStream :
                     Min: 0.5,
                     Max: 2.0,
                     Step: 0.05,
-                    CurrentValue: _speed.ToString("0.00", CultureInfo.InvariantCulture))
+                    CurrentValue: _speed.ToString("0.00", CultureInfo.InvariantCulture),
+                    PersistPreference: false)
             ];
         }
     }
@@ -887,7 +818,6 @@ public sealed class MidiSynthStream :
                     _soundFontPath = candidate;
                     _soundFontName = Path.GetFileName(candidate);
                     Settings.SelectedSoundFont.Value = _soundFontName;
-                    ApplicationServices.SaveSettings();
                     RebuildSynthesizerLocked(preservePosition: true);
                     return true;
                 }
@@ -935,6 +865,7 @@ public sealed class MidiSynthStream :
 
             List<CultureField> fields =
             [
+                new("Decoder Engine", "MeltySynth", "Engine"),
                 new("MIDI Standard", _scan.SynthStandard, "Format"),
                 new("SMF Format", $"Type {_scan.SmfFormat} ({_scan.TrackCount} tracks, {_scan.TicksPerQuarter} PPQN)", "Format"),
                 new("Tempo / Meter", $"{initialBpm:F1} BPM • {initialMeter}", "Music"),
@@ -1015,6 +946,7 @@ public sealed class MidiSynthStream :
                     ? $"Ch {c + 1:D2} {trk}"
                     : $"Ch {c + 1:D2}";
 
+                bool audible = _channelMixer.IsAudible(c);
                 float normBend = Math.Clamp(st.PitchBend / 8192f, -1f, 1f);
                 pianoRows.Add(new PianoRollChannelRow(
                     Channel: c,
@@ -1023,7 +955,7 @@ public sealed class MidiSynthStream :
                     ActiveNotesHigh: st.ActiveNotesHigh,
                     PitchBend: normBend,
                     ProgramName: programName,
-                    Activity: st.Muted ? 0f : Math.Clamp(st.Activity, 0f, 1f)));
+                    Activity: !audible ? 0f : Math.Clamp(st.Activity, 0f, 1f)));
 
                 int heldNotes = BitOperations.PopCount(st.ActiveNotesLow)
                     + BitOperations.PopCount(st.ActiveNotesHigh);
@@ -1040,7 +972,7 @@ public sealed class MidiSynthStream :
                     $"{st.Pan - 64:+00;-00;00}",
                     $"M{st.Modulation:D2} R{st.ReverbSend:D2} C{st.ChorusSend:D2}{(st.SustainPedal ? " SUS" : string.Empty)}",
                     $"{st.PitchBend:+0000;-0000;0000}",
-                    st.Muted ? "MUTE" : (st.HasEvents ? "ON" : "IDLE")
+                    !audible ? "MUTE" : (st.HasEvents ? "ON" : "IDLE")
                 ]);
             }
 
@@ -1055,9 +987,10 @@ public sealed class MidiSynthStream :
             var pianoBlock = new PianoRoll128VisualBlock(
                 Title: "128-Key Live MIDI Piano Roll",
                 Group: "MIDI",
-                Channels: pianoRows);
+                Channels: pianoRows,
+                Caption: Strings.ChipLabCaptionPianoRoll);
 
-            return new MathWaveTelemetrySnapshot(DecoderName, table, [pianoBlock]);
+            return new MathWaveTelemetrySnapshot($"{_scan.SynthStandard} · 16 CH", table, [pianoBlock]);
         }
     }
 

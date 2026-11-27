@@ -144,14 +144,15 @@ public sealed class GmeStream :
 {
     const bool IsLogEnabled = true;
     const int MaxMultiChannelVoices = 8;
-    const int ScopeRingSize = 4096;
 
     readonly object _sync = new();
-    readonly object _scopeLock = new();
+    readonly ChipChannelScopeMixer _channelMixer = new(MaxMultiChannelVoices, AppConstants.MasterSampleRate, enableScope: true);
+    readonly LoopPolicyController _loopController = new(AppConstants.MasterSampleRate);
     IntPtr _emu;
     bool _disposed;
     volatile bool _ended;
     short[] _scratch = new short[8192];
+    float[] _voiceMonoScratch = [];
 
     readonly string _formatKey;
     readonly long _originalFileBytes;
@@ -173,15 +174,9 @@ public sealed class GmeStream :
     int _currentSubsong;
     SubsongInfo[] _subsongs = [];
 
-    // Voice mixer & per-channel Corrscope ring buffers
+    // Hardware voices
     int _voiceCount;
     string[] _voiceNames = [];
-    int _muteMask;
-    readonly float[][] _scopeRings;
-    readonly float[] _voiceVuLeft = new float[MaxMultiChannelVoices];
-    readonly float[] _voiceVuRight = new float[MaxMultiChannelVoices];
-    int _scopeWritePos;
-    int _scopeValidSamples;
 
     // Timing & loop policy metadata
     int _lengthMs = -1;
@@ -190,7 +185,6 @@ public sealed class GmeStream :
     int _playLengthMs = 180_000;
     int _fadeLengthMs = -1;
     int _fadeStartMs = -1;
-    LoopPolicyConfig _loopPolicy = new(LoopPolicyMode.PlayOnce);
 
     // Hardware options state
     bool _disableEcho;
@@ -273,7 +267,7 @@ public sealed class GmeStream :
         {
             lock (_sync)
             {
-                if (_disposed || _emu == IntPtr.Zero || _fadeStartMs < 0 || _loopPolicy.Mode == LoopPolicyMode.Infinite)
+                if (_disposed || _emu == IntPtr.Zero || _fadeStartMs < 0 || ActiveLoopPolicy == LoopPolicyMode.Infinite)
                     return false;
                 return GmeNative.gme_tell(_emu) >= _fadeStartMs;
             }
@@ -281,30 +275,18 @@ public sealed class GmeStream :
     }
 
     /// <summary>Active loop termination policy mode.</summary>
-    public LoopPolicyMode ActiveLoopPolicy => _loopPolicy.Mode;
+    public LoopPolicyMode ActiveLoopPolicy => _loopController.ActiveLoopPolicy;
 
     /// <summary>True once playback has ended under the active loop policy.</summary>
     public bool HasReachedPolicyEnd => _ended;
 
-    /// <summary>Concise human-readable loop status badge.</summary>
-    public string LoopStatusBadge
-    {
-        get
-        {
-            if (!NaturallyLoops)
-                return "1x";
-            return _loopPolicy.Mode switch
-            {
-                LoopPolicyMode.Infinite => "\u221E",
-                LoopPolicyMode.SmartFadeOut => IsFadingOut
-                    ? "Fade"
-                    : (_loopLengthMs > 0
-                        ? $"Loop {Math.Min(CompletedLoops + 1, Math.Max(1, _loopPolicy.TargetLoops))}/{Math.Max(1, _loopPolicy.TargetLoops)}"
-                        : $"Fade {_loopPolicy.MaxDurationSeconds / 60}m"),
-                _ => "1x"
-            };
-        }
-    }
+    /// <summary>Localized human-readable loop status badge.</summary>
+    public string LoopStatusBadge => LoopPolicyController.FormatStatusBadge(
+        NaturallyLoops,
+        _loopController.Config,
+        CompletedLoops,
+        IsFadingOut,
+        hasKnownLoopCount: _loopLengthMs > 0);
 
     #endregion
 
@@ -317,19 +299,16 @@ public sealed class GmeStream :
         {
             lock (_sync)
             {
-                int active = 0;
-                for (int i = 0; i < _voiceCount; i++)
-                    if ((_muteMask & (1 << i)) == 0) active++;
-                return active;
+                return _channelMixer.AudibleChannelCount;
             }
         }
     }
 
     /// <summary>True when GME multi-channel mode isolates individual chip voices into mono scope buffers.</summary>
-    public bool SupportsPerChannelScope => _isMultiChannel && _voiceCount > 0;
+    public bool SupportsPerChannelScope => _isMultiChannel && _channelMixer.SupportsPerChannelScope;
 
     /// <summary>Sample rate of the isolated per-channel scope buffers (48 kHz).</summary>
-    public int ScopeSampleRate => AppConstants.MasterSampleRate;
+    public int ScopeSampleRate => _channelMixer.ScopeSampleRate;
 
     #endregion
 
@@ -342,10 +321,6 @@ public sealed class GmeStream :
         string ext = Path.GetExtension(filePath).ToLowerInvariant();
         _formatKey = ext.TrimStart('.');
         _isSnes = _formatKey == "spc";
-
-        _scopeRings = new float[MaxMultiChannelVoices][];
-        for (int v = 0; v < MaxMultiChannelVoices; v++)
-            _scopeRings[v] = new float[ScopeRingSize];
 
         // Prefer gme_new_emu_multi_channel so NES/GB/AY/SAP/HES/KSS expose 8 isolated hardware voices
         IntPtr gmeType = GmeNative.gme_identify_extension(filePath);
@@ -508,8 +483,9 @@ public sealed class GmeStream :
         GmeNative.gme_start_track(_emu, _currentSubsong);
 
         RefreshVoicesLocked();
-        ApplyLoopPolicyLocked(_loopPolicy);
-        ClearScopeBuffers();
+        _loopController.ConfigureTrack(NaturallyLoops, EmbeddedFadeDuration);
+        ApplyLoopPolicyLocked(_loopController.Config);
+        _channelMixer.ClearScopes();
         CaptureWarningLocked();
         _ended = false;
     }
@@ -526,8 +502,10 @@ public sealed class GmeStream :
             names[i] = string.IsNullOrWhiteSpace(raw) ? $"Voice {i + 1}" : raw.Trim();
         }
         _voiceNames = names;
-        if (_muteMask != 0)
-            GmeNative.gme_mute_voices(_emu, _muteMask);
+        _channelMixer.Resize(count, _isMultiChannel ? Math.Min(count, MaxMultiChannelVoices) : 0, preserveMutes: true);
+        int muteMask = _channelMixer.GetHardwareMuteMask();
+        if (muteMask != 0)
+            GmeNative.gme_mute_voices(_emu, muteMask);
     }
 
     void CaptureWarningLocked()
@@ -536,21 +514,6 @@ public sealed class GmeStream :
         string? warn = warnPtr != IntPtr.Zero ? Marshal.PtrToStringUTF8(warnPtr) : null;
         if (!string.IsNullOrWhiteSpace(warn))
             _lastWarning = warn.Trim();
-    }
-
-    void ClearScopeBuffers()
-    {
-        lock (_scopeLock)
-        {
-            for (int v = 0; v < MaxMultiChannelVoices; v++)
-            {
-                Array.Clear(_scopeRings[v]);
-                _voiceVuLeft[v] = 0f;
-                _voiceVuRight[v] = 0f;
-            }
-            _scopeWritePos = 0;
-            _scopeValidSamples = 0;
-        }
     }
 
     /// <summary>Selects a different subsong inside the console archive.</summary>
@@ -581,7 +544,7 @@ public sealed class GmeStream :
 
     void ApplyLoopPolicyLocked(LoopPolicyConfig config)
     {
-        _loopPolicy = config;
+        _loopController.ApplyPolicy(config);
         int defaultFadeMs = _fadeLengthMs > 0 ? _fadeLengthMs : 4000;
 
         switch (config.Mode)
@@ -676,46 +639,42 @@ public sealed class GmeStream :
                 Span<double> sumSqL = stackalloc double[MaxMultiChannelVoices];
                 Span<double> sumSqR = stackalloc double[MaxMultiChannelVoices];
                 int trackedVoices = Math.Min(_voiceCount, MaxMultiChannelVoices);
+                int requiredMonoScratch = trackedVoices * frames;
+                if (_voiceMonoScratch.Length < requiredMonoScratch)
+                    _voiceMonoScratch = new float[requiredMonoScratch];
 
-                lock (_scopeLock)
+                for (int f = 0; f < frames; f++)
                 {
-                    int wPos = _scopeWritePos;
-                    for (int f = 0; f < frames; f++)
-                    {
-                        int frameBase = f * 16;
-                        float mixL = 0f;
-                        float mixR = 0f;
+                    int frameBase = f * 16;
+                    float mixL = 0f;
+                    float mixR = 0f;
 
-                        for (int v = 0; v < MaxMultiChannelVoices; v++)
+                    for (int v = 0; v < MaxMultiChannelVoices; v++)
+                    {
+                        float vL = _scratch[frameBase + v * 2] / 32768f;
+                        float vR = _scratch[frameBase + v * 2 + 1] / 32768f;
+                        mixL += vL;
+                        mixR += vR;
+
+                        if (v < trackedVoices)
                         {
-                            float vL = _scratch[frameBase + v * 2] / 32768f;
-                            float vR = _scratch[frameBase + v * 2 + 1] / 32768f;
-                            mixL += vL;
-                            mixR += vR;
-
-                            if (v < trackedVoices)
-                            {
-                                _scopeRings[v][wPos] = (vL + vR) * 0.5f;
-                                sumSqL[v] += vL * vL;
-                                sumSqR[v] += vR * vR;
-                            }
+                            _voiceMonoScratch[v * frames + f] = (vL + vR) * 0.5f;
+                            sumSqL[v] += vL * vL;
+                            sumSqR[v] += vR * vR;
                         }
-
-                        buffer[offset + f * 2] = Math.Clamp(mixL, -1f, 1f);
-                        buffer[offset + f * 2 + 1] = Math.Clamp(mixR, -1f, 1f);
-
-                        wPos++;
-                        if (wPos >= ScopeRingSize) wPos = 0;
                     }
 
-                    _scopeWritePos = wPos;
-                    _scopeValidSamples = Math.Min(ScopeRingSize, _scopeValidSamples + frames);
+                    buffer[offset + f * 2] = Math.Clamp(mixL, -1f, 1f);
+                    buffer[offset + f * 2 + 1] = Math.Clamp(mixR, -1f, 1f);
+                }
 
-                    for (int v = 0; v < trackedVoices; v++)
-                    {
-                        _voiceVuLeft[v] = Math.Clamp((float)Math.Sqrt(sumSqL[v] / frames) * 2.4f, 0f, 1f);
-                        _voiceVuRight[v] = Math.Clamp((float)Math.Sqrt(sumSqR[v] / frames) * 2.4f, 0f, 1f);
-                    }
+                for (int v = 0; v < trackedVoices; v++)
+                {
+                    _channelMixer.WriteChannelBlock(v, _voiceMonoScratch.AsSpan(v * frames, frames));
+                    _channelMixer.UpdateChannelVu(
+                        v,
+                        Math.Clamp((float)Math.Sqrt(sumSqL[v] / frames) * 2.4f, 0f, 1f),
+                        Math.Clamp((float)Math.Sqrt(sumSqR[v] / frames) * 2.4f, 0f, 1f));
                 }
             }
             else
@@ -746,7 +705,8 @@ public sealed class GmeStream :
             if (_disposed || _emu == IntPtr.Zero) return;
             int targetMs = (int)Math.Clamp(position.TotalMilliseconds, 0, _duration.TotalMilliseconds);
             GmeNative.gme_seek(_emu, targetMs);
-            ClearScopeBuffers();
+            _channelMixer.ClearScopes();
+            _loopController.ResetOnSeek(TimeSpan.FromMilliseconds(targetMs));
             _ended = false;
         }
     }
@@ -762,37 +722,24 @@ public sealed class GmeStream :
         lock (_sync)
         {
             if (_disposed || _emu == IntPtr.Zero || _voiceCount <= 0) return [];
-            int unmutedCount = 0;
-            int singleUnmuted = -1;
+            ChipChannelInfo[] result = new ChipChannelInfo[_voiceCount];
             for (int i = 0; i < _voiceCount; i++)
             {
-                if ((_muteMask & (1 << i)) == 0)
-                {
-                    unmutedCount++;
-                    singleUnmuted = i;
-                }
-            }
+                bool audible = _channelMixer.IsAudible(i);
+                float vuL = 0f;
+                float vuR = 0f;
+                if (audible && _isMultiChannel && i < MaxMultiChannelVoices)
+                    _channelMixer.GetChannelVu(i, out vuL, out vuR);
 
-            ChipChannelInfo[] result = new ChipChannelInfo[_voiceCount];
-            lock (_scopeLock)
-            {
-                for (int i = 0; i < _voiceCount; i++)
-                {
-                    bool muted = (_muteMask & (1 << i)) != 0;
-                    bool soloed = _voiceCount > 1 && unmutedCount == 1 && singleUnmuted == i;
-                    float vuL = !muted && _isMultiChannel && i < MaxMultiChannelVoices ? _voiceVuLeft[i] : 0f;
-                    float vuR = !muted && _isMultiChannel && i < MaxMultiChannelVoices ? _voiceVuRight[i] : 0f;
-
-                    result[i] = new ChipChannelInfo(
-                        Index: i,
-                        Name: _voiceNames[i],
-                        Group: _systemName,
-                        HardwareBadge: _isMultiChannel ? "Scope" : _formatKey.ToUpperInvariant(),
-                        Muted: muted,
-                        Soloed: soloed,
-                        VuLeft: vuL,
-                        VuRight: vuR);
-                }
+                result[i] = new ChipChannelInfo(
+                    Index: i,
+                    Name: _voiceNames[i],
+                    Group: _systemName,
+                    HardwareBadge: _isMultiChannel ? "Scope" : _formatKey.ToUpperInvariant(),
+                    Muted: !audible,
+                    Soloed: _channelMixer.IsSoloed(i),
+                    VuLeft: vuL,
+                    VuRight: vuR);
             }
             return result;
         }
@@ -805,10 +752,8 @@ public sealed class GmeStream :
     {
         lock (_sync)
         {
-            if (_disposed || _emu == IntPtr.Zero || channelIndex < 0 || channelIndex >= _voiceCount) return;
-            if (muted) _muteMask |= 1 << channelIndex;
-            else _muteMask &= ~(1 << channelIndex);
-            GmeNative.gme_mute_voice(_emu, channelIndex, muted ? 1 : 0);
+            if (_disposed || _emu == IntPtr.Zero || !_channelMixer.SetMute(channelIndex, muted)) return;
+            GmeNative.gme_mute_voices(_emu, _channelMixer.GetHardwareMuteMask());
         }
     }
 
@@ -826,25 +771,8 @@ public sealed class GmeStream :
     /// <param name="channelIndex">Zero-based hardware voice index.</param>
     /// <param name="destination">Target span receiving recent mono PCM samples.</param>
     /// <returns>Number of samples copied.</returns>
-    public int CopyChannelScope(int channelIndex, Span<float> destination)
-    {
-        if (!_isMultiChannel || channelIndex < 0 || channelIndex >= Math.Min(_voiceCount, MaxMultiChannelVoices) || destination.IsEmpty)
-            return 0;
-
-        lock (_scopeLock)
-        {
-            int available = _scopeValidSamples;
-            if (available <= 0) return 0;
-            int toCopy = Math.Min(destination.Length, available);
-            float[] ring = _scopeRings[channelIndex];
-            int start = (_scopeWritePos - toCopy + ScopeRingSize) % ScopeRingSize;
-            int firstChunk = Math.Min(toCopy, ScopeRingSize - start);
-            ring.AsSpan(start, firstChunk).CopyTo(destination);
-            if (firstChunk < toCopy)
-                ring.AsSpan(0, toCopy - firstChunk).CopyTo(destination[firstChunk..]);
-            return toCopy;
-        }
-    }
+    public int CopyChannelScope(int channelIndex, Span<float> destination) =>
+        _isMultiChannel ? _channelMixer.CopyChannelScope(channelIndex, destination) : 0;
 
     /// <summary>Toggles mute state on one hardware voice.</summary>
     /// <param name="channel">Zero-based hardware voice index.</param>
@@ -853,11 +781,8 @@ public sealed class GmeStream :
     {
         lock (_sync)
         {
-            if (_disposed || _emu == IntPtr.Zero || channel < 0 || channel >= _voiceCount) return false;
-            bool nowMuted = (_muteMask & (1 << channel)) == 0;
-            if (nowMuted) _muteMask |= 1 << channel;
-            else _muteMask &= ~(1 << channel);
-            GmeNative.gme_mute_voice(_emu, channel, nowMuted ? 1 : 0);
+            if (_disposed || _emu == IntPtr.Zero || !_channelMixer.ToggleMute(channel)) return false;
+            GmeNative.gme_mute_voices(_emu, _channelMixer.GetHardwareMuteMask());
             return true;
         }
     }
@@ -869,11 +794,8 @@ public sealed class GmeStream :
     {
         lock (_sync)
         {
-            if (_disposed || _emu == IntPtr.Zero || channel < 0 || channel >= _voiceCount) return false;
-            int allMask = _voiceCount >= 31 ? -1 : ((1 << _voiceCount) - 1);
-            int soloMask = allMask & ~(1 << channel);
-            _muteMask = (_muteMask & allMask) == soloMask ? 0 : soloMask;
-            GmeNative.gme_mute_voices(_emu, _muteMask);
+            if (_disposed || _emu == IntPtr.Zero || !_channelMixer.ToggleSolo(channel)) return false;
+            GmeNative.gme_mute_voices(_emu, _channelMixer.GetHardwareMuteMask());
             return true;
         }
     }
@@ -884,10 +806,8 @@ public sealed class GmeStream :
     {
         lock (_sync)
         {
-            if (_disposed || _emu == IntPtr.Zero || _voiceCount <= 0) return false;
-            int allMask = _voiceCount >= 31 ? -1 : ((1 << _voiceCount) - 1);
-            _muteMask = (~_muteMask) & allMask;
-            GmeNative.gme_mute_voices(_emu, _muteMask);
+            if (_disposed || _emu == IntPtr.Zero || !_channelMixer.InvertMutes()) return false;
+            GmeNative.gme_mute_voices(_emu, _channelMixer.GetHardwareMuteMask());
             return true;
         }
     }
@@ -899,12 +819,8 @@ public sealed class GmeStream :
     {
         lock (_sync)
         {
-            if (_disposed || _emu == IntPtr.Zero || _voiceCount <= 0) return false;
-            int mask = 0;
-            for (int i = 0; i < _voiceCount; i++)
-                if (shouldMute(i, _voiceCount)) mask |= 1 << i;
-            _muteMask = mask;
-            GmeNative.gme_mute_voices(_emu, _muteMask);
+            if (_disposed || _emu == IntPtr.Zero || !_channelMixer.SetMuteMask(shouldMute)) return false;
+            GmeNative.gme_mute_voices(_emu, _channelMixer.GetHardwareMuteMask());
             return true;
         }
     }
@@ -915,7 +831,7 @@ public sealed class GmeStream :
         lock (_sync)
         {
             if (_disposed || _emu == IntPtr.Zero) return;
-            _muteMask = 0;
+            _channelMixer.ResetMutes();
             GmeNative.gme_mute_voices(_emu, 0);
         }
     }
@@ -923,6 +839,61 @@ public sealed class GmeStream :
     #endregion
 
     #region IChipHardwareOptions Implementation
+
+    /// <summary>Stable hardware persistence scope key for Game_Music_Emu preferences.</summary>
+    public string HardwareScopeKey => "gme";
+
+    /// <summary>Returns one-click console acoustic presets (Console CRT TV, Game Boy Pocket, Dry Studio).</summary>
+    /// <returns>Ordered list of GME hardware presets.</returns>
+    public IReadOnlyList<HardwarePresetSpec> GetHardwarePresets()
+    {
+        Dictionary<string, string> crtTv = new()
+        {
+            ["equalizer_preset"] = "nes_tv",
+            ["accuracy"] = "true"
+        };
+        Dictionary<string, string> gbPocket = new()
+        {
+            ["equalizer_preset"] = "gb_speaker",
+            ["accuracy"] = "true"
+        };
+        Dictionary<string, string> dryStudio = new()
+        {
+            ["equalizer_preset"] = "studio",
+            ["accuracy"] = "true"
+        };
+
+        if (_isSnes)
+        {
+            crtTv["disable_echo"] = "false";
+            dryStudio["disable_echo"] = "true";
+        }
+        if (_isMultiChannel)
+        {
+            crtTv["stereo_depth"] = "0.25";
+            gbPocket["stereo_depth"] = "0.00";
+            dryStudio["stereo_depth"] = "0.50";
+        }
+
+        return
+        [
+            new HardwarePresetSpec(
+                Id: "console_tv",
+                Label: "Console CRT TV",
+                Description: "Warm CRT television roll-off with high-accuracy filtering and authentic console echo.",
+                Values: crtTv),
+            new HardwarePresetSpec(
+                Id: "gb_pocket",
+                Label: "Game Boy Pocket",
+                Description: "Compact handheld piezo speaker curve with tight mono-centered image.",
+                Values: gbPocket),
+            new HardwarePresetSpec(
+                Id: "dry_studio",
+                Label: "Dry Studio (No Echo/Flat)",
+                Description: "Flat studio monitoring response with SNES FIR echo bypassed and open stereo depth.",
+                Values: dryStudio)
+        ];
+    }
 
     /// <summary>Returns console hardware emulation controls supported by the active GME format.</summary>
     /// <returns>Ordered hardware option specifications.</returns>
@@ -995,7 +966,8 @@ public sealed class GmeStream :
                 Min: 0.5,
                 Max: 2.0,
                 Step: 0.05,
-                CurrentValue: _tempo.ToString("0.00", CultureInfo.InvariantCulture)));
+                CurrentValue: _tempo.ToString("0.00", CultureInfo.InvariantCulture),
+                PersistPreference: false));
 
             return options;
         }
@@ -1089,6 +1061,7 @@ public sealed class GmeStream :
 
             List<CultureField> fields =
             [
+                new("Decoder Engine", "libgme", "Engine"),
                 new("System", _systemName, "Hardware"),
                 new("Voices", _voiceCount.ToString(CultureInfo.InvariantCulture), "Hardware"),
                 new("Isolated Scope", _isMultiChannel ? "8-Voice Multi-Channel PCM" : "Stereo Master Mix", "Hardware"),
@@ -1155,23 +1128,27 @@ public sealed class GmeStream :
             if (_disposed || _emu == IntPtr.Zero) return null;
 
             List<IReadOnlyList<string>> rows = new(_voiceCount);
-            lock (_scopeLock)
+            for (int i = 0; i < _voiceCount; i++)
             {
-                for (int i = 0; i < _voiceCount; i++)
+                bool audible = _channelMixer.IsAudible(i);
+                string vuText;
+                if (_isMultiChannel && i < MaxMultiChannelVoices)
                 {
-                    bool muted = (_muteMask & (1 << i)) != 0;
-                    string vuText = _isMultiChannel && i < MaxMultiChannelVoices
-                        ? (muted ? "00% / 00%" : $"{(int)(_voiceVuLeft[i] * 100):D2}% / {(int)(_voiceVuRight[i] * 100):D2}%")
-                        : "Master";
-                    rows.Add(
-                    [
-                        $"{i + 1:D2}",
-                        _voiceNames[i],
-                        muted ? "MUTE" : "ON",
-                        vuText,
-                        _isMultiChannel && i < MaxMultiChannelVoices ? "Isolated PCM" : "Chip Mix"
-                    ]);
+                    _channelMixer.GetChannelVu(i, out float vuL, out float vuR);
+                    vuText = audible ? $"{(int)(vuL * 100):D2}% / {(int)(vuR * 100):D2}%" : "00% / 00%";
                 }
+                else
+                {
+                    vuText = "Master";
+                }
+                rows.Add(
+                [
+                    $"{i + 1:D2}",
+                    _voiceNames[i],
+                    audible ? "ON" : "MUTE",
+                    vuText,
+                    _isMultiChannel && i < MaxMultiChannelVoices ? "Isolated PCM" : "Chip Mix"
+                ]);
             }
 
             string echoText = _isSnes ? (_disableEcho ? " | Echo OFF" : " | Echo ON") : string.Empty;
@@ -1181,7 +1158,7 @@ public sealed class GmeStream :
                 Columns: ["#", "Hardware Voice", "State", "VU L/R", "Bus"],
                 Rows: rows);
 
-            return new MathWaveTelemetrySnapshot(DecoderName, table);
+            return new MathWaveTelemetrySnapshot($"{_systemName} · {_voiceCount} CH", table);
         }
     }
 
