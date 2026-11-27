@@ -1,0 +1,765 @@
+@namespace MyCoolPlayer.MainProject.UI.Components
+@inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
+@{
+    string Fs(double px) => AppStyles.ScaleFontSize(px);
+    int Fw(int weight) => AppStyles.ResolveFontWeight(weight);
+
+    string primary = AppColors.Primary.ToRgbaHex(true);
+    string primaryLight = AppColors.PrimaryLight.ToRgbaHex(true);
+    string accent = AppColors.Accent.ToRgbaHex(true);
+    string error = AppColors.Error.ToRgbaHex(true);
+    string errorSoft = AppColors.ErrorSoft.ToRgbaHex(true);
+    string cyan = AppColors.TelemetryCyan.ToRgbaHex(true);
+    string amber = AppColors.TelemetryAmber.ToRgbaHex(true);
+    string emerald = AppColors.TelemetryEmerald.ToRgbaHex(true);
+    string magenta = AppColors.TelemetryMagenta.ToRgbaHex(true);
+    string dim = AppColors.TelemetryDim.ToRgbaHex(true);
+
+    string bgDeep = AppColors.BackgroundDeep.ToRgbaHex(true);
+    string surfSubtle = AppColors.SurfaceSubtle.ToRgbaHex(true);
+    string surfNormal = AppColors.SurfaceNormal.ToRgbaHex(true);
+    string surfStrong = AppColors.SurfaceStrong.ToRgbaHex(true);
+    string surfDark = AppColors.SurfaceDarken.ToRgbaHex(true);
+    string surfTint = AppColors.SurfaceTintPrimary.ToRgbaHex(true);
+    string borderDef = AppColors.GlassBorderDefault.ToRgbaHex(true);
+    string borderTop = AppColors.GlassBorderTop.ToRgbaHex(true);
+
+    string textPrimary = AppColors.TextPrimary.ToRgbaHex(true);
+    string textSecondary = AppColors.TextSecondary.ToRgbaHex(true);
+    string textMuted = AppColors.TextMuted.ToRgbaHex(true);
+    string textOnFill = AppColors.TextOnFilledSurface.ToRgbaHex(true);
+    string textOnBright = AppColors.TextOnBrightAccent.ToRgbaHex(true);
+
+    string cyanTint = AppColors.TelemetryCyan.WithAlpha(0.16f).ToRgbaHex(true);
+    string cyanBorder = AppColors.TelemetryCyan.WithAlpha(0.42f).ToRgbaHex(true);
+    string amberTint = AppColors.TelemetryAmber.WithAlpha(0.16f).ToRgbaHex(true);
+    string amberBorder = AppColors.TelemetryAmber.WithAlpha(0.45f).ToRgbaHex(true);
+    string emeraldTint = AppColors.TelemetryEmerald.WithAlpha(0.16f).ToRgbaHex(true);
+    string emeraldBorder = AppColors.TelemetryEmerald.WithAlpha(0.42f).ToRgbaHex(true);
+    string magentaTint = AppColors.TelemetryMagenta.WithAlpha(0.18f).ToRgbaHex(true);
+    string magentaBorder = AppColors.TelemetryMagenta.WithAlpha(0.48f).ToRgbaHex(true);
+    string errorTint = AppColors.Error.WithAlpha(0.18f).ToRgbaHex(true);
+    string errorBorder = AppColors.Error.WithAlpha(0.48f).ToRgbaHex(true);
+    string beatStripe = AppColors.TextOnFilledSurface.WithAlpha(0.025f).ToRgbaHex(true);
+    string measureStripe = AppColors.TextOnFilledSurface.WithAlpha(0.055f).ToRgbaHex(true);
+    string cellDivider = AppColors.TextOnFilledSurface.WithAlpha(0.06f).ToRgbaHex(true);
+    string nnaGlow = AppStyles.GetGlow(AppColors.TelemetryMagenta, 0.28f);
+}
+<style>
+    .@(TrackerPanelClasses.Root) {
+        flex: 1;
+        min-height: 0;
+        height: @(AppMeasures.Percent.Full)%;
+        padding: @(AppMeasures.Space.Px6)px @(AppMeasures.Space.Px8)px;
+        display: flex;
+        flex-direction: column;
+        gap: @(AppMeasures.Space.Px6)px;
+        font-family: @((MarkupString)AppMeasures.Font.MonoStack);
+        font-size: @Fs(11);
+        background: @bgDeep;
+        color: @textPrimary;
+        overflow: hidden;
+    }
+
+    .@(TrackerPanelClasses.TopBar) {
+        flex-shrink: 0;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: @(AppMeasures.Space.Px6)px;
+        padding: @(AppMeasures.Space.Px4)px @(AppMeasures.Space.Px6)px;
+        border-radius: @(AppMeasures.Radius.Px4)px;
+        background: @surfDark;
+        border: @(AppMeasures.Border.Thin)px solid @borderDef;
+    }
+
+    .@(TrackerPanelClasses.TopGroup) {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: @(AppMeasures.Space.Px6)px;
+        min-width: 0;
+    }
+
+    .@(TrackerPanelClasses.TopActions) {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: @(AppMeasures.Space.Px4)px;
+        margin-left: auto;
+    }
+
+    .@(TrackerPanelClasses.TypeButton) {
+        color: @accent;
+        font-family: inherit;
+        font-size: @Fs(11);
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+        cursor: pointer;
+        padding: 0 @(AppMeasures.Space.Px2)px;
+        border-radius: @(AppMeasures.Radius.Px4)px;
+        white-space: nowrap;
+        transition: color @(AppMeasures.Duration.Instant)s, background @(AppMeasures.Duration.Instant)s;
+    }
+
+    .@(TrackerPanelClasses.TypeButton):hover {
+        color: @primaryLight;
+        background: @surfNormal;
+    }
+
+    .@(TrackerPanelClasses.OriginBadge) {
+        padding: @(AppMeasures.Space.Px2)px @(AppMeasures.Space.Px4)px;
+        border-radius: @(AppMeasures.Radius.Px4)px;
+        background: @surfNormal;
+        border: @(AppMeasures.Border.Thin)px solid @borderDef;
+        color: @textSecondary;
+        font-size: @Fs(9.5);
+        font-weight: @Fw(AppMeasures.Weight.Medium);
+        white-space: nowrap;
+    }
+
+    .@(TrackerPanelClasses.OrderControl) {
+        display: inline-flex;
+        align-items: center;
+        gap: @(AppMeasures.Space.Px2)px;
+        background: @surfSubtle;
+        border: @(AppMeasures.Border.Thin)px solid @borderDef;
+        border-radius: @(AppMeasures.Radius.Px4)px;
+        padding: 0 @(AppMeasures.Space.Px4)px;
+    }
+
+    .@(TrackerPanelClasses.OrderStepButton),
+    .@(TrackerPanelClasses.OrderJumpButton) {
+        color: @accent;
+        font-family: inherit;
+        font-weight: @Fw(AppMeasures.Weight.Bold);
+        cursor: pointer;
+        padding: 0 @(AppMeasures.Space.Px2)px;
+        line-height: @AppMeasures.LineHeight.None;
+        font-size: @Fs(13);
+        font-variant-numeric: tabular-nums;
+    }
+
+    .@(TrackerPanelClasses.OrderJumpButton) {
+        font-size: @Fs(AppMeasures.Font.XSmall);
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+        color: @textPrimary;
+        min-height: @(AppMeasures.Size.Px20)px;
+    }
+
+    .@(TrackerPanelClasses.OrderStepButton):hover:not(:disabled),
+    .@(TrackerPanelClasses.OrderJumpButton):hover {
+        color: @primaryLight;
+    }
+
+    .@(TrackerPanelClasses.OrderStepButton):disabled {
+        opacity: @AppMeasures.Opacity.Disabled;
+        cursor: default;
+    }
+
+    .@(TrackerPanelClasses.StatChip) {
+        color: @primaryLight;
+        font-size: @Fs(10.5);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+    }
+
+    .@(TrackerPanelClasses.VoiceBadge),
+    .@(TrackerPanelClasses.NnaBadge) {
+        display: inline-flex;
+        align-items: center;
+        padding: @(AppMeasures.Space.Px2)px @(AppMeasures.Space.Px6)px;
+        border-radius: @(AppMeasures.Radius.Px4)px;
+        font-size: @Fs(9.5);
+        font-weight: @Fw(AppMeasures.Weight.Bold);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        border: @(AppMeasures.Border.Thin)px solid transparent;
+    }
+
+    .@(TrackerPanelClasses.VoiceBadge) {
+        background: @emeraldTint;
+        border-color: @emeraldBorder;
+        color: @emerald;
+    }
+
+    .@(TrackerPanelClasses.NnaBadge) {
+        background: @magentaTint;
+        border-color: @magentaBorder;
+        color: @magenta;
+        box-shadow: @nnaGlow;
+    }
+
+    .@(TrackerPanelClasses.ControlPill) {
+        min-height: @(AppMeasures.Size.Px20)px;
+        padding: @(AppMeasures.Space.Px2)px @(AppMeasures.Space.Px6)px;
+        border-radius: @(AppMeasures.Radius.Px4)px;
+        border: @(AppMeasures.Border.Thin)px solid @borderDef;
+        background: @surfSubtle;
+        color: @textSecondary;
+        font-family: inherit;
+        font-size: @Fs(AppMeasures.Font.XSmall);
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+        font-variant-numeric: tabular-nums;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: border-color @(AppMeasures.Duration.Instant)s, color @(AppMeasures.Duration.Instant)s, background @(AppMeasures.Duration.Instant)s;
+    }
+
+    .@(TrackerPanelClasses.ControlPill):hover {
+        border-color: @primary;
+        color: @textPrimary;
+        background: @surfNormal;
+    }
+
+    .@(TrackerPanelClasses.ControlPillActive) {
+        border-color: @accent;
+        color: @accent;
+        background: @surfTint;
+    }
+
+    .@(TrackerPanelClasses.UnmuteButton) {
+        min-height: @(AppMeasures.Size.Px20)px;
+        padding: @(AppMeasures.Space.Px2)px @(AppMeasures.Space.Px8)px;
+        border-radius: @(AppMeasures.Radius.Px4)px;
+        border: @(AppMeasures.Border.Thin)px solid @accent;
+        background: @amberTint;
+        color: @amber;
+        font-family: inherit;
+        font-size: @Fs(AppMeasures.Font.XSmall);
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background @(AppMeasures.Duration.Instant)s, color @(AppMeasures.Duration.Instant)s;
+    }
+
+    .@(TrackerPanelClasses.UnmuteButton):hover {
+        background: @accent;
+        color: @textOnBright;
+    }
+
+    /* ==================== UNCAPPED CHANNEL VU STRIP ==================== */
+    .@(TrackerPanelClasses.VuStrip) {
+        flex-shrink: 0;
+        display: flex;
+        flex-wrap: nowrap;
+        align-items: center;
+        gap: @(AppMeasures.Space.Px4)px;
+        overflow-x: auto;
+        overflow-y: hidden;
+        padding-bottom: @(AppMeasures.Space.Px2)px;
+    }
+
+    .@(TrackerPanelClasses.VuButton) {
+        flex: 1 0 @(AppMeasures.Size.Px64)px;
+        max-width: @(AppMeasures.Size.Px120)px;
+        display: flex;
+        align-items: center;
+        gap: @(AppMeasures.Space.Px4)px;
+        padding: @(AppMeasures.Space.Px2)px @(AppMeasures.Space.Px4)px;
+        border-radius: @(AppMeasures.Radius.Px4)px;
+        border: @(AppMeasures.Border.Thin)px solid @borderDef;
+        background: @surfDark;
+        color: @textSecondary;
+        font-family: inherit;
+        cursor: pointer;
+        transition: background @(AppMeasures.Duration.Instant)s, border-color @(AppMeasures.Duration.Instant)s, opacity @(AppMeasures.Duration.Instant)s;
+    }
+
+    .@(TrackerPanelClasses.VuButton):hover {
+        background: @surfNormal;
+        border-color: @borderTop;
+        color: @textPrimary;
+    }
+
+    .@(TrackerPanelClasses.VuButtonMuted) {
+        opacity: @AppMeasures.Opacity.Disabled;
+        border-color: @errorBorder;
+        background: @errorTint;
+    }
+
+    .@(TrackerPanelClasses.VuLabel) {
+        font-size: @Fs(9.5);
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+        color: @textMuted;
+        min-width: @(AppMeasures.Size.Px22)px;
+        text-align: left;
+        font-variant-numeric: tabular-nums;
+        flex-shrink: 0;
+    }
+
+    .@(TrackerPanelClasses.VuButtonMuted) .@(TrackerPanelClasses.VuLabel) {
+        color: @errorSoft;
+    }
+
+    .@(TrackerPanelClasses.VuTrack) {
+        flex: 1;
+        min-width: @(AppMeasures.Size.Px20)px;
+        height: @(AppMeasures.Size.Px5)px;
+        background: @surfNormal;
+        border-radius: @(AppMeasures.Radius.Px2)px;
+        overflow: hidden;
+    }
+
+    .@(TrackerPanelClasses.VuFill) {
+        height: @(AppMeasures.Percent.Full)%;
+        background: linear-gradient(90deg, @emerald 0%, @cyan 65%, @amber 100%);
+        transition: width 0.06s linear;
+    }
+
+    /* ==================== FT2 / IT / HVL PATTERN MATRIX ==================== */
+    .@(TrackerPanelClasses.MatrixScroll) {
+        flex: 1;
+        min-height: 0;
+        overflow: auto;
+        border: @(AppMeasures.Border.Thin)px solid @borderDef;
+        border-radius: @(AppMeasures.Radius.Px4)px;
+        background: @surfDark;
+    }
+
+    .@(TrackerPanelClasses.MatrixInner) {
+        display: inline-flex;
+        flex-direction: column;
+        min-width: @(AppMeasures.Percent.Full)%;
+    }
+
+    .@(TrackerPanelClasses.MatrixHeader) {
+        position: sticky;
+        top: 0;
+        z-index: @AppMeasures.ZLayer.Raised;
+        display: flex;
+        align-items: center;
+        gap: @(AppMeasures.Space.Px4)px;
+        padding: @(AppMeasures.Space.Px2)px @(AppMeasures.Space.Px4)px;
+        background: @surfNormal;
+        border-bottom: @(AppMeasures.Border.Thin)px solid @borderDef;
+        white-space: nowrap;
+    }
+
+    .@(TrackerPanelClasses.MatrixHeaderCorner) {
+        position: sticky;
+        left: 0;
+        z-index: @AppMeasures.ZLayer.Float;
+        box-sizing: border-box;
+        width: 4ch;
+        flex-shrink: 0;
+        background: @surfNormal;
+        color: @textMuted;
+        font-size: @Fs(10.5);
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+        text-align: center;
+    }
+
+    .@(TrackerPanelClasses.MatrixHeaderChannel) {
+        box-sizing: border-box;
+        width: 15ch;
+        min-width: 15ch;
+        display: inline-flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: @(AppMeasures.Space.Px2)px @(AppMeasures.Space.Px4)px;
+        border-radius: @(AppMeasures.Radius.Px2)px;
+        border-left: @(AppMeasures.Border.Thin)px solid @cellDivider;
+        color: @textSecondary;
+        font-family: inherit;
+        font-size: @Fs(10.5);
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+        font-variant-numeric: tabular-nums;
+        cursor: pointer;
+        flex-shrink: 0;
+        transition: background @(AppMeasures.Duration.Instant)s, color @(AppMeasures.Duration.Instant)s;
+    }
+
+    .@(TrackerPanelClasses.MatrixHeaderChannel) > span {
+        font-size: @Fs(9.5);
+    }
+
+    .@(TrackerPanelClasses.MatrixHeaderChannel):hover {
+        background: @surfStrong;
+        color: @textPrimary;
+    }
+
+    .@(TrackerPanelClasses.MatrixHeaderChannelActive) {
+        color: @cyan;
+    }
+
+    .@(TrackerPanelClasses.MatrixHeaderChannelMuted) {
+        color: @errorSoft;
+        opacity: @AppMeasures.Opacity.Dim;
+    }
+
+    .@(TrackerPanelClasses.MatrixRow) {
+        display: flex;
+        align-items: center;
+        gap: @(AppMeasures.Space.Px4)px;
+        padding: @(AppMeasures.Space.Px2)px @(AppMeasures.Space.Px4)px;
+        white-space: nowrap;
+        color: @textMuted;
+        font-size: @Fs(10.5);
+        line-height: @AppMeasures.LineHeight.Tight;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .@(TrackerPanelClasses.MatrixRowBeat) {
+        background: @beatStripe;
+    }
+
+    .@(TrackerPanelClasses.MatrixRowMeasure) {
+        background: @measureStripe;
+    }
+
+    .@(TrackerPanelClasses.MatrixRowCurrent) {
+        background: @surfTint;
+        color: @textPrimary;
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+        box-shadow: inset @(AppMeasures.Border.Medium)px 0 0 @primary;
+    }
+
+    .@(TrackerPanelClasses.RowNumber) {
+        position: sticky;
+        left: 0;
+        z-index: @AppMeasures.ZLayer.Base;
+        box-sizing: border-box;
+        width: 4ch;
+        flex-shrink: 0;
+        text-align: center;
+        color: @dim;
+        background: @surfDark;
+        font-size: @Fs(10.5);
+        font-weight: @Fw(AppMeasures.Weight.Medium);
+    }
+
+    .@(TrackerPanelClasses.MatrixRowMeasure) .@(TrackerPanelClasses.RowNumber) {
+        color: @amber;
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+    }
+
+    .@(TrackerPanelClasses.MatrixRowCurrent) .@(TrackerPanelClasses.RowNumber) {
+        background: @surfTint;
+        color: @accent;
+        font-weight: @Fw(AppMeasures.Weight.Bold);
+    }
+
+    .@(TrackerPanelClasses.Cell) {
+        box-sizing: border-box;
+        width: 15ch;
+        min-width: 15ch;
+        display: inline-flex;
+        align-items: center;
+        gap: @(AppMeasures.Space.Px4)px;
+        padding-left: @(AppMeasures.Space.Px4)px;
+        border-left: @(AppMeasures.Border.Thin)px solid @cellDivider;
+        flex-shrink: 0;
+    }
+
+    .@(TrackerPanelClasses.CellCompact) {
+        width: 12ch;
+        min-width: 12ch;
+    }
+
+    .@(TrackerPanelClasses.CellDualFx) {
+        width: 17ch;
+        min-width: 17ch;
+    }
+
+    .@(TrackerPanelClasses.CellMuted) {
+        opacity: @AppMeasures.Opacity.Disabled;
+    }
+
+    .@(TrackerPanelClasses.CellNote) {
+        color: @cyan;
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+    }
+
+    .@(TrackerPanelClasses.CellNoteOff) {
+        color: @errorSoft;
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+    }
+
+    .@(TrackerPanelClasses.CellInst) {
+        color: @amber;
+    }
+
+    .@(TrackerPanelClasses.CellVol) {
+        color: @emerald;
+    }
+
+    .@(TrackerPanelClasses.CellFx) {
+        color: @magenta;
+        font-weight: @Fw(AppMeasures.Weight.Medium);
+    }
+
+    .@(TrackerPanelClasses.CellFxParam) {
+        color: @primaryLight;
+    }
+
+    .@(TrackerPanelClasses.CellFx2) {
+        color: @accent;
+        font-weight: @Fw(AppMeasures.Weight.Medium);
+    }
+
+    .@(TrackerPanelClasses.CellDim) {
+        color: @textMuted;
+        opacity: @AppMeasures.Opacity.Disabled;
+    }
+
+    /* ==================== INTERACTIVE INSTRUMENT STRIP & NOTES DRAWER ==================== */
+    .@(TrackerPanelClasses.Drawer) {
+        flex-shrink: 0;
+        display: flex;
+        flex-direction: column;
+        border: @(AppMeasures.Border.Thin)px solid @borderDef;
+        border-radius: @(AppMeasures.Radius.Px4)px;
+        background: @surfDark;
+        overflow: hidden;
+    }
+
+    .@(TrackerPanelClasses.DrawerHeader) {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: @(AppMeasures.Space.Px6)px;
+        min-height: @(AppMeasures.Size.Px24)px;
+        padding: @(AppMeasures.Space.Px2)px @(AppMeasures.Space.Px6)px;
+        background: @surfSubtle;
+        border-bottom: @(AppMeasures.Border.Thin)px solid @borderDef;
+    }
+
+    .@(TrackerPanelClasses.DrawerTabs) {
+        display: flex;
+        align-items: center;
+        gap: @(AppMeasures.Space.Px4)px;
+        min-width: 0;
+    }
+
+    .@(TrackerPanelClasses.DrawerTab) {
+        min-height: @(AppMeasures.Size.Px20)px;
+        padding: 0 @(AppMeasures.Space.Px6)px;
+        border-radius: @(AppMeasures.Radius.Px4)px;
+        border: @(AppMeasures.Border.Thin)px solid @borderDef;
+        background: @surfDark;
+        color: @textSecondary;
+        font-family: inherit;
+        font-size: @Fs(9.5);
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+        font-variant-numeric: tabular-nums;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background @(AppMeasures.Duration.Instant)s, color @(AppMeasures.Duration.Instant)s, border-color @(AppMeasures.Duration.Instant)s;
+    }
+
+    .@(TrackerPanelClasses.DrawerTab):hover {
+        background: @surfNormal;
+        color: @textPrimary;
+    }
+
+    .@(TrackerPanelClasses.DrawerTabActive) {
+        background: @surfTint;
+        border-color: @primary;
+        color: @primaryLight;
+    }
+
+    .@(TrackerPanelClasses.DrawerHintBadge) {
+        padding: 0 @(AppMeasures.Space.Px6)px;
+        border-radius: @(AppMeasures.Radius.Px4)px;
+        background: @cyanTint;
+        border: @(AppMeasures.Border.Thin)px solid @cyanBorder;
+        color: @cyan;
+        font-size: @Fs(9);
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+        white-space: nowrap;
+    }
+
+    .@(TrackerPanelClasses.DrawerMuteBadge) {
+        padding: 0 @(AppMeasures.Space.Px6)px;
+        border-radius: @(AppMeasures.Radius.Px4)px;
+        background: @errorTint;
+        border: @(AppMeasures.Border.Thin)px solid @errorBorder;
+        color: @errorSoft;
+        font-size: @Fs(9);
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+    }
+
+    .@(TrackerPanelClasses.DrawerActions) {
+        display: flex;
+        align-items: center;
+        gap: @(AppMeasures.Space.Px4)px;
+        flex-shrink: 0;
+    }
+
+    .@(TrackerPanelClasses.DrawerActionButton) {
+        min-width: @(AppMeasures.Size.Px20)px;
+        min-height: @(AppMeasures.Size.Px20)px;
+        padding: 0 @(AppMeasures.Space.Px6)px;
+        border-radius: @(AppMeasures.Radius.Px4)px;
+        border: @(AppMeasures.Border.Thin)px solid @borderDef;
+        background: @surfDark;
+        color: @textSecondary;
+        font-family: inherit;
+        font-size: @Fs(9.5);
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+        cursor: pointer;
+        transition: background @(AppMeasures.Duration.Instant)s, color @(AppMeasures.Duration.Instant)s;
+    }
+
+    .@(TrackerPanelClasses.DrawerActionButton):hover {
+        background: @surfNormal;
+        color: @textPrimary;
+    }
+
+    .@(TrackerPanelClasses.InstrumentGrid) {
+        max-height: @(AppMeasures.Size.Px80)px;
+        overflow-y: auto;
+        overflow-x: hidden;
+        padding: @(AppMeasures.Space.Px4)px;
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(@(AppMeasures.Size.Px180)px, 1fr));
+        gap: @(AppMeasures.Space.Px4)px;
+    }
+
+    .@(TrackerPanelClasses.InstrumentCard) {
+        display: flex;
+        align-items: center;
+        gap: @(AppMeasures.Space.Px4)px;
+        min-width: 0;
+        padding: @(AppMeasures.Space.Px2)px @(AppMeasures.Space.Px6)px;
+        border-radius: @(AppMeasures.Radius.Px4)px;
+        background: @surfSubtle;
+        border: @(AppMeasures.Border.Thin)px solid @borderDef;
+    }
+
+    .@(TrackerPanelClasses.InstrumentCardMuted) {
+        opacity: @AppMeasures.Opacity.Dim;
+        border-color: @errorBorder;
+        background: @errorTint;
+    }
+
+    .@(TrackerPanelClasses.InstrumentIndex) {
+        color: @amber;
+        font-size: @Fs(9.5);
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+        font-variant-numeric: tabular-nums;
+        flex-shrink: 0;
+    }
+
+    .@(TrackerPanelClasses.InstrumentName) {
+        flex: 1;
+        min-width: 0;
+        font-size: @Fs(AppMeasures.Font.XSmall);
+        color: @textPrimary;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .@(TrackerPanelClasses.InstrumentNameEmpty) {
+        color: @textMuted;
+        opacity: @AppMeasures.Opacity.Dim;
+    }
+
+    .@(TrackerPanelClasses.InstrumentButtons) {
+        display: inline-flex;
+        align-items: center;
+        gap: @(AppMeasures.Space.Px2)px;
+        flex-shrink: 0;
+    }
+
+    .@(TrackerPanelClasses.AuditionButton),
+    .@(TrackerPanelClasses.InstMuteButton) {
+        min-width: @(AppMeasures.Size.Px20)px;
+        min-height: @(AppMeasures.Size.Px20)px;
+        padding: 0 @(AppMeasures.Space.Px4)px;
+        border-radius: @(AppMeasures.Radius.Px4)px;
+        border: @(AppMeasures.Border.Thin)px solid @borderDef;
+        background: @surfDark;
+        color: @textSecondary;
+        font-family: inherit;
+        font-size: @Fs(9.5);
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+        cursor: pointer;
+        transition: background @(AppMeasures.Duration.Instant)s, border-color @(AppMeasures.Duration.Instant)s, color @(AppMeasures.Duration.Instant)s;
+    }
+
+    .@(TrackerPanelClasses.AuditionButton) {
+        color: @cyan;
+        border-color: @cyanBorder;
+        background: @cyanTint;
+    }
+
+    .@(TrackerPanelClasses.AuditionButton):hover {
+        background: @cyan;
+        color: @textOnBright;
+    }
+
+    .@(TrackerPanelClasses.InstMuteButton):hover {
+        background: @surfStrong;
+        color: @textPrimary;
+    }
+
+    .@(TrackerPanelClasses.InstMuteButtonActive) {
+        background: @error;
+        border-color: @error;
+        color: @textOnFill;
+    }
+
+    .@(TrackerPanelClasses.NotesPre) {
+        margin: 0;
+        padding: @(AppMeasures.Space.Px6)px @(AppMeasures.Space.Px8)px;
+        max-height: @(AppMeasures.Size.Px80)px;
+        overflow: auto;
+        color: @textSecondary;
+        font-family: inherit;
+        font-size: @Fs(10.5);
+        line-height: @AppMeasures.LineHeight.Snug;
+        white-space: pre-wrap;
+        cursor: pointer;
+    }
+
+    .@(TrackerPanelClasses.NotesPre):hover {
+        color: @textPrimary;
+    }
+
+    /* ==================== SLIM SCROLLBARS ==================== */
+    .@(TrackerPanelClasses.VuStrip)::-webkit-scrollbar,
+    .@(TrackerPanelClasses.MatrixScroll)::-webkit-scrollbar,
+    .@(TrackerPanelClasses.InstrumentGrid)::-webkit-scrollbar,
+    .@(TrackerPanelClasses.NotesPre)::-webkit-scrollbar {
+        width: @(AppMeasures.Space.Px6)px;
+        height: @(AppMeasures.Space.Px6)px;
+    }
+
+    .@(TrackerPanelClasses.VuStrip)::-webkit-scrollbar-thumb,
+    .@(TrackerPanelClasses.MatrixScroll)::-webkit-scrollbar-thumb,
+    .@(TrackerPanelClasses.InstrumentGrid)::-webkit-scrollbar-thumb,
+    .@(TrackerPanelClasses.NotesPre)::-webkit-scrollbar-thumb {
+        background: @surfStrong;
+        border-radius: @(AppMeasures.Radius.Px4)px;
+    }
+
+    /* ==================== EMPTY STATE ==================== */
+    .@(TrackerPanelClasses.EmptyState) {
+        flex: 1;
+        height: @(AppMeasures.Percent.Full)%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: @(AppMeasures.Space.Px10)px;
+        padding: @(AppMeasures.Space.Px16)px;
+        text-align: center;
+        color: @textMuted;
+        font-family: @((MarkupString)AppStyles.BuildUiFontFamily());
+        font-size: @Fs(AppMeasures.Font.Small);
+    }
+
+    .@(TrackerPanelClasses.EmptyIcon) {
+        opacity: @AppMeasures.Opacity.Disabled;
+    }
+
+    .@(TrackerPanelClasses.EmptyHint) {
+        max-width: @(AppMeasures.Size.Px420)px;
+        line-height: @AppMeasures.LineHeight.Snug;
+    }
+</style>
