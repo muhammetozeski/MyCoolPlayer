@@ -575,6 +575,55 @@ public partial class Home
         OpenContextMenu(e, btnLabel, items);
     }
 
+    void OpenShadeTransportMenu(MouseEventArgs e, string which)
+    {
+        List<ContextMenuItem> items = [];
+        string hdr = which switch { "prev" => "Son Çalınanlar", "next" => "Sıradaki Parçalar", _ => "Oynatma & Uyku" };
+        if (which == "prev")
+        {
+            var hist = AudioEngine.HistoryEntries.Take(6).ToList();
+            if (hist.Count > 0)
+            {
+                items.Add(ContextMenuItem.Section("Son Çalınanlara Dön"));
+                foreach (var he in hist)
+                {
+                    var tr = he.Track;
+                    items.Add(ContextMenuItem.CmdAsync($"{he.PlayedAt:HH:mm} · {tr.DisplayTitle}", () => AudioEngine.PlayTrackAsync(tr), tr.FormatBadge));
+                }
+                items.Add(ContextMenuItem.Sep());
+            }
+            items.Add(ContextMenuItem.Cmd("Oturum Geçmişini Aç...", () => HistoryModalOpen = true, "Ctrl+H"));
+        }
+        else if (which == "next")
+        {
+            var upcoming = AudioEngine.PeekUpcomingTracks(6);
+            if (upcoming.Count > 0)
+            {
+                items.Add(ContextMenuItem.Section("Sıradaki Parçaya Atla"));
+                for (int ui = 0; ui < upcoming.Count; ui++)
+                {
+                    var u = upcoming[ui];
+                    string prefix = u.UpNextIndex >= 0 ? $"Q{u.UpNextIndex + 1}." : $"{ui + 1}.";
+                    items.Add(ContextMenuItem.CmdAsync($"{prefix} {u.Track.DisplayTitle}", () =>
+                        u.UpNextIndex >= 0 ? AudioEngine.PlayFromUpNextAtAsync(u.UpNextIndex) : AudioEngine.JumpToQueueIndexAsync(u.QueueIndex), u.Track.FormatBadge));
+                }
+                items.Add(ContextMenuItem.Sep());
+            }
+            items.Add(ContextMenuItem.Cmd("Sıradaki Kuyruğu Yönet...", () => UpNextModalOpen = true, "Shift+Q"));
+        }
+        else
+        {
+            items.Add(ContextMenuItem.Cmd("Durdur", StopPlayback));
+            items.Add(ContextMenuItem.Cmd("Bu Parçadan Sonra Dur", () => { AudioEngine.StopAfterCurrentTrack = !AudioEngine.StopAfterCurrentTrack; ShowToast(AudioEngine.StopAfterCurrentTrack ? "Parça bitince duracak" : "Parça sonu durdurma iptal"); }, isChecked: AudioEngine.StopAfterCurrentTrack));
+            items.Add(ContextMenuItem.Cmd("Başa Sar (00:00)", () => { AudioEngine.Seek(TimeSpan.Zero); ShowToast("Başa sarıldı"); }, "0", disabled: !AudioEngine.CanSeek));
+            items.Add(ContextMenuItem.Sep());
+            items.Add(ContextMenuItem.Cmd("Uyku Zamanlayıcısı: 15 dk", () => SetSleepTimer(15)));
+            items.Add(ContextMenuItem.Cmd("Uyku Zamanlayıcısı: 30 dk", () => SetSleepTimer(30)));
+            items.Add(ContextMenuItem.Cmd("Uyku Zamanlayıcısı: İptal", () => SetSleepTimer(null), disabled: AudioEngine.SleepTimerRemaining is null));
+        }
+        OpenContextMenu(e, hdr, items);
+    }
+
     void OpenZoneContextMenu(MouseEventArgs e, string zoneId)
     {
         List<ContextMenuItem> items = [ContextMenuItem.Section("Buraya Buton Ekle")];
@@ -617,6 +666,7 @@ public partial class Home
             ContextMenuItem.Cmd("Eksik Parçası Olanlar Üstte", () => { PlaylistService.SortPlaylists("missing-desc"); ShowToast("Eksik parçalı playlistler üste alındı"); }),
             ContextMenuItem.Sep(),
             ContextMenuItem.CmdAsync("Tüm Playlistleri GUID ile Onar", RepairAllPlaylistsAsync),
+            ContextMenuItem.Cmd("Tüm Playlistlerde Yinelenenleri Temizle", DeduplicateAllPlaylists),
             ContextMenuItem.CmdAsync("Tüm Playlistlerde Eksikleri Raporla (.txt)...", ExportAllMissingReportAsync),
             ContextMenuItem.Cmd("Tüm Playlist Özetini Kopyala (Markdown)", CopyAllPlaylistsOverviewMarkdown, disabled: PlaylistService.Playlists.Count == 0),
             ContextMenuItem.CmdAsync("Tüm Playlistleri .m3u8 Klasörüne Aktar...", ExportAllPlaylistsM3u8Async),
@@ -1570,6 +1620,7 @@ public partial class Home
             new("KOMUT", Strings.HideToTrayLabel, "Tüm pencereleri sistem tepsisine gizle", () => { WindowHostBridge.HideToTray?.Invoke(); return Task.CompletedTask; }),
             new("KOMUT", "Pencereleri Hizala", "Tüm modülleri düzenli yerleştir", () => { ArrangeWindows(); return Task.CompletedTask; }),
             new("KOMUT", "Tüm Playlistleri GUID ile Onar", "Taşınan dosyaları ⧇ kimliğiyle bul", RepairAllPlaylistsAsync),
+            new("KOMUT", "Tüm Playlistlerde Yinelenenleri Temizle", "Her playlistteki yinelenen kayıtları Ctrl+Z güvenliğiyle temizle", () => { DeduplicateAllPlaylists(); return Task.CompletedTask; }),
             new("KOMUT", "Kütüphane & Dinleme Özeti", "Toplam parça, GUID kapsamı ve en çok dinlenenler", () => { OpenLibraryOverviewModal(); return Task.CompletedTask; }),
             new("KOMUT", "Son Çalınanlar Geçmişi (Ctrl+H)", "Oturumda dinlenen son 60 parça", () => { HistoryModalOpen = true; return Task.CompletedTask; }),
             new("KOMUT", "Sıradaki Çal Kuyruk Yöneticisi (Shift+Q)", $"Kuyruktaki {AudioEngine.UpNextQueue.Count} parçayı sırala veya listeye çevir", () => { UpNextModalOpen = true; return Task.CompletedTask; }),
@@ -3818,6 +3869,7 @@ public partial class Home
         string key = col switch
         {
             "title" => ActiveTrackSortKey == "title-asc" ? "title-desc" : "title-asc",
+            "artist" => ActiveTrackSortKey == "artist" ? "artist-desc" : "artist",
             "folder" => ActiveTrackSortKey == "folder" ? "folder-desc" : "folder",
             "format" => ActiveTrackSortKey == "format" ? "format-desc" : "format",
             "category" => ActiveTrackSortKey == "category" ? "category-desc" : "category",
@@ -3937,6 +3989,12 @@ public partial class Home
         if (ActivePlaylist is null) return;
         int removed = PlaylistService.RemoveDuplicates(ActivePlaylist);
         ShowToast(removed > 0 ? $"{removed} yinelenen kaldırıldı" : "Yinelenen parça yok");
+    }
+
+    void DeduplicateAllPlaylists()
+    {
+        var (lists, total) = PlaylistService.RemoveDuplicatesAllPlaylists();
+        ShowToast(total > 0 ? $"{lists} listeden {total} yinelenen kaldırıldı (Ctrl+Z)" : "Hiçbir playlistte yinelenen yok");
     }
 
     async Task AddAudioFilesAsync()

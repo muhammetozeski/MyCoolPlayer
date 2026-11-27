@@ -579,6 +579,18 @@ public static class PlaylistService
         return removed;
     }
 
+    /// <summary>Removes duplicate tracks across ALL playlists (recording Undo snapshots for each modified list).</summary>
+    public static (int PlaylistsCleaned, int TotalRemoved) RemoveDuplicatesAllPlaylists()
+    {
+        int lists = 0, total = 0;
+        foreach (var pl in _playlists)
+        {
+            int n = RemoveDuplicates(pl);
+            if (n > 0) { lists++; total += n; }
+        }
+        return (lists, total);
+    }
+
     public static void SortTracks(PlaylistDocument playlist, string sortKey)
     {
         if (playlist.Tracks.Count <= 1) return;
@@ -587,7 +599,8 @@ public static class PlaylistService
         {
             "title-asc" => [.. playlist.Tracks.OrderBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
             "title-desc" => [.. playlist.Tracks.OrderByDescending(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
-            "artist" => [.. playlist.Tracks.OrderBy(t => t.Artist ?? string.Empty, StringComparer.CurrentCultureIgnoreCase).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
+            "artist" => [.. playlist.Tracks.OrderBy(t => string.IsNullOrWhiteSpace(t.Artist) ? "\uFFFF" : t.Artist, StringComparer.CurrentCultureIgnoreCase).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
+            "artist-desc" => [.. playlist.Tracks.OrderByDescending(t => t.Artist ?? string.Empty, StringComparer.CurrentCultureIgnoreCase).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
             "format" => [.. playlist.Tracks.OrderBy(t => t.FormatBadge, StringComparer.OrdinalIgnoreCase).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
             "format-desc" => [.. playlist.Tracks.OrderByDescending(t => t.FormatBadge, StringComparer.OrdinalIgnoreCase).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
             "category" => [.. playlist.Tracks.OrderBy(t => t.Category).ThenBy(t => t.FormatBadge, StringComparer.OrdinalIgnoreCase).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],

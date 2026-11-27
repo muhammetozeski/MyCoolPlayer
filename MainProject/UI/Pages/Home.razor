@@ -85,9 +85,15 @@
                         @oncontextmenu="@(() => AudioEngine.ClearAbLoop())">A-B</button>
             }
             <div class="mcp-shade-ctrls">
-                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-ico-btn" title="Önceki" OnClick="PreviousTrackAsync">@AppIcons.ForAction("prev")</CoreButton>
-                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-ico-btn on" title="Oynat/Duraklat" OnClick="TogglePlayPause">@AppIcons.ForAction("play", AudioEngine.IsPlaying)</CoreButton>
-                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-ico-btn" title="Sonraki" OnClick="NextTrackAsync">@AppIcons.ForAction("next")</CoreButton>
+                <span @oncontextmenu:preventDefault="true" @oncontextmenu:stopPropagation="true" @oncontextmenu="@(e => OpenShadeTransportMenu(e, "prev"))">
+                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-ico-btn" title="Önceki · Sağ Tık: Son Çalınanlar" OnClick="PreviousTrackAsync">@AppIcons.ForAction("prev")</CoreButton>
+                </span>
+                <span @oncontextmenu:preventDefault="true" @oncontextmenu:stopPropagation="true" @oncontextmenu="@(e => OpenShadeTransportMenu(e, "play"))">
+                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-ico-btn on" title="Oynat/Duraklat · Sağ Tık: Durdur &amp; Uyku" OnClick="TogglePlayPause">@AppIcons.ForAction("play", AudioEngine.IsPlaying)</CoreButton>
+                </span>
+                <span @oncontextmenu:preventDefault="true" @oncontextmenu:stopPropagation="true" @oncontextmenu="@(e => OpenShadeTransportMenu(e, "next"))">
+                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-ico-btn" title="Sonraki · Sağ Tık: Sıradaki Parçalar" OnClick="NextTrackAsync">@AppIcons.ForAction("next")</CoreButton>
+                </span>
                 <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-ico-btn" title="Tam Boyuta Genişlet" OnClick="TogglePlayerShadeMode">@AppIcons.ArrowDown(12)</CoreButton>
                 <CoreButton Appearance="ControlAppearance.Bare" CustomClass="mcp-ico-btn close" title="Kapat" OnClick="CloseCurrentWindow">@AppIcons.Close(12)</CoreButton>
             </div>
@@ -1365,8 +1371,12 @@
                      @oncontextmenu:stopPropagation="true"
                      @oncontextmenu="OpenColumnsContextMenu">
                     <button type="button" class="mcp-col-btn center" title="Çalan parçaya odaklan (G)" @onclick="ScrollToPlayingTrackAsync">◎</button>
-                    <button type="button" class="mcp-col-btn @(ActiveTrackSortKey is "title-asc" or "title-desc" ? "on" : "")" @onclick="@(() => SortActiveByColumn("title"))">Parça @(ActiveTrackSortKey == "title-asc" ? "▴" : ActiveTrackSortKey == "title-desc" ? "▾" : "")</button>
-                    <button type="button" class="mcp-col-btn @(ActiveTrackSortKey is "folder" or "folder-desc" ? "on" : "")" @onclick="@(() => SortActiveByColumn("folder"))">Klasör @(ActiveTrackSortKey == "folder" ? "▴" : ActiveTrackSortKey == "folder-desc" ? "▾" : "")</button>
+                    <button type="button" class="mcp-col-btn @(ActiveTrackSortKey is "title-asc" or "title-desc" or "artist" or "artist-desc" ? "on" : "")"
+                            title="Sol Tık: Parça Adı (A–Z / Z–A) · Shift+Tık: Sanatçı (A–Z / Z–A)"
+                            @onclick="@(e => SortActiveByColumn(e.ShiftKey ? "artist" : "title"))">@(ActiveTrackSortKey == "artist" ? "Sanatçı ▴" : ActiveTrackSortKey == "artist-desc" ? "Sanatçı ▾" : ActiveTrackSortKey == "title-asc" ? "Parça ▴" : ActiveTrackSortKey == "title-desc" ? "Parça ▾" : "Parça")</button>
+                    <button type="button" class="mcp-col-btn @(ActiveTrackSortKey is "folder" or "folder-desc" or "date-desc" or "date-asc" ? "on" : "")"
+                            title="Sol Tık: Klasör (A–Z / Z–A) · Shift+Tık: Dosya Tarihi (Yeni / Eski)"
+                            @onclick="@(e => SortActiveByColumn(e.ShiftKey ? "date" : "folder"))">@(ActiveTrackSortKey == "date-desc" ? "Tarih ▾" : ActiveTrackSortKey == "date-asc" ? "Tarih ▴" : ActiveTrackSortKey == "folder" ? "Klasör ▴" : ActiveTrackSortKey == "folder-desc" ? "Klasör ▾" : "Klasör")</button>
                     <button type="button" class="mcp-col-btn right @(ActiveTrackSortKey is "duration" or "duration-asc" or "size-desc" or "size-asc" ? "on" : "")"
                             title="Sol Tık: Süre (↓/↑) · Shift+Tık: Dosya Boyutu (↓/↑)"
                             @onclick="@(e => SortActiveByColumn(e.ShiftKey ? "size" : "duration"))">@(ActiveTrackSortKey == "size-desc" ? "Boyut ▾" : ActiveTrackSortKey == "size-asc" ? "Boyut ▴" : ActiveTrackSortKey == "duration" ? "Süre ▾" : ActiveTrackSortKey == "duration-asc" ? "Süre ▴" : "Süre")</button>
