@@ -103,7 +103,9 @@ public static class LayoutService
         ["dim"] = new("dim", "DIM %25", "Studio DIM", ShowText: true),
         ["eq-cycle"] = new("eq-cycle", "EQ Ön Ayar", "Cycle EQ", ShowText: true),
         ["speed-reset"] = new("speed-reset", "Hız 1.0x", "Speed 1.0x", ShowText: true),
-        ["skip-silence"] = new("skip-silence", "Sessiz Atla", "Skip Silence", ShowText: true)
+        ["skip-silence"] = new("skip-silence", "Sessiz Atla", "Skip Silence", ShowText: true),
+        ["theme-cycle"] = new("theme-cycle", "Tema Değiştir", "Cycle Theme", ShowText: true),
+        ["stop-after"] = new("stop-after", "Parça Sonu Dur", "Stop After Track", ShowText: true)
     };
 
     static WorkspaceLayoutConfig _config = BuildDefaultConfig(120, 80, 1600, 900);

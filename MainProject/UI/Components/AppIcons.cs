@@ -97,6 +97,8 @@ public static class AppIcons
         "eq-cycle" => Equalizer(13),
         "speed-reset" => Bolt(13),
         "skip-silence" => Next(13),
+        "theme-cycle" => Settings(13),
+        "stop-after" => Stop(12),
         "queue-mgr" => ListMusic(13),
         "named-bookmark" => Bookmark(13),
         "analyze-loudness" => Equalizer(13),

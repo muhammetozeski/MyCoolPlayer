@@ -1690,6 +1690,8 @@ public partial class Home
             new("KOMUT", "Stüdyo DIM %25 Aç / Kapat (Shift+M)", AudioEngine.IsDimmed ? "DIM aktif (eski sese dön)" : "Sesi geçici %25 kısık moda al", () => { ToggleDim(); return Task.CompletedTask; }),
             new("KOMUT", "Sonraki EQ Ön Ayarına Geç (Alt+X)", $"Aktif: {AudioEngine.Equalizer.ActivePreset}", () => { CycleEqPreset(1); return Task.CompletedTask; }),
             new("KOMUT", "Oynatma Hızını 1.00x Sıfırla (Backspace)", $"Aktif hız: {AudioEngine.PlaybackSpeed:0.##}x", () => { SetPlaybackSpeed(1.0f); return Task.CompletedTask; }),
+            new("KOMUT", "Sonraki Temaya Geç (Alt+T)", $"Aktif tema: {ThemeManager.Current.Name}", () => CycleThemeAsync(1)),
+            new("KOMUT", "Bu Parçadan Sonra Durdur (Alt+S)", AudioEngine.StopAfterCurrentTrack ? "Açık (iptal etmek için seç)" : "Parça bitince otomatik durdur", () => { ToggleStopAfterCurrentTrack(); return Task.CompletedTask; }),
             new("KOMUT", "Rastgele Keşif Çal (R)", "Koleksiyondan rastgele bir parçaya zıpla", PlayRandomDiscoveryAsync),
             new("KOMUT", "Aktif Listeden Rastgele 15 Parçalık Mini Liste", "Aktif playlistten rastgele en fazla 15 parçalık yeni seçki oluştur", () => { if (ActivePlaylist is { } ap && PlaylistService.CreateRandomSamplePlaylist(ap, 15) is { } s) { PlaylistService.SetActivePlaylist(s); ShowToast($"'{s.Name}' oluşturuldu ({s.Tracks.Count} parça)"); } return Task.CompletedTask; }),
             new("KOMUT", "Parça Sonu Sessizliği Atla", AppSettings.SkipSilenceEnabled.Value ? "Açık (kapatmak için seç)" : "Kapalı (açmak için seç)", () => { ToggleSkipSilence(); return Task.CompletedTask; }),
@@ -2063,6 +2065,7 @@ public partial class Home
         "eq-cycle" => AudioEngine.Equalizer.Enabled && !AudioEngine.Equalizer.Bypassed,
         "speed-reset" => MathF.Abs(AudioEngine.PlaybackSpeed - 1.0f) > 0.01f,
         "skip-silence" => AppSettings.SkipSilenceEnabled.Value,
+        "stop-after" => AudioEngine.StopAfterCurrentTrack,
         "toggle-playlists" => IsWindowOpen(LayoutService.PanelPlaylists),
         "toggle-tracks" => IsWindowOpen(LayoutService.PanelTracks),
         "toggle-tracker" => IsWindowOpen(LayoutService.PanelTracker),
@@ -2119,6 +2122,8 @@ public partial class Home
         "eq-cycle" => RunAction(() => CycleEqPreset(1)),
         "speed-reset" => RunAction(() => SetPlaybackSpeed(1.0f)),
         "skip-silence" => RunAction(ToggleSkipSilence),
+        "theme-cycle" => CycleThemeAsync(1),
+        "stop-after" => RunAction(ToggleStopAfterCurrentTrack),
         "reverse-pl" => RunAction(() => { if (ActivePlaylist is { } ap) { PlaylistService.SortTracks(ap, "reverse"); ShowToast($"'{ap.Name}' sırası tersine çevrildi (Ctrl+Z)"); } }),
         _ => Task.CompletedTask
     };
@@ -4952,6 +4957,30 @@ public partial class Home
             await JS.InvokeVoidAsync("mcpVisualizer.setConfig", SelectedVisualizerMode, BuildJsTheme());
     }
 
+    async Task CycleThemeAsync(int step = 1)
+    {
+        var all = AppThemes.All.ToList();
+        if (all.Count == 0) return;
+        int cur = -1;
+        for (int i = 0; i < all.Count; i++)
+        {
+            if (string.Equals(all[i].Name, ThemeManager.Current.Name, StringComparison.OrdinalIgnoreCase))
+            {
+                cur = i;
+                break;
+            }
+        }
+        int next = cur < 0 ? 0 : (cur + step % all.Count + all.Count) % all.Count;
+        await SelectTheme(all[next].Name);
+        ShowToast($"Tema: {ThemeManager.Current.Name}");
+    }
+
+    void ToggleStopAfterCurrentTrack()
+    {
+        AudioEngine.StopAfterCurrentTrack = !AudioEngine.StopAfterCurrentTrack;
+        ShowToast(AudioEngine.StopAfterCurrentTrack ? "Bu parçadan sonra durdurulacak" : "Parça sonu durdurma iptal edildi");
+    }
+
     void SelectLanguage(string lang)
     {
         LocManager.Apply(lang);
@@ -5143,6 +5172,12 @@ public partial class Home
                 break;
             case "AltKeyX":
                 CycleEqPreset(shift ? -1 : 1);
+                break;
+            case "AltKeyT":
+                await CycleThemeAsync(shift ? -1 : 1);
+                break;
+            case "AltKeyS":
+                ToggleStopAfterCurrentTrack();
                 break;
             case "Backspace":
                 if (shift && LiveTracker is not null)

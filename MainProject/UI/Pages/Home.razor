@@ -515,7 +515,10 @@
             {
                 var captured = entry.Track;
                 <div class="mcp-hist-row">
-                    <button type="button" class="mcp-pal-item" @onclick="@(() => { HistoryModalOpen = false; _ = AudioEngine.PlayTrackAsync(captured); })">
+                    <button type="button" class="mcp-pal-item"
+                            title="Sol Tık: Çal · Orta Tık: Sıradaki kuyruğuna ekle"
+                            @onclick="@(() => { HistoryModalOpen = false; _ = AudioEngine.PlayTrackAsync(captured); })"
+                            @onmouseup="@(e => { if (e.Button == 1) { AudioEngine.EnqueueUpNext(captured); ShowToast($"Kuyruğa eklendi: {captured.DisplayTitle}"); } })">
                         <span class="mcp-pal-kind">@entry.PlayedAt.ToString("HH:mm")</span>
                         <span class="mcp-pal-title">@captured.DisplayTitle</span>
                         <span class="mcp-pal-sub">@captured.FormatBadge</span>
@@ -564,7 +567,10 @@
                 int idx = qi;
                 var qt = AudioEngine.UpNextQueue[idx];
                 <div class="mcp-hist-row">
-                    <button type="button" class="mcp-pal-item" @onclick="@(() => { UpNextModalOpen = false; _ = AudioEngine.PlayFromUpNextAtAsync(idx); })">
+                    <button type="button" class="mcp-pal-item"
+                            title="Sol Tık: Hemen çal · Orta Tık: Kuyruktan çıkar"
+                            @onclick="@(() => { UpNextModalOpen = false; _ = AudioEngine.PlayFromUpNextAtAsync(idx); })"
+                            @onmouseup="@(e => { if (e.Button == 1) AudioEngine.RemoveFromUpNext(idx); })">
                         <span class="mcp-pal-kind">@(idx + 1)</span>
                         <span class="mcp-pal-title">@qt.DisplayTitle</span>
                         <span class="mcp-pal-sub">@qt.FormatBadge@(qt.DurationSeconds > 0 ? $" · {qt.FormattedDuration}" : "")</span>
