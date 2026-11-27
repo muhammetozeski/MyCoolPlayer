@@ -3216,6 +3216,38 @@ public partial class Home
         return totalSec >= 1.0 ? TrackItem.FormatTime(TimeSpan.FromSeconds(totalSec)) : string.Empty;
     }
 
+    static string FormatUpNextTotalDuration()
+    {
+        double totalSec = 0;
+        foreach (var t in AudioEngine.UpNextQueue)
+        {
+            if (t.DurationSeconds > 0) totalSec += t.DurationSeconds;
+        }
+        return totalSec >= 1.0 ? TrackItem.FormatTime(TimeSpan.FromSeconds(totalSec)) : string.Empty;
+    }
+
+    static (string Path, string Name, double PosSec)? GetResumableLastTrackInfo()
+    {
+        string path = AppSettings.LastTrackPath.Value;
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return null;
+        return (path, Path.GetFileNameWithoutExtension(path), AppSettings.LastTrackPositionSec.Value);
+    }
+
+    async Task ResumeLastTrackNowAsync()
+    {
+        var info = GetResumableLastTrackInfo();
+        if (info is null) return;
+        double targetSec = info.Value.PosSec;
+        var existing = PlaylistService.Playlists
+            .SelectMany(p => p.Tracks)
+            .FirstOrDefault(t => string.Equals(t.FilePath, info.Value.Path, StringComparison.OrdinalIgnoreCase));
+        var track = existing ?? TrackItem.FromFilePath(info.Value.Path);
+        await AudioEngine.PlayTrackAsync(track);
+        if (targetSec >= 2.0 && AudioEngine.CanSeek && AudioEngine.Duration.TotalSeconds > targetSec + 1.0)
+            AudioEngine.Seek(TimeSpan.FromSeconds(targetSec));
+        ShowToast($"Devam ediliyor: {track.DisplayTitle}");
+    }
+
     void RefreshFilteredTracks()
     {
         if (ActivePlaylist is null)
@@ -3266,10 +3298,30 @@ public partial class Home
         }
         if (tok.StartsWith("r>=", StringComparison.OrdinalIgnoreCase) && int.TryParse(tok[3..], out int minR))
             return t.Rating >= minR;
+        if (tok.StartsWith("r<=", StringComparison.OrdinalIgnoreCase) && int.TryParse(tok[3..], out int maxR))
+            return t.Rating <= maxR;
+        if (tok.StartsWith("r>", StringComparison.OrdinalIgnoreCase) && int.TryParse(tok[2..], out int gtR))
+            return t.Rating > gtR;
         if (tok.StartsWith("r:", StringComparison.OrdinalIgnoreCase) && int.TryParse(tok[2..], out int eqR))
             return t.Rating == eqR;
         if (tok.StartsWith('★') && int.TryParse(tok[1..], out int starMin))
             return t.Rating >= starMin;
+        if (tok.StartsWith("pc>=", StringComparison.OrdinalIgnoreCase) && int.TryParse(tok[4..], out int minPc))
+            return t.PlayCount >= minPc;
+        if (tok.StartsWith("pc>", StringComparison.OrdinalIgnoreCase) && int.TryParse(tok[3..], out int gtPc))
+            return t.PlayCount > gtPc;
+        if (tok.StartsWith("pc<=", StringComparison.OrdinalIgnoreCase) && int.TryParse(tok[4..], out int maxPc))
+            return t.PlayCount <= maxPc;
+        if (tok.StartsWith("pc:", StringComparison.OrdinalIgnoreCase) && int.TryParse(tok[3..], out int eqPc))
+            return t.PlayCount == eqPc;
+        if (tok.StartsWith("dur>=", StringComparison.OrdinalIgnoreCase) && TryParseDurationSeconds(tok[5..], out double minDur))
+            return t.DurationSeconds > 0 && t.DurationSeconds >= minDur;
+        if (tok.StartsWith("dur>", StringComparison.OrdinalIgnoreCase) && TryParseDurationSeconds(tok[4..], out double gtDur))
+            return t.DurationSeconds > 0 && t.DurationSeconds > gtDur;
+        if (tok.StartsWith("dur<=", StringComparison.OrdinalIgnoreCase) && TryParseDurationSeconds(tok[5..], out double maxDur))
+            return t.DurationSeconds > 0 && t.DurationSeconds <= maxDur;
+        if (tok.StartsWith("dur<", StringComparison.OrdinalIgnoreCase) && TryParseDurationSeconds(tok[4..], out double ltDur))
+            return t.DurationSeconds > 0 && t.DurationSeconds < ltDur;
         if (tok.Equals("has:bm", StringComparison.OrdinalIgnoreCase))
             return t.Bookmarks.Count > 0;
         if (tok.Equals("has:note", StringComparison.OrdinalIgnoreCase))
@@ -3278,7 +3330,7 @@ public partial class Home
             return !string.IsNullOrWhiteSpace(t.TrackGuid);
         if (tok.Equals("has:gain", StringComparison.OrdinalIgnoreCase))
             return MathF.Abs(t.GainDb) >= 0.1f;
-        if (tok.Equals("unplayed", StringComparison.OrdinalIgnoreCase) || tok.Equals("pc:0", StringComparison.OrdinalIgnoreCase))
+        if (tok.Equals("unplayed", StringComparison.OrdinalIgnoreCase))
             return t.PlayCount <= 0;
 
         return t.DisplayTitle.Contains(tok, StringComparison.OrdinalIgnoreCase) ||
@@ -3286,6 +3338,36 @@ public partial class Home
                (t.Note?.Contains(tok, StringComparison.OrdinalIgnoreCase) ?? false) ||
                t.FileName.Contains(tok, StringComparison.OrdinalIgnoreCase) ||
                t.FolderName.Contains(tok, StringComparison.OrdinalIgnoreCase);
+    }
+
+    static bool TryParseDurationSeconds(string raw, out double seconds)
+    {
+        seconds = 0;
+        if (string.IsNullOrWhiteSpace(raw)) return false;
+        string s = raw.Trim();
+        if (s.Contains(':'))
+        {
+            string[] parts = s.Split(':');
+            if (parts.Length == 2 && double.TryParse(parts[0], System.Globalization.CultureInfo.InvariantCulture, out double mm) &&
+                double.TryParse(parts[1], System.Globalization.CultureInfo.InvariantCulture, out double ss))
+            {
+                seconds = mm * 60 + ss;
+                return seconds >= 0;
+            }
+            return false;
+        }
+        if (s.EndsWith('m') || s.EndsWith('M'))
+        {
+            if (double.TryParse(s[..^1], System.Globalization.CultureInfo.InvariantCulture, out double m))
+            {
+                seconds = m * 60;
+                return seconds >= 0;
+            }
+            return false;
+        }
+        if (s.EndsWith('s') || s.EndsWith('S'))
+            s = s[..^1];
+        return double.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, out seconds) && seconds >= 0;
     }
 
     void ShowToast(string message)

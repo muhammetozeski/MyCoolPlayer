@@ -406,7 +406,7 @@
            OnBackdropClick="@(() => UpNextModalOpen = false)">
     <div class="mcp-insp-head">
         <h3>Sıradaki Çal Kuyruğu (@AudioEngine.UpNextQueue.Count)</h3>
-        <span class="mcp-fmt-tag">Q</span>
+        <span class="mcp-fmt-tag">Q@(FormatUpNextTotalDuration() is { Length: > 0 } qDur ? $" · {qDur}" : "")</span>
     </div>
     @if (AudioEngine.UpNextQueue.Count == 0)
     {
@@ -785,6 +785,12 @@
                     else
                     {
                         <span class="mcp-now-title muted">@Strings.NoTrackPlaying</span>
+                        @if (GetResumableLastTrackInfo() is { } resume)
+                        {
+                            <button type="button" class="mcp-resume-chip"
+                                    title="Kaldığın yerden devam et: @resume.Path"
+                                    @onclick="ResumeLastTrackNowAsync">▶ @resume.Name@(resume.PosSec >= 2 ? $" ({TrackItem.FormatTime(TimeSpan.FromSeconds(resume.PosSec))})" : "")</button>
+                        }
                     }
                 </div>
 
