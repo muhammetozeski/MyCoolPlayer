@@ -73,6 +73,14 @@
           CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <ItemGroup Condition="Exists('..\MainProject\Vendor\Nostalgic')">
+    <!-- Copy all 15 managed Release NostalgicPlayer/LibSidPlayFp/System.Drawing DLLs into portable Decoders\Nostalgic\ so WinUI/MAUI never drops shared-framework assemblies -->
+    <None Include="..\MainProject\Vendor\Nostalgic\*.dll"
+          Link="Decoders\Nostalgic\%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup Condition="Exists('Resources\AppIcon\icon.ico')">
     <None Include="Resources\AppIcon\icon.ico"
           Link="icon.ico"

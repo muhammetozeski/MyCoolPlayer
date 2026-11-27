@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.Loader;
 
 namespace MyCoolPlayer.MainProject.Services.Audio.Decoders;
 
@@ -54,6 +55,43 @@ internal static class NativeLibraryLoader
         {
             // Resolver already registered
         }
+
+        AssemblyLoadContext.Default.Resolving += ResolveManagedDecoderAssembly;
+    }
+
+    static Assembly? ResolveManagedDecoderAssembly(AssemblyLoadContext alc, AssemblyName assemblyName)
+    {
+        string? simpleName = assemblyName.Name;
+        if (string.IsNullOrWhiteSpace(simpleName))
+            return null;
+
+        string fileName = simpleName + ".dll";
+        string[] candidates =
+        [
+            Path.Combine(AppPaths.DecodersDirectory, "Nostalgic", fileName),
+            Path.Combine(AppPaths.PayloadDirectory, "Decoders", "Nostalgic", fileName),
+            Path.Combine(AppPaths.Root, "Decoders", "Nostalgic", fileName),
+            Path.Combine(AppContext.BaseDirectory, fileName)
+        ];
+
+        foreach (string candidate in candidates)
+        {
+            if (!File.Exists(candidate))
+                continue;
+
+            try
+            {
+                Assembly loaded = alc.LoadFromAssemblyPath(candidate);
+                Log($"Loaded managed decoder assembly '{simpleName}' from {candidate}", isRun: IsLogEnabled);
+                return loaded;
+            }
+            catch (Exception ex)
+            {
+                Log($"Failed loading managed decoder assembly '{simpleName}' from '{candidate}': {ex.Message}", isRun: IsLogEnabled);
+            }
+        }
+
+        return null;
     }
 
     static IntPtr Resolve(string libraryName, Assembly assembly, DllImportSearchPath? searchPath)
