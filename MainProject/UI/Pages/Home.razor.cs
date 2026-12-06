@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -166,6 +167,12 @@ public partial class Home
 
     List<TrackItem> FilteredTracks { get; set; } = [];
     List<IndexedTrack> IndexedTracks { get; set; } = [];
+    (string? PlaylistId, long PlaylistRevision, string Query, AudioFormatCategory? Category, bool OnlyMissing, bool OnlyHighRated, string SortKey) _lastFilterCacheKey;
+    string _cachedFilteredDurationText = string.Empty;
+    string _cachedFilteredHeaderTooltip = string.Empty;
+    (string Path, string Name, double PosSec)? _cachedResumableLastTrack;
+    string _cachedResumableProbedPath = "\u0000";
+    string? _probingGuidDiagPath;
     TimeSpan DisplayPosition { get; set; }
     TrackerSnapshot? LiveTracker { get; set; }
     TrackerRichSnapshot? LiveRichTracker { get; set; }
@@ -208,7 +215,6 @@ public partial class Home
     protected override void OnInitialized()
     {
         base.OnInitialized();
-        PlaylistService.Initialize();
         LayoutService.Initialize();
 
         AudioEngine.StateChanged += HandleAudioStateChanged;
@@ -216,6 +222,7 @@ public partial class Home
         AudioEngine.TrackStarted += HandleTrackStartedRecord;
         PlaylistService.PlaylistsChanged += HandlePlaylistsChanged;
         PlaylistService.ActiveSelectionChanged += HandleActiveSelectionChanged;
+        PlaylistService.IngestProgressChanged += HandleIngestProgressChanged;
         LayoutService.LayoutChanged += HandleLayoutChanged;
         WindowHostBridge.OpenWindowsChanged += HandleOpenWindowsChanged;
         WindowHostBridge.NativeFilesDropped += HandleNativeFilesDropped;
@@ -232,46 +239,111 @@ public partial class Home
         MainEvents.TrackerChannelsChanged += HandleTrackerChannelsChanged;
 
         VisualizerThemeConfig = BuildJsTheme();
-        AvailableOutputDevices = AudioEngine.GetOutputDevices();
-        IsShellIntegrated = WindowsShellIntegrationService.IsRegistered();
-        CacheSizeLabel = FormatFileSize(ComputeAppCacheMediaBytes());
-
-        ProcessStartupCommandLineArgs();
         DisplayPosition = AudioEngine.Position;
         CurrentLoopState = AudioEngine.GetLoopPolicyState();
 
         RefreshFilteredTracks();
         RefreshPlayerPassportState(forceRebuild: true);
-        RefreshCultureState(forceRebuild: true);
-        RefreshChipLabState(forceOptions: true);
-        RefreshTrackerSnapshots();
+        if (IsWindowOpen(LayoutService.PanelCulture))
+            RefreshCultureState(forceRebuild: true);
+        if (IsWindowOpen(LayoutService.PanelChipLab))
+            RefreshChipLabState(forceOptions: true);
+        if (IsWindowOpen(LayoutService.PanelTracker))
+            RefreshTrackerSnapshots();
         SyncDialogState();
+
+        _ = InitializeStageAsync();
     }
 
     static bool _startupArgsProcessed;
-    void ProcessStartupCommandLineArgs()
+
+    Task InitializeStageAsync() =>
+        RunSafelyAsync(async _ =>
+        {
+            Stopwatch sw = Stopwatch.StartNew();
+            try
+            {
+                Task playlistsTask = PlaylistService.EnsureInitializedAsync();
+                Task diagnosticsTask = RefreshSettingsDiagnosticsAsync();
+
+                await playlistsTask.ConfigureAwait(false);
+                await ProcessStartupCommandLineArgsAsync().ConfigureAwait(false);
+                await ProbeResumableLastTrackAsync().ConfigureAwait(false);
+                await diagnosticsTask.ConfigureAwait(false);
+
+                SafeUiInvoke(() =>
+                {
+                    RefreshFilteredTracks();
+                    StateHasChanged();
+                });
+            }
+            finally
+            {
+                sw.Stop();
+                Log($"Home.InitializeStageAsync finished; elapsedMs={sw.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
+            }
+        }, operationName: "HomeInitializeStageAsync");
+
+    async Task ProcessStartupCommandLineArgsAsync()
     {
-        if (_startupArgsProcessed) return;
+        if (_startupArgsProcessed)
+            return;
         _startupArgsProcessed = true;
-        string[] paths = Environment.GetCommandLineArgs()
-            .Skip(1)
-            .Select(a => a.Trim().Trim('"'))
-            .Where(a => !string.IsNullOrWhiteSpace(a) && !a.StartsWith("--", StringComparison.Ordinal) && (File.Exists(a) || Directory.Exists(a)))
-            .ToArray();
+
+        string[] paths = await Task.Run(static () =>
+            Environment.GetCommandLineArgs()
+                .Skip(1)
+                .Select(static a => a.Trim().Trim('"'))
+                .Where(static a => !string.IsNullOrWhiteSpace(a) && !a.StartsWith("--", StringComparison.Ordinal) && (File.Exists(a) || Directory.Exists(a)))
+                .ToArray()).ConfigureAwait(false);
+
         if (paths.Length == 0)
         {
-            AudioEngine.RestoreLastSessionIfAvailable();
+            SafeUiInvoke(() =>
+            {
+                AudioEngine.RestoreLastSessionIfAvailable();
+                StateHasChanged();
+            });
             return;
         }
 
-        IngestDroppedOrPickedPaths(paths);
-        string? firstAudio = paths.FirstOrDefault(p => File.Exists(p) && FormatCatalog.IsSupportedAudioFile(p));
-        if (firstAudio is not null)
+        await IngestDroppedOrPickedPathsAsync(paths, playFirstAudio: true).ConfigureAwait(false);
+    }
+
+    Task RefreshSettingsDiagnosticsAsync() =>
+        Task.Run(() =>
         {
-            var item = ActivePlaylist?.Tracks.FirstOrDefault(t => string.Equals(t.FilePath, firstAudio, StringComparison.OrdinalIgnoreCase))
-                ?? TrackItem.FromFilePath(firstAudio);
-            _ = AudioEngine.PlayTrackAsync(item);
-        }
+            var devices = AudioEngine.GetOutputDevices();
+            bool shell = WindowsShellIntegrationService.IsRegistered();
+            string cacheLabel = FormatFileSize(ComputeAppCacheMediaBytes());
+            SafeUiInvoke(() =>
+            {
+                AvailableOutputDevices = devices;
+                IsShellIntegrated = shell;
+                CacheSizeLabel = cacheLabel;
+                if (IsWindowOpen(LayoutService.PanelSettings))
+                    StateHasChanged();
+            });
+        });
+
+    Task ProbeResumableLastTrackAsync()
+    {
+        string rawPath = AppSettings.LastTrackPath.Value ?? string.Empty;
+        if (string.Equals(_cachedResumableProbedPath, rawPath, StringComparison.OrdinalIgnoreCase))
+            return Task.CompletedTask;
+
+        return Task.Run(() =>
+        {
+            (string Path, string Name, double PosSec)? resolved = !string.IsNullOrWhiteSpace(rawPath) && File.Exists(rawPath)
+                ? (rawPath, Path.GetFileNameWithoutExtension(rawPath), AppSettings.LastTrackPositionSec.Value)
+                : null;
+            SafeUiInvoke(() =>
+            {
+                _cachedResumableProbedPath = rawPath;
+                _cachedResumableLastTrack = resolved;
+                StateHasChanged();
+            });
+        });
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -648,7 +720,7 @@ public partial class Home
         "open-playlist" => ImportExternalPlaylistAsync(),
         "new-playlist" => RunAction(ToggleNewPlaylistBox),
         "repair-all" => RepairAllPlaylistsAsync(),
-        "dedup" => RunAction(DeduplicateActivePlaylist),
+        "dedup" => DeduplicateActivePlaylistAsync(),
         "export-m3u8" => ExportPlaylistM3u8Async(ActivePlaylist),
         "toggle-playlists" => RunAction(() => ToggleWindow(LayoutService.PanelPlaylists)),
         "toggle-tracks" => RunAction(() => ToggleWindow(LayoutService.PanelTracks)),
@@ -685,7 +757,7 @@ public partial class Home
         "sleep-cycle" => RunAction(() => CycleSleepTimer()),
         "waveform-toggle" => RunAction(ToggleSeekWaveform),
         "auto-rms" => RunAction(ToggleAutoNormalizeLoudness),
-        "reverse-pl" => RunAction(() => { if (ActivePlaylist is { } ap) { PlaylistService.SortTracks(ap, "reverse"); ShowToast($"'{ap.Name}' sırası tersine çevrildi (Ctrl+Z)"); } }),
+        "reverse-pl" => ReverseActivePlaylistAsync(),
         _ => Task.CompletedTask
     };
 
@@ -693,29 +765,45 @@ public partial class Home
     #endregion
 
     #region Reactive Subscriptions & Filtering
-    string FormatFilteredTotalDuration()
-    {
-        double totalSec = 0;
-        foreach (var t in FilteredTracks)
-        {
-            if (t.DurationSeconds > 0) totalSec += t.DurationSeconds;
-        }
-        return totalSec >= 1.0 ? TrackItem.FormatTime(TimeSpan.FromSeconds(totalSec)) : string.Empty;
-    }
+    string FormatFilteredTotalDuration() => _cachedFilteredDurationText;
 
-    string BuildFilteredHeaderTooltip()
+    string BuildFilteredHeaderTooltip() => _cachedFilteredHeaderTooltip;
+
+    static string FormatStreamingBadgeText(StreamingIngestProgress prog) =>
+        LocManager.Current == "tr"
+            ? $"⚡ +{prog.AddedCount} parça…"
+            : $"⚡ +{prog.AddedCount} tracks…";
+
+    TrackIdentityService.TrackGuidDiagnostics? GetInspectedGuidDiagnostics(TrackItem? targetTrack)
     {
-        int cnt = FilteredTracks.Count;
-        int guidCnt = 0, ratedCnt = 0;
-        foreach (var t in FilteredTracks)
+        if (targetTrack is null || string.IsNullOrWhiteSpace(targetTrack.FilePath))
+            return null;
+        if (InspectedGuidDiag is not null && InspectedTrack is not null &&
+            string.Equals(InspectedTrack.FilePath, targetTrack.FilePath, StringComparison.OrdinalIgnoreCase))
         {
-            if (!string.IsNullOrWhiteSpace(t.TrackGuid)) guidCnt++;
-            if (t.Rating >= 4) ratedCnt++;
+            return InspectedGuidDiag;
         }
-        string dur = FormatFilteredTotalDuration();
-        string durPart = string.IsNullOrEmpty(dur) ? string.Empty : $" · {dur}";
-        string ratePart = ratedCnt > 0 ? $" · ★4+: {ratedCnt}" : string.Empty;
-        return $"Tıkla: Playlist İstatistikleri & Dağılım ({cnt} parça{durPart} · {guidCnt} GUID{ratePart})";
+
+        string targetPath = targetTrack.FilePath;
+        if (!string.Equals(_probingGuidDiagPath, targetPath, StringComparison.OrdinalIgnoreCase))
+        {
+            _probingGuidDiagPath = targetPath;
+            _ = Task.Run(() =>
+            {
+                var diag = TrackIdentityService.InspectFileGuidStatus(targetPath);
+                SafeUiInvoke(() =>
+                {
+                    var curTarget = ResolveInspectedOrCurrentTrack();
+                    if (curTarget is not null && string.Equals(curTarget.FilePath, targetPath, StringComparison.OrdinalIgnoreCase))
+                    {
+                        InspectedGuidDiag = diag;
+                        StateHasChanged();
+                    }
+                });
+            });
+        }
+
+        return new TrackIdentityService.TrackGuidDiagnostics(null, null, TrackIdentityService.TryGetIndexedGuid(targetPath));
     }
 
     static string FormatUpNextTotalDuration()
@@ -754,11 +842,14 @@ public partial class Home
         ShowToast(top ? $"Liste başı: {target.DisplayTitle}" : $"Liste sonu: {target.DisplayTitle}");
     }
 
-    static (string Path, string Name, double PosSec)? GetResumableLastTrackInfo()
+    (string Path, string Name, double PosSec)? GetResumableLastTrackInfo()
     {
-        string path = AppSettings.LastTrackPath.Value;
-        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return null;
-        return (path, Path.GetFileNameWithoutExtension(path), AppSettings.LastTrackPositionSec.Value);
+        string path = AppSettings.LastTrackPath.Value ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(path))
+            return null;
+        if (!string.Equals(_cachedResumableProbedPath, path, StringComparison.OrdinalIgnoreCase))
+            _ = ProbeResumableLastTrackAsync();
+        return _cachedResumableLastTrack;
     }
 
     async Task ResumeLastTrackNowAsync()
@@ -767,7 +858,7 @@ public partial class Home
         if (info is null) return;
         double targetSec = info.Value.PosSec;
         var existing = PlaylistService.Playlists
-            .SelectMany(p => p.Tracks)
+            .SelectMany(static p => p.GetTracksSnapshot())
             .FirstOrDefault(t => string.Equals(t.FilePath, info.Value.Path, StringComparison.OrdinalIgnoreCase));
         var track = existing ?? TrackItem.FromFilePath(info.Value.Path);
         await AudioEngine.PlayTrackAsync(track);
@@ -776,33 +867,56 @@ public partial class Home
         ShowToast($"Devam ediliyor: {track.DisplayTitle}");
     }
 
-    void RefreshFilteredTracks()
+    void RefreshFilteredTracks(bool force = false)
     {
-        if (ActivePlaylist is null)
+        var active = ActivePlaylist;
+        if (active is null)
         {
+            _lastFilterCacheKey = default;
             FilteredTracks = [];
             IndexedTracks = [];
+            _cachedFilteredDurationText = string.Empty;
+            _cachedFilteredHeaderTooltip = string.Empty;
             return;
         }
 
         string q = SearchQuery.Trim();
-        List<IndexedTrack> indexed = [];
-        List<TrackItem> filtered = [];
+        var cacheKey = (active.Id, active.Revision, q, ActiveCategoryFilter, OnlyMissingFilter, OnlyHighRatedFilter, ActiveTrackSortKey);
+        if (!force && _lastFilterCacheKey == cacheKey)
+            return;
+        _lastFilterCacheKey = cacheKey;
 
-        for (int i = 0; i < ActivePlaylist.Tracks.Count; i++)
+        var sourceSnapshot = active.GetTracksSnapshot();
+        var compiled = TrackSearchService.CompileQuery(q);
+        List<IndexedTrack> indexed = new(sourceSnapshot.Length);
+        List<TrackItem> filtered = new(sourceSnapshot.Length);
+
+        double totalSec = 0;
+        int guidCnt = 0;
+        int ratedCnt = 0;
+
+        for (int i = 0; i < sourceSnapshot.Length; i++)
         {
-            var t = ActivePlaylist.Tracks[i];
+            var t = sourceSnapshot[i];
             if (OnlyMissingFilter && !t.IsMissing) continue;
             if (OnlyHighRatedFilter && t.Rating < 4) continue;
             if (ActiveCategoryFilter is { } cat && t.Category != cat) continue;
-            if (q.Length > 0 && !TrackSearchService.MatchesQuery(t, q))
+            if (!compiled.IsEmpty && !compiled.Matches(t))
                 continue;
+
             filtered.Add(t);
             indexed.Add(new IndexedTrack(i, t));
+            if (t.DurationSeconds > 0) totalSec += t.DurationSeconds;
+            if (!string.IsNullOrWhiteSpace(t.TrackGuid)) guidCnt++;
+            if (t.Rating >= 4) ratedCnt++;
         }
 
         FilteredTracks = filtered;
         IndexedTracks = indexed;
+        _cachedFilteredDurationText = totalSec >= 1.0 ? TrackItem.FormatTime(TimeSpan.FromSeconds(totalSec)) : string.Empty;
+        string durPart = string.IsNullOrEmpty(_cachedFilteredDurationText) ? string.Empty : $" · {_cachedFilteredDurationText}";
+        string ratePart = ratedCnt > 0 ? $" · ★4+: {ratedCnt}" : string.Empty;
+        _cachedFilteredHeaderTooltip = $"Tıkla: Playlist İstatistikleri & Dağılım ({filtered.Count} parça{durPart} · {guidCnt} GUID{ratePart})";
     }
 
     void OnInspectorTitleClick(MouseEventArgs e, TrackItem tr)
@@ -963,7 +1077,29 @@ public partial class Home
     {
         var target = ResolveInspectedOrCurrentTrack();
         if (target is not null && string.Equals(target.FilePath, filePath, StringComparison.OrdinalIgnoreCase))
-            InspectedGuidDiag = TrackIdentityService.InspectFileGuidStatus(target.FilePath);
+        {
+            _probingGuidDiagPath = null;
+            _ = Task.Run(() =>
+            {
+                var diag = TrackIdentityService.InspectFileGuidStatus(filePath);
+                SafeUiInvoke(() =>
+                {
+                    var cur = ResolveInspectedOrCurrentTrack();
+                    if (cur is not null && string.Equals(cur.FilePath, filePath, StringComparison.OrdinalIgnoreCase))
+                    {
+                        InspectedGuidDiag = diag;
+                        StateHasChanged();
+                    }
+                });
+            });
+        }
+        RefreshFilteredTracks();
+        StateHasChanged();
+    });
+
+    void HandleIngestProgressChanged(StreamingIngestProgress _) => SafeUiInvoke(() =>
+    {
+        RefreshFilteredTracks();
         StateHasChanged();
     });
 
@@ -1146,11 +1282,7 @@ public partial class Home
     void HandleOpenWindowsChanged() => SafeUiInvoke(() =>
     {
         if (IsWindowOpen(LayoutService.PanelSettings))
-        {
-            AvailableOutputDevices = AudioEngine.GetOutputDevices();
-            IsShellIntegrated = WindowsShellIntegrationService.IsRegistered();
-            CacheSizeLabel = FormatFileSize(ComputeAppCacheMediaBytes());
-        }
+            _ = RefreshSettingsDiagnosticsAsync();
         if (IsWindowOpen(LayoutService.PanelCulture))
             RefreshCultureState(forceRebuild: true);
         if (IsWindowOpen(LayoutService.PanelChipLab))
@@ -1201,6 +1333,7 @@ public partial class Home
         AudioEngine.TrackStarted -= HandleTrackStartedRecord;
         PlaylistService.PlaylistsChanged -= HandlePlaylistsChanged;
         PlaylistService.ActiveSelectionChanged -= HandleActiveSelectionChanged;
+        PlaylistService.IngestProgressChanged -= HandleIngestProgressChanged;
         LayoutService.LayoutChanged -= HandleLayoutChanged;
         WindowHostBridge.OpenWindowsChanged -= HandleOpenWindowsChanged;
         WindowHostBridge.NativeFilesDropped -= HandleNativeFilesDropped;
@@ -1228,6 +1361,9 @@ public partial class Home
         var oldToast = Interlocked.Exchange(ref _toastCts, null);
         try { oldToast?.Cancel(); } catch (ObjectDisposedException) { }
         oldToast?.Dispose();
+
+        PlaylistService.FlushPendingSaves();
+        TrackIdentityService.FlushPendingSaves();
     }
     #endregion
 }

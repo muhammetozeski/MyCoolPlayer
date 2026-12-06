@@ -298,7 +298,7 @@
                             <InspectorContent>
                                 <InspectorTabView Track="@targetTrack"
                                                   FileSummary="@(targetTrack is not null ? BuildInspectedFileSummary(targetTrack) : string.Empty)"
-                                                  GuidDiagnostics="@(InspectedGuidDiag ?? (targetTrack is not null ? TrackIdentityService.InspectFileGuidStatus(targetTrack.FilePath) : null))"
+                                                  GuidDiagnostics="@GetInspectedGuidDiagnostics(targetTrack)"
                                                   CanStepTrack="@(FilteredTracks.Count > 1)"
                                                   IsAnalyzingLoudness="@IsAnalyzingLoudness"
                                                   OnHeadWheel="OnInspectorHeadWheel"
@@ -427,8 +427,8 @@
                                             OnJumpExtension="@(ev => { PlaylistService.SetActivePlaylist(ev.Playlist); ClearTrackFilters(); SearchQuery = "fmt:" + ev.Extension.ToLowerInvariant(); })"
                                             OnJumpFolder="@(ev => { PlaylistService.SetActivePlaylist(ev.Playlist); ClearTrackFilters(); SearchQuery = "folder:" + ev.Folder; })"
                                             OnRepairPlaylist="@(async spl => { var rep = await PlaylistService.RepairPlaylistAsync(spl, BuildRepairSearchRoots()); ShowToast(rep.RepairedCount > 0 ? $"{rep.RepairedCount} parça onarıldı" : "Eşleşme bulunamadı"); })"
-                                            OnEnqueueAll="@(spl => { AudioEngine.EnqueueUpNextRange(spl.Tracks); ShowToast($"'{spl.Name}' ({spl.Tracks.Count} parça) kuyruğa eklendi"); })"
-                                            OnCopyPaths="@(spl => CopyTrackPathsToClipboard(spl.Tracks))"
+                                            OnEnqueueAll="@(spl => { var snap = spl.GetTracksSnapshot(); AudioEngine.EnqueueUpNextRange(snap); ShowToast($"'{spl.Name}' ({snap.Length} parça) kuyruğa eklendi"); })"
+                                            OnCopyPaths="@(spl => CopyTrackPathsToClipboard([.. spl.GetTracksSnapshot()]))"
                                             OnCopySummary="CopyPlaylistStatsSummary"
                                             OnCopyMarkdown="@(spl => { WindowHostBridge.CopyTextToClipboard?.Invoke(PlaylistService.FormatPlaylistAsMarkdown(spl)); ShowToast($"'{spl.Name}' Markdown olarak kopyalandı"); })"
                                             OnClose="@(() => ClosePanelWindow(LayoutService.PanelPlaylistStats))" />
@@ -569,6 +569,7 @@
     {
         if (string.Equals(panelId, LayoutService.PanelTracks, StringComparison.OrdinalIgnoreCase) && ActivePlaylist is { } ap)
         {
+            var ingest = PlaylistService.CurrentIngestProgress;
             return @<text>
                 <CoreTooltip Text="@RenamePlaylistTooltip" Flat="true" ShowOnFocus="false">
                     <span class="@StudioWindowHeaderClasses.Subtitle"
@@ -579,12 +580,16 @@
                           @ondblclick="@(() => StartRenamePlaylist(ap))">@ap.Name</span>
                 </CoreTooltip>
                 <StudioButton CustomClass="@($"{StudioWindowHeaderClasses.Pill} {StudioWindowHeaderClasses.PillClickable}")"
-                              title="@($"{BuildFilteredHeaderTooltip()}")"
+                              title="@BuildFilteredHeaderTooltip()"
                               StopPointerDownPropagation="true" StopClickPropagation="true" StopMouseUpPropagation="true" StopDoubleClickPropagation="true"
                               OnClick="@(_ => OpenPlaylistStatsModal(ap))"
                               OnContextMenu="@(_ => CopyPlaylistStatsSummary(ap))" PreventContextMenuDefault="true" StopContextMenuPropagation="true">
                     @FilteredTracks.Count@(FormatFilteredTotalDuration() is { Length: > 0 } totDur ? $" · {totDur}" : string.Empty)
                 </StudioButton>
+                @if (ingest.IsActive)
+                {
+                    <span class="@StudioWindowHeaderClasses.FilterChip" data-no-drag="1">@FormatStreamingBadgeText(ingest)</span>
+                }
                 @if (ap.MissingCount > 0 && !OnlyMissingFilter)
                 {
                     <StudioButton CustomClass="@StudioWindowHeaderClasses.FilterChip"
@@ -614,11 +619,18 @@
 
         if (string.Equals(panelId, LayoutService.PanelPlaylists, StringComparison.OrdinalIgnoreCase))
         {
-            int totalTracks = PlaylistService.Playlists.Sum(p => p.Tracks.Count);
-            return @<StudioButton CustomClass="@($"{StudioWindowHeaderClasses.Pill} {StudioWindowHeaderClasses.PillClickable}")"
-                                  title="@Strings.LibraryOverviewTitle"
-                                  StopPointerDownPropagation="true" StopClickPropagation="true" StopMouseUpPropagation="true" StopDoubleClickPropagation="true"
-                                  OnClick="@(_ => OpenLibraryOverviewModal())">@PlaylistService.Playlists.Count · @totalTracks</StudioButton>;
+            int totalTracks = PlaylistService.TotalTrackCount;
+            var ingest = PlaylistService.CurrentIngestProgress;
+            return @<text>
+                <StudioButton CustomClass="@($"{StudioWindowHeaderClasses.Pill} {StudioWindowHeaderClasses.PillClickable}")"
+                              title="@Strings.LibraryOverviewTitle"
+                              StopPointerDownPropagation="true" StopClickPropagation="true" StopMouseUpPropagation="true" StopDoubleClickPropagation="true"
+                              OnClick="@(_ => OpenLibraryOverviewModal())">@PlaylistService.Playlists.Count · @totalTracks</StudioButton>
+                @if (ingest.IsActive)
+                {
+                    <span class="@StudioWindowHeaderClasses.FilterChip" data-no-drag="1">@($"+{ingest.AddedCount}")</span>
+                }
+            </text>;
         }
 
         return null;

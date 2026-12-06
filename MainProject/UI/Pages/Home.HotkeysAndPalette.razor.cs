@@ -57,9 +57,27 @@ public partial class Home
         StateHasChanged();
     }
 
+    (string Query, long PlaylistsRev, string? ActivePlId, string? CurrentTrackPath, bool Dimmed, bool StopAfter, float Speed, int QueueCount, string ThemeName, string Lang) _lastPaletteCacheKey;
+    List<PaletteEntry> _cachedPaletteEntries = [];
+
     List<PaletteEntry> GetFilteredPaletteEntries()
     {
         string q = CommandPaletteQuery.Trim();
+        var cacheKey = (
+            q,
+            PlaylistService.PlaylistsRevision,
+            ActivePlaylist?.Id,
+            AudioEngine.CurrentTrack?.FilePath,
+            AudioEngine.IsDimmed,
+            AudioEngine.StopAfterCurrentTrack,
+            MathF.Round(AudioEngine.PlaybackSpeed, 2),
+            AudioEngine.UpNextQueue.Count,
+            ThemeManager.Current.Name,
+            LocManager.Current);
+
+        if (_cachedPaletteEntries.Count > 0 && _lastPaletteCacheKey == cacheKey)
+            return _cachedPaletteEntries;
+
         List<PaletteEntry> results = [];
 
         bool Matches(string a, string b = "") =>
@@ -115,7 +133,7 @@ public partial class Home
             new("KOMUT", "Aktif Playlisti JSON Olarak Dışa Aktar (.json)...", "Tüm parça alanlarını (GUID, puan, yer imi, not) JSON olarak kaydet", () => ActivePlaylist is { } ap ? ExportPlaylistJsonAsync(ap) : Task.CompletedTask),
             new("KOMUT", "Rastgele Keşif Çal (R)", "Koleksiyondan rastgele bir parçaya zıpla", PlayRandomDiscoveryAsync),
             new("KOMUT", "Parça İçinde Rastgele Bir Konuma Zıpla", "Çalan parçanın %10–%85 arasında rastgele bir saniyesine atla", () => { SeekRandomPosition(); return Task.CompletedTask; }),
-            new("KOMUT", "Aktif Listeden Rastgele 15 Parçalık Mini Liste", "Aktif playlistten rastgele en fazla 15 parçalık yeni seçki oluştur", () => { if (ActivePlaylist is { } ap && PlaylistService.CreateRandomSamplePlaylist(ap, 15) is { } s) { PlaylistService.SetActivePlaylist(s); ShowToast($"'{s.Name}' oluşturuldu ({s.Tracks.Count} parça)"); } return Task.CompletedTask; }),
+            new("KOMUT", "Aktif Listeden Rastgele 15 Parçalık Mini Liste", "Aktif playlistten rastgele en fazla 15 parçalık yeni seçki oluştur", () => { if (ActivePlaylist is { } ap && PlaylistService.CreateRandomSamplePlaylist(ap, 15) is { } s) { PlaylistService.SetActivePlaylist(s); ShowToast($"'{s.Name}' oluşturuldu ({s.TrackCount} parça)"); } return Task.CompletedTask; }),
             new("KOMUT", "Parça Sonu Sessizliği Atla", AppSettings.SkipSilenceEnabled.Value ? "Açık (kapatmak için seç)" : "Kapalı (açmak için seç)", () => { ToggleSkipSilence(); return Task.CompletedTask; }),
             new("KOMUT", Strings.FindUncategorizedLabel, "Hiçbir playlistte olmayan parçaları topla", FindUncategorizedInFolderAsync),
             new("KOMUT", "Çoklu Listedeki Ortak Parçalar", "2+ playlistte birden bulunan parçaları inceleme listesinde topla", () => { CreateCrossPlaylistDuplicatesFromMenu(); return Task.CompletedTask; }),
@@ -174,7 +192,7 @@ public partial class Home
             if (Matches(pl.Name, "playlist"))
             {
                 var targetPl = pl;
-                results.Add(new("LİSTE", pl.Name, $"{pl.Tracks.Count} parça", () => { PlaylistService.SetActivePlaylist(targetPl); return Task.CompletedTask; }));
+                results.Add(new("LİSTE", pl.Name, $"{pl.TrackCount} parça", () => { PlaylistService.SetActivePlaylist(targetPl); return Task.CompletedTask; }));
             }
         }
 
@@ -189,22 +207,25 @@ public partial class Home
         }
 
         // Tracks across playlists (up to 14 matches; supports all smart operators like fmt:, cat:, r>=4, #tag)
+        var compiled = TrackSearchService.CompileQuery(q);
         int trackHits = 0;
         HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
         foreach (var pl in PlaylistService.Playlists)
         {
-            foreach (var t in pl.Tracks)
+            var tracks = pl.GetTracksSnapshot();
+            for (int ti = 0; ti < tracks.Length; ti++)
             {
                 if (trackHits >= 14) break;
+                var t = tracks[ti];
                 if (!seen.Add(t.FilePath)) continue;
-                if (q.Length == 0 || TrackSearchService.MatchesQuery(t, q))
+                if (compiled.IsEmpty || compiled.Matches(t))
                 {
                     var track = t;
                     var parentPl = pl;
                     string durPart = t.DurationSeconds > 0 ? $" · {t.FormattedDuration}" : string.Empty;
                     string ratePart = t.Rating > 0 ? $" · ★{t.Rating}" : string.Empty;
                     string folderPart = !string.IsNullOrWhiteSpace(t.FolderName) ? $" · {t.FolderName}" : string.Empty;
-                    results.Add(new(t.FormatBadge, t.DisplayTitle, $"{pl.Name}{durPart}{ratePart}{folderPart}", () => AudioEngine.PlayFromListAsync(parentPl.Tracks, track), track));
+                    results.Add(new(t.FormatBadge, t.DisplayTitle, $"{pl.Name}{durPart}{ratePart}{folderPart}", () => AudioEngine.PlayFromListAsync(parentPl.GetTracksSnapshot(), track), track));
                     trackHits++;
                 }
             }
@@ -216,7 +237,9 @@ public partial class Home
             if (Matches(cmd.Title, cmd.Subtitle)) results.Add(cmd);
         }
 
-        return results.Take(24).ToList();
+        _cachedPaletteEntries = results.Take(24).ToList();
+        _lastPaletteCacheKey = cacheKey;
+        return _cachedPaletteEntries;
     }
 
     void SelectSoundFont(string sfName)
@@ -244,25 +267,8 @@ public partial class Home
     void AddSiblingTracksFromFolder(TrackItem track)
     {
         string? dir = Path.GetDirectoryName(track.FilePath);
-        if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir) || ActivePlaylist is null) return;
-        List<TrackItem> siblings = [];
-        try
-        {
-            foreach (string f in Directory.EnumerateFiles(dir))
-            {
-                if (FormatCatalog.IsSupportedAudioFile(f))
-                    siblings.Add(TrackItem.FromFilePath(f));
-            }
-        }
-        catch (Exception ex)
-        {
-            Log($"AddSiblingTracksFromFolder failed for '{dir}': {ex.Message}", isRun: IsLogEnabled);
-            ShowToast($"Klasör okunamadı: {ex.Message}");
-            return;
-        }
-        int added = PlaylistService.AddTracks(ActivePlaylist, siblings);
-        if (added > 0) _ = PlaylistService.EnrichPlaylistMetadataAsync(ActivePlaylist);
-        ShowToast(added > 0 ? $"Klasörden {added} yeni parça eklendi" : "Bu klasördeki tüm müzikler zaten listede");
+        if (string.IsNullOrWhiteSpace(dir) || ActivePlaylist is not { } pl) return;
+        _ = IngestDroppedOrPickedPathsAsync([dir], playFirstAudio: false, explicitTarget: pl);
     }
 
     void HandleTrackStartedRecord(TrackItem track)

@@ -59,4 +59,18 @@
     [Parameter] public EventCallback<KeyboardEventArgs> OnKeyDown { get; set; }
     [Parameter] public EventCallback<PaletteEntry> OnExecuteEntry { get; set; }
     [Parameter] public EventCallback<(MouseEventArgs Args, TrackItem Track)> OnQueueClick { get; set; }
+
+    (string Query, int SelectedIndex, object? EntriesRef, int EntriesCount, string ThemeName, string Lang) _lastRenderKey;
+    bool _hasRenderedOnce;
+
+    /// <summary>Skips redundant 5.5 Hz playback timer re-renders while the command palette is open.</summary>
+    protected override bool ShouldRender()
+    {
+        var key = (Query, SelectedIndex, (object?)Entries, Entries.Count, ThemeManager.Current.Name, LocManager.Current);
+        if (_hasRenderedOnce && _lastRenderKey == key)
+            return false;
+        _hasRenderedOnce = true;
+        _lastRenderKey = key;
+        return true;
+    }
 }

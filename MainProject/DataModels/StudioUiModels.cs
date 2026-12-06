@@ -12,3 +12,18 @@ public readonly record struct IndexedTrack(int Index, TrackItem Track);
 /// <param name="Run">Async command invoked when the entry is selected.</param>
 /// <param name="Track">Optional associated track for quick queue actions.</param>
 public sealed record PaletteEntry(string Kind, string Title, string Subtitle, Func<Task> Run, TrackItem? Track = null);
+
+/// <summary>Live progress snapshot published while files, folders, or external playlists stream into the UI.</summary>
+/// <param name="IsActive">Whether background streaming ingestion is currently running.</param>
+/// <param name="TargetPlaylistName">Destination playlist name receiving streamed tracks.</param>
+/// <param name="DiscoveredCount">Total supported audio files discovered so far.</param>
+/// <param name="AddedCount">Total new tracks added so far during this streaming batch.</param>
+/// <param name="SkippedDuplicateCount">Duplicate tracks skipped via O(1) path/GUID sets.</param>
+/// <param name="ImportedPlaylistCount">External playlists imported during the batch.</param>
+public readonly record struct StreamingIngestProgress(
+    bool IsActive,
+    string TargetPlaylistName,
+    int DiscoveredCount,
+    int AddedCount,
+    int SkippedDuplicateCount,
+    int ImportedPlaylistCount);

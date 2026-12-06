@@ -142,8 +142,24 @@
     [Parameter] public EventCallback OnClose { get; set; }
 
     PlaylistService.LibraryOverviewStats? _cached;
+    long _cachedPlaylistsRevision = -1;
+    long _probedPlaylistsRevision = -1;
+    int _statsVersion;
     bool _dirty = true;
     bool _disposed;
+    (long PlaylistsRev, string? ActivePlId, int StatsVer, string ThemeName, string Lang) _lastRenderKey;
+    bool _hasRenderedOnce;
+
+    /// <summary>Skips 5.5 Hz playback timer re-renders when collection revision, stats version, theme, and language are unchanged.</summary>
+    protected override bool ShouldRender()
+    {
+        var key = (PlaylistService.PlaylistsRevision, ActivePlaylist?.Id, _statsVersion, ThemeManager.Current.Name, LocManager.Current);
+        if (!_dirty && _hasRenderedOnce && _lastRenderKey == key)
+            return false;
+        _hasRenderedOnce = true;
+        _lastRenderKey = key;
+        return true;
+    }
 
     protected override void OnInitialized()
     {
@@ -162,12 +178,34 @@
 
     PlaylistService.LibraryOverviewStats GetCachedStats()
     {
-        if (_dirty || _cached is null)
+        long rev = PlaylistService.PlaylistsRevision;
+        if (_dirty || _cached is null || _cachedPlaylistsRevision != rev)
         {
-            _cached = PlaylistService.GetLibraryOverviewStats();
+            _cached = PlaylistService.GetLibraryOverviewStats(probeDiskForUncachedSizes: false);
+            _cachedPlaylistsRevision = rev;
             _dirty = false;
+            ScheduleFullDiskSizeProbe(rev);
         }
         return _cached;
+    }
+
+    void ScheduleFullDiskSizeProbe(long expectedRevision)
+    {
+        if (_probedPlaylistsRevision == expectedRevision)
+            return;
+        _probedPlaylistsRevision = expectedRevision;
+        _ = Task.Run(async () =>
+        {
+            var full = await PlaylistService.GetLibraryOverviewStatsAsync().ConfigureAwait(false);
+            if (_disposed) return;
+            await InvokeAsync(() =>
+            {
+                if (_disposed) return;
+                _cached = full;
+                _statsVersion++;
+                StateHasChanged();
+            });
+        });
     }
 
     /// <summary>Unsubscribes from playlist and track identity change notifications.</summary>

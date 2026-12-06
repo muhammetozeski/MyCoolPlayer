@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using MyCoolPlayer.MainProject.DataModels;
 using MyCoolPlayer.MainProject.Services.Audio;
 
@@ -14,24 +15,111 @@ public static class TrackSearchService
 {
     const bool IsLogEnabled = true;
 
-    /// <summary>Evaluates whether <paramref name="track"/> matches all space-separated (or quoted) tokens in <paramref name="query"/>.</summary>
-    public static bool MatchesQuery(TrackItem track, string query)
+    /// <summary>Pre-tokenized query representation that eliminates per-track string tokenization across 15,000+ track filters.</summary>
+    public readonly struct CompiledTrackQuery
     {
-        if (string.IsNullOrWhiteSpace(query)) return true;
-        foreach (string rawTok in TokenizeQuery(query))
+        readonly QueryToken[]? _tokens;
+
+        internal CompiledTrackQuery(QueryToken[]? tokens) => _tokens = tokens;
+
+        /// <summary>Gets whether the query has no active search tokens.</summary>
+        public bool IsEmpty => _tokens is not { Length: > 0 };
+
+        /// <summary>Evaluates whether <paramref name="track"/> satisfies every token in this compiled query.</summary>
+        /// <param name="track">Candidate track item.</param>
+        /// <returns><see langword="true"/> when all tokens match; otherwise <see langword="false"/>.</returns>
+        public bool Matches(TrackItem track)
         {
+            if (_tokens is not { Length: > 0 } tokens)
+                return true;
+
+            for (int i = 0; i < tokens.Length; i++)
+            {
+                ref readonly var entry = ref tokens[i];
+                bool hit = entry.IsPlainText
+                    ? MatchesPlainText(track, entry.LowerText, entry.Token)
+                    : MatchesSingleToken(track, entry.Token);
+                if (entry.Negate ? hit : !hit)
+                    return false;
+            }
+
+            return true;
+        }
+    }
+
+    internal readonly record struct QueryToken(string Token, string LowerText, bool Negate, bool IsPlainText);
+
+    /// <summary>Compiles <paramref name="query"/> once so thousands of tracks can be evaluated without repeated allocations.</summary>
+    /// <param name="query">Raw user search query.</param>
+    /// <returns>Compiled query value.</returns>
+    public static CompiledTrackQuery CompileQuery(string? query)
+    {
+        if (string.IsNullOrWhiteSpace(query))
+            return default;
+
+        List<string> rawTokens = TokenizeQuery(query);
+        if (rawTokens.Count == 0)
+            return default;
+
+        var compiled = new QueryToken[rawTokens.Count];
+        for (int i = 0; i < rawTokens.Count; i++)
+        {
+            string rawTok = rawTokens[i];
             bool negate = rawTok.Length > 1 && rawTok[0] == '-';
             string tok = negate ? rawTok[1..] : rawTok;
-            bool hit = MatchesSingleToken(track, tok);
-            if (negate ? hit : !hit) return false;
+            bool isPlain = IsPlainTextToken(tok);
+            compiled[i] = new QueryToken(tok, isPlain ? tok.ToLowerInvariant() : string.Empty, negate, isPlain);
         }
+
+        return new CompiledTrackQuery(compiled);
+    }
+
+    /// <summary>Evaluates whether <paramref name="track"/> matches all space-separated (or quoted) tokens in <paramref name="query"/>.</summary>
+    /// <param name="track">Track item to evaluate.</param>
+    /// <param name="query">Search query text.</param>
+    /// <returns><see langword="true"/> when the track matches all tokens; otherwise <see langword="false"/>.</returns>
+    public static bool MatchesQuery(TrackItem track, string query)
+    {
+        if (string.IsNullOrWhiteSpace(query))
+            return true;
+        return CompileQuery(query).Matches(track);
+    }
+
+    static bool IsPlainTextToken(string tok)
+    {
+        if (tok.Length == 0)
+            return true;
+        if (tok[0] == '★')
+            return false;
+        if (tok.Contains(':') || tok.Contains('>') || tok.Contains('<'))
+            return false;
+        if (tok.Equals("rated", StringComparison.OrdinalIgnoreCase) ||
+            tok.Equals("played", StringComparison.OrdinalIgnoreCase) ||
+            tok.Equals("missing", StringComparison.OrdinalIgnoreCase) ||
+            tok.Equals("unplayed", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
         return true;
+    }
+
+    static bool MatchesPlainText(TrackItem t, string lowerTok, string rawTok)
+    {
+        if (!string.IsNullOrEmpty(t.SearchKey) && t.SearchKey.Contains(lowerTok, StringComparison.Ordinal))
+            return true;
+
+        return t.DisplayTitle.Contains(rawTok, StringComparison.OrdinalIgnoreCase) ||
+               (t.Artist?.Contains(rawTok, StringComparison.OrdinalIgnoreCase) ?? false) ||
+               (t.Note?.Contains(rawTok, StringComparison.OrdinalIgnoreCase) ?? false) ||
+               t.FileName.Contains(rawTok, StringComparison.OrdinalIgnoreCase) ||
+               t.FolderName.Contains(rawTok, StringComparison.OrdinalIgnoreCase);
     }
 
     static List<string> TokenizeQuery(string query)
     {
         List<string> tokens = [];
-        var sb = new System.Text.StringBuilder();
+        var sb = new StringBuilder();
         bool inQuotes = false;
         foreach (char c in query)
         {
@@ -51,14 +139,18 @@ public static class TrackSearchService
             }
             sb.Append(c);
         }
-        if (sb.Length > 0) tokens.Add(sb.ToString());
+        if (sb.Length > 0)
+            tokens.Add(sb.ToString());
         return tokens;
     }
 
     /// <summary>Extracts distinct <c>#tag</c> tokens from a track note.</summary>
+    /// <param name="note">Optional track note text.</param>
+    /// <returns>Distinct hashtags in appearance order.</returns>
     public static List<string> ExtractHashTags(string? note)
     {
-        if (string.IsNullOrWhiteSpace(note)) return [];
+        if (string.IsNullOrWhiteSpace(note))
+            return [];
         List<string> tags = [];
         HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
         foreach (string w in note.Split([' ', '\t', '\r', '\n', ',', ';', '|'], StringSplitOptions.RemoveEmptyEntries))
@@ -66,35 +158,45 @@ public static class TrackSearchService
             if (w.Length > 1 && w[0] == '#')
             {
                 string clean = w.TrimEnd('.', '!', '?', ':', ')');
-                if (clean.Length > 1 && seen.Add(clean)) tags.Add(clean);
+                if (clean.Length > 1 && seen.Add(clean))
+                    tags.Add(clean);
             }
         }
         return tags;
     }
 
     /// <summary>Returns the file size in bytes if the track exists on disk, or <c>-1</c> if unavailable.</summary>
+    /// <param name="track">Target track item.</param>
+    /// <returns>File size in bytes, or <c>-1</c> when missing or inaccessible.</returns>
     public static long TryGetFileSize(TrackItem track)
     {
-        if (track.IsMissing || string.IsNullOrWhiteSpace(track.FilePath)) return -1;
-        if (track.FileSizeBytes > 0) return track.FileSizeBytes;
+        if (track.IsMissing || string.IsNullOrWhiteSpace(track.FilePath))
+            return -1;
+        if (track.FileSizeBytes > 0)
+            return track.FileSizeBytes;
         try
         {
-            if (!File.Exists(track.FilePath)) return -1;
-            long len = new FileInfo(track.FilePath).Length;
+            var info = new FileInfo(track.FilePath);
+            if (!info.Exists)
+                return -1;
+            long len = info.Length;
             track.FileSizeBytes = len;
             return len;
         }
         catch (Exception ex)
         {
-            Log($"TrackSearchService.TryGetFileSize failed for '{track.FilePath}': {ex.Message}", isRun: IsLogEnabled);
+            Log($"TrackSearchService.TryGetFileSize failed; path={track.FilePath}; error={ex}", isRun: IsLogEnabled);
             return -1;
         }
     }
 
     /// <summary>Checks whether a sibling <c>.lrc</c>, <c>.nfo</c>, or <c>.txt</c> sidecar exists next to the audio file.</summary>
+    /// <param name="track">Target track item.</param>
+    /// <returns><see langword="true"/> when at least one sibling sidecar file exists; otherwise <see langword="false"/>.</returns>
     public static bool HasSidecarFile(TrackItem track)
     {
-        if (track.IsMissing || string.IsNullOrWhiteSpace(track.FilePath)) return false;
+        if (track.IsMissing || string.IsNullOrWhiteSpace(track.FilePath))
+            return false;
         try
         {
             return File.Exists(Path.ChangeExtension(track.FilePath, ".lrc"))
@@ -103,15 +205,18 @@ public static class TrackSearchService
         }
         catch (Exception ex)
         {
-            Log($"TrackSearchService.HasSidecarFile failed for '{track.FilePath}': {ex.Message}", isRun: IsLogEnabled);
+            Log($"TrackSearchService.HasSidecarFile failed; path={track.FilePath}; error={ex}", isRun: IsLogEnabled);
             return false;
         }
     }
 
     /// <summary>Returns the file age in days based on UTC last-write timestamp, or <c>-1</c> if unavailable.</summary>
+    /// <param name="track">Target track item.</param>
+    /// <returns>File age in days, or <c>-1</c> when missing.</returns>
     public static double TryGetAgeDays(TrackItem track)
     {
-        if (track.IsMissing || string.IsNullOrWhiteSpace(track.FilePath)) return -1;
+        if (track.IsMissing || string.IsNullOrWhiteSpace(track.FilePath))
+            return -1;
         try
         {
             return File.Exists(track.FilePath)
@@ -120,16 +225,20 @@ public static class TrackSearchService
         }
         catch (Exception ex)
         {
-            Log($"TrackSearchService.TryGetAgeDays failed for '{track.FilePath}': {ex.Message}", isRun: IsLogEnabled);
+            Log($"TrackSearchService.TryGetAgeDays failed; path={track.FilePath}; error={ex}", isRun: IsLogEnabled);
             return -1;
         }
     }
 
     /// <summary>Parses a duration expression such as <c>3m</c>, <c>90s</c>, <c>2:30</c>, or <c>1:02:30</c> into seconds.</summary>
+    /// <param name="raw">Raw duration token.</param>
+    /// <param name="seconds">Parsed duration in seconds.</param>
+    /// <returns><see langword="true"/> when valid; otherwise <see langword="false"/>.</returns>
     public static bool TryParseDurationSeconds(string raw, out double seconds)
     {
         seconds = 0;
-        if (string.IsNullOrWhiteSpace(raw)) return false;
+        if (string.IsNullOrWhiteSpace(raw))
+            return false;
         string s = raw.Trim();
         if (s.Contains(':'))
         {
@@ -168,10 +277,14 @@ public static class TrackSearchService
     }
 
     /// <summary>Parses a human-readable age token (<c>7d</c>, <c>2w</c>, <c>3m</c>, <c>1y</c>, <c>12h</c>) into days.</summary>
+    /// <param name="raw">Raw age token.</param>
+    /// <param name="days">Parsed age in days.</param>
+    /// <returns><see langword="true"/> when valid; otherwise <see langword="false"/>.</returns>
     public static bool TryParseAgeDays(string raw, out double days)
     {
         days = 0;
-        if (string.IsNullOrWhiteSpace(raw)) return false;
+        if (string.IsNullOrWhiteSpace(raw))
+            return false;
         string s = raw.Trim().ToLowerInvariant();
         double mult = 1.0;
         if (s.EndsWith('y')) { mult = 365.0; s = s[..^1]; }
@@ -182,7 +295,8 @@ public static class TrackSearchService
         if (double.TryParse(s, CultureInfo.InvariantCulture, out double val) && double.IsFinite(val) && val >= 0)
         {
             double scaled = val * mult;
-            if (!double.IsFinite(scaled)) return false;
+            if (!double.IsFinite(scaled))
+                return false;
             days = scaled;
             return true;
         }
@@ -190,10 +304,14 @@ public static class TrackSearchService
     }
 
     /// <summary>Parses a size token (<c>200kb</c>, <c>5mb</c>, <c>1gb</c>) into bytes.</summary>
+    /// <param name="raw">Raw byte size token.</param>
+    /// <param name="bytes">Parsed byte count.</param>
+    /// <returns><see langword="true"/> when valid; otherwise <see langword="false"/>.</returns>
     public static bool TryParseByteSize(string raw, out long bytes)
     {
         bytes = 0;
-        if (string.IsNullOrWhiteSpace(raw)) return false;
+        if (string.IsNullOrWhiteSpace(raw))
+            return false;
         string s = raw.Trim().ToLowerInvariant();
         double mult = 1;
         if (s.EndsWith("gb")) { mult = 1024d * 1024 * 1024; s = s[..^2]; }
@@ -206,7 +324,8 @@ public static class TrackSearchService
         if (double.TryParse(s, CultureInfo.InvariantCulture, out double val) && double.IsFinite(val) && val >= 0)
         {
             double scaled = val * mult;
-            if (!double.IsFinite(scaled) || scaled > long.MaxValue) return false;
+            if (!double.IsFinite(scaled) || scaled > long.MaxValue)
+                return false;
             bytes = (long)Math.Round(scaled);
             return true;
         }
@@ -223,7 +342,8 @@ public static class TrackSearchService
         if (tok.StartsWith("cat:", StringComparison.OrdinalIgnoreCase))
         {
             string want = tok[4..].Trim();
-            if (want.Length == 0) return true;
+            if (want.Length == 0)
+                return true;
             return t.Category.ToString().Contains(want, StringComparison.OrdinalIgnoreCase) ||
                    FormatCatalog.GetCategoryDisplayName(t.Category).Contains(want, StringComparison.OrdinalIgnoreCase);
         }
@@ -312,15 +432,15 @@ public static class TrackSearchService
         if (tok.StartsWith("age>", StringComparison.OrdinalIgnoreCase) && TryParseAgeDays(tok[4..], out double gtAgeD))
             return TryGetAgeDays(t) > gtAgeD;
         if (tok.StartsWith("pl>=", StringComparison.OrdinalIgnoreCase) && int.TryParse(tok[4..], out int minPl))
-            return PlaylistService.GetPlaylistsContaining(t).Count >= minPl;
+            return PlaylistService.CountPlaylistsContaining(t) >= minPl;
         if (tok.StartsWith("pl<=", StringComparison.OrdinalIgnoreCase) && int.TryParse(tok[4..], out int maxPl))
-            return PlaylistService.GetPlaylistsContaining(t).Count <= maxPl;
+            return PlaylistService.CountPlaylistsContaining(t) <= maxPl;
         if (tok.StartsWith("pl>", StringComparison.OrdinalIgnoreCase) && int.TryParse(tok[3..], out int gtPl))
-            return PlaylistService.GetPlaylistsContaining(t).Count > gtPl;
+            return PlaylistService.CountPlaylistsContaining(t) > gtPl;
         if (tok.StartsWith("pl<", StringComparison.OrdinalIgnoreCase) && int.TryParse(tok[3..], out int ltPl))
-            return PlaylistService.GetPlaylistsContaining(t).Count < ltPl;
+            return PlaylistService.CountPlaylistsContaining(t) < ltPl;
         if (tok.StartsWith("pl:", StringComparison.OrdinalIgnoreCase) && int.TryParse(tok[3..], out int eqPl))
-            return PlaylistService.GetPlaylistsContaining(t).Count == eqPl;
+            return PlaylistService.CountPlaylistsContaining(t) == eqPl;
         if (tok.StartsWith("bm:", StringComparison.OrdinalIgnoreCase) && int.TryParse(tok[3..], out int eqBm))
             return t.Bookmarks.Count == eqBm;
         if (tok.Equals("has:bm", StringComparison.OrdinalIgnoreCase))
@@ -344,10 +464,6 @@ public static class TrackSearchService
         if (tok.Equals("unplayed", StringComparison.OrdinalIgnoreCase))
             return t.PlayCount <= 0;
 
-        return t.DisplayTitle.Contains(tok, StringComparison.OrdinalIgnoreCase) ||
-               (t.Artist?.Contains(tok, StringComparison.OrdinalIgnoreCase) ?? false) ||
-               (t.Note?.Contains(tok, StringComparison.OrdinalIgnoreCase) ?? false) ||
-               t.FileName.Contains(tok, StringComparison.OrdinalIgnoreCase) ||
-               t.FolderName.Contains(tok, StringComparison.OrdinalIgnoreCase);
+        return MatchesPlainText(t, tok.ToLowerInvariant(), tok);
     }
 }
