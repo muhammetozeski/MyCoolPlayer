@@ -180,11 +180,41 @@ public static class AudioEngine
         return SelectSubsong(next);
     }
 
-    public static bool ToggleTrackerChannelMute(int ch) => _activeStream?.ToggleChannelMute(ch) ?? false;
-    public static bool SoloTrackerChannel(int ch) => _activeStream?.SoloChannel(ch) ?? false;
-    public static bool InvertTrackerChannelMutes() => _activeStream?.InvertChannelMutes() ?? false;
-    public static bool SetTrackerChannelMuteMask(Func<int, int, bool> shouldMute) => _activeStream?.SetChannelMuteMask(shouldMute) ?? false;
-    public static void UnmuteAllTrackerChannels() => _activeStream?.UnmuteAllChannels();
+    public static bool ToggleTrackerChannelMute(int ch)
+    {
+        bool ok = _activeStream?.ToggleChannelMute(ch) ?? false;
+        if (ok) { NotifyStateChanged(); Events.MainEvents.NotifyTrackerChannelsChanged(); }
+        return ok;
+    }
+
+    public static bool SoloTrackerChannel(int ch)
+    {
+        bool ok = _activeStream?.SoloChannel(ch) ?? false;
+        if (ok) { NotifyStateChanged(); Events.MainEvents.NotifyTrackerChannelsChanged(); }
+        return ok;
+    }
+
+    public static bool InvertTrackerChannelMutes()
+    {
+        bool ok = _activeStream?.InvertChannelMutes() ?? false;
+        if (ok) { NotifyStateChanged(); Events.MainEvents.NotifyTrackerChannelsChanged(); }
+        return ok;
+    }
+
+    public static bool SetTrackerChannelMuteMask(Func<int, int, bool> shouldMute)
+    {
+        bool ok = _activeStream?.SetChannelMuteMask(shouldMute) ?? false;
+        if (ok) { NotifyStateChanged(); Events.MainEvents.NotifyTrackerChannelsChanged(); }
+        return ok;
+    }
+
+    public static void UnmuteAllTrackerChannels()
+    {
+        if (_activeStream is null) return;
+        _activeStream.UnmuteAllChannels();
+        NotifyStateChanged();
+        Events.MainEvents.NotifyTrackerChannelsChanged();
+    }
     public static bool StepTrackerOrder(int delta)
     {
         var snap = _activeStream?.GetTrackerSnapshot();
@@ -561,8 +591,28 @@ public static class AudioEngine
     #endregion
 
     public static TrackSidecarDocument? ActiveSidecar { get; private set; }
+    public static TrackSidecarBundle ActiveSidecarBundle { get; private set; } = TrackSidecarBundle.Empty;
+    public static TrackCoverArt? ActiveArt { get; private set; }
     public static byte[]? ActiveWaveformBins { get; private set; }
     static CancellationTokenSource? _waveCts;
+
+    /// <summary>Updates <see cref="CurrentTrack"/> duration/comment and notifies UI listeners when a streaming decoder finishes background metadata probing.</summary>
+    /// <param name="stream">Decoder instance that completed probing.</param>
+    /// <param name="meta">Resolved modern metadata snapshot.</param>
+    internal static void RefreshActiveStreamMetadata(IAudioTrackStream stream, Decoders.ModernTrackMetadata meta)
+    {
+        if (!ReferenceEquals(stream, _activeStream)) return;
+        if (!string.IsNullOrWhiteSpace(meta.CleanComment))
+            ActiveComment = meta.CleanComment;
+        if (CurrentTrack is { } track && string.Equals(track.FilePath, meta.FilePath, StringComparison.OrdinalIgnoreCase))
+        {
+            if (meta.Duration > TimeSpan.Zero)
+                track.DurationSeconds = meta.Duration.TotalSeconds;
+            if (meta.FileSizeBytes > 0 && track.FileSizeBytes <= 0)
+                track.FileSizeBytes = meta.FileSizeBytes;
+        }
+        NotifyStateChanged();
+    }
 
     public static event Action? StateChanged;
     public static event Action<TrackItem>? TrackStarted;
@@ -647,6 +697,8 @@ public static class AudioEngine
     }
 
     static int _initialized;
+    static CancellationTokenSource? _automationCts;
+    static int _silenceSkipInFlight;
 
     public static void Initialize()
     {
@@ -666,10 +718,39 @@ public static class AudioEngine
             MasterPipe.StreamEnded += OnActiveStreamEnded;
             MasterPipe.StreamFaulted += OnActiveStreamFaulted;
         }
+        StartAutomationLoop();
+    }
+
+    static void StartAutomationLoop()
+    {
+        if (_automationCts is not null) return;
+        var cts = new CancellationTokenSource();
+        if (Interlocked.CompareExchange(ref _automationCts, cts, null) is not null)
+        {
+            cts.Dispose();
+            return;
+        }
+        CancellationToken token = cts.Token;
+        _ = Task.Run(async () =>
+        {
+            using PeriodicTimer timer = new(TimeSpan.FromMilliseconds(25));
+            try
+            {
+                while (!token.IsCancellationRequested && await timer.WaitForNextTickAsync(token).ConfigureAwait(false))
+                    CheckAbLoopTick();
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex) { Log($"AudioEngine automation loop error: {ex.Message}", isRun: IsLogEnabled); }
+        }, token);
     }
 
     public static void Shutdown()
     {
+        var autoCts = Interlocked.Exchange(ref _automationCts, null);
+        try { autoCts?.Cancel(); }
+        catch (Exception ex) { Log($"AudioEngine.Shutdown automationCts cancel failed: {ex.Message}", isRun: IsLogEnabled); }
+        try { autoCts?.Dispose(); }
+        catch (Exception ex) { Log($"AudioEngine.Shutdown automationCts dispose failed: {ex.Message}", isRun: IsLogEnabled); }
         var loadCts = Interlocked.Exchange(ref _loadCts, null);
         try { loadCts?.Cancel(); }
         catch (Exception ex) { Log($"AudioEngine.Shutdown loadCts cancel failed: {ex.Message}", isRun: IsLogEnabled); }
@@ -879,35 +960,69 @@ public static class AudioEngine
 
             ActiveDecoderName = newStream.DecoderName;
             ActiveComment = newStream.EmbeddedComment;
-            ActiveSidecar = TrackSidecarService.TryLoadForTrack(track.FilePath);
+            ActiveSidecarBundle = TrackSidecarService.LoadBundleForTrack(track.FilePath);
+            ActiveSidecar = ActiveSidecarBundle.LyricsDocument ?? (ActiveSidecarBundle.AllDocuments.Count > 0 ? ActiveSidecarBundle.AllDocuments[0] : null);
+            ActiveArt = TrackArtService.TryGetCached(track.FilePath, out bool artWasCached);
             ActiveWaveformBins = WaveformPeakService.TryGetCached(track.FilePath);
             var prevWaveCts = Interlocked.Exchange(ref _waveCts, null);
             try { prevWaveCts?.Cancel(); }
             catch (ObjectDisposedException ex) { Log($"Previous waveform cancellation token already disposed: {ex.Message}", isRun: IsLogEnabled); }
             prevWaveCts?.Dispose();
-            if (ActiveWaveformBins is null)
+            if (ActiveWaveformBins is null || !artWasCached)
             {
                 var wCts = new CancellationTokenSource();
                 _waveCts = wCts;
                 string wavePath = track.FilePath;
-                _ = Task.Run(async () =>
+                if (!artWasCached)
                 {
-                    try
+                    _ = Task.Run(async () =>
                     {
-                        var bins = await WaveformPeakService.ComputeAsync(wavePath, wCts.Token).ConfigureAwait(false);
-                        if (bins is not null && !wCts.IsCancellationRequested &&
-                            string.Equals(CurrentTrack?.FilePath, wavePath, StringComparison.OrdinalIgnoreCase))
+                        try
                         {
-                            ActiveWaveformBins = bins;
-                            NotifyStateChanged();
+                            var art = await TrackArtService.LoadArtAsync(wavePath, wCts.Token).ConfigureAwait(false);
+                            if (!wCts.IsCancellationRequested &&
+                                string.Equals(CurrentTrack?.FilePath, wavePath, StringComparison.OrdinalIgnoreCase))
+                            {
+                                ActiveArt = art;
+                                Platform.WindowHostBridge.UpdateMediaSessionThumbnail?.Invoke(art?.Bytes);
+                                Events.MainEvents.NotifyTrackMediaEnriched(wavePath);
+                                NotifyStateChanged();
+                            }
                         }
-                    }
-                    catch (OperationCanceledException)
+                        catch (OperationCanceledException) { }
+                        catch (Exception ex) { Log($"Cover art background task failed: {ex.Message}", isRun: IsLogEnabled); }
+                    });
+                }
+                else
+                {
+                    Platform.WindowHostBridge.UpdateMediaSessionThumbnail?.Invoke(ActiveArt?.Bytes);
+                }
+
+                if (ActiveWaveformBins is null)
+                {
+                    _ = Task.Run(async () =>
                     {
-                        Log($"Waveform background compute cancelled for '{Path.GetFileName(wavePath)}'.", isRun: IsLogEnabled);
-                    }
-                    catch (Exception ex) { Log($"Waveform background task failed: {ex.Message}", isRun: IsLogEnabled); }
-                });
+                        try
+                        {
+                            var bins = await WaveformPeakService.ComputeAsync(wavePath, wCts.Token).ConfigureAwait(false);
+                            if (bins is not null && !wCts.IsCancellationRequested &&
+                                string.Equals(CurrentTrack?.FilePath, wavePath, StringComparison.OrdinalIgnoreCase))
+                            {
+                                ActiveWaveformBins = bins;
+                                NotifyStateChanged();
+                            }
+                        }
+                        catch (OperationCanceledException)
+                        {
+                            Log($"Waveform background compute cancelled for '{Path.GetFileName(wavePath)}'.", isRun: IsLogEnabled);
+                        }
+                        catch (Exception ex) { Log($"Waveform background task failed: {ex.Message}", isRun: IsLogEnabled); }
+                    });
+                }
+            }
+            else
+            {
+                Platform.WindowHostBridge.UpdateMediaSessionThumbnail?.Invoke(ActiveArt?.Bytes);
             }
             LoopA = null;
             LoopB = null;
@@ -920,6 +1035,7 @@ public static class AudioEngine
             RecordHistory(track);
             PersistLastTrack(track.FilePath, 0);
             TrackStarted?.Invoke(track);
+            Events.MainEvents.NotifyTrackStarted(track);
             NotifyStateChanged();
 
             // Background NTFS ADS + index GUID stamping on play (never locks open file handle; Comment tag stamps safely on release/playlist-add)
@@ -1446,12 +1562,16 @@ public static class AudioEngine
             {
                 _consecutiveSilentTicks++;
                 double remaining = (Duration - Position).TotalSeconds;
-                // ~22ms per UI tick -> 55 ticks ≈ 1.2s of dead silence near end (< 18s remaining)
-                if (_consecutiveSilentTicks >= 55 && remaining is > 0.4 and < 18.0)
+                // ~25ms per engine tick -> 48 ticks ≈ 1.2s of dead silence near end (< 18s remaining)
+                if (_consecutiveSilentTicks >= 48 && remaining is > 0.4 and < 18.0 && Interlocked.CompareExchange(ref _silenceSkipInFlight, 1, 0) == 0)
                 {
                     _consecutiveSilentTicks = 0;
                     SilenceSkipsPerformed++;
-                    _ = NextAsync();
+                    _ = Task.Run(async () =>
+                    {
+                        try { await NextAsync().ConfigureAwait(false); }
+                        finally { Interlocked.Exchange(ref _silenceSkipInFlight, 0); }
+                    });
                 }
             }
             else
@@ -1497,6 +1617,7 @@ public static class AudioEngine
     {
         try { StateChanged?.Invoke(); }
         catch (Exception ex) { Log($"AudioEngine.StateChanged handler failed: {ex.Message}", isRun: IsLogEnabled); }
+        Events.MainEvents.NotifyAudioStateChanged();
     }
 
     /// <summary>

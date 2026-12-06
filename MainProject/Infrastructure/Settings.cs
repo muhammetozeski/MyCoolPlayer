@@ -50,7 +50,8 @@ public static class Settings
     public static readonly Setting<string> LastOpenedFolder = new("");
     public static readonly Setting<bool> AlwaysOnTop = new(false);
     public static readonly Setting<bool> MinimizeToTray = new(false);
-    public static readonly Setting<int> WindowOpacity = new(100);
+    /// <summary>Minimum pixel alpha (0..255) that captures mouse clicks on the transparent desktop stage; 255 captures only opaque surfaces.</summary>
+    public static readonly Setting<byte> MinimumClickableAlpha = new(AppConstants.DefaultMinimumClickableAlpha);
     public static readonly Setting<bool> ShowRemainingTime = new(false);
     public static readonly Setting<bool> EnableGlobalMediaKeys = new(true);
     public static readonly Setting<bool> SoftLimiterEnabled = new(true);
@@ -338,6 +339,7 @@ public static class SettingsManager
             }
         }
         SettingsSaved?.Invoke();
+        Events.MainEvents.NotifySettingsChanged();
     }
 
     public static bool Apply(ISetting setting, string value) => setting.TrySetFromText(value);

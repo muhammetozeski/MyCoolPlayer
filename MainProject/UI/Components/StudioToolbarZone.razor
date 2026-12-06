@@ -1,0 +1,82 @@
+@namespace MyCoolPlayer.MainProject.UI.Components
+@inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
+@using MyCoolPlayer.MainProject.Services.Audio
+@using MyCoolPlayer.MainProject.Services.Layout
+@using MyCoolPlayer.MainProject.UI.Elements.Studio
+
+<StudioToolbarZoneCss />
+
+@{
+    var buttons = LayoutService.GetZoneButtons(ZoneId);
+}
+<div class="@($"{StudioToolbarZoneClasses.Zone} {(IsTransport ? StudioToolbarZoneClasses.ZoneTransport : string.Empty)} {(LayoutService.CustomizeMode ? StudioToolbarZoneClasses.ZoneCustomizing : string.Empty)}".Trim())"
+     data-zone-id="@ZoneId"
+     @oncontextmenu:preventDefault="true"
+     @oncontextmenu:stopPropagation="true"
+     @oncontextmenu="@(e => OnZoneContextMenu.InvokeAsync((e, ZoneId)))">
+    @for (int i = 0; i < buttons.Count; i++)
+    {
+        int idx = i;
+        var item = buttons[idx];
+        if (!LayoutService.Actions.TryGetValue(item.ActionId, out var spec)) continue;
+        bool activeState = IsActionActive?.Invoke(item.ActionId) ?? false;
+        string label = LocManager.Current == "tr" ? spec.LabelTr : spec.LabelEn;
+        bool showText = spec.ShowText && !IsTransport;
+        string tip = BuildButtonTooltip is not null ? BuildButtonTooltip(item.ActionId, label) : label;
+        string btnClass = $"{StudioToolbarZoneClasses.Button} {(IsTransport ? StudioToolbarZoneClasses.ButtonTransport : string.Empty)} {(spec.IsAccent ? StudioToolbarZoneClasses.ButtonPrimary : string.Empty)} {(activeState ? StudioToolbarZoneClasses.ButtonActive : string.Empty)} {(LayoutService.CustomizeMode ? StudioToolbarZoneClasses.ButtonEditing : string.Empty)}".Trim();
+
+        <StudioButton @key="item.InstanceId"
+                      CustomClass="@btnClass"
+                      data-dnd-kind="btn"
+                      data-dnd-zone="@ZoneId"
+                      data-dnd-instance="@item.InstanceId"
+                      data-dnd-action="@item.ActionId"
+                      data-dnd-index="@idx"
+                      data-dnd-label="@label"
+                      title="@tip"
+                      aria-label="@tip"
+                      PreventContextMenuDefault="true"
+                      StopContextMenuPropagation="true"
+                      OnContextMenu="@(e => OnButtonContextMenu.InvokeAsync((e, ZoneId, item, spec)))"
+                      OnClick="@(_ => OnExecuteAction.InvokeAsync(item.ActionId))">
+            @if (item.ActionId == "ab-loop")
+            {
+                <span class="@StudioToolbarZoneClasses.AbLoopText">@(AbLoopLabel ?? "A-B")</span>
+            }
+            else
+            {
+                @AppIcons.ForAction(item.ActionId, AudioEngine.IsPlaying, AudioEngine.IsMuted, AudioEngine.Volume, (int)AudioEngine.Repeat)
+                @if (showText)
+                {
+                    <span>@label</span>
+                }
+            }
+        </StudioButton>
+    }
+</div>
+
+@code {
+    /// <summary>Canonical toolbar zone identifier (for example <see cref="LayoutService.ZoneTransport"/>).</summary>
+    [Parameter, EditorRequired] public required string ZoneId { get; set; }
+
+    /// <summary>True when rendering compact centered transport buttons.</summary>
+    [Parameter] public bool IsTransport { get; set; }
+
+    /// <summary>Current label text for the A-B loop action button.</summary>
+    [Parameter] public string? AbLoopLabel { get; set; }
+
+    /// <summary>Predicate determining whether an action button renders in its active state.</summary>
+    [Parameter] public Func<string, bool>? IsActionActive { get; set; }
+
+    /// <summary>Tooltip builder receiving <c>(actionId, localizedLabel)</c>.</summary>
+    [Parameter] public Func<string, string, string>? BuildButtonTooltip { get; set; }
+
+    /// <summary>Invoked when a toolbar action button is clicked.</summary>
+    [Parameter] public EventCallback<string> OnExecuteAction { get; set; }
+
+    /// <summary>Invoked when the toolbar zone background is right-clicked.</summary>
+    [Parameter] public EventCallback<(MouseEventArgs Args, string ZoneId)> OnZoneContextMenu { get; set; }
+
+    /// <summary>Invoked when an individual toolbar button is right-clicked.</summary>
+    [Parameter] public EventCallback<(MouseEventArgs Args, string ZoneId, ToolbarButtonItem Item, ButtonActionSpec Spec)> OnButtonContextMenu { get; set; }
+}

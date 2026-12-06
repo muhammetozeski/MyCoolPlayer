@@ -1,0 +1,297 @@
+@namespace MyCoolPlayer.MainProject.UI.Components
+@inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
+@{
+    string Fs(double px) => AppStyles.ScaleFontSize(px);
+    int Fw(int w) => AppStyles.ResolveFontWeight(w);
+
+    string primary = AppColors.Primary.ToRgbaHex(true);
+    string primaryLight = AppColors.PrimaryLight.ToRgbaHex(true);
+    string accent = AppColors.Accent.ToRgbaHex(true);
+    string successSoft = AppColors.SuccessSoft.ToRgbaHex(true);
+    string successTint22 = AppColors.Success.WithAlpha(0.22f).ToRgbaHex(true);
+    string error = AppColors.Error.ToRgbaHex(true);
+    string textPrimary = AppColors.TextPrimary.ToRgbaHex(true);
+    string textSecondary = AppColors.TextSecondary.ToRgbaHex(true);
+    string textMuted = AppColors.TextMuted.ToRgbaHex(true);
+    string textOnFill = AppColors.TextOnFilledSurface.ToRgbaHex(true);
+    string surfNormal = AppColors.SurfaceNormal.ToRgbaHex(true);
+    string surfStrong = AppColors.SurfaceStrong.ToRgbaHex(true);
+    string surfTint = AppColors.SurfaceTintPrimary.ToRgbaHex(true);
+    string surfDark = AppColors.SurfaceDarken.ToRgbaHex(true);
+    string borderDef = AppColors.GlassBorderDefault.ToRgbaHex(true);
+    string borderTop = AppColors.GlassBorderTop.ToRgbaHex(true);
+    string dividerHairline = AppColors.TextOnFilledSurface.WithAlpha(0.12f).ToRgbaHex(true);
+}
+<style>
+    .@InspectorTabViewClasses.Root {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .@InspectorTabViewClasses.HeadRow {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+
+    .@InspectorTabViewClasses.TitleButton {
+        font-size: @Fs(13);
+        font-weight: @Fw(700);
+        color: @textPrimary;
+        background: transparent;
+        border: none;
+        padding: 0;
+        font-family: inherit;
+        cursor: pointer;
+        text-align: left;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 100%;
+    }
+
+    .@InspectorTabViewClasses.TitleButton:hover {
+        color: @primaryLight;
+    }
+
+    .@InspectorTabViewClasses.HeadActions {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        flex-wrap: wrap;
+    }
+
+    .@InspectorTabViewClasses.Stars {
+        display: inline-flex;
+        align-items: center;
+        gap: 1px;
+    }
+
+    .@InspectorTabViewClasses.StarButton {
+        border: none;
+        outline: none;
+        background: transparent;
+        cursor: pointer;
+        padding: 0 1px;
+        font-size: @Fs(13);
+        line-height: 1;
+        color: @textMuted;
+        opacity: 0.45;
+    }
+
+    .@InspectorTabViewClasses.StarButton:hover,
+    .@InspectorTabViewClasses.StarButtonLit {
+        color: @accent;
+        opacity: 1;
+    }
+
+    .@InspectorTabViewClasses.ModeButton {
+        min-height: 20px;
+        padding: 1px 6px;
+        border-radius: 4px;
+        border: 1px solid @borderDef;
+        background: @surfDark;
+        color: @textMuted;
+        font-size: @Fs(10);
+        font-weight: @Fw(600);
+        cursor: pointer;
+        white-space: nowrap;
+    }
+
+    .@InspectorTabViewClasses.ModeButton:hover {
+        color: @textPrimary;
+        background: @surfNormal;
+    }
+
+    .@InspectorTabViewClasses.ModeButtonOn {
+        background: @surfTint;
+        border-color: @primary;
+        color: @primaryLight;
+    }
+
+    .@InspectorTabViewClasses.Grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px 10px;
+        font-size: @Fs(11);
+    }
+
+    .@InspectorTabViewClasses.Row {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        min-width: 0;
+    }
+
+    .@InspectorTabViewClasses.RowSpan2 {
+        grid-column: span 2;
+    }
+
+    .@InspectorTabViewClasses.FieldLabel {
+        font-size: @Fs(9.5);
+        color: @textMuted;
+        text-transform: uppercase;
+        letter-spacing: 0.4px;
+    }
+
+    .@InspectorTabViewClasses.FieldValue {
+        color: @textSecondary;
+        line-height: 1.35;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .@InspectorTabViewClasses.InlineLink {
+        color: @textSecondary;
+        font-size: @Fs(11);
+        background: transparent;
+        border: none;
+        padding: 0;
+        font-family: inherit;
+        cursor: pointer;
+    }
+
+    .@InspectorTabViewClasses.InlineLink:hover {
+        color: @primaryLight;
+        text-decoration: underline;
+    }
+
+    .@InspectorTabViewClasses.Badges {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px;
+        align-items: center;
+    }
+
+    .@InspectorTabViewClasses.PathCode {
+        font-family: @((MarkupString)AppMeasures.Font.MonoStack);
+        font-size: @Fs(10);
+        color: @primaryLight;
+        background: @surfDark;
+        border: 1px solid @borderDef;
+        border-radius: 4px;
+        padding: 3px 6px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        display: block;
+        max-width: 100%;
+        cursor: pointer;
+    }
+
+    .@InspectorTabViewClasses.PathCode:hover {
+        border-color: @primary;
+    }
+
+    .@InspectorTabViewClasses.StatPill {
+        font-size: @Fs(10.5);
+        font-weight: @Fw(700);
+        padding: 3px 8px;
+        border-radius: 4px;
+        background: @surfStrong;
+        color: @textSecondary;
+        border: 1px solid transparent;
+    }
+
+    .@InspectorTabViewClasses.StatPillJump {
+        border-color: @primary;
+        background: @surfTint;
+        color: @primaryLight;
+        cursor: pointer;
+        font-family: inherit;
+    }
+
+    .@InspectorTabViewClasses.StatPillJump:hover {
+        background: @primary;
+        color: @textOnFill;
+    }
+
+    .@InspectorTabViewClasses.StatPillOk {
+        background: @successTint22;
+        color: @successSoft;
+    }
+
+    .@InspectorTabViewClasses.BookmarkChip {
+        display: inline-flex;
+        align-items: center;
+        border-radius: 4px;
+        overflow: hidden;
+        border: 1px solid @primary;
+        background: @surfTint;
+    }
+
+    .@InspectorTabViewClasses.BookmarkGo,
+    .@InspectorTabViewClasses.BookmarkDelete {
+        border: none;
+        outline: none;
+        background: transparent;
+        color: @primaryLight;
+        font-family: inherit;
+        font-size: @Fs(10);
+        font-weight: @Fw(700);
+        cursor: pointer;
+        padding: 2px 6px;
+        line-height: 1.2;
+    }
+
+    .@InspectorTabViewClasses.BookmarkGo:hover {
+        background: @primary;
+        color: @textOnFill;
+    }
+
+    .@InspectorTabViewClasses.BookmarkDelete {
+        padding: 2px 5px;
+        opacity: 0.75;
+        border-left: 1px solid @dividerHairline;
+    }
+
+    .@InspectorTabViewClasses.BookmarkDelete:hover {
+        background: @error;
+        color: @textOnFill;
+        opacity: 1;
+    }
+
+    .@InspectorTabViewClasses.Footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+        padding-top: 6px;
+        border-top: 1px solid @borderDef;
+    }
+
+    .@InspectorTabViewClasses.FooterActions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+
+    .@InspectorTabViewClasses.ActionButton {
+        min-height: 24px;
+        padding: 2px 8px;
+        border-radius: 4px;
+        border: 1px solid @borderDef;
+        background: @surfNormal;
+        color: @textSecondary;
+        font-size: @Fs(11);
+        font-weight: @Fw(500);
+        cursor: pointer;
+    }
+
+    .@InspectorTabViewClasses.ActionButton:hover {
+        background: @surfStrong;
+        color: @textPrimary;
+        border-color: @borderTop;
+    }
+
+    .@InspectorTabViewClasses.Empty {
+        color: @textMuted;
+        font-size: @Fs(11.5);
+        padding: 8px 0;
+    }
+</style>

@@ -170,6 +170,7 @@ public static partial class TrackIdentityService
         }
 
         RegisterIdentity(guid, track.FilePath, size);
+        Events.MainEvents.NotifyTrackIdentityUpdated(track.FilePath);
         return guid;
     }
 

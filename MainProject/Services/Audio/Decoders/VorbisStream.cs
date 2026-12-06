@@ -1,15 +1,20 @@
 using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
 using NVorbis;
+using MyCoolPlayer.MainProject.Services.Audio.Capabilities;
 
 namespace MyCoolPlayer.MainProject.Services.Audio.Decoders;
 
 /// <summary>Ultra-fast zero-process OGG Vorbis streaming decoder using NVorbis.</summary>
-public sealed class VorbisStream : IAudioTrackStream
+public sealed class VorbisStream : IAudioTrackStream, IRichCultureMetadata
 {
+    readonly string _filePath;
     readonly object _sync = new();
     readonly VorbisReader _reader;
     readonly ISampleProvider _outputProvider;
+    readonly int _sourceSampleRate;
+    readonly int _sourceChannels;
+    ModernTrackMetadata? _probedMetadata;
     bool _disposed;
     volatile bool _ended;
 
@@ -33,11 +38,17 @@ public sealed class VorbisStream : IAudioTrackStream
 
     public VorbisStream(string filePath)
     {
+        _filePath = filePath;
         _reader = new VorbisReader(filePath);
+        Dictionary<string, IReadOnlyList<string>>? tagSnapshot;
         try
         {
             Duration = _reader.TotalTime;
-            EmbeddedComment = string.Join(" | ", _reader.Tags.All.Where(kv => kv.Key.Equals("COMMENT", StringComparison.OrdinalIgnoreCase)).SelectMany(kv => kv.Value));
+            _sourceSampleRate = _reader.SampleRate;
+            _sourceChannels = _reader.Channels;
+            tagSnapshot = _reader.Tags.All.ToDictionary(static kv => kv.Key, static kv => kv.Value, StringComparer.OrdinalIgnoreCase);
+            string rawComments = string.Join(" | ", _reader.Tags.All.Where(kv => kv.Key.Equals("COMMENT", StringComparison.OrdinalIgnoreCase)).SelectMany(kv => kv.Value));
+            EmbeddedComment = ModernTrackMetadataProbe.StripInternalGuidStamp(rawComments);
             if (string.IsNullOrWhiteSpace(EmbeddedComment)) EmbeddedComment = null;
 
             ISampleProvider src = new VorbisSampleAdapter(_reader);
@@ -55,6 +66,41 @@ public sealed class VorbisStream : IAudioTrackStream
             _reader.Dispose();
             throw;
         }
+
+        _probedMetadata = ModernTrackMetadataProbe.TryGetCached(filePath);
+        if (_probedMetadata is null)
+            _ = BeginBackgroundProbeAsync(tagSnapshot);
+    }
+
+    async Task BeginBackgroundProbeAsync(IReadOnlyDictionary<string, IReadOnlyList<string>>? vorbisTags)
+    {
+        var meta = await ModernTrackMetadataProbe.ProbeAsync(
+            _filePath,
+            _sourceSampleRate,
+            _sourceChannels,
+            fallbackBitsPerSample: 0,
+            fallbackDuration: Duration,
+            vorbisTags: vorbisTags).ConfigureAwait(false);
+        if (_disposed) return;
+        _probedMetadata = meta;
+        AudioEngine.RefreshActiveStreamMetadata(this, meta);
+        Events.MainEvents.NotifyTrackMetadataUpdated(_filePath);
+    }
+
+    /// <inheritdoc />
+    public RichCultureSnapshot GetCultureMetadata()
+    {
+        var meta = _probedMetadata ?? ModernTrackMetadataProbe.TryGetCached(_filePath);
+        if (meta is not null)
+            return ModernTrackMetadataProbe.ToCultureSnapshot(meta, Duration);
+
+        string ext = Path.GetExtension(_filePath).TrimStart('.').ToLowerInvariant();
+        return new RichCultureSnapshot(
+            FormatKey: ext,
+            Title: Path.GetFileNameWithoutExtension(_filePath),
+            Artist: string.Empty,
+            OriginalFileBytes: 0,
+            DecodedPcmBytesPerSecond: Math.Max(32000, _sourceSampleRate * Math.Max(1, _sourceChannels) * 2));
     }
 
     public int Read(float[] buffer, int offset, int count)

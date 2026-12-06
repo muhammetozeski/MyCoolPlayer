@@ -1,0 +1,148 @@
+@namespace MyCoolPlayer.MainProject.UI.Components
+@inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
+@using MyCoolPlayer.MainProject.DataModels
+@using MyCoolPlayer.MainProject.Services.Audio
+@using MyCoolPlayer.MainProject.Services.Layout
+@using MyCoolPlayer.MainProject.Services.Playlists
+@using MyCoolPlayer.MainProject.UI.Elements.Core
+@using MyCoolPlayer.MainProject.UI.Elements.Studio
+
+<PlaylistsPanelCss />
+
+<div class="@PlaylistsPanelClasses.Column">
+    <div class="@PlaylistsPanelClasses.Toolbar">
+        <StudioToolbarZone ZoneId="@LayoutService.ZonePlaylistBar"
+                           IsActionActive="@IsActionActive"
+                           BuildButtonTooltip="@BuildButtonTooltip"
+                           OnExecuteAction="OnExecuteAction"
+                           OnZoneContextMenu="OnZoneContextMenu"
+                           OnButtonContextMenu="OnButtonContextMenu" />
+    </div>
+
+    @if (ShowNewPlaylistInput)
+    {
+        <div class="@PlaylistsPanelClasses.InlineBar">
+            <CoreInput IsGrouped="false"
+                       Placeholder="@Strings.NewPlaylistPlaceholder"
+                       Value="@NewPlaylistName"
+                       ValueChanged="NewPlaylistNameChanged"
+                       CustomClass="@PlaylistsPanelClasses.RawInput"
+                       @onkeydown="OnNewPlaylistKeyDown" />
+            <CoreButton Appearance="ControlAppearance.Bare"
+                        CustomClass="@PlaylistsPanelClasses.PrimaryButton"
+                        OnClick="OnCreateNewPlaylist">@Strings.Create</CoreButton>
+        </div>
+    }
+
+    @if (PlaylistService.Playlists.Count >= 4)
+    {
+        <div class="@PlaylistsPanelClasses.InlineBar">
+            <StudioSearchBox Placeholder="@SearchPlaceholderText"
+                             Value="@PlaylistSearchQuery"
+                             ValueChanged="PlaylistSearchQueryChanged"
+                             CustomClass="@PlaylistsPanelClasses.SearchFill"
+                             ClearTooltip="@Strings.ClearLabel"
+                             OnKeyDown="OnPlaylistSearchKeyDown" />
+        </div>
+    }
+
+    <div class="@PlaylistsPanelClasses.Scroll"
+         @oncontextmenu:preventDefault="true"
+         @oncontextmenu="OnEmptyContextMenu">
+        @for (int i = 0; i < PlaylistService.Playlists.Count; i++)
+        {
+            int plIdx = i;
+            var pl = PlaylistService.Playlists[plIdx];
+            if (!string.IsNullOrWhiteSpace(PlaylistSearchQuery) && !pl.Name.Contains(PlaylistSearchQuery.Trim(), StringComparison.OrdinalIgnoreCase))
+                continue;
+            bool active = ActivePlaylist == pl;
+            int multiCnt = PlaylistService.SelectedTracks.Count;
+            bool isMember = multiCnt <= 1 && PlaylistService.ContainsTrack(pl, AudioEngine.CurrentTrack ?? SelectedTrack);
+
+            <div @key="pl.Id"
+                 class="@($"{PlaylistsPanelClasses.Row} {(active ? PlaylistsPanelClasses.RowActive : string.Empty)}")"
+                 data-dnd-kind="playlist"
+                 data-dnd-id="@pl.Id"
+                 data-dnd-index="@plIdx"
+                 data-dnd-label="@pl.Name"
+                 @onclick="@(e => OnRowClick.InvokeAsync((e, pl)))"
+                 @ondblclick="@(e => OnRowDoubleClick.InvokeAsync((e, pl)))"
+                 @onmouseup="@(e => OnRowAuxClick.InvokeAsync((e, pl)))"
+                 @oncontextmenu:preventDefault="true"
+                 @oncontextmenu:stopPropagation="true"
+                 @oncontextmenu="@(e => OnRowContextMenu.InvokeAsync((e, pl)))">
+                <StudioButton CustomClass="@($"{PlaylistsPanelClasses.Slot} {(pl.HotkeySlot.HasValue ? PlaylistsPanelClasses.SlotSet : string.Empty)}")"
+                              title="@SlotTooltip"
+                              StopClickPropagation="true"
+                              StopDoubleClickPropagation="true"
+                              StopMouseUpPropagation="true"
+                              OnClick="@(_ => OnCycleHotkeySlot.InvokeAsync(pl))"
+                              OnWheel="@(e => OnSlotWheel.InvokeAsync((e, pl)))" PreventWheelDefault="true" StopWheelPropagation="true"
+                              OnContextMenu="@(e => OnSlotContextMenu.InvokeAsync((e, pl)))" PreventContextMenuDefault="true" StopContextMenuPropagation="true">
+                    @(pl.HotkeySlot.HasValue ? pl.HotkeySlot.Value.ToString() : "·")
+                </StudioButton>
+
+                <CoreTooltip Text="@(FormatPlaylistTooltip?.Invoke(pl) ?? pl.Name)" Flat="true" ShowOnFocus="false">
+                    <span class="@PlaylistsPanelClasses.Name">@pl.Name</span>
+                </CoreTooltip>
+
+                <span class="@PlaylistsPanelClasses.Count">
+                    @pl.Tracks.Count
+                    @if (pl.MissingCount > 0)
+                    {
+                        <span class="@PlaylistsPanelClasses.MissingBadge">!@pl.MissingCount</span>
+                    }
+                </span>
+
+                <StudioButton CustomClass="@($"{PlaylistsPanelClasses.QuickAdd} {(isMember ? PlaylistsPanelClasses.QuickAddMember : string.Empty)}")"
+                              title="@QuickAddTooltip(pl, multiCnt, isMember)"
+                              StopClickPropagation="true"
+                              StopDoubleClickPropagation="true"
+                              StopMouseUpPropagation="true"
+                              OnClick="@(_ => OnToggleTrackInPlaylist.InvokeAsync(pl))">@(isMember ? "✓" : "+")</StudioButton>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter] public PlaylistDocument? ActivePlaylist { get; set; }
+    [Parameter] public TrackItem? SelectedTrack { get; set; }
+    [Parameter] public bool ShowNewPlaylistInput { get; set; }
+    [Parameter] public string NewPlaylistName { get; set; } = string.Empty;
+    [Parameter] public EventCallback<string> NewPlaylistNameChanged { get; set; }
+    [Parameter] public string PlaylistSearchQuery { get; set; } = string.Empty;
+    [Parameter] public EventCallback<string> PlaylistSearchQueryChanged { get; set; }
+
+    [Parameter] public Func<string, bool>? IsActionActive { get; set; }
+    [Parameter] public Func<string, string, string>? BuildButtonTooltip { get; set; }
+    [Parameter] public Func<PlaylistDocument, string>? FormatPlaylistTooltip { get; set; }
+
+    [Parameter] public EventCallback<string> OnExecuteAction { get; set; }
+    [Parameter] public EventCallback<(MouseEventArgs Args, string ZoneId)> OnZoneContextMenu { get; set; }
+    [Parameter] public EventCallback<(MouseEventArgs Args, string ZoneId, ToolbarButtonItem Item, ButtonActionSpec Spec)> OnButtonContextMenu { get; set; }
+    [Parameter] public EventCallback<KeyboardEventArgs> OnNewPlaylistKeyDown { get; set; }
+    [Parameter] public EventCallback OnCreateNewPlaylist { get; set; }
+    [Parameter] public EventCallback<KeyboardEventArgs> OnPlaylistSearchKeyDown { get; set; }
+    [Parameter] public EventCallback<MouseEventArgs> OnEmptyContextMenu { get; set; }
+
+    [Parameter] public EventCallback<(MouseEventArgs Args, PlaylistDocument Playlist)> OnRowClick { get; set; }
+    [Parameter] public EventCallback<(MouseEventArgs Args, PlaylistDocument Playlist)> OnRowDoubleClick { get; set; }
+    [Parameter] public EventCallback<(MouseEventArgs Args, PlaylistDocument Playlist)> OnRowAuxClick { get; set; }
+    [Parameter] public EventCallback<(MouseEventArgs Args, PlaylistDocument Playlist)> OnRowContextMenu { get; set; }
+    [Parameter] public EventCallback<PlaylistDocument> OnCycleHotkeySlot { get; set; }
+    [Parameter] public EventCallback<(WheelEventArgs Args, PlaylistDocument Playlist)> OnSlotWheel { get; set; }
+    [Parameter] public EventCallback<(MouseEventArgs Args, PlaylistDocument Playlist)> OnSlotContextMenu { get; set; }
+    [Parameter] public EventCallback<PlaylistDocument> OnToggleTrackInPlaylist { get; set; }
+
+    bool IsTr => LocManager.Current == "tr";
+
+    string SearchPlaceholderText => IsTr ? "Playlist ara (Enter: aç)..." : "Filter playlists (Enter: open)...";
+    string SlotTooltip => IsTr ? "Sol Tık / Tekerlek: 1–9 slot · Sağ Tık: Doğrudan seç" : "Click / Wheel: 1–9 slot · Right Click: Pick slot";
+
+    string QuickAddTooltip(PlaylistDocument pl, int multiCnt, bool isMember) => multiCnt > 1
+        ? (IsTr ? $"Seçili {multiCnt} parçayı '{pl.Name}' listesine ekle" : $"Add {multiCnt} selected tracks to '{pl.Name}'")
+        : (isMember
+            ? (IsTr ? "Bu playlistte zaten var · Tıkla: Çıkar" : "Already in playlist · Click: Remove")
+            : (IsTr ? "Çalan veya seçili parçayı bu playliste ekle" : "Add playing or selected track to this playlist"));
+}

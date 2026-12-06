@@ -1,0 +1,91 @@
+@namespace MyCoolPlayer.MainProject.UI.Components
+@inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
+@using MyCoolPlayer.MainProject.DataModels
+@using MyCoolPlayer.MainProject.Services.Audio
+@using MyCoolPlayer.MainProject.Services.Playlists
+@using MyCoolPlayer.MainProject.UI.Elements.Core
+@using MyCoolPlayer.MainProject.UI.Elements.Studio
+
+<StudioToolPanelCss />
+
+<div class="@StudioToolPanelClasses.Panel">
+    <div class="@StudioToolPanelClasses.Head">
+        <h3 class="@StudioToolPanelClasses.Heading">@string.Format(Strings.UpNextQueueTitleFormat, AudioEngine.UpNextQueue.Count)</h3>
+        <span class="@StudioToolPanelClasses.FormatTag">Q@(!string.IsNullOrEmpty(TotalDurationText) ? $" · {TotalDurationText}" : string.Empty)</span>
+    </div>
+
+    @if (AudioEngine.UpNextQueue.Count == 0)
+    {
+        <div class="@StudioToolPanelClasses.Scroll">
+            <p class="@StudioToolPanelClasses.Muted">@(IsTr ? "Sıradaki çal kuyruğu boş. Parça seçip Q tuşuna bas veya sağ tıkla." : "Up Next queue is empty. Select a track and press Q or right-click.")</p>
+        </div>
+    }
+    else
+    {
+        <div class="@StudioToolPanelClasses.List">
+            @for (int qi = 0; qi < AudioEngine.UpNextQueue.Count; qi++)
+            {
+                int idx = qi;
+                var qt = AudioEngine.UpNextQueue[idx];
+                var capQt = qt;
+                <div @key="@($"{idx}_{qt.FilePath}")" class="@StudioToolPanelClasses.ItemRow">
+                    <StudioButton CustomClass="@StudioToolPanelClasses.ItemButton"
+                                  title="@ItemTooltip"
+                                  OnClick="@(async e => await AudioEngine.PlayFromUpNextAtAsync(idx))"
+                                  OnMouseUp="@(e => { if (e.Button == 1) AudioEngine.RemoveFromUpNext(idx); })">
+                        <span class="@StudioToolPanelClasses.ItemKind">@(idx + 1)</span>
+                        <span class="@StudioToolPanelClasses.ItemTitle">@qt.DisplayTitle</span>
+                        <span class="@StudioToolPanelClasses.ItemSub">@qt.FormatBadge@(qt.DurationSeconds > 0 ? $" · {qt.FormattedDuration}" : string.Empty)</span>
+                    </StudioButton>
+                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.TinyButton" title="Top" Disabled="@(idx == 0)" OnClick="@(() => AudioEngine.MoveUpNext(idx, 0))">⤒</CoreButton>
+                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.TinyButton" title="Up" Disabled="@(idx == 0)" OnClick="@(() => AudioEngine.MoveUpNext(idx, idx - 1))">@AppIcons.ArrowUp(11)</CoreButton>
+                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.TinyButton" title="Down" Disabled="@(idx == AudioEngine.UpNextQueue.Count - 1)" OnClick="@(() => AudioEngine.MoveUpNext(idx, idx + 1))">@AppIcons.ArrowDown(11)</CoreButton>
+                    @if (ActivePlaylist is { } apl)
+                    {
+                        <CoreButton Appearance="ControlAppearance.Bare"
+                                    CustomClass="@StudioToolPanelClasses.MiniAdd"
+                                    title="@apl.Name"
+                                    OnClick="@(() => OnAddTrackToPlaylist.InvokeAsync((capQt, apl)))">+</CoreButton>
+                    }
+                    <CoreButton Appearance="ControlAppearance.Bare"
+                                CustomClass="@($"{StudioToolPanelClasses.TinyButton} {StudioToolPanelClasses.TinyButtonDanger}")"
+                                title="@Strings.Close"
+                                OnClick="@(() => AudioEngine.RemoveFromUpNext(idx))">@AppIcons.Close(11)</CoreButton>
+                </div>
+            }
+        </div>
+    }
+
+    <div class="@StudioToolPanelClasses.Actions">
+        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(AudioEngine.UpNextQueue.Count < 2)" OnClick="OnShuffleQueue">@Strings.Shuffle</CoreButton>
+        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(AudioEngine.UpNextQueue.Count < 2)" OnClick="OnReverseQueue">@(IsTr ? "Tersine Çevir" : "Reverse")</CoreButton>
+        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(AudioEngine.UpNextQueue.Count < 2)" OnClick="OnSortByRating">★ @(IsTr ? "Sırala" : "Sort")</CoreButton>
+        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(AudioEngine.UpNextQueue.Count < 2)" OnClick="OnSortByDuration">@(IsTr ? "Süre ↑" : "Time ↑")</CoreButton>
+        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(AudioEngine.UpNextQueue.Count < 2)" OnClick="OnDeduplicateQueue">@(IsTr ? "Tekilleştir" : "Deduplicate")</CoreButton>
+        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(AudioEngine.UpNextQueue.Count == 0)" OnClick="OnCreatePlaylist">@(IsTr ? "Playliste Dönüştür" : "To Playlist")</CoreButton>
+        @if (ActivePlaylist is not null)
+        {
+            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(AudioEngine.UpNextQueue.Count == 0)" OnClick="OnAddAllToActive">@(IsTr ? "Aktif Listeye Ekle" : "Add to Active")</CoreButton>
+        }
+        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(AudioEngine.UpNextQueue.Count == 0)" OnClick="OnClearQueue">@Strings.ClearLabel</CoreButton>
+        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"{StudioToolPanelClasses.Button} {StudioToolPanelClasses.ButtonPrimary}")" OnClick="OnClose">@Strings.Close</CoreButton>
+    </div>
+</div>
+
+@code {
+    [Parameter] public PlaylistDocument? ActivePlaylist { get; set; }
+    [Parameter] public string TotalDurationText { get; set; } = string.Empty;
+    [Parameter] public EventCallback<(TrackItem Track, PlaylistDocument Playlist)> OnAddTrackToPlaylist { get; set; }
+    [Parameter] public EventCallback OnShuffleQueue { get; set; }
+    [Parameter] public EventCallback OnReverseQueue { get; set; }
+    [Parameter] public EventCallback OnSortByRating { get; set; }
+    [Parameter] public EventCallback OnSortByDuration { get; set; }
+    [Parameter] public EventCallback OnDeduplicateQueue { get; set; }
+    [Parameter] public EventCallback OnCreatePlaylist { get; set; }
+    [Parameter] public EventCallback OnAddAllToActive { get; set; }
+    [Parameter] public EventCallback OnClearQueue { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    bool IsTr => LocManager.Current == "tr";
+    string ItemTooltip => IsTr ? "Sol Tık: Hemen çal · Orta Tık: Kuyruktan çıkar" : "Click: Play now · Middle Click: Remove";
+}

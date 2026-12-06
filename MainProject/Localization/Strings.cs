@@ -118,7 +118,6 @@ public static class Strings
     public static string BackupWorkspaceLabel = "Yedek Al (.zip)";
     public static string ShellIntegrateOn = "Explorer Sağ-Tık & .mcppl Kaydet";
     public static string ShellIntegrateOff = "Explorer Entegrasyonunu Kaldır";
-    public static string WindowOpacityLabel = "Pencere Opaklığı";
     public static string MinimizeToTrayLabel = "Küçültürken sistem tepsisine (Tray) gizle";
     public static string HideToTrayLabel = "Sistem Tepsisine Gizle";
     public static string SkipSilenceLabel = "Parça sonu sessizliği atla (ölü sessizlikte sonrakine geç)";
@@ -154,8 +153,9 @@ public static class Strings
     public static string UserDataFolderLabel = "UserData Klasörü";
     public static string CacheLabel = "Önbellek";
 
-    public static string PanelCultureTitle = "FORMAT & KÜLTÜR";
+    public static string PanelCultureTitle = "PARÇA BİLGİSİ & KÜLTÜR";
     public static string PanelChipLabTitle = "ÇİP & DALGA LAB";
+    public static string CultureTabInspector = "Parça & Etiketler";
     public static string CultureTabOverview = "Genel Bakış";
     public static string CultureTabHistory = "Tarihçe";
     public static string CultureTabLiveData = "Canlı Parça";
@@ -250,4 +250,44 @@ public static class Strings
     public static string ChipLabCaptionEnvelope = "Donanım zarf üretecinin aktif şekil kaydı (0–15), frekansı ve özel çip efektleri.";
     public static string ChipLabCaptionFmOp = "Modülatör ve taşıyıcı FM operatörlerinin topolojisi, dalga denklemi ve canlı ADSR zayıflaması.";
     public static string ChipLabCaptionFilter = "Analog veya dijital çip filtresinin canlı kesim (cutoff), rezonans (Q) ve yönlendirilen ses eğrisi.";
+
+    public static string DeleteLabel = "Sil";
+    public static string DragCopyPrefix = "+ Kopyala: ";
+    public static string DragMovePrefix = "↳ Taşı: ";
+    public static string SeekBookmarkTooltipFormat = "Yer İmi: {0} (Sol Tık: Atla · Sağ Tık: A–B & Menü)";
+    public static string CoverArtZoomTooltip = "Albüm kapağını tam boy görmek için tıkla";
+    public static string CoverArtNoImage = "Gömülü veya klasör kapağı bulunmadı";
+    public static string TrackInfoFileSection = "Dosya & Ses Akışı";
+    public static string TrackInfoTagsSection = "Müzik Etiketleri";
+    public static string TrackInfoIdentitySection = "GUID Kimlik Durumu";
+    public static string TrackInfoPlaylistsSection = "Bulunduğu Playlistler";
+    public static string TrackInfoBookmarksSectionFormat = "Yer İmleri ({0})";
+    public static string TrackInfoOpenFolder = "Klasörde Göster";
+    public static string TrackInfoCopyPath = "Yolu Kopyala";
+    public static string TrackInfoStampGuid = "Şimdi GUID Damgala";
+    public static string TrackInfoNoPlaylists = "Hiçbir kayıtlı playlistte yer almıyor";
+    public static string SidecarFilesCountFormat = "{0} yan dosya";
+    public static string SidecarEncodingCp437 = "CP437";
+    public static string SidecarEncodingUtf8 = "UTF-8";
+    public static string SidecarCopyText = "Metni Kopyala";
+    public static string PlayerInfoButtonShort = "BİLGİ";
+    public static string PlayerInfoButtonTooltip = "Parça Bilgisi, Etiketler, Kültür, NFO ve Sözler (I / C)";
+    public static string PlayerNfoBadgeTooltipFormat = "Yan dosya hazır ({0}) — doğrudan NFO/Sözler sekmesinde aç";
+    public static string MetaTitle = "Başlık";
+    public static string MetaArtist = "Sanatçı";
+    public static string MetaAlbum = "Albüm";
+    public static string MetaAlbumArtist = "Albüm Sanatçısı";
+    public static string MetaYear = "Yıl";
+    public static string MetaGenre = "Tür";
+    public static string MetaTrackDisc = "Parça / Disk";
+    public static string MetaComposer = "Besteci";
+    public static string MetaComment = "Yorum";
+    public static string MetaCodec = "Kodek";
+    public static string MetaEncoder = "Kodlayıcı";
+    public static string MetaBitrate = "Bit Hızı";
+    public static string MetaSampleRate = "Örnekleme";
+    public static string MetaChannels = "Kanal";
+    public static string MetaReplayGain = "ReplayGain";
+    public static string MetaFileSize = "Dosya Boyutu";
+    public static string MetaRating = "Puan";
 }

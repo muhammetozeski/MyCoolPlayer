@@ -1,0 +1,261 @@
+@namespace MyCoolPlayer.MainProject.UI.Components
+@inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
+@implements IDisposable
+@using System.Globalization
+@using System.Text
+@using MyCoolPlayer.MainProject.Events
+@using MyCoolPlayer.MainProject.Services.Audio
+@using MyCoolPlayer.MainProject.UI.Elements.Core
+@using MyCoolPlayer.MainProject.UI.Elements.Studio
+
+<EqualizerPanelCss />
+
+<div class="@EqualizerPanelClasses.Root"
+     @oncontextmenu:preventDefault="true"
+     @oncontextmenu:stopPropagation="true"
+     @oncontextmenu="OnContextMenu">
+    <div class="@EqualizerPanelClasses.TopBar">
+        <CoreButton Appearance="ControlAppearance.Bare"
+                    CustomClass="@($"{EqualizerPanelClasses.PowerButton} {(AudioEngine.Equalizer.Enabled && !AudioEngine.Equalizer.Bypassed ? EqualizerPanelClasses.PowerButtonOn : string.Empty)}")"
+                    OnClick="ToggleEqPower">
+            @(AudioEngine.Equalizer.Enabled ? Strings.EqOn : Strings.EqOff)
+        </CoreButton>
+        <CoreButton Appearance="ControlAppearance.Bare"
+                    CustomClass="@($"{EqualizerPanelClasses.ModeChip} {(AudioEngine.Equalizer.Bypassed ? EqualizerPanelClasses.ModeChipOn : string.Empty)}")"
+                    title="@BypassTooltip"
+                    OnClick="OnToggleBypass">@(AudioEngine.Equalizer.Bypassed ? (IsTr ? "A/B: HAM" : "A/B: RAW") : "A/B")</CoreButton>
+
+        @foreach (string preset in EqualizerDsp.Presets.Keys)
+        {
+            string pr = preset;
+            bool active = AudioEngine.Equalizer.ActivePreset == pr;
+            <CoreButton @key="pr"
+                        Appearance="ControlAppearance.Bare"
+                        CustomClass="@($"{EqualizerPanelClasses.ModeChip} {(active ? EqualizerPanelClasses.ModeChipOn : string.Empty)}")"
+                        OnClick="@(() => OnApplyPreset.InvokeAsync(pr))">@pr</CoreButton>
+        }
+
+        @foreach (var cp in AudioEngine.Equalizer.CustomPresets)
+        {
+            string cpName = cp.Name;
+            bool active = string.Equals(AudioEngine.Equalizer.ActivePreset, cpName, StringComparison.OrdinalIgnoreCase);
+            <StudioRemovableChip @key="cpName"
+                                 ActionClass="@($"{EqualizerPanelClasses.PresetLoad} {(active ? EqualizerPanelClasses.PresetLoadOn : string.Empty)}")"
+                                 RemoveTooltip="@Strings.Close"
+                                 OnAction="@(_ => OnApplyPreset.InvokeAsync(cpName))"
+                                 OnRemove="@(() => OnDeleteCustomPreset.InvokeAsync(cpName))">@cpName</StudioRemovableChip>
+        }
+
+        <CoreButton Appearance="ControlAppearance.Bare"
+                    CustomClass="@EqualizerPanelClasses.ModeChip"
+                    title="@SavePresetTooltip"
+                    OnClick="@(() => { _showSaveInput = !_showSaveInput; })">+ @Strings.Save</CoreButton>
+    </div>
+
+    @if (_showSaveInput)
+    {
+        <div class="@EqualizerPanelClasses.InlineBar">
+            <CoreInput IsGrouped="false"
+                       Placeholder="@SavePlaceholder"
+                       Value="@_newPresetName"
+                       ValueChanged="@(v => _newPresetName = v ?? string.Empty)"
+                       CustomClass="@EqualizerPanelClasses.RawInput"
+                       @onkeydown="HandleNewPresetKeyDownAsync" />
+            <CoreButton Appearance="ControlAppearance.Bare"
+                        CustomClass="@($"{EqualizerPanelClasses.PowerButton} {EqualizerPanelClasses.PowerButtonOn}")"
+                        OnClick="CommitSavePresetAsync">@Strings.Save</CoreButton>
+        </div>
+    }
+
+    <CoreTooltip Text="@CurveTooltip" Flat="true" ShowOnFocus="false">
+        <div class="@($"{EqualizerPanelClasses.CurveWrap} {((!AudioEngine.Equalizer.Enabled || AudioEngine.Equalizer.Bypassed) ? EqualizerPanelClasses.CurveBypassed : string.Empty)}")"
+             @onclick="OnCurveClick"
+             @ondblclick="@(() => OnApplyPreset.InvokeAsync("Flat"))">
+            @{
+                var curve = BuildEqCurveSvg();
+            }
+            <svg viewBox="0 0 460 26" preserveAspectRatio="none">
+                <line x1="0" y1="13" x2="460" y2="13" class="@EqualizerPanelClasses.CurveZero" />
+                <path d="@curve.AreaPath" class="@EqualizerPanelClasses.CurveArea" />
+                <path d="@curve.LinePath" class="@EqualizerPanelClasses.CurveLine" />
+                @foreach (var pt in curve.Points)
+                {
+                    <circle cx="@pt.X" cy="@pt.Y" r="2.6" class="@EqualizerPanelClasses.CurveDot" />
+                }
+            </svg>
+        </div>
+    </CoreTooltip>
+
+    <div class="@EqualizerPanelClasses.BandsGrid">
+        @for (int b = 0; b < 10; b++)
+        {
+            int bandIdx = b;
+            float gain = AudioEngine.Equalizer.GetGain(bandIdx);
+            <div class="@EqualizerPanelClasses.BandColumn"
+                 @onwheel="@(e => OnBandWheel.InvokeAsync((bandIdx, e)))"
+                 @onwheel:preventDefault="true">
+                <CoreButton Appearance="ControlAppearance.Bare"
+                            CustomClass="@EqualizerPanelClasses.BandDb"
+                            title="@BandResetTooltip"
+                            OnClick="@(() => OnResetBand.InvokeAsync(bandIdx))">@($"{gain:+0.#;-0.#;0}")</CoreButton>
+                <CoreSlider Vertical="true" Min="-12" Max="12" Step="0.5"
+                            Value="@gain.ToString(CultureInfo.InvariantCulture)"
+                            OnInput="@(e => OnBandInput.InvokeAsync((bandIdx, e)))"
+                            OnDoubleClick="@(() => OnResetBand.InvokeAsync(bandIdx))"
+                            title="@BandResetTooltip" />
+                <span class="@EqualizerPanelClasses.BandHz">@EqualizerDsp.BandLabels[bandIdx]</span>
+            </div>
+        }
+    </div>
+
+    <div class="@EqualizerPanelClasses.Footer">
+        <div class="@EqualizerPanelClasses.ControlGroup" @onwheel="OnPreampWheel" @onwheel:preventDefault="true">
+            <span class="@EqualizerPanelClasses.ControlLabel">@Strings.PreampLabel</span>
+            <CoreSlider Min="-6" Max="6" Step="0.5"
+                        Value="@AudioEngine.Equalizer.PreampDb.ToString(CultureInfo.InvariantCulture)"
+                        OnInput="OnPreampInput"
+                        OnDoubleClick="OnResetPreamp"
+                        title="@BandResetTooltip"
+                        CustomClass="@EqualizerPanelClasses.MiniSlider" />
+            <StudioButton CustomClass="@EqualizerPanelClasses.ControlValue"
+                          title="@PreampValueTooltip"
+                          OnClick="@(_ => OnResetPreamp.InvokeAsync())"
+                          OnContextMenu="@(_ => OnAutoHeadroom.InvokeAsync())" PreventContextMenuDefault="true" StopContextMenuPropagation="true">@($"{AudioEngine.Equalizer.PreampDb:+0.#;-0.#;0} dB")</StudioButton>
+        </div>
+
+        <div class="@EqualizerPanelClasses.ControlGroup" @onwheel="OnBalanceWheel" @onwheel:preventDefault="true">
+            <span class="@EqualizerPanelClasses.ControlLabel">@Strings.BalanceLabel</span>
+            <CoreSlider Min="-1" Max="1" Step="0.05"
+                        Value="@AudioEngine.Equalizer.Balance.ToString(CultureInfo.InvariantCulture)"
+                        OnInput="OnBalanceInput"
+                        OnDoubleClick="OnResetBalance"
+                        title="@BalanceResetTooltip"
+                        CustomClass="@EqualizerPanelClasses.MiniSlider" />
+            <CoreButton Appearance="ControlAppearance.Bare"
+                        CustomClass="@EqualizerPanelClasses.ControlValue"
+                        title="@BalanceResetTooltip"
+                        OnClick="OnResetBalance">@FormatStereoBalance(AudioEngine.Equalizer.Balance)</CoreButton>
+        </div>
+
+        <CoreTooltip Text="@StereoWidthTooltip" Flat="true" ShowOnFocus="false">
+            <div class="@EqualizerPanelClasses.WidthGroup"
+                 @onwheel="OnStereoWidthWheel"
+                 @onwheel:preventDefault="true"
+                 @ondblclick="@(() => OnSetStereoWidth.InvokeAsync(1.0f))">
+                @foreach (var sw in StereoWidthPresets)
+                {
+                    float wVal = sw.Width;
+                    <StudioButton @key="sw.Label"
+                                  CustomClass="@($"{EqualizerPanelClasses.ModeChip} {(MathF.Abs(AudioEngine.Equalizer.StereoWidth - wVal) < 0.05f ? EqualizerPanelClasses.ModeChipOn : string.Empty)}")"
+                                  StopDoubleClickPropagation="true"
+                                  title="@StereoWidthTooltip"
+                                  OnClick="@(_ => OnSetStereoWidth.InvokeAsync(wVal))">@sw.Label</StudioButton>
+                }
+            </div>
+        </CoreTooltip>
+    </div>
+</div>
+
+@code {
+    [Parameter] public IReadOnlyList<(float Width, string Label)> StereoWidthPresets { get; set; } = [];
+    [Parameter] public EventCallback<MouseEventArgs> OnContextMenu { get; set; }
+    [Parameter] public EventCallback OnToggleBypass { get; set; }
+    [Parameter] public EventCallback<string> OnApplyPreset { get; set; }
+    [Parameter] public EventCallback<string> OnSaveCustomPreset { get; set; }
+    [Parameter] public EventCallback<string> OnDeleteCustomPreset { get; set; }
+    [Parameter] public EventCallback<MouseEventArgs> OnCurveClick { get; set; }
+    [Parameter] public EventCallback<int> OnResetBand { get; set; }
+    [Parameter] public EventCallback<(int Band, ChangeEventArgs Args)> OnBandInput { get; set; }
+    [Parameter] public EventCallback<(int Band, WheelEventArgs Args)> OnBandWheel { get; set; }
+    [Parameter] public EventCallback<ChangeEventArgs> OnPreampInput { get; set; }
+    [Parameter] public EventCallback<WheelEventArgs> OnPreampWheel { get; set; }
+    [Parameter] public EventCallback OnResetPreamp { get; set; }
+    [Parameter] public EventCallback OnAutoHeadroom { get; set; }
+    [Parameter] public EventCallback<ChangeEventArgs> OnBalanceInput { get; set; }
+    [Parameter] public EventCallback<WheelEventArgs> OnBalanceWheel { get; set; }
+    [Parameter] public EventCallback OnResetBalance { get; set; }
+    [Parameter] public EventCallback<float> OnSetStereoWidth { get; set; }
+    [Parameter] public EventCallback<WheelEventArgs> OnStereoWidthWheel { get; set; }
+
+    bool _showSaveInput;
+    string _newPresetName = string.Empty;
+    bool _disposed;
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        MainEvents.EqualizerChanged += HandleEqualizerChanged;
+    }
+
+    void HandleEqualizerChanged()
+    {
+        if (_disposed) return;
+        InvokeAsync(StateHasChanged);
+    }
+
+    /// <summary>Unsubscribes from <see cref="MainEvents.EqualizerChanged"/> when the Equalizer window closes.</summary>
+    public void Dispose()
+    {
+        _disposed = true;
+        MainEvents.EqualizerChanged -= HandleEqualizerChanged;
+    }
+
+    void ToggleEqPower()
+    {
+        AudioEngine.Equalizer.Bypassed = false;
+        AudioEngine.Equalizer.Enabled = !AudioEngine.Equalizer.Enabled;
+        AudioEngine.Equalizer.SaveToSettings();
+    }
+
+    async Task CommitSavePresetAsync()
+    {
+        string trimmed = _newPresetName.Trim();
+        if (trimmed.Length == 0) return;
+        await OnSaveCustomPreset.InvokeAsync(trimmed);
+        _showSaveInput = false;
+        _newPresetName = string.Empty;
+    }
+
+    async Task HandleNewPresetKeyDownAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await CommitSavePresetAsync();
+        else if (e.Key == "Escape") { _showSaveInput = false; _newPresetName = string.Empty; }
+    }
+
+    static string FormatStereoBalance(float bal)
+    {
+        if (MathF.Abs(bal) < 0.03f) return "C";
+        int pct = (int)MathF.Round(MathF.Abs(bal) * 100f);
+        return bal < 0f ? $"L{pct}" : $"R{pct}";
+    }
+
+    static (string LinePath, string AreaPath, List<(string X, string Y)> Points) BuildEqCurveSvg()
+    {
+        StringBuilder line = new();
+        List<(string X, string Y)> pts = new(10);
+        for (int i = 0; i < 10; i++)
+        {
+            float x = 14f + i * (432f / 9f);
+            float gain = Math.Clamp(AudioEngine.Equalizer.GetGain(i), -12f, 12f);
+            float y = 13f - (gain / 12f) * 10.5f;
+            string xs = x.ToString("0.#", CultureInfo.InvariantCulture);
+            string ys = y.ToString("0.#", CultureInfo.InvariantCulture);
+            pts.Add((xs, ys));
+            line.Append(i == 0 ? $"M {xs} {ys}" : $" L {xs} {ys}");
+        }
+
+        string linePath = line.ToString();
+        string areaPath = $"{linePath} L {pts[^1].X} 13 L {pts[0].X} 13 Z";
+        return (linePath, areaPath, pts);
+    }
+
+    bool IsTr => LocManager.Current == "tr";
+    string BypassTooltip => IsTr ? "A/B Bypass: EQ ayarlarını kaybetmeden ham sesle karşılaştır" : "A/B Bypass: Compare with raw audio";
+    string SavePresetTooltip => IsTr ? "Mevcut EQ eğrisini özel ön ayar olarak kaydet" : "Save current EQ curve as custom preset";
+    string SavePlaceholder => IsTr ? "Özel EQ adı..." : "Custom EQ name...";
+    string CurveTooltip => IsTr ? "Canlı 10-Band Eğri · Sol Tık: A/B · Shift+Tık: Otomatik Headroom · Çift Tık: Flat" : "Live 10-Band Curve · Click: A/B · Shift+Click: Auto Headroom · DblClick: Flat";
+    string BandResetTooltip => IsTr ? "Çift Tık: 0 dB · Tekerlek: ±0.5 dB" : "Double Click: 0 dB · Wheel: ±0.5 dB";
+    string PreampValueTooltip => IsTr ? "Sol Tık: 0 dB · Sağ Tık: Otomatik Headroom" : "Click: 0 dB · Right Click: Auto Headroom";
+    string BalanceResetTooltip => IsTr ? "Tıkla: Merkez (C) · Tekerlek: ±5%" : "Click: Center (C) · Wheel: ±5%";
+    string StereoWidthTooltip => IsTr ? "Stereo Genişlik / Amiga Crossfeed · Tekerlek: Değiştir · Çift Tık: %100" : "Stereo Width / Amiga Crossfeed · Wheel: Cycle · DblClick: 100%";
+}

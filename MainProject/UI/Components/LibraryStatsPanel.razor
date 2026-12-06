@@ -1,0 +1,184 @@
+@namespace MyCoolPlayer.MainProject.UI.Components
+@inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
+@implements IDisposable
+@using MyCoolPlayer.MainProject.DataModels
+@using MyCoolPlayer.MainProject.Events
+@using MyCoolPlayer.MainProject.Services.Audio
+@using MyCoolPlayer.MainProject.Services.Playlists
+@using MyCoolPlayer.MainProject.UI.Elements.Core
+
+<StudioToolPanelCss />
+
+@{
+    var lib = GetCachedStats();
+}
+<div class="@StudioToolPanelClasses.Panel">
+    <div class="@StudioToolPanelClasses.Scroll">
+        <div class="@StudioToolPanelClasses.Head">
+            <h3 class="@StudioToolPanelClasses.Heading">@Strings.LibraryOverviewTitle</h3>
+            <span class="@($"{StudioToolPanelClasses.FormatTag} {PlayerPanelClasses.CategoryClass(1)}")">
+                @lib.PlaylistCount @(IsTr ? "Liste" : "Playlists") · @lib.UniqueTrackCount @(IsTr ? "Parça" : "Tracks")@(lib.TotalBytes > 0 && FormatBytes is not null ? $" · {FormatBytes(lib.TotalBytes)}" : string.Empty)
+            </span>
+        </div>
+
+        <div class="@($"{StudioToolPanelClasses.StatsGrid} {StudioToolPanelClasses.StatsGridFour}")">
+            <div class="@StudioToolPanelClasses.StatBox">
+                <span class="@StudioToolPanelClasses.StatLabel">@(IsTr ? "Tekil Parça" : "Unique Tracks")</span>
+                <strong>@lib.UniqueTrackCount</strong>
+            </div>
+            <div class="@StudioToolPanelClasses.StatBox">
+                <span class="@StudioToolPanelClasses.StatLabel">@(IsTr ? "GUID Kapsamı" : "GUID Coverage")</span>
+                <strong>@(lib.UniqueTrackCount > 0 ? $"{(int)Math.Round(100.0 * lib.GuidCoveredCount / lib.UniqueTrackCount)}%" : "0%")</strong>
+            </div>
+            <CoreButton Appearance="ControlAppearance.Bare"
+                        CustomClass="@($"{StudioToolPanelClasses.StatBox} {StudioToolPanelClasses.StatBoxClickable}")"
+                        Disabled="@(lib.TotalPlays == 0)"
+                        title="@MostPlayedTooltip"
+                        OnClick="OnJumpMostPlayed">
+                <span class="@StudioToolPanelClasses.StatLabel">@(IsTr ? "Toplam Çalma" : "Total Plays")</span>
+                <strong>@lib.TotalPlays</strong>
+            </CoreButton>
+            <CoreButton Appearance="ControlAppearance.Bare"
+                        CustomClass="@($"{StudioToolPanelClasses.StatBox} {StudioToolPanelClasses.StatBoxClickable}")"
+                        Disabled="@(lib.HighRatedCount == 0)"
+                        title="@HighRatedTooltip"
+                        OnClick="OnJumpHighRated">
+                <span class="@StudioToolPanelClasses.StatLabel">★4+ @(IsTr ? "Favori" : "Favorites")</span>
+                <strong>@lib.HighRatedCount</strong>
+            </CoreButton>
+        </div>
+
+        @if (lib.CategoryCounts.Count > 0)
+        {
+            <div class="@StudioToolPanelClasses.StatsCats">
+                @foreach (var kv in lib.CategoryCounts.OrderByDescending(x => x.Value))
+                {
+                    var cat = kv.Key;
+                    <CoreButton @key="cat"
+                                Appearance="ControlAppearance.Bare"
+                                CustomClass="@($"{StudioToolPanelClasses.StatPill} {StudioToolPanelClasses.StatPillJump} {PlayerPanelClasses.CategoryClass((int)cat)}")"
+                                OnClick="@(() => OnJumpCategory.InvokeAsync(cat))">@(FormatCategoryName?.Invoke(cat) ?? cat.ToString()): @kv.Value</CoreButton>
+                }
+            </div>
+        }
+
+        @if (lib.ExtensionCounts.Count > 0)
+        {
+            <div class="@StudioToolPanelClasses.StatsCats">
+                @foreach (var kv in lib.ExtensionCounts.OrderByDescending(x => x.Value).Take(6))
+                {
+                    string extBadge = kv.Key;
+                    <CoreButton @key="extBadge"
+                                Appearance="ControlAppearance.Bare"
+                                CustomClass="@($"{StudioToolPanelClasses.StatPill} {StudioToolPanelClasses.StatPillJump}")"
+                                OnClick="@(() => OnJumpExtension.InvokeAsync(extBadge))">.@extBadge: @kv.Value</CoreButton>
+                }
+            </div>
+        }
+
+        @if (lib.FolderCounts.Count > 0)
+        {
+            <div class="@StudioToolPanelClasses.StatsCats">
+                @foreach (var kv in lib.FolderCounts.OrderByDescending(x => x.Value).Take(4))
+                {
+                    string fld = kv.Key;
+                    <CoreButton @key="fld"
+                                Appearance="ControlAppearance.Bare"
+                                CustomClass="@($"{StudioToolPanelClasses.StatPill} {StudioToolPanelClasses.StatPillJump}")"
+                                OnClick="@(() => OnJumpFolder.InvokeAsync(fld))">📁 @fld: @kv.Value</CoreButton>
+                }
+            </div>
+        }
+
+        @if (lib.TopPlayed.Count > 0)
+        {
+            <div class="@StudioToolPanelClasses.TopList">
+                @foreach (var topTrack in lib.TopPlayed)
+                {
+                    var captured = topTrack;
+                    <div @key="captured.FilePath" class="@StudioToolPanelClasses.ItemRow">
+                        <CoreButton Appearance="ControlAppearance.Bare"
+                                    CustomClass="@StudioToolPanelClasses.ItemButton"
+                                    OnClick="@(() => AudioEngine.PlayTrackAsync(captured))">
+                            <span class="@StudioToolPanelClasses.ItemKind">@captured.PlayCount×</span>
+                            <span class="@StudioToolPanelClasses.ItemTitle">@captured.DisplayTitle</span>
+                            <span class="@StudioToolPanelClasses.ItemSub">@captured.FormatBadge</span>
+                        </CoreButton>
+                        <CoreButton Appearance="ControlAppearance.Bare"
+                                    CustomClass="@StudioToolPanelClasses.MiniAdd"
+                                    title="Queue"
+                                    OnClick="@(() => OnEnqueueTrack.InvokeAsync(captured))">Q</CoreButton>
+                        @if (ActivePlaylist is { } apl)
+                        {
+                            <CoreButton Appearance="ControlAppearance.Bare"
+                                        CustomClass="@StudioToolPanelClasses.MiniAdd"
+                                        title="@apl.Name"
+                                        OnClick="@(() => OnAddTrackToPlaylist.InvokeAsync((captured, apl)))">+</CoreButton>
+                        }
+                    </div>
+                }
+            </div>
+        }
+    </div>
+
+    <div class="@StudioToolPanelClasses.Actions">
+        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" OnClick="OnCopyMarkdown">@(IsTr ? "Özeti Markdown Kopyala" : "Copy Markdown")</CoreButton>
+        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"{StudioToolPanelClasses.Button} {StudioToolPanelClasses.ButtonPrimary}")" OnClick="OnClose">@Strings.Close</CoreButton>
+    </div>
+</div>
+
+@code {
+    [Parameter] public PlaylistDocument? ActivePlaylist { get; set; }
+    [Parameter] public Func<long, string>? FormatBytes { get; set; }
+    [Parameter] public Func<AudioFormatCategory, string>? FormatCategoryName { get; set; }
+    [Parameter] public EventCallback OnJumpMostPlayed { get; set; }
+    [Parameter] public EventCallback OnJumpHighRated { get; set; }
+    [Parameter] public EventCallback<AudioFormatCategory> OnJumpCategory { get; set; }
+    [Parameter] public EventCallback<string> OnJumpExtension { get; set; }
+    [Parameter] public EventCallback<string> OnJumpFolder { get; set; }
+    [Parameter] public EventCallback<TrackItem> OnEnqueueTrack { get; set; }
+    [Parameter] public EventCallback<(TrackItem Track, PlaylistDocument Playlist)> OnAddTrackToPlaylist { get; set; }
+    [Parameter] public EventCallback OnCopyMarkdown { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    PlaylistService.LibraryOverviewStats? _cached;
+    bool _dirty = true;
+    bool _disposed;
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        MainEvents.PlaylistsChanged += MarkDirty;
+        MainEvents.TrackIdentityUpdated += MarkDirtyByPath;
+    }
+
+    void MarkDirty()
+    {
+        _dirty = true;
+        if (!_disposed) InvokeAsync(StateHasChanged);
+    }
+
+    void MarkDirtyByPath(string path) => MarkDirty();
+
+    PlaylistService.LibraryOverviewStats GetCachedStats()
+    {
+        if (_dirty || _cached is null)
+        {
+            _cached = PlaylistService.GetLibraryOverviewStats();
+            _dirty = false;
+        }
+        return _cached;
+    }
+
+    /// <summary>Unsubscribes from playlist and track identity change notifications.</summary>
+    public void Dispose()
+    {
+        _disposed = true;
+        MainEvents.PlaylistsChanged -= MarkDirty;
+        MainEvents.TrackIdentityUpdated -= MarkDirtyByPath;
+    }
+
+    bool IsTr => LocManager.Current == "tr";
+    string MostPlayedTooltip => IsTr ? "Tıkla: En Çok Dinlenenlere göre sırala" : "Click: Sort by most played";
+    string HighRatedTooltip => IsTr ? "Tıkla: ★4+ Favori parçaları süz" : "Click: Filter ★4+ favorites";
+}

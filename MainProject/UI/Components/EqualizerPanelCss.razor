@@ -1,0 +1,248 @@
+@namespace MyCoolPlayer.MainProject.UI.Components
+@inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
+@{
+    string Fs(double px) => AppStyles.ScaleFontSize(px);
+    int Fw(int w) => AppStyles.ResolveFontWeight(w);
+
+    string primary = AppColors.Primary.ToRgbaHex(true);
+    string primaryLight = AppColors.PrimaryLight.ToRgbaHex(true);
+    string accent = AppColors.Accent.ToRgbaHex(true);
+    string textPrimary = AppColors.TextPrimary.ToRgbaHex(true);
+    string textSecondary = AppColors.TextSecondary.ToRgbaHex(true);
+    string textMuted = AppColors.TextMuted.ToRgbaHex(true);
+    string textOnFill = AppColors.TextOnFilledSurface.ToRgbaHex(true);
+    string surfNormal = AppColors.SurfaceNormal.ToRgbaHex(true);
+    string surfTint = AppColors.SurfaceTintPrimary.ToRgbaHex(true);
+    string surfDark = AppColors.SurfaceDarken.ToRgbaHex(true);
+    string borderDef = AppColors.GlassBorderDefault.ToRgbaHex(true);
+    string bgDeep = AppColors.BackgroundDeep.ToRgbaHex(true);
+}
+<style>
+    .@EqualizerPanelClasses.Root {
+        flex: 1;
+        min-height: 0;
+        padding: 6px 9px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        user-select: none;
+    }
+
+    .@EqualizerPanelClasses.TopBar {
+        display: flex;
+        align-items: center;
+        gap: 3px;
+        flex-wrap: wrap;
+    }
+
+    .@EqualizerPanelClasses.PowerButton {
+        min-height: 20px;
+        padding: 1px 7px;
+        border-radius: 4px;
+        border: 1px solid @borderDef;
+        background: @surfNormal;
+        color: @textSecondary;
+        font-size: @Fs(10);
+        font-weight: @Fw(600);
+        cursor: pointer;
+    }
+
+    .@EqualizerPanelClasses.PowerButtonOn {
+        background: @primary;
+        border-color: @primary;
+        color: @textOnFill;
+    }
+
+    .@EqualizerPanelClasses.ModeChip {
+        min-height: 20px;
+        padding: 1px 5px;
+        border-radius: 4px;
+        border: 1px solid @borderDef;
+        background: @surfDark;
+        color: @textMuted;
+        font-size: @Fs(9.5);
+        font-weight: @Fw(600);
+        cursor: pointer;
+        white-space: nowrap;
+    }
+
+    .@EqualizerPanelClasses.ModeChip:hover {
+        color: @textPrimary;
+        background: @surfNormal;
+    }
+
+    .@EqualizerPanelClasses.ModeChipOn {
+        background: @surfTint;
+        border-color: @primary;
+        color: @primaryLight;
+    }
+
+    .@EqualizerPanelClasses.PresetLoad {
+        border: none;
+        background: transparent;
+        color: @textPrimary;
+        font-size: @Fs(11);
+        font-weight: @Fw(600);
+        padding: 3px 8px;
+        cursor: pointer;
+    }
+
+    .@EqualizerPanelClasses.PresetLoad:hover,
+    .@EqualizerPanelClasses.PresetLoadOn {
+        background: @surfTint;
+        color: @primaryLight;
+    }
+
+    .@EqualizerPanelClasses.InlineBar {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 6px;
+        border-radius: 4px;
+        border: 1px solid @borderDef;
+        background: @surfDark;
+        flex-shrink: 0;
+    }
+
+    .@EqualizerPanelClasses.RawInput {
+        flex: 1;
+        min-width: 0;
+        min-height: 22px;
+        padding: 2px 7px;
+        border-radius: 4px;
+        border: 1px solid @borderDef;
+        background: @bgDeep;
+        color: @textPrimary;
+        font-size: @Fs(11);
+        outline: none;
+    }
+
+    .@EqualizerPanelClasses.CurveWrap {
+        height: 24px;
+        flex-shrink: 0;
+        border-radius: 4px;
+        background: @surfDark;
+        border: 1px solid @borderDef;
+        overflow: hidden;
+        transition: opacity 0.15s ease;
+        cursor: pointer;
+    }
+
+    .@EqualizerPanelClasses.CurveBypassed {
+        opacity: 0.35;
+    }
+
+    .@EqualizerPanelClasses.CurveWrap svg {
+        width: 100%;
+        height: 100%;
+        display: block;
+    }
+
+    .@EqualizerPanelClasses.CurveZero {
+        stroke: @borderDef;
+        stroke-width: 1;
+        stroke-dasharray: 3 3;
+    }
+
+    .@EqualizerPanelClasses.CurveArea {
+        fill: @surfTint;
+    }
+
+    .@EqualizerPanelClasses.CurveLine {
+        fill: none;
+        stroke: @primaryLight;
+        stroke-width: 1.8;
+        vector-effect: non-scaling-stroke;
+    }
+
+    .@EqualizerPanelClasses.CurveDot {
+        fill: @accent;
+    }
+
+    .@EqualizerPanelClasses.BandsGrid {
+        flex: 1;
+        min-height: 0;
+        display: grid;
+        grid-template-columns: repeat(10, 1fr);
+        gap: 4px;
+        align-items: center;
+    }
+
+    .@EqualizerPanelClasses.BandColumn {
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1px;
+    }
+
+    .@EqualizerPanelClasses.BandDb {
+        font-size: @Fs(9.5);
+        color: @primaryLight;
+        font-variant-numeric: tabular-nums;
+        line-height: 1.1;
+        background: transparent;
+        border: none;
+        padding: 0;
+        font-family: inherit;
+        cursor: pointer;
+    }
+
+    .@EqualizerPanelClasses.BandHz {
+        font-size: @Fs(9.5);
+        color: @textMuted;
+        line-height: 1.1;
+    }
+
+    .@EqualizerPanelClasses.Footer {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding-top: 6px;
+        border-top: 1px solid @borderDef;
+        flex-shrink: 0;
+    }
+
+    .@EqualizerPanelClasses.ControlGroup {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        min-width: 0;
+    }
+
+    .@EqualizerPanelClasses.ControlLabel {
+        font-size: @Fs(9.5);
+        font-weight: @Fw(700);
+        text-transform: uppercase;
+        color: @textMuted;
+        white-space: nowrap;
+    }
+
+    .@EqualizerPanelClasses.MiniSlider {
+        flex: 1;
+        min-width: 44px;
+        max-width: 84px;
+    }
+
+    .@EqualizerPanelClasses.ControlValue {
+        font-size: @Fs(10);
+        font-variant-numeric: tabular-nums;
+        color: @primaryLight;
+        min-width: 30px;
+        text-align: right;
+        background: transparent;
+        border: none;
+        padding: 0;
+        font-family: inherit;
+        cursor: pointer;
+    }
+
+    .@EqualizerPanelClasses.WidthGroup {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        flex-shrink: 0;
+    }
+</style>

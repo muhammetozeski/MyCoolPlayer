@@ -15,6 +15,6 @@ Bu fihrist, `MyCoolPlayer` projesinin kalıcı mimari ve teknik bilgi giriş nok
 
 ## MyCoolPlayer Çekirdek Alt Sistemleri
 
-- [Ses-Motoru-Ve-Dekoderler.md](Ses-Motoru-Ve-Dekoderler.md): Kalıcı 48 kHz IEEE Float `IWaveProvider` ses hattı, 10-band EQ, 13 modlu matematiksel dalga görselleştirici, yetenek tabanlı dekoder sözleşmeleri, sıfır WAV-dump canlı retro motor zinciri ve yerel/yönetilen ikili yükleme kuralları için okunur.
+- [Ses-Motoru-Ve-Dekoderler.md](Ses-Motoru-Ve-Dekoderler.md): Kalıcı 48 kHz IEEE Float `IWaveProvider` ses hattı, 10-band EQ, 13 modlu matematiksel dalga görselleştirici, yetenek tabanlı dekoder sözleşmeleri (`ModernTrackMetadataProbe` dahil), önbellekli albüm kapağı (`StudioCoverArt`), çoklu yan dosya paketi (`TrackSidecarBundle`), sıfır WAV-dump canlı retro motor zinciri ve yerel/yönetilen ikili yükleme kuralları için okunur.
 - [Playlist-Ve-Guid-Kimlik-Sistemi.md](Playlist-Ve-Guid-Kimlik-Sistemi.md): `⧇<guid>⧇` NTFS ADS + Comment damgalama politikası, eksik parça onarımı ve parse hatası almaz `.mcppl` biçimi için okunur.
-- [Cercevesiz-Pencere-Ve-Surukleme-Mimarisi.md](Cercevesiz-Pencere-Ve-Surukleme-Mimarisi.md): Sıfır çerçeveli `WS_POPUP` çoklu yüzeyler, `GWLP_HWNDPARENT`, `DeferWindowPos` grup sürükleme, pencereler arası pointer sürükleme ve Debug API için okunur.
+- [Cercevesiz-Pencere-Ve-Surukleme-Mimarisi.md](Cercevesiz-Pencere-Ve-Surukleme-Mimarisi.md): Tek sahneli `(0,0,0,0)` şeffaf WinUI 3 + WebView2 yüzeyi, 100 Hz 4-bayt `PixelHitTestEngine` (`MinimumClickableAlpha = 255`), `StudioWindow` modüler pencereleri, manyetik grup sürükleme ve Debug API için okunur.

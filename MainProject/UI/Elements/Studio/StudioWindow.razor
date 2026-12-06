@@ -1,0 +1,94 @@
+@namespace MyCoolPlayer.MainProject.UI.Elements.Studio
+@inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
+@using System.Globalization
+
+<StudioWindowCss />
+
+<section id="@($"mcp-win-{PanelId}")"
+         data-window-box
+         data-panel-id="@PanelId"
+         data-init-x="@InitialX.ToString(CultureInfo.InvariantCulture)"
+         data-init-y="@InitialY.ToString(CultureInfo.InvariantCulture)"
+         data-init-w="@InitialWidth.ToString(CultureInfo.InvariantCulture)"
+         data-init-h="@(InitialHeight > 0 ? InitialHeight.ToString(CultureInfo.InvariantCulture) : "")"
+         data-init-z="@InitialZ.ToString(CultureInfo.InvariantCulture)"
+         data-min-w="@MinWidth.ToString(CultureInfo.InvariantCulture)"
+         data-min-h="@((IsShadeMode ? 44 : MinHeight).ToString(CultureInfo.InvariantCulture))"
+         data-max-h="@((IsShadeMode ? 44 : 2160).ToString(CultureInfo.InvariantCulture))"
+         class="@($"{StudioWindowClasses.Box} {(IsShadeMode ? StudioWindowClasses.BoxShade : string.Empty)} {CustomClass}".Trim())"
+         @oncontextmenu:preventDefault="true"
+         @oncontextmenu="OnContextMenu">
+
+    <div class="@StudioWindowClasses.Frame">
+        @if (HeaderContent is not null)
+        {
+            <div class="@StudioWindowClasses.HeaderSlot" data-drag-handle>
+                @HeaderContent
+            </div>
+        }
+
+        <div class="@StudioWindowClasses.BodySlot">
+            @ChildContent
+        </div>
+
+        @if (CanResize)
+        {
+            <div class="@StudioWindowClasses.EdgeW" data-resize-edge="w"></div>
+            <div class="@StudioWindowClasses.EdgeE" data-resize-edge="e"></div>
+            @if (!IsShadeMode)
+            {
+                <div class="@StudioWindowClasses.EdgeN" data-resize-edge="n"></div>
+                <div class="@StudioWindowClasses.EdgeS" data-resize-edge="s"></div>
+                <div class="@StudioWindowClasses.CornerNW" data-resize-edge="nw"></div>
+                <div class="@StudioWindowClasses.CornerNE" data-resize-edge="ne"></div>
+                <div class="@StudioWindowClasses.CornerSW" data-resize-edge="sw"></div>
+                <div class="@StudioWindowClasses.CornerSE" data-resize-edge="se"></div>
+                <div class="@StudioWindowClasses.ResizeGrip" data-resize-edge="se"></div>
+            }
+        }
+    </div>
+</section>
+
+@code {
+    /// <summary>Canonical panel identifier (for example <c>player</c>, <c>playlists</c>, <c>tracks</c>, or <c>culture</c>).</summary>
+    [Parameter, EditorRequired] public required string PanelId { get; set; }
+
+    /// <summary>Initial X coordinate in stage CSS pixels (hydrated once so re-renders never reset dragged position).</summary>
+    [Parameter] public int InitialX { get; set; }
+
+    /// <summary>Initial Y coordinate in stage CSS pixels.</summary>
+    [Parameter] public int InitialY { get; set; }
+
+    /// <summary>Initial width in stage CSS pixels.</summary>
+    [Parameter] public int InitialWidth { get; set; } = 480;
+
+    /// <summary>Initial height in stage CSS pixels.</summary>
+    [Parameter] public int InitialHeight { get; set; } = 320;
+
+    /// <summary>Initial stacking order.</summary>
+    [Parameter] public int InitialZ { get; set; } = 40;
+
+    /// <summary>Minimum resizable width in CSS pixels.</summary>
+    [Parameter] public int MinWidth { get; set; } = 260;
+
+    /// <summary>Minimum resizable height in CSS pixels.</summary>
+    [Parameter] public int MinHeight { get; set; } = 160;
+
+    /// <summary>True when this window is the compact 44px Shade strip.</summary>
+    [Parameter] public bool IsShadeMode { get; set; }
+
+    /// <summary>True to enable 8-edge and corner resizing inside the opaque frame.</summary>
+    [Parameter] public bool CanResize { get; set; } = true;
+
+    /// <summary>Optional extra CSS class applied to the outer window box.</summary>
+    [Parameter] public string CustomClass { get; set; } = "";
+
+    /// <summary>Header content rendered inside the draggable top strip.</summary>
+    [Parameter] public RenderFragment? HeaderContent { get; set; }
+
+    /// <summary>Body content rendered inside the studio window frame.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>Optional context-menu callback on the window surface.</summary>
+    [Parameter] public EventCallback<MouseEventArgs> OnContextMenu { get; set; }
+}

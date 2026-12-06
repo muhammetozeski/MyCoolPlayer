@@ -23,6 +23,12 @@ namespace MyCoolPlayer
             {
                 Environment.Exit(0);
             }
+
+            AppDomain.CurrentDomain.UnhandledException += static (_, e) =>
+                Log($"UnhandledException: {e.ExceptionObject}", isRun: IsLogEnabled);
+            TaskScheduler.UnobservedTaskException += static (_, e) =>
+                Log($"UnobservedTaskException: {e.Exception}", isRun: IsLogEnabled);
+
             var initResult = ApplicationServices.Initialize();
             if (!initResult.Succeeded)
             {
@@ -32,6 +38,9 @@ namespace MyCoolPlayer
             string wvCache = Path.Combine(AppPaths.AppCache, "WebView2");
             Directory.CreateDirectory(wvCache);
             Environment.SetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER", wvCache, EnvironmentVariableTarget.Process);
+#if WINDOWS
+            WindowsHostService.RegisterBlazorWebViewTransparency();
+#endif
 
             AudioEngine.Initialize();
             PlaylistService.Initialize();

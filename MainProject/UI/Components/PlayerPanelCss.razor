@@ -1,0 +1,667 @@
+@namespace MyCoolPlayer.MainProject.UI.Components
+@inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
+@{
+    string Fs(double px) => AppStyles.ScaleFontSize(px);
+    int Fw(int w) => AppStyles.ResolveFontWeight(w);
+
+    string primary = AppColors.Primary.ToRgbaHex(true);
+    string primaryLight = AppColors.PrimaryLight.ToRgbaHex(true);
+    string accent = AppColors.Accent.ToRgbaHex(true);
+    string accentTint12 = AppColors.Accent.WithAlpha(0.12f).ToRgbaHex(true);
+    string accentTint16 = AppColors.Accent.WithAlpha(0.16f).ToRgbaHex(true);
+    string success = AppColors.Success.ToRgbaHex(true);
+    string successSoft = AppColors.SuccessSoft.ToRgbaHex(true);
+    string successTint14 = AppColors.Success.WithAlpha(0.14f).ToRgbaHex(true);
+    string error = AppColors.Error.ToRgbaHex(true);
+    string errorSoft = AppColors.ErrorSoft.ToRgbaHex(true);
+    string errorSoft45 = AppColors.ErrorSoft.WithAlpha(0.45f).ToRgbaHex(true);
+    string errorTint12 = AppColors.Error.WithAlpha(0.12f).ToRgbaHex(true);
+    string textPrimary = AppColors.TextPrimary.ToRgbaHex(true);
+    string textSecondary = AppColors.TextSecondary.ToRgbaHex(true);
+    string textMuted = AppColors.TextMuted.ToRgbaHex(true);
+    string textOnFill = AppColors.TextOnFilledSurface.ToRgbaHex(true);
+    string textOnBright = AppColors.TextOnBrightAccent.ToRgbaHex(true);
+    string surfNormal = AppColors.SurfaceNormal.ToRgbaHex(true);
+    string surfStrong = AppColors.SurfaceStrong.ToRgbaHex(true);
+    string surfTint = AppColors.SurfaceTintPrimary.ToRgbaHex(true);
+    string surfDark = AppColors.SurfaceDarken.ToRgbaHex(true);
+    string borderDef = AppColors.GlassBorderDefault.ToRgbaHex(true);
+    string bgDeep = AppColors.BackgroundDeep.ToRgbaHex(true);
+
+    string cyan = AppColors.TelemetryCyan.ToRgbaHex(true);
+    string cyanTint14 = AppColors.TelemetryCyan.WithAlpha(0.14f).ToRgbaHex(true);
+    string cyanBorder42 = AppColors.TelemetryCyan.WithAlpha(0.42f).ToRgbaHex(true);
+    string amber = AppColors.TelemetryAmber.ToRgbaHex(true);
+    string amberTint14 = AppColors.TelemetryAmber.WithAlpha(0.14f).ToRgbaHex(true);
+    string amberBorder42 = AppColors.TelemetryAmber.WithAlpha(0.42f).ToRgbaHex(true);
+    string emerald = AppColors.TelemetryEmerald.ToRgbaHex(true);
+    string emeraldTint14 = AppColors.TelemetryEmerald.WithAlpha(0.14f).ToRgbaHex(true);
+    string emeraldBorder42 = AppColors.TelemetryEmerald.WithAlpha(0.42f).ToRgbaHex(true);
+
+    string cat1Bg = AppColors.CategoryKeygen.WithAlpha(0.20f).ToRgbaHex(true);
+    string cat1Fg = AppColors.CategoryKeygen.ToRgbaHex(true);
+    string cat2Bg = AppColors.CategoryConsole.WithAlpha(0.20f).ToRgbaHex(true);
+    string cat2Fg = AppColors.CategoryConsole.ToRgbaHex(true);
+    string cat3Bg = AppColors.CategoryExotic.WithAlpha(0.20f).ToRgbaHex(true);
+    string cat3Fg = AppColors.CategoryExotic.ToRgbaHex(true);
+    string cat4Bg = AppColors.CategoryMidi.WithAlpha(0.20f).ToRgbaHex(true);
+    string cat4Fg = AppColors.CategoryMidi.ToRgbaHex(true);
+    string cat5Bg = AppColors.CategoryTelecom.WithAlpha(0.20f).ToRgbaHex(true);
+    string cat5Fg = AppColors.CategoryTelecom.ToRgbaHex(true);
+    string cat6Bg = AppColors.CategoryLossless.WithAlpha(0.20f).ToRgbaHex(true);
+    string cat6Fg = AppColors.CategoryLossless.ToRgbaHex(true);
+}
+<style>
+    .@PlayerPanelClasses.Deck {
+        flex: 1;
+        min-height: 0;
+        padding: 7px 10px 8px 10px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        user-select: none;
+    }
+
+    .@PlayerPanelClasses.NowRow {
+        min-height: 40px;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+    }
+
+    .@PlayerPanelClasses.NowInfo {
+        flex: 1 1 180px;
+        min-width: 165px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        overflow: hidden;
+    }
+
+    .@PlayerPanelClasses.NowTextStack {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        overflow: hidden;
+    }
+
+    .@PlayerPanelClasses.NowTitleRow {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+        overflow: hidden;
+    }
+
+    .@PlayerPanelClasses.NowTitle {
+        flex: 0 1 auto;
+        min-width: 0;
+        font-size: @Fs(12.5);
+        font-weight: @Fw(700);
+        color: @textPrimary;
+        background: transparent;
+        border: none;
+        padding: 0;
+        font-family: inherit;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .@PlayerPanelClasses.NowTitleMuted {
+        color: @textMuted;
+        font-weight: @Fw(500);
+    }
+
+    .@PlayerPanelClasses.NowTitleClickable {
+        cursor: pointer;
+    }
+
+    .@PlayerPanelClasses.NowTitleClickable:hover {
+        color: @primaryLight;
+    }
+
+    .@PlayerPanelClasses.NowArtist {
+        font-size: @Fs(11.5);
+        color: @primaryLight;
+        background: transparent;
+        border: none;
+        padding: 0;
+        font-family: inherit;
+        white-space: nowrap;
+        flex-shrink: 0;
+        cursor: pointer;
+    }
+
+    .@PlayerPanelClasses.NowArtist:hover {
+        text-decoration: underline;
+    }
+
+    .@PlayerPanelClasses.NowMeta {
+        font-size: @Fs(10.5);
+        color: @textMuted;
+        background: transparent;
+        border: none;
+        padding: 0;
+        font-family: inherit;
+        text-align: left;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        cursor: pointer;
+    }
+
+    .@PlayerPanelClasses.NowMeta:hover {
+        color: @primaryLight;
+    }
+
+    .@PlayerPanelClasses.ResumeChip {
+        max-width: 240px;
+        min-height: 20px;
+        padding: 1px 7px;
+        border-radius: 3px;
+        border: 1px solid @primary;
+        background: @surfTint;
+        color: @primaryLight;
+        font-size: @Fs(10.5);
+        font-weight: @Fw(600);
+        font-family: inherit;
+        cursor: pointer;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .@PlayerPanelClasses.ResumeChip:hover {
+        filter: brightness(1.18);
+    }
+
+    .@PlayerPanelClasses.FormatTag {
+        display: inline-block;
+        font-size: @Fs(9);
+        font-weight: @Fw(800);
+        padding: 1px 5px;
+        border-radius: 3px;
+        border: none;
+        outline: none;
+        font-family: inherit;
+        text-align: center;
+        background: @surfStrong;
+        color: @textSecondary;
+        letter-spacing: 0.3px;
+        flex-shrink: 0;
+        cursor: pointer;
+    }
+
+    .@PlayerPanelClasses.FormatTag:hover {
+        filter: brightness(1.2);
+    }
+
+    .PlayerCategory1 { background: @cat1Bg; color: @cat1Fg; }
+    .PlayerCategory2 { background: @cat2Bg; color: @cat2Fg; }
+    .PlayerCategory3 { background: @cat3Bg; color: @cat3Fg; }
+    .PlayerCategory4 { background: @cat4Bg; color: @cat4Fg; }
+    .PlayerCategory5 { background: @cat5Bg; color: @cat5Fg; }
+    .PlayerCategory6 { background: @cat6Bg; color: @cat6Fg; }
+
+    .@PlayerPanelClasses.VisualizerModes {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        flex: 0 1 auto;
+        min-width: 0;
+        max-width: calc(100% - 172px);
+        overflow-x: auto;
+        scrollbar-width: none;
+    }
+
+    .@PlayerPanelClasses.VisualizerModes::-webkit-scrollbar {
+        display: none;
+    }
+
+    .@PlayerPanelClasses.VisualizerMode {
+        min-height: 20px;
+        padding: 1px 4.5px;
+        flex-shrink: 0;
+        border-radius: 4px;
+        border: 1px solid @borderDef;
+        background: @surfDark;
+        color: @textMuted;
+        font-size: @Fs(9.2);
+        font-weight: @Fw(600);
+        cursor: pointer;
+        white-space: nowrap;
+    }
+
+    .@PlayerPanelClasses.VisualizerMode:hover {
+        color: @textPrimary;
+        background: @surfNormal;
+    }
+
+    .@PlayerPanelClasses.VisualizerModeOn {
+        background: @surfTint;
+        border-color: @primary;
+        color: @primaryLight;
+    }
+
+    .@PlayerPanelClasses.VisualizerWrap {
+        position: relative;
+        flex: 1;
+        min-height: 58px;
+        border-radius: 5px;
+        background: @bgDeep;
+        border: 1px solid @borderDef;
+        overflow: hidden;
+    }
+
+    .@PlayerPanelClasses.VisualizerCanvas {
+        width: 100%;
+        height: 100%;
+        display: block;
+    }
+
+    .@PlayerPanelClasses.ErrorBar {
+        position: absolute;
+        left: 5px;
+        right: 5px;
+        bottom: 5px;
+        padding: 3px 8px;
+        border-radius: 4px;
+        background: @error;
+        color: @textOnFill;
+        font-size: @Fs(10.5);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .@PlayerPanelClasses.SeekRow {
+        min-height: 18px;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .@PlayerPanelClasses.TimeButton {
+        font-size: @Fs(10.5);
+        font-variant-numeric: tabular-nums;
+        color: @textSecondary;
+        min-width: 38px;
+        text-align: center;
+        border: none;
+        background: transparent;
+        padding: 0;
+        cursor: pointer;
+        font-family: inherit;
+    }
+
+    .@PlayerPanelClasses.TimeButton:hover {
+        color: @primaryLight;
+    }
+
+    .@PlayerPanelClasses.AbChip {
+        font-size: @Fs(10);
+        font-weight: @Fw(700);
+        color: @accent;
+        white-space: nowrap;
+        border: none;
+        outline: none;
+        background: transparent;
+        padding: 1px 4px;
+        border-radius: 3px;
+        cursor: pointer;
+        font-family: inherit;
+    }
+
+    .@PlayerPanelClasses.AbChip:hover {
+        background: @accentTint16;
+    }
+
+    .@PlayerPanelClasses.TransportRow {
+        min-height: 30px;
+        flex-shrink: 0;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+        align-items: center;
+        gap: 8px;
+    }
+
+    .@PlayerPanelClasses.TransportLeft {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        min-width: 0;
+        overflow-x: auto;
+        scrollbar-width: none;
+    }
+
+    .@PlayerPanelClasses.TransportLeft::-webkit-scrollbar {
+        display: none;
+    }
+
+    .@PlayerPanelClasses.TransportRight {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 6px;
+    }
+
+    .@PlayerPanelClasses.EditHint {
+        font-size: @Fs(10);
+        color: @accent;
+        white-space: nowrap;
+    }
+
+    .@PlayerPanelClasses.InfoBadge {
+        min-height: 20px;
+        padding: 1px 6px;
+        border-radius: 4px;
+        border: 1px solid @borderDef;
+        background: @surfDark;
+        color: @textSecondary;
+        font-size: @Fs(10);
+        font-weight: @Fw(700);
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        flex-shrink: 0;
+        white-space: nowrap;
+    }
+
+    .@PlayerPanelClasses.InfoBadge:hover {
+        border-color: @primary;
+        color: @textPrimary;
+        background: @surfNormal;
+    }
+
+    .@PlayerPanelClasses.InfoBadgeOn {
+        border-color: @primary;
+        background: @surfTint;
+        color: @primaryLight;
+    }
+
+    .@PlayerPanelClasses.GuidChip {
+        font-family: @((MarkupString)AppMeasures.Font.MonoStack);
+        font-size: @Fs(10);
+        color: @textMuted;
+        padding: 2px 5px;
+        border-radius: 3px;
+        background: @surfDark;
+        border: 1px solid @borderDef;
+        cursor: pointer;
+        flex-shrink: 0;
+    }
+
+    .@PlayerPanelClasses.GuidChip:hover {
+        border-color: @primary;
+        color: @primaryLight;
+    }
+
+    .@PlayerPanelClasses.PassportGroup {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        flex-shrink: 0;
+    }
+
+    .@PlayerPanelClasses.PassportPill,
+    .@PlayerPanelClasses.ChipBadge {
+        min-height: 20px;
+        padding: 0 6px;
+        border-radius: 4px;
+        font-family: @((MarkupString)AppMeasures.Font.MonoStack);
+        font-size: @Fs(AppMeasures.Font.XSmall);
+        font-weight: @Fw(AppMeasures.Weight.Heavy);
+        font-variant-numeric: tabular-nums;
+        line-height: @AppMeasures.LineHeight.Tight;
+        white-space: nowrap;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        flex-shrink: 0;
+    }
+
+    .@PlayerPanelClasses.PassportPill {
+        border: 1px solid @amberBorder42;
+        background: @amberTint14;
+        color: @amber;
+    }
+
+    .@PlayerPanelClasses.PassportPill:hover {
+        background: @amber;
+        border-color: @amber;
+        color: @textOnBright;
+    }
+
+    .@PlayerPanelClasses.ChipBadge {
+        border: 1px solid @emeraldBorder42;
+        background: @emeraldTint14;
+        color: @emerald;
+    }
+
+    .@PlayerPanelClasses.ChipBadge:hover {
+        background: @emerald;
+        border-color: @emerald;
+        color: @textOnBright;
+    }
+
+    .@PlayerPanelClasses.StatusPill {
+        min-height: 20px;
+        padding: 1px 6px;
+        border-radius: 3px;
+        border: 1px solid @primary;
+        background: @surfTint;
+        color: @primaryLight;
+        font-size: @Fs(10);
+        font-weight: @Fw(700);
+        cursor: pointer;
+        flex-shrink: 0;
+        white-space: nowrap;
+    }
+
+    .@PlayerPanelClasses.StatusPillSidecar {
+        border-color: @success;
+        color: @successSoft;
+        background: @successTint14;
+    }
+
+    .@PlayerPanelClasses.StatusPillSidecar:hover {
+        background: @success;
+        color: @textOnBright;
+    }
+
+    .@PlayerPanelClasses.StatusPillLoop {
+        border-color: @cyanBorder42;
+        color: @cyan;
+        background: @cyanTint14;
+    }
+
+    .@PlayerPanelClasses.StatusPillLoop:hover {
+        background: @cyan;
+        color: @textOnBright;
+    }
+
+    .@PlayerPanelClasses.StatusPillQueue {
+        border-color: @accent;
+        color: @accent;
+        background: @surfDark;
+    }
+
+    .@PlayerPanelClasses.StatusPillQueue:hover {
+        background: @accent;
+        color: @textOnBright;
+    }
+
+    .@PlayerPanelClasses.StatusPillWarn {
+        border-color: @accent;
+        color: @accent;
+        background: @accentTint12;
+    }
+
+    .@PlayerPanelClasses.SubsongPill {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        min-height: 20px;
+        padding: 0 4px;
+        border-radius: 4px;
+        background: @surfDark;
+        border: 1px solid @borderDef;
+        font-size: @Fs(10.5);
+        font-weight: @Fw(700);
+        color: @accent;
+        font-variant-numeric: tabular-nums;
+        flex-shrink: 0;
+    }
+
+    .@PlayerPanelClasses.SubsongStep,
+    .@PlayerPanelClasses.SubsongJump {
+        border: none;
+        background: transparent;
+        color: @textSecondary;
+        cursor: pointer;
+        padding: 0 3px;
+        font-size: @Fs(12);
+        line-height: 1;
+    }
+
+    .@PlayerPanelClasses.SubsongJump {
+        color: @accent;
+        font-size: @Fs(10.5);
+        font-weight: @Fw(700);
+    }
+
+    .@PlayerPanelClasses.SubsongStep:hover,
+    .@PlayerPanelClasses.SubsongJump:hover {
+        color: @textPrimary;
+    }
+
+    .@PlayerPanelClasses.IconButton {
+        width: 24px;
+        height: 22px;
+        border-radius: 4px;
+        border: 1px solid transparent;
+        background: transparent;
+        color: @textSecondary;
+        cursor: pointer;
+        padding: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .@PlayerPanelClasses.IconButton:hover {
+        background: @surfNormal;
+        color: @textPrimary;
+    }
+
+    .@PlayerPanelClasses.IconButtonOn {
+        background: @surfTint;
+        border-color: @primary;
+        color: @primaryLight;
+    }
+
+    .@PlayerPanelClasses.IconButtonMuted {
+        color: @errorSoft;
+        border-color: @errorSoft45;
+        background: @errorTint12;
+    }
+
+    .@PlayerPanelClasses.IconButtonClose:hover {
+        background: @error;
+        color: @textOnFill;
+    }
+
+    .@PlayerPanelClasses.VolumeSlider {
+        width: 82px;
+    }
+
+    .@PlayerPanelClasses.VolumePercent {
+        font-size: @Fs(10.5);
+        color: @textSecondary;
+        min-width: 30px;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+        border: none;
+        outline: none;
+        background: transparent;
+        padding: 1px 3px;
+        border-radius: 3px;
+        cursor: pointer;
+        font-family: inherit;
+    }
+
+    .@PlayerPanelClasses.VolumePercent:hover {
+        background: @surfNormal;
+        color: @textPrimary;
+    }
+
+    .@PlayerPanelClasses.VolumePercentBoost {
+        color: @accent;
+        font-weight: @Fw(700);
+    }
+
+    .@PlayerPanelClasses.VolumePercentMuted {
+        color: @errorSoft;
+        text-decoration: line-through;
+        opacity: 0.78;
+    }
+
+    .@PlayerPanelClasses.ShadeBar {
+        height: 44px;
+        width: 100%;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 0 8px;
+        background: @surfNormal;
+        user-select: none;
+    }
+
+    .@PlayerPanelClasses.ShadeDrag {
+        flex: 1;
+        min-width: 0;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        cursor: move;
+    }
+
+    .@PlayerPanelClasses.ShadeTitle {
+        font-size: @Fs(12);
+        font-weight: @Fw(700);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        color: @textPrimary;
+        background: transparent;
+        border: none;
+        padding: 0;
+        font-family: inherit;
+        cursor: pointer;
+    }
+
+    .@PlayerPanelClasses.ShadeTitle:hover {
+        color: @primaryLight;
+    }
+
+    .@PlayerPanelClasses.ShadeTitleMuted {
+        color: @textMuted;
+        letter-spacing: 0.8px;
+        cursor: default;
+    }
+
+    .@PlayerPanelClasses.ShadeControls {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        flex-shrink: 0;
+    }
+</style>

@@ -10,6 +10,10 @@ Read [Docs/Architecture.md](Docs/Architecture.md) and [Docs/Project-Start.md](Do
 
 Projeyi devralırken [Walkthrough rehberini](Walkthrough/Walkthrough-Rehberi.md) uygula; önce kayıt adlarından seçim yap, en yeni güncel çerçeveyi ve ilgili tecrübeleri oku. Sonraki çalışmayı etkileyen bir sonuç, öğrenilen ders veya durum değişikliği oluştuğunda ayrıca istenmesini beklemeden yeni tarihli kayıt ekle. En az tokenla okuma ve yazma hedefi yalnızca Walkthrough içindir.
 
+## TODOs
+
+Proje yapılacaklar klasörü kök dizindeki [TODOs](TODOs) klasörüdür (`TODOs/*.md`). Yeni yapılacak işler bu klasöre **PascalCase** dosya adıyla eklenir (ör. `TODOs/RemoveWindowOpacity.md`, `TODOs/SeparatePanelPages.md`).
+
 ## Ürün Vizyonu ve İnternet Müzik Kültürü ([Vizyon.md](Vizyon.md))
 
 - **Kimlik:** MyCoolPlayer yalnızca ses çalan sıradan bir oynatıcı değil; 1982'den bugüne bilgisayar, konsol, demoscene, keygen, saf matematiksel sentez ve telsiz ses kültürünü teknik hakikatine saygı duyarak yaşatan, öğreten ve görselleştiren canlı bir stüdyo ve dijital müzedir. Yeni özellik tasarlarken [Vizyon.md](Vizyon.md) belgesini pusula olarak oku.
@@ -30,6 +34,7 @@ Projeyi devralırken [Walkthrough rehberini](Walkthrough/Walkthrough-Rehberi.md)
 - **CSS disiplini ve tembel yama yasağı:** CSS sınıf adlarını merkezi `const string` sabitlerinde ve **PascalCase** olarak tut. `!important`, `z-index: 99999` / `9000+`, `999sn` bekleme gibi tembel yamalar yasaktır; sorun özgüllük, katman sırası (`AppMeasures.ZIndex`) ve kök neden üzerinden çözülür.
 - Run `pwsh -File scripts/Inspect-Architecture.ps1` after changing root/style/identity wiring.
 - Windows target is active; Android target framework stays commented out in `MyCoolPlayer/MyCoolPlayer.csproj` for later activation.
+- **Pencere tasarımı kısıt dışı konular:** Çift/çoklu monitör DPI farklarından ve başka program pencerelerinin MyCoolPlayer panellerinin arasına girememesinden bahsetme; bunlar bu müzik çalar için engel veya tartışma konusu değildir.
 
 ## Kodlama Prensipleri Özeti
 

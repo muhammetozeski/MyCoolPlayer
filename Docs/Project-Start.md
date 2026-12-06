@@ -27,7 +27,7 @@ For an account application, inspect the scaffolds and bind real authentication/s
 
 ## Restoring a needed module
 
-The original source is C:\E\KodlamaProjeleri\Templates\MyMauiBlazorWebTemplate. Copy only the relevant module, adapt MyCoolPlayer namespaces and actual platform settings, and merge into the current application. Never recreate the whole product to recover one module.
+The original source is the installed `MyMauiBlazorWebTemplate` template package. Copy only the relevant module, adapt MyCoolPlayer namespaces and actual platform settings, and merge into the current application. Never recreate the whole product to recover one module.
 
 ## Selected-target publishing
 

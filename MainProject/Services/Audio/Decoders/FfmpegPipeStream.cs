@@ -2,15 +2,16 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using NAudio.Wave;
+using MyCoolPlayer.MainProject.Services.Audio.Capabilities;
 
 namespace MyCoolPlayer.MainProject.Services.Audio.Decoders;
 
 /// <summary>
 /// Jet-speed piped FFmpeg streaming decoder.
-/// Starts streaming 48kHz stereo 32-bit float PCM immediately (~35ms) and resolves exact duration asynchronously
+/// Starts streaming 48kHz stereo 32-bit float PCM immediately (~35ms) and resolves exact duration and rich metadata asynchronously
 /// so audio startup is never blocked by ffprobe.
 /// </summary>
-public sealed class FfmpegPipeStream : IAudioTrackStream
+public sealed class FfmpegPipeStream : IAudioTrackStream, IRichCultureMetadata
 {
     const bool IsLogEnabled = true;
     const int RingFloatCapacity = AppConstants.MasterSampleRate * AppConstants.MasterChannels * 4;
@@ -34,6 +35,7 @@ public sealed class FfmpegPipeStream : IAudioTrackStream
     long _samplesPlayed;
     double _seekOffsetSeconds;
     long _durationTicks;
+    ModernTrackMetadata? _probedMetadata;
 
     public WaveFormat WaveFormat { get; } = WaveFormat.CreateIeeeFloatWaveFormat(AppConstants.MasterSampleRate, AppConstants.MasterChannels);
     public string DecoderName { get; }
@@ -53,65 +55,59 @@ public sealed class FfmpegPipeStream : IAudioTrackStream
         string ext = Path.GetExtension(filePath).TrimStart('.').ToUpperInvariant();
         DecoderName = $"FFmpeg Stream ({ext})";
 
+        if (ModernTrackMetadataProbe.TryGetCached(filePath) is { } cached)
+        {
+            _probedMetadata = cached;
+            if (cached.Duration > TimeSpan.Zero)
+                Interlocked.Exchange(ref _durationTicks, cached.Duration.Ticks);
+            if (!string.IsNullOrWhiteSpace(cached.CleanComment))
+                EmbeddedComment = cached.CleanComment;
+        }
+
         // Start audio pipe FIRST for instant jet-speed playback
         StartPipe(0);
 
-        // Probe exact duration + comment asynchronously without delaying the first audio frame
-        _ = Task.Run(() => ProbeMetadataAsync(filePath));
+        // Probe exact duration + full tags asynchronously without delaying the first audio frame
+        if (_probedMetadata is null)
+            _ = ProbeMetadataAsync(filePath);
     }
 
-    void ProbeMetadataAsync(string filePath)
+    async Task ProbeMetadataAsync(string filePath)
     {
         if (_disposed) return;
         try
         {
-            using var tf = TagLib.File.Create(filePath);
-            if (!string.IsNullOrWhiteSpace(tf.Tag?.Comment))
-                EmbeddedComment = tf.Tag.Comment;
-            if (tf.Properties?.Duration > TimeSpan.Zero)
-            {
-                Interlocked.Exchange(ref _durationTicks, tf.Properties.Duration.Ticks);
-                return;
-            }
+            var meta = await ModernTrackMetadataProbe.ProbeAsync(filePath).ConfigureAwait(false);
+            if (_disposed) return;
+            _probedMetadata = meta;
+            if (!string.IsNullOrWhiteSpace(meta.CleanComment))
+                EmbeddedComment = meta.CleanComment;
+            if (meta.Duration > TimeSpan.Zero)
+                Interlocked.Exchange(ref _durationTicks, meta.Duration.Ticks);
+
+            AudioEngine.RefreshActiveStreamMetadata(this, meta);
+            Events.MainEvents.NotifyTrackMetadataUpdated(filePath);
         }
         catch (Exception ex)
         {
-            Log($"FFmpeg TagLib probe skipped for '{Path.GetFileName(filePath)}': {ex.Message}", isRun: IsLogEnabled);
+            Log($"FFmpeg metadata probe failed for '{Path.GetFileName(filePath)}': {ex.Message}", isRun: IsLogEnabled);
         }
+    }
 
-        if (_disposed) return;
-        try
-        {
-            string? ffprobe = NativeLibraryLoader.ResolveToolExecutable("ffprobe.exe");
-            if (ffprobe is null) return;
+    /// <inheritdoc />
+    public RichCultureSnapshot GetCultureMetadata()
+    {
+        var meta = _probedMetadata ?? ModernTrackMetadataProbe.TryGetCached(_filePath);
+        if (meta is not null)
+            return ModernTrackMetadataProbe.ToCultureSnapshot(meta, Duration);
 
-            using var p = new Process
-            {
-                StartInfo = new ProcessStartInfo
-                {
-                    FileName = ffprobe,
-                    ArgumentList = { "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", filePath },
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                    UseShellExecute = false,
-                    CreateNoWindow = true
-                }
-            };
-            p.Start();
-            var errDrain = p.StandardError.ReadToEndAsync();
-            string output = p.StandardOutput.ReadToEnd().Trim();
-            if (!p.WaitForExit(2000))
-            {
-                try { p.Kill(entireProcessTree: true); } catch (Exception) { }
-            }
-            _ = errDrain;
-            if (double.TryParse(output, NumberStyles.Float, CultureInfo.InvariantCulture, out double secs) && double.IsFinite(secs) && secs > 0)
-                Interlocked.Exchange(ref _durationTicks, TimeSpan.FromSeconds(secs).Ticks);
-        }
-        catch (Exception ex)
-        {
-            Log($"ffprobe duration probe failed for '{Path.GetFileName(filePath)}': {ex.Message}", isRun: IsLogEnabled);
-        }
+        string ext = Path.GetExtension(_filePath).TrimStart('.').ToLowerInvariant();
+        return new RichCultureSnapshot(
+            FormatKey: ext,
+            Title: Path.GetFileNameWithoutExtension(_filePath),
+            Artist: string.Empty,
+            OriginalFileBytes: 0,
+            DecodedPcmBytesPerSecond: AppConstants.MasterSampleRate * AppConstants.MasterChannels * 2);
     }
 
     void StartPipe(double seekSeconds)

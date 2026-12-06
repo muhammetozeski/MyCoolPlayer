@@ -1,0 +1,346 @@
+@namespace MyCoolPlayer.MainProject.UI.Components
+@inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
+@implements IDisposable
+@using MyCoolPlayer.MainProject.DataModels
+@using MyCoolPlayer.MainProject.Events
+@using MyCoolPlayer.MainProject.Services.Audio
+@using MyCoolPlayer.MainProject.Services.Identity
+@using MyCoolPlayer.MainProject.Services.Playlists
+@using MyCoolPlayer.MainProject.UI.Elements.Core
+@using MyCoolPlayer.MainProject.UI.Elements.Studio
+
+<InspectorTabViewCss />
+
+@if (Track is { } tr)
+{
+    var desc = FormatCatalog.Describe(tr.Extension);
+    var memberLists = PlaylistService.GetPlaylistsContaining(tr);
+
+    <div class="@InspectorTabViewClasses.Root">
+        <CoreTooltip Text="@WheelStepTooltip" Flat="true" ShowOnFocus="false">
+            <div class="@InspectorTabViewClasses.HeadRow"
+                 @onwheel="OnHeadWheel"
+                 @onwheel:preventDefault="true">
+                <StudioButton CustomClass="@InspectorTabViewClasses.TitleButton"
+                              title="@TitleCopyTooltip"
+                              OnClick="@(e => OnTitleClick.InvokeAsync((e, tr)))">@tr.DisplayTitle</StudioButton>
+
+                <div class="@InspectorTabViewClasses.HeadActions">
+                    @if (CanStepTrack)
+                    {
+                        <CoreButton Appearance="ControlAppearance.Bare"
+                                    CustomClass="@InspectorTabViewClasses.ModeButton"
+                                    title="@Strings.Previous"
+                                    aria-label="@Strings.Previous"
+                                    OnClick="@(() => OnStepTrack.InvokeAsync(-1))">‹</CoreButton>
+                        <CoreButton Appearance="ControlAppearance.Bare"
+                                    CustomClass="@InspectorTabViewClasses.ModeButton"
+                                    title="@Strings.Next"
+                                    aria-label="@Strings.Next"
+                                    OnClick="@(() => OnStepTrack.InvokeAsync(+1))">›</CoreButton>
+                    }
+                    <CoreButton Appearance="ControlAppearance.Bare"
+                                CustomClass="@InspectorTabViewClasses.ModeButton"
+                                title="@Strings.Play"
+                                aria-label="@Strings.Play"
+                                OnClick="@(() => OnPlayTrack.InvokeAsync(tr))">▶</CoreButton>
+                    <StudioButton CustomClass="@InspectorTabViewClasses.ModeButton"
+                                  title="@QueueTooltip"
+                                  OnClick="@(e => OnQueueClick.InvokeAsync((e, tr)))">+Q</StudioButton>
+
+                    <CoreTooltip Text="@RatingTooltip" Flat="true" ShowOnFocus="false">
+                        <div class="@InspectorTabViewClasses.Stars"
+                             @onwheel="@(e => OnRatingWheel.InvokeAsync((e, tr)))"
+                             @onwheel:preventDefault="true"
+                             @onwheel:stopPropagation="true">
+                            @for (int st = 1; st <= 5; st++)
+                            {
+                                int starVal = st;
+                                bool lit = tr.Rating >= starVal;
+                                <CoreButton @key="starVal"
+                                            Appearance="ControlAppearance.Bare"
+                                            CustomClass="@($"{InspectorTabViewClasses.StarButton} {(lit ? InspectorTabViewClasses.StarButtonLit : string.Empty)}")"
+                                            aria-label="@($"★{starVal}")"
+                                            OnClick="@(() => OnSetRating.InvokeAsync((tr, tr.Rating == starVal ? 0 : starVal)))">★</CoreButton>
+                            }
+                        </div>
+                    </CoreTooltip>
+
+                    <CoreButton Appearance="ControlAppearance.Bare"
+                                CustomClass="@InspectorTabViewClasses.ModeButton"
+                                title="@Strings.EditTitleArtistTitle"
+                                OnClick="@(() => OnEditMetadata.InvokeAsync(tr))">@(IsTr ? "Ad" : "Title")</CoreButton>
+                    <CoreButton Appearance="ControlAppearance.Bare"
+                                CustomClass="@InspectorTabViewClasses.ModeButton"
+                                title="@Strings.NotesTagsTitle"
+                                OnClick="@(() => OnEditNote.InvokeAsync(tr))">@(IsTr ? "Not" : "Note")</CoreButton>
+                    <StudioButton CustomClass="@($"{PlayerPanelClasses.FormatTag} {PlayerPanelClasses.CategoryClass((int)tr.Category)}")"
+                                  title="@tr.FormatBadge"
+                                  OnClick="@(e => OnFormatBadgeClick.InvokeAsync((e, tr)))">@tr.FormatBadge</StudioButton>
+                </div>
+            </div>
+        </CoreTooltip>
+
+        <div class="@InspectorTabViewClasses.Grid">
+            <div class="@InspectorTabViewClasses.Row">
+                <span class="@InspectorTabViewClasses.FieldLabel">@(IsTr ? "Kategori & Kültür" : "Category & Culture")</span>
+                <span class="@InspectorTabViewClasses.FieldValue">
+                    <strong>@FormatCatalog.GetCategoryDisplayName(tr.Category)</strong> · @(IsTr ? desc.CultureNoteTr : desc.CultureNoteEn)
+                </span>
+            </div>
+
+            <div class="@InspectorTabViewClasses.Row">
+                <span class="@InspectorTabViewClasses.FieldLabel">@(IsTr ? "Boyut / Süre / Bitrate" : "Size / Duration / Bitrate")</span>
+                <span class="@InspectorTabViewClasses.FieldValue">
+                    <strong>@FileSummary · @tr.Bookmarks.Count @(IsTr ? "yer imi" : "bookmarks")</strong>
+                    @if (tr.PlayCount > 0)
+                    {
+                        <CoreButton Appearance="ControlAppearance.Bare"
+                                    CustomClass="@InspectorTabViewClasses.InlineLink"
+                                    title="@ResetPlaysTooltip"
+                                    OnClick="@(() => OnResetPlayCount.InvokeAsync(tr))"> · @tr.PlayCount× @(IsTr ? "çalma" : "plays")</CoreButton>
+                    }
+                </span>
+            </div>
+
+            <div class="@($"{InspectorTabViewClasses.Row} {InspectorTabViewClasses.RowSpan2}")">
+                <span class="@InspectorTabViewClasses.FieldLabel">@(IsTr ? "Dosya Yolu" : "File Path")</span>
+                <div class="@InspectorTabViewClasses.Badges">
+                    @if (!string.IsNullOrWhiteSpace(tr.FolderName))
+                    {
+                        <StudioButton CustomClass="@($"{InspectorTabViewClasses.StatPill} {InspectorTabViewClasses.StatPillJump}")"
+                                      title="@tr.FolderName"
+                                      OnClick="@(e => OnFolderClick.InvokeAsync((e, tr)))">📁 @tr.FolderName</StudioButton>
+                    }
+                    <CoreTooltip Text="@Strings.TrackInfoCopyPath" Flat="true" ShowOnFocus="false">
+                        <code class="@InspectorTabViewClasses.PathCode" @onclick="@(() => OnCopyPath.InvokeAsync(tr.FilePath))">@tr.FilePath</code>
+                    </CoreTooltip>
+                </div>
+            </div>
+
+            <div class="@InspectorTabViewClasses.Row">
+                <span class="@InspectorTabViewClasses.FieldLabel">GUID (⧇)</span>
+                @if (!string.IsNullOrEmpty(tr.TrackGuid))
+                {
+                    string fullGuid = TrackIdentityService.FormatDelimitedGuid(tr.TrackGuid);
+                    <CoreTooltip Text="@CopyTextLabel" Flat="true" ShowOnFocus="false">
+                        <code class="@InspectorTabViewClasses.PathCode" @onclick="@(() => OnCopyGuid.InvokeAsync(fullGuid))">@fullGuid</code>
+                    </CoreTooltip>
+                }
+                else
+                {
+                    <code class="@InspectorTabViewClasses.PathCode">@(IsTr ? "Henüz damgalanmadı" : "Not stamped yet")</code>
+                }
+            </div>
+
+            <CoreTooltip Text="@GainWheelTooltip" Flat="true" ShowOnFocus="false">
+                <div class="@InspectorTabViewClasses.Row"
+                     @onwheel="@(e => OnGainWheel.InvokeAsync((e, tr)))"
+                     @onwheel:preventDefault="true"
+                     @ondblclick="@(() => OnSetGainDb.InvokeAsync((tr, 0f)))">
+                    <span class="@InspectorTabViewClasses.FieldLabel">@(IsTr ? "Ses Telafisi" : "Track Gain") (@($"{tr.GainDb:+0.#;-0.#;0} dB"))</span>
+                    <div class="@InspectorTabViewClasses.Badges">
+                        @foreach (float gDb in new[] { -6f, -3f, 0f, 3f, 6f })
+                        {
+                            float val = gDb;
+                            <StudioButton @key="val"
+                                          CustomClass="@($"{InspectorTabViewClasses.ModeButton} {(MathF.Abs(tr.GainDb - val) < 0.1f ? InspectorTabViewClasses.ModeButtonOn : string.Empty)}")"
+                                          StopDoubleClickPropagation="true"
+                                          OnClick="@(_ => OnSetGainDb.InvokeAsync((tr, val)))">@($"{val:+0;-0;0} dB")</StudioButton>
+                        }
+                        <StudioButton CustomClass="@InspectorTabViewClasses.ModeButton"
+                                      Disabled="@IsAnalyzingLoudness"
+                                      StopDoubleClickPropagation="true"
+                                      title="@MeasureRmsTooltip"
+                                      OnClick="@(_ => OnMeasureLoudness.InvokeAsync(tr))">@(IsAnalyzingLoudness ? "…" : (IsTr ? "Ölç" : "RMS"))</StudioButton>
+                    </div>
+                </div>
+            </CoreTooltip>
+
+            <div class="@($"{InspectorTabViewClasses.Row} {InspectorTabViewClasses.RowSpan2}")">
+                <span class="@InspectorTabViewClasses.FieldLabel">@Strings.NotesTagsTitle</span>
+                <div class="@InspectorTabViewClasses.Badges">
+                    @if (!string.IsNullOrWhiteSpace(tr.Note))
+                    {
+                        var noteTags = TrackSearchService.ExtractHashTags(tr.Note);
+                        foreach (string tg in noteTags)
+                        {
+                            string capTag = tg;
+                            <StudioButton @key="capTag"
+                                          CustomClass="@($"{InspectorTabViewClasses.StatPill} {InspectorTabViewClasses.StatPillJump}")"
+                                          title="@capTag"
+                                          OnClick="@(e => OnNoteTagClick.InvokeAsync((e, capTag)))">@capTag</StudioButton>
+                        }
+                        <CoreButton Appearance="ControlAppearance.Bare"
+                                    CustomClass="@InspectorTabViewClasses.InlineLink"
+                                    title="@Strings.NotesTagsTitle"
+                                    OnClick="@(() => OnEditNote.InvokeAsync(tr))">@tr.Note</CoreButton>
+                    }
+                    else
+                    {
+                        <CoreButton Appearance="ControlAppearance.Bare"
+                                    CustomClass="@InspectorTabViewClasses.ModeButton"
+                                    OnClick="@(() => OnEditNote.InvokeAsync(tr))">+ @(IsTr ? "Not / #Etiket Ekle" : "Add Note / #Tag")</CoreButton>
+                    }
+                </div>
+            </div>
+
+            @if (tr.Bookmarks.Count > 0)
+            {
+                <div class="@InspectorTabViewClasses.Row">
+                    <span class="@InspectorTabViewClasses.FieldLabel">@(IsTr ? "Yer İmleri" : "Bookmarks") (@tr.Bookmarks.Count)</span>
+                    <div class="@InspectorTabViewClasses.Badges">
+                        @foreach (var bm in tr.Bookmarks.ToList())
+                        {
+                            var capBm = bm;
+                            double sec = bm.Seconds;
+                            string lbl = bm.Label;
+                            <StudioRemovableChip @key="@($"{sec:0.###}_{lbl}")"
+                                                 WrapperClass="@InspectorTabViewClasses.BookmarkChip"
+                                                 ActionClass="@InspectorTabViewClasses.BookmarkGo"
+                                                 RemoveClass="@InspectorTabViewClasses.BookmarkDelete"
+                                                 ActionTooltip="@($"{TrackItem.FormatTime(TimeSpan.FromSeconds(sec))}")"
+                                                 RemoveTooltip="@Strings.Close"
+                                                 PreventContextMenuDefault="true"
+                                                 OnAction="@(e => OnBookmarkClick.InvokeAsync((e, tr, capBm)))"
+                                                 OnContextMenu="@(e => OnBookmarkContextMenu.InvokeAsync((e, tr, capBm)))"
+                                                 OnRemove="@(() => OnRemoveBookmark.InvokeAsync((tr, sec, lbl)))">⚑ @lbl</StudioRemovableChip>
+                        }
+                        <CoreButton Appearance="ControlAppearance.Bare"
+                                    CustomClass="@InspectorTabViewClasses.ModeButton"
+                                    OnClick="@(() => OnCopyBookmarks.InvokeAsync(tr))">@CopyTextLabel</CoreButton>
+                        @if (tr.Bookmarks.Count > 1)
+                        {
+                            <CoreButton Appearance="ControlAppearance.Bare"
+                                        CustomClass="@InspectorTabViewClasses.ModeButton"
+                                        OnClick="@(() => OnClearBookmarks.InvokeAsync(tr))">@Strings.ClearLabel</CoreButton>
+                        }
+                    </div>
+                </div>
+            }
+
+            @if (PlaylistService.Playlists.Count > 0)
+            {
+                <div class="@($"{InspectorTabViewClasses.Row} {(tr.Bookmarks.Count == 0 ? InspectorTabViewClasses.RowSpan2 : string.Empty)}")">
+                    <span class="@InspectorTabViewClasses.FieldLabel">@(IsTr ? "Playlist Üyeliği" : "Playlist Membership") (@memberLists.Count/@PlaylistService.Playlists.Count)</span>
+                    <div class="@InspectorTabViewClasses.Badges">
+                        @foreach (var plItem in PlaylistService.Playlists)
+                        {
+                            var targetPl = plItem;
+                            bool isIn = memberLists.Contains(targetPl);
+                            <StudioButton @key="targetPl.Id"
+                                          CustomClass="@($"{InspectorTabViewClasses.StatPill} {(isIn ? InspectorTabViewClasses.StatPillJump : string.Empty)}")"
+                                          title="@targetPl.Name"
+                                          OnClick="@(e => OnPlaylistChipClick.InvokeAsync((e, targetPl, tr, isIn)))">@(isIn ? $"✓ {targetPl.Name}" : $"+ {targetPl.Name}")</StudioButton>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+
+        <div class="@InspectorTabViewClasses.Footer">
+            @if (GuidDiagnostics is { } dg)
+            {
+                <div class="@InspectorTabViewClasses.Badges">
+                    <span class="@($"{InspectorTabViewClasses.StatPill} {(dg.AdsGuid is not null ? InspectorTabViewClasses.StatPillOk : string.Empty)}")">ADS: @(dg.AdsGuid is not null ? "✓" : "—")</span>
+                    <span class="@($"{InspectorTabViewClasses.StatPill} {(dg.CommentGuid is not null ? InspectorTabViewClasses.StatPillOk : string.Empty)}")">@(IsTr ? "Etiket" : "Tag"): @(dg.CommentGuid is not null ? "✓" : "—")</span>
+                    <span class="@($"{InspectorTabViewClasses.StatPill} {(dg.IndexedGuid is not null ? InspectorTabViewClasses.StatPillOk : string.Empty)}")">@(IsTr ? "İndeks" : "Index"): @(dg.IndexedGuid is not null ? "✓" : "—")</span>
+                </div>
+            }
+            <div class="@InspectorTabViewClasses.FooterActions">
+                <CoreButton Appearance="ControlAppearance.Bare"
+                            CustomClass="@InspectorTabViewClasses.ActionButton"
+                            OnClick="@(() => OnExportWav.InvokeAsync(tr))">.wav @(IsTr ? "Aktar" : "Export")</CoreButton>
+                <CoreButton Appearance="ControlAppearance.Bare"
+                            CustomClass="@InspectorTabViewClasses.ActionButton"
+                            OnClick="@(() => OnRefreshTags.InvokeAsync(tr))">@(IsTr ? "Etiketleri Yenile" : "Refresh Tags")</CoreButton>
+                <CoreButton Appearance="ControlAppearance.Bare"
+                            CustomClass="@InspectorTabViewClasses.ActionButton"
+                            OnClick="@(() => OnRestampGuid.InvokeAsync(tr))">GUID @(IsTr ? "Damgala" : "Stamp")</CoreButton>
+                <CoreButton Appearance="ControlAppearance.Bare"
+                            CustomClass="@InspectorTabViewClasses.ActionButton"
+                            OnClick="@(() => OnRevealPath.InvokeAsync(tr.FilePath))">@(IsTr ? "Klasörde Göster" : "Show in Explorer")</CoreButton>
+            </div>
+        </div>
+    </div>
+}
+else
+{
+    <div class="@InspectorTabViewClasses.Empty">@Strings.NoTrackPlaying</div>
+}
+
+@code {
+    [Parameter] public TrackItem? Track { get; set; }
+    [Parameter] public string FileSummary { get; set; } = string.Empty;
+    [Parameter] public TrackIdentityService.TrackGuidDiagnostics? GuidDiagnostics { get; set; }
+    [Parameter] public bool CanStepTrack { get; set; }
+    [Parameter] public bool IsAnalyzingLoudness { get; set; }
+
+    [Parameter] public EventCallback<WheelEventArgs> OnHeadWheel { get; set; }
+    [Parameter] public EventCallback<(MouseEventArgs Args, TrackItem Track)> OnTitleClick { get; set; }
+    [Parameter] public EventCallback<int> OnStepTrack { get; set; }
+    [Parameter] public EventCallback<TrackItem> OnPlayTrack { get; set; }
+    [Parameter] public EventCallback<(MouseEventArgs Args, TrackItem Track)> OnQueueClick { get; set; }
+    [Parameter] public EventCallback<(WheelEventArgs Args, TrackItem Track)> OnRatingWheel { get; set; }
+    [Parameter] public EventCallback<(TrackItem Track, int Rating)> OnSetRating { get; set; }
+    [Parameter] public EventCallback<TrackItem> OnEditMetadata { get; set; }
+    [Parameter] public EventCallback<TrackItem> OnEditNote { get; set; }
+    [Parameter] public EventCallback<(MouseEventArgs Args, TrackItem Track)> OnFormatBadgeClick { get; set; }
+    [Parameter] public EventCallback<TrackItem> OnResetPlayCount { get; set; }
+    [Parameter] public EventCallback<(MouseEventArgs Args, TrackItem Track)> OnFolderClick { get; set; }
+    [Parameter] public EventCallback<string> OnCopyPath { get; set; }
+    [Parameter] public EventCallback<string> OnCopyGuid { get; set; }
+    [Parameter] public EventCallback<(WheelEventArgs Args, TrackItem Track)> OnGainWheel { get; set; }
+    [Parameter] public EventCallback<(TrackItem Track, float Db)> OnSetGainDb { get; set; }
+    [Parameter] public EventCallback<TrackItem> OnMeasureLoudness { get; set; }
+    [Parameter] public EventCallback<(MouseEventArgs Args, string Note)> OnNoteTagClick { get; set; }
+    [Parameter] public EventCallback<(MouseEventArgs Args, TrackItem Track, TrackCueBookmark Bookmark)> OnBookmarkClick { get; set; }
+    [Parameter] public EventCallback<(MouseEventArgs Args, TrackItem Track, TrackCueBookmark Bookmark)> OnBookmarkContextMenu { get; set; }
+    [Parameter] public EventCallback<(TrackItem Track, double Seconds, string Label)> OnRemoveBookmark { get; set; }
+    [Parameter] public EventCallback<TrackItem> OnCopyBookmarks { get; set; }
+    [Parameter] public EventCallback<TrackItem> OnClearBookmarks { get; set; }
+    [Parameter] public EventCallback<(MouseEventArgs Args, PlaylistDocument Playlist, TrackItem Track, bool IsMember)> OnPlaylistChipClick { get; set; }
+    [Parameter] public EventCallback<TrackItem> OnExportWav { get; set; }
+    [Parameter] public EventCallback<TrackItem> OnRefreshTags { get; set; }
+    [Parameter] public EventCallback<TrackItem> OnRestampGuid { get; set; }
+    [Parameter] public EventCallback<string> OnRevealPath { get; set; }
+
+    bool _disposed;
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        MainEvents.TrackIdentityUpdated += HandleIdentityUpdated;
+        MainEvents.PlaylistsChanged += HandlePlaylistsChanged;
+    }
+
+    void HandleIdentityUpdated(string path)
+    {
+        if (_disposed) return;
+        InvokeAsync(StateHasChanged);
+    }
+
+    void HandlePlaylistsChanged()
+    {
+        if (_disposed) return;
+        InvokeAsync(StateHasChanged);
+    }
+
+    /// <summary>Unsubscribes from track identity and playlist change events.</summary>
+    public void Dispose()
+    {
+        _disposed = true;
+        MainEvents.TrackIdentityUpdated -= HandleIdentityUpdated;
+        MainEvents.PlaylistsChanged -= HandlePlaylistsChanged;
+    }
+
+    bool IsTr => LocManager.Current == "tr";
+    string CopyTextLabel => IsTr ? "Kopyala" : "Copy";
+    string WheelStepTooltip => IsTr ? "Fare Tekerleği: Önceki / Sonraki parçayı incele" : "Mouse Wheel: Step previous / next track";
+    string TitleCopyTooltip => IsTr ? "Sol Tık: Parça adını kopyala · Shift+Tık: Teknik özeti kopyala" : "Click: Copy title · Shift+Click: Copy technical summary";
+    string QueueTooltip => IsTr ? "Sol Tık: Kuyruğa ekle · Shift+Tık: Hemen Sonraki" : "Click: Enqueue · Shift+Click: Play Next";
+    string RatingTooltip => IsTr ? "Tıkla veya Tekerlek: ★0–★5 puan ver" : "Click or Wheel: Set ★0–★5 rating";
+    string ResetPlaysTooltip => IsTr ? "Tıkla: Çalma sayacını sıfırla" : "Click: Reset play count";
+    string GainWheelTooltip => IsTr ? "Tekerlek: ±0.5 dB · Çift Tık: 0 dB" : "Wheel: ±0.5 dB · Double Click: 0 dB";
+    string MeasureRmsTooltip => IsTr ? "RMS/Tepe sesini ölçüp otomatik ideal dB telafisi uygula" : "Measure RMS/Peak loudness and apply auto gain";
+}

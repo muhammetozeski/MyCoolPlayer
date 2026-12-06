@@ -1,0 +1,154 @@
+@namespace MyCoolPlayer.MainProject.UI.Components
+@inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
+@implements IDisposable
+@using MyCoolPlayer.MainProject.DataModels
+@using MyCoolPlayer.MainProject.Events
+@using MyCoolPlayer.MainProject.Services.Playlists
+@using MyCoolPlayer.MainProject.UI.Elements.Core
+
+<StudioToolPanelCss />
+
+<div class="@StudioToolPanelClasses.Panel">
+    @if (Playlist is { } spl)
+    {
+        var st = GetCachedStats(spl);
+        <div class="@StudioToolPanelClasses.Scroll">
+            <h3 class="@StudioToolPanelClasses.Heading">@string.Format(Strings.StatsTitleFormat, spl.Name)</h3>
+            <div class="@StudioToolPanelClasses.StatsGrid">
+                <div class="@StudioToolPanelClasses.StatBox">
+                    <span class="@StudioToolPanelClasses.StatLabel">@(IsTr ? "Parça" : "Tracks")</span>
+                    <strong>@st.TotalTracks</strong>
+                </div>
+                <CoreButton Appearance="ControlAppearance.Bare"
+                            CustomClass="@($"{StudioToolPanelClasses.StatBox} {StudioToolPanelClasses.StatBoxClickable}")"
+                            OnClick="@(() => OnFilterUnguided.InvokeAsync(spl))">
+                    <span class="@StudioToolPanelClasses.StatLabel">@(IsTr ? "GUID Kapsamı" : "GUID Coverage")</span>
+                    <strong>@(st.TotalTracks > 0 ? $"{(int)Math.Round(100.0 * st.GuidStampedTracks / st.TotalTracks)}%" : "0%")</strong>
+                </CoreButton>
+                <CoreButton Appearance="ControlAppearance.Bare"
+                            CustomClass="@($"{StudioToolPanelClasses.StatBox} {StudioToolPanelClasses.StatBoxClickable}")"
+                            Disabled="@(st.MissingTracks == 0)"
+                            OnClick="@(() => OnFilterMissing.InvokeAsync(spl))">
+                    <span class="@StudioToolPanelClasses.StatLabel">@(IsTr ? "Eksik" : "Missing")</span>
+                    <strong>@st.MissingTracks</strong>
+                </CoreButton>
+                <div class="@StudioToolPanelClasses.StatBox">
+                    <span class="@StudioToolPanelClasses.StatLabel">@(IsTr ? "Süre & Boyut" : "Duration & Size")</span>
+                    <strong>@(st.TotalDuration.TotalHours >= 1 ? st.TotalDuration.ToString(@"hh\:mm\:ss") : st.TotalDuration.ToString(@"mm\:ss"))@(st.TotalBytes > 0 && FormatBytes is not null ? $" · {FormatBytes(st.TotalBytes)}" : string.Empty)</strong>
+                </div>
+            </div>
+
+            @if (st.CategoryCounts.Count > 0)
+            {
+                <div class="@StudioToolPanelClasses.StatsCats">
+                    @foreach (var kv in st.CategoryCounts.OrderByDescending(x => x.Value))
+                    {
+                        var cat = kv.Key;
+                        <CoreButton @key="cat"
+                                    Appearance="ControlAppearance.Bare"
+                                    CustomClass="@($"{StudioToolPanelClasses.StatPill} {StudioToolPanelClasses.StatPillJump} {PlayerPanelClasses.CategoryClass((int)cat)}")"
+                                    OnClick="@(() => OnJumpCategory.InvokeAsync((spl, cat)))">@(FormatCategoryName?.Invoke(cat) ?? cat.ToString()): @kv.Value</CoreButton>
+                    }
+                </div>
+            }
+
+            @if (st.ExtensionCounts.Count > 0)
+            {
+                <div class="@StudioToolPanelClasses.StatsCats">
+                    @foreach (var kv in st.ExtensionCounts.OrderByDescending(x => x.Value).Take(6))
+                    {
+                        string extBadge = kv.Key;
+                        <CoreButton @key="extBadge"
+                                    Appearance="ControlAppearance.Bare"
+                                    CustomClass="@($"{StudioToolPanelClasses.StatPill} {StudioToolPanelClasses.StatPillJump}")"
+                                    OnClick="@(() => OnJumpExtension.InvokeAsync((spl, extBadge)))">.@extBadge: @kv.Value</CoreButton>
+                    }
+                </div>
+            }
+
+            @if (st.FolderCounts.Count > 0)
+            {
+                <div class="@StudioToolPanelClasses.StatsCats">
+                    @foreach (var kv in st.FolderCounts.OrderByDescending(x => x.Value).Take(4))
+                    {
+                        string fld = kv.Key;
+                        <CoreButton @key="fld"
+                                    Appearance="ControlAppearance.Bare"
+                                    CustomClass="@($"{StudioToolPanelClasses.StatPill} {StudioToolPanelClasses.StatPillJump}")"
+                                    OnClick="@(() => OnJumpFolder.InvokeAsync((spl, fld)))">📁 @fld: @kv.Value</CoreButton>
+                    }
+                </div>
+            }
+        </div>
+
+        <div class="@StudioToolPanelClasses.Actions">
+            @if (st.MissingTracks > 0)
+            {
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" OnClick="@(() => OnRepairPlaylist.InvokeAsync(spl))">@Strings.FindAndRepair</CoreButton>
+            }
+            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(spl.Tracks.Count == 0)" OnClick="@(() => OnEnqueueAll.InvokeAsync(spl))">@(IsTr ? "Kuyruğa Ekle" : "Enqueue All")</CoreButton>
+            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(spl.Tracks.Count == 0)" OnClick="@(() => OnCopyPaths.InvokeAsync(spl))">@(IsTr ? "Yolları Kopyala" : "Copy Paths")</CoreButton>
+            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(spl.Tracks.Count == 0)" OnClick="@(() => OnCopySummary.InvokeAsync(spl))">@(IsTr ? "Özeti Kopyala" : "Copy Summary")</CoreButton>
+            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" OnClick="@(() => OnCopyMarkdown.InvokeAsync(spl))">Markdown</CoreButton>
+            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"{StudioToolPanelClasses.Button} {StudioToolPanelClasses.ButtonPrimary}")" OnClick="OnClose">@Strings.Ok</CoreButton>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public PlaylistDocument? Playlist { get; set; }
+    [Parameter] public Func<long, string>? FormatBytes { get; set; }
+    [Parameter] public Func<AudioFormatCategory, string>? FormatCategoryName { get; set; }
+    [Parameter] public EventCallback<PlaylistDocument> OnFilterUnguided { get; set; }
+    [Parameter] public EventCallback<PlaylistDocument> OnFilterMissing { get; set; }
+    [Parameter] public EventCallback<(PlaylistDocument Playlist, AudioFormatCategory Category)> OnJumpCategory { get; set; }
+    [Parameter] public EventCallback<(PlaylistDocument Playlist, string Extension)> OnJumpExtension { get; set; }
+    [Parameter] public EventCallback<(PlaylistDocument Playlist, string Folder)> OnJumpFolder { get; set; }
+    [Parameter] public EventCallback<PlaylistDocument> OnRepairPlaylist { get; set; }
+    [Parameter] public EventCallback<PlaylistDocument> OnEnqueueAll { get; set; }
+    [Parameter] public EventCallback<PlaylistDocument> OnCopyPaths { get; set; }
+    [Parameter] public EventCallback<PlaylistDocument> OnCopySummary { get; set; }
+    [Parameter] public EventCallback<PlaylistDocument> OnCopyMarkdown { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    PlaylistService.PlaylistStats? _cached;
+    string? _cachedPlaylistId;
+    bool _dirty = true;
+    bool _disposed;
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        MainEvents.PlaylistsChanged += MarkDirty;
+        MainEvents.TrackIdentityUpdated += MarkDirtyByPath;
+    }
+
+    void MarkDirty()
+    {
+        _dirty = true;
+        if (!_disposed) InvokeAsync(StateHasChanged);
+    }
+
+    void MarkDirtyByPath(string path) => MarkDirty();
+
+    PlaylistService.PlaylistStats GetCachedStats(PlaylistDocument spl)
+    {
+        if (_dirty || _cached is null || !string.Equals(_cachedPlaylistId, spl.Id, StringComparison.Ordinal))
+        {
+            _cached = PlaylistService.GetPlaylistStats(spl);
+            _cachedPlaylistId = spl.Id;
+            _dirty = false;
+        }
+        return _cached;
+    }
+
+    /// <summary>Unsubscribes from playlist and track identity change notifications.</summary>
+    public void Dispose()
+    {
+        _disposed = true;
+        MainEvents.PlaylistsChanged -= MarkDirty;
+        MainEvents.TrackIdentityUpdated -= MarkDirtyByPath;
+    }
+
+    bool IsTr => LocManager.Current == "tr";
+}

@@ -35,7 +35,7 @@ public sealed class LayoutPresetSnapshot
 /// <summary>Persistent desktop layout &amp; toolbar configuration saved in UserData\LayoutData\LayoutConfig.json.</summary>
 public sealed class WorkspaceLayoutConfig
 {
-    public int SchemaVersion { get; set; } = 2;
+    public int SchemaVersion { get; set; } = 3;
     public List<PanelBoxLayout> Panels { get; set; } = [];
     public Dictionary<string, List<ToolbarButtonItem>> Zones { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public List<LayoutPresetSnapshot> SavedPresets { get; set; } = [];
@@ -78,7 +78,7 @@ public static class LayoutService
         PanelChipLab
     ];
 
-    /// <summary>Complete list of all registered persistent and ephemeral desktop panel identifiers.</summary>
+    /// <summary>Complete list of all registered persistent and ephemeral desktop panel identifiers (7th info window eliminated: Inspector and Sidecar live inside CulturePanel).</summary>
     public static readonly IReadOnlyList<string> AllPanels =
     [
         PanelPlayer,
@@ -93,12 +93,29 @@ public static class LayoutService
         PanelPlaylistStats,
         PanelHistory,
         PanelQueue,
-        PanelInspector,
         PanelPalette,
         PanelShortcuts,
-        PanelSidecar,
         PanelDialog
     ];
+
+    /// <summary>Normalizes legacy <c>inspector</c> and <c>sidecar</c> panel IDs onto unified <see cref="PanelCulture"/> and queues the matching tab.</summary>
+    /// <param name="panelId">Requested panel identifier.</param>
+    /// <returns>Canonical panel identifier.</returns>
+    public static string NormalizePanelId(string panelId)
+    {
+        if (string.IsNullOrWhiteSpace(panelId)) return PanelPlayer;
+        if (panelId.Equals(PanelInspector, StringComparison.OrdinalIgnoreCase))
+        {
+            Events.MainEvents.RequestCultureTab("inspector");
+            return PanelCulture;
+        }
+        if (panelId.Equals(PanelSidecar, StringComparison.OrdinalIgnoreCase))
+        {
+            Events.MainEvents.RequestCultureTab("nfo");
+            return PanelCulture;
+        }
+        return panelId;
+    }
 
     /// <summary>Returns true for auxiliary tool and dialog windows whose open state is not auto-restored at startup.</summary>
     /// <param name="panelId">Panel window identifier.</param>
@@ -203,7 +220,8 @@ public static class LayoutService
     };
 
     static readonly object SaveLock = new();
-    static WorkspaceLayoutConfig _config = BuildDefaultConfig(120, 80, 1600, 900);
+    static readonly HashSet<string> OpenEphemeralPanels = new(StringComparer.OrdinalIgnoreCase);
+    static WorkspaceLayoutConfig _config = BuildDefaultConfig(0, 0, 1600, 900);
     static bool _loaded;
     static bool _loadedFromDisk;
 
@@ -223,19 +241,35 @@ public static class LayoutService
             {
                 string json = File.ReadAllText(FilePaths.LayoutConfigFile, Encoding.UTF8);
                 var loaded = JsonSerializer.Deserialize<WorkspaceLayoutConfig>(json);
-                if (loaded is not null && loaded.SchemaVersion >= 2 && loaded.Panels is { Count: >= 3 } && loaded.Zones is { Count: >= 3 })
+                if (loaded is not null && loaded.SchemaVersion >= 3 && loaded.Panels is { Count: >= 3 } && loaded.Zones is { Count: >= 3 })
                 {
+                    loaded.Panels.RemoveAll(static p =>
+                        p.Id.Equals(PanelInspector, StringComparison.OrdinalIgnoreCase) ||
+                        p.Id.Equals(PanelSidecar, StringComparison.OrdinalIgnoreCase));
                     loaded.Zones = new Dictionary<string, List<ToolbarButtonItem>>(loaded.Zones, StringComparer.OrdinalIgnoreCase);
                     loaded.SavedPresets ??= [];
                     foreach (var preset in loaded.SavedPresets)
                     {
                         preset.Panels ??= [];
+                        preset.Panels.RemoveAll(static p =>
+                            p.Id.Equals(PanelInspector, StringComparison.OrdinalIgnoreCase) ||
+                            p.Id.Equals(PanelSidecar, StringComparison.OrdinalIgnoreCase));
                         preset.Zones = preset.Zones is null
                             ? new Dictionary<string, List<ToolbarButtonItem>>(StringComparer.OrdinalIgnoreCase)
                             : new Dictionary<string, List<ToolbarButtonItem>>(preset.Zones, StringComparer.OrdinalIgnoreCase);
                     }
                     _config = loaded;
                     _loadedFromDisk = true;
+                    return;
+                }
+                if (loaded is not null && loaded.Zones is { Count: >= 3 })
+                {
+                    // Preserve customized toolbar zones and presets when upgrading SchemaVersion 2 -> 3 stage CSS coordinates
+                    var upgraded = BuildDefaultConfig(0, 0, 1600, 900);
+                    upgraded.Zones = new Dictionary<string, List<ToolbarButtonItem>>(loaded.Zones, StringComparer.OrdinalIgnoreCase);
+                    upgraded.SavedPresets = loaded.SavedPresets ?? [];
+                    _config = upgraded;
+                    _loadedFromDisk = false;
                     return;
                 }
             }
@@ -246,14 +280,82 @@ public static class LayoutService
         }
 
         _loadedFromDisk = false;
-        _config = BuildDefaultConfig(120, 80, 1600, 900);
+        _config = BuildDefaultConfig(0, 0, 1600, 900);
     }
 
     public static bool HasSavedOsLayout() =>
-        _loadedFromDisk && File.Exists(FilePaths.LayoutConfigFile) && _config.SchemaVersion >= 2;
+        _loadedFromDisk && File.Exists(FilePaths.LayoutConfigFile) && _config.SchemaVersion >= 3;
+
+    /// <summary>Returns whether a panel window is currently open on the desktop stage.</summary>
+    /// <param name="panelId">Panel identifier.</param>
+    public static bool IsPanelOpen(string panelId)
+    {
+        string norm = NormalizePanelIdRaw(panelId);
+        if (norm.Equals(PanelPlayer, StringComparison.OrdinalIgnoreCase))
+            return true;
+        if (IsEphemeralPanel(norm))
+            return OpenEphemeralPanels.Contains(norm);
+        return GetPanel(norm).Visible;
+    }
+
+    /// <summary>Opens or closes a persistent or ephemeral panel on the single transparent stage and notifies listeners.</summary>
+    /// <param name="panelId">Panel identifier.</param>
+    /// <param name="open">True to open; false to close.</param>
+    public static void SetPanelOpen(string panelId, bool open)
+    {
+        string norm = open ? NormalizePanelId(panelId) : NormalizePanelIdRaw(panelId);
+        if (norm.Equals(PanelPlayer, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        if (IsEphemeralPanel(norm))
+        {
+            bool changed = open ? OpenEphemeralPanels.Add(norm) : OpenEphemeralPanels.Remove(norm);
+            if (open && !HasSavedPanel(norm))
+            {
+                var p = GetPanel(norm);
+                p.X = Math.Max(20, (Platform.WindowHostBridge.StageCssWidth - p.Width) / 2.0);
+                p.Y = Math.Max(20, (Platform.WindowHostBridge.StageCssHeight - p.Height) / 2.0);
+            }
+            if (open)
+                Platform.WindowHostBridge.RequestBringPanelToFront(norm);
+            if (changed)
+            {
+                NotifyChanged();
+                Platform.WindowHostBridge.RaiseOpenWindowsChanged();
+            }
+            return;
+        }
+
+        SetPanelVisible(norm, open);
+        if (open)
+            Platform.WindowHostBridge.RequestBringPanelToFront(norm);
+        Platform.WindowHostBridge.RaiseOpenWindowsChanged();
+    }
+
+    /// <summary>Returns all currently open panel IDs in render order.</summary>
+    public static IReadOnlyList<string> GetOpenPanelIds()
+    {
+        List<string> open = [];
+        foreach (string id in AllPanels)
+        {
+            if (IsPanelOpen(id))
+                open.Add(id);
+        }
+        return open;
+    }
+
+    static string NormalizePanelIdRaw(string panelId)
+    {
+        if (string.IsNullOrWhiteSpace(panelId)) return PanelPlayer;
+        if (panelId.Equals(PanelInspector, StringComparison.OrdinalIgnoreCase) ||
+            panelId.Equals(PanelSidecar, StringComparison.OrdinalIgnoreCase))
+            return PanelCulture;
+        return panelId;
+    }
 
     public static PanelBoxLayout GetPanel(string id)
     {
+        id = NormalizePanelId(id);
         var found = _config.Panels.FirstOrDefault(p => p.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
         if (found is not null) return found;
         var (w, h) = GetDefaultPanelSize(id);
@@ -330,11 +432,12 @@ public static class LayoutService
     public static void UpdatePanelBounds(string panelId, double x, double y, double w, double h, bool save = true)
     {
         if (!double.IsFinite(x) || !double.IsFinite(y) || !double.IsFinite(w) || !double.IsFinite(h)) return;
-        var p = GetPanel(panelId);
+        string norm = NormalizePanelIdRaw(panelId);
+        var p = GetPanel(norm);
         p.X = Math.Round(x);
         p.Y = Math.Round(y);
-        p.Width = Math.Round(Math.Max(260, w));
-        p.Height = Math.Round(Math.Max(160, h));
+        p.Width = Math.Round(Math.Max(240, w));
+        p.Height = Math.Round(Math.Max(44, h));
         if (save) Save();
     }
 
@@ -421,7 +524,7 @@ public static class LayoutService
     public static void ResetPanelsForWorkArea(int workX, int workY, int workW, int workH, bool resetZones = false)
     {
         var fresh = BuildDefaultConfig(workX, workY, workW, workH);
-        _config.SchemaVersion = 2;
+        _config.SchemaVersion = 3;
         _config.Panels = fresh.Panels;
         if (resetZones || _config.Zones.Count < 3)
             _config.Zones = fresh.Zones;
@@ -482,7 +585,7 @@ public static class LayoutService
 
         return new WorkspaceLayoutConfig
         {
-            SchemaVersion = 2,
+            SchemaVersion = 3,
             Panels =
             [
                 new() { Id = PanelPlayer, X = originX, Y = originY, Width = deckW, Height = playerH, Visible = true },
@@ -529,5 +632,6 @@ public static class LayoutService
     {
         try { LayoutChanged?.Invoke(); }
         catch (Exception ex) { Log($"LayoutChanged handler failed: {ex.Message}", isRun: IsLogEnabled); }
+        Events.MainEvents.NotifyLayoutChanged();
     }
 }

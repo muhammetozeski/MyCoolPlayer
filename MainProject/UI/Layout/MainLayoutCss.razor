@@ -2,6 +2,7 @@
 
 @{
     string bgDeep = AppColors.BackgroundDeep.ToRgbaHex(true);
+    string stageBg = MyCoolPlayer.MainProject.Services.Platform.WindowHostBridge.IsFramelessTransparentStage ? "transparent" : bgDeep;
     string textColor = AppColors.TextPrimary.ToRgbaHex(true);
     string warningBg = AppColors.Warning.ToRgbaHex(true);
     string warningFg = AppColors.BackgroundDeep.ToRgbaHex(true);
@@ -27,7 +28,7 @@
         font-size: @uiBaseFontSize;
         font-weight: @uiBaseFontWeight;
         color: @textColor;
-        background: @bgDeep;
+        background: @stageBg;
     }
 
     button, input, select, textarea {
@@ -65,7 +66,7 @@
         width: 100vw;
         overflow: hidden;
         position: relative;
-        background: @bgDeep;
+        background: @stageBg;
     }
 
     main {

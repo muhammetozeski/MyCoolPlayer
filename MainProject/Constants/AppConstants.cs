@@ -10,6 +10,9 @@ namespace MyCoolPlayer.MainProject.Constants
         public const string AppNameHumanReadable = "MyCoolPlayer";
         public const string AppTagline = "Playlist-first ultra-fast audio deck";
 
+        /// <summary>Default minimum pixel alpha (0..255) required to capture mouse input on the frameless desktop stage; 255 captures only fully opaque pixels while outer shadows pass clicks through.</summary>
+        public const byte DefaultMinimumClickableAlpha = 255;
+
         /// <summary>Portable settings file path under UserData.</summary>
         public static string ConfigFileName => Path.Combine(AppPaths.UserData, "SettingsData", "config.txt");
 

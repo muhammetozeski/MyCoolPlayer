@@ -1,5 +1,9 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
+using MyCoolPlayer.MainProject.Events;
+using MyCoolPlayer.MainProject.Localization;
+using MyCoolPlayer.MainProject.Services.Audio;
 using MyCoolPlayer.MainProject.Services.Audio.Capabilities;
 using MyCoolPlayer.MainProject.Services.Culture;
 using MyCoolPlayer.MainProject.UI.Layout.Architecture;
@@ -7,10 +11,10 @@ using MyCoolPlayer.MainProject.UI.Layout.Architecture;
 namespace MyCoolPlayer.MainProject.UI.Components;
 
 /// <summary>
-/// Format &amp; Culture window component displaying a compact passport header, capability-gated tabs,
-/// compression scale analysis, live demoscene/NFO spotlight, smart loop controls, and synchronized lyrics.
+/// Unified Track Info, Audio Tags, Format Culture, Multi-NFO (<c>CP437</c>/<c>UTF-8</c>), and Synchronized Lyrics window component.
+/// Eliminates separate Inspector and Sidecar windows while allowing direct external tab targeting via <see cref="MainEvents.CultureTabRequested"/>.
 /// </summary>
-public partial class CulturePanel : ThemeComponent
+public partial class CulturePanel : ThemeComponent, IDisposable
 {
     const int MinTargetLoops = 1;
     const int MaxTargetLoops = 16;
@@ -25,11 +29,23 @@ public partial class CulturePanel : ThemeComponent
     CultureTab activeTab = CultureTab.Overview;
     bool wrapNotepadText;
     bool wrapNfoText;
+    bool preferNfoCp437;
+    int selectedNfoIndex;
+    string nfoSearchQuery = string.Empty;
+    string lyricSearchQuery = string.Empty;
+    string? lastTrackFilePath;
+    string? lastActiveNfoPath;
 
     #region Parameters
 
-    /// <summary>Aggregated cultural encyclopedia, live metadata, compression, notepad, and sidecar NFO model.</summary>
+    /// <summary>Aggregated cultural encyclopedia, live metadata, compression, notepad, cover art, and sidecar bundle model.</summary>
     [Parameter] public CulturePanelViewModel? Model { get; set; }
+
+    /// <summary>Optional compact quick-action bar rendered in the header (previous/next track, play, queue, star rating).</summary>
+    [Parameter] public RenderFragment? HeaderActions { get; set; }
+
+    /// <summary>Optional interactive track inspector cards (file path, loudness trim, notes/tags, bookmarks, playlists, GUID status) rendered in the Track &amp; Tags tab.</summary>
+    [Parameter] public RenderFragment? InspectorContent { get; set; }
 
     /// <summary>Current loop termination policy configuration for naturally looping formats.</summary>
     [Parameter] public LoopPolicyConfig? LoopPolicy { get; set; }
@@ -58,6 +74,15 @@ public partial class CulturePanel : ThemeComponent
     /// <summary>Invoked when the user clicks a section marker or synchronized lyric timestamp to seek.</summary>
     [Parameter] public EventCallback<TimeSpan> OnMarkerSeek { get; set; }
 
+    /// <summary>Invoked on Shift+Click of a synchronized lyric line to add a named bookmark at that timestamp.</summary>
+    [Parameter] public EventCallback<(double Seconds, string Label)> OnLyricBookmarkRequested { get; set; }
+
+    /// <summary>Invoked when the user copies NFO, notepad, or lyric text to the clipboard.</summary>
+    [Parameter] public EventCallback<string> OnCopyText { get; set; }
+
+    /// <summary>Invoked when the user clicks Show in Explorer on a sidecar file.</summary>
+    [Parameter] public EventCallback<string> OnRevealPath { get; set; }
+
     /// <summary>Invoked when the user requests opening the companion Chip &amp; Math Wave Lab panel.</summary>
     [Parameter] public EventCallback OnOpenChipLab { get; set; }
 
@@ -69,31 +94,15 @@ public partial class CulturePanel : ThemeComponent
     enum CultureTab
     {
         Overview = 0,
-        History = 1,
-        LiveData = 2,
+        Inspector = 1,
+        History = 2,
         Notepad = 3,
         Nfo = 4,
         Lyrics = 5
     }
 
-    /// <summary>Descriptor for a capability-gated tab button rendered in the single-row tab bar.</summary>
-    /// <param name="Tab">Target tab identifier.</param>
-    /// <param name="Label">Localized display label.</param>
-    /// <param name="BadgeCount">Optional numeric count badge; values less than or equal to zero are omitted.</param>
     sealed record CultureTabDescriptor(CultureTab Tab, string Label, int BadgeCount);
-
-    /// <summary>Grouped visual line composed of one or more timestamped lyric syllables.</summary>
-    /// <param name="StartTime">Timestamp of the first fragment in the visual line.</param>
-    /// <param name="IsParagraph">True when a visual paragraph break precedes this line.</param>
-    /// <param name="Fragments">Ordered lyric fragments with their global index in the track lyric stream.</param>
     sealed record LyricVisualLine(TimeSpan StartTime, bool IsParagraph, List<(int GlobalIndex, SyncedLyricLine Entry)> Fragments);
-
-    /// <summary>Live preview snippet of embedded demoscene notes or sibling NFO art surfaced on the Overview tab.</summary>
-    /// <param name="SourceLabel">Short source identifier such as sample names or the NFO filename.</param>
-    /// <param name="TargetTab">Destination tab opened when the user clicks the read-all button.</param>
-    /// <param name="PreviewLines">First few non-empty lines displayed inline.</param>
-    /// <param name="TotalNonEmptyLines">Total count of non-empty lines in the full source.</param>
-    /// <param name="IsMonospaceArt">True when strict non-wrapping monospace framing should be preserved.</param>
     sealed record SpotlightPreview(
         string SourceLabel,
         CultureTab TargetTab,
@@ -101,49 +110,111 @@ public partial class CulturePanel : ThemeComponent
         int TotalNonEmptyLines,
         bool IsMonospaceArt);
 
-    /// <summary>Resets <see cref="activeTab"/> to <see cref="CultureTab.Overview"/> if the current track no longer supports the selected tab.</summary>
+    protected override void OnInitialized()
+    {
+        MainEvents.CultureTabRequested += HandleExternalTabRequested;
+        if (MainEvents.ConsumePendingCultureTab() is { } initialTab)
+            ApplyRequestedTabKey(initialTab);
+    }
+
     protected override void OnParametersSet()
     {
-        if (!IsTabAvailable(activeTab, Model))
+        string? curPath = Model?.Track?.FilePath ?? Model?.TrackTitle;
+        if (!string.Equals(lastTrackFilePath, curPath, StringComparison.OrdinalIgnoreCase))
+        {
+            lastTrackFilePath = curPath;
+            selectedNfoIndex = 0;
+        }
+
+        IReadOnlyList<TrackSidecarDocument> curNfoDocs = Model?.SidecarBundle?.NfoAndTextDocuments ?? [];
+        TrackSidecarDocument? curActiveNfo = curNfoDocs.Count > 0
+            ? curNfoDocs[Math.Clamp(selectedNfoIndex, 0, curNfoDocs.Count - 1)]
+            : null;
+        string? activeNfoPath = curActiveNfo?.FilePath;
+        if (!string.Equals(lastActiveNfoPath, activeNfoPath, StringComparison.OrdinalIgnoreCase))
+        {
+            lastActiveNfoPath = activeNfoPath;
+            preferNfoCp437 = curActiveNfo?.IsDefaultCp437 ?? false;
+        }
+
+        if (MainEvents.ConsumePendingCultureTab() is { } pending)
+            ApplyRequestedTabKey(pending);
+
+        if (!IsTabAvailable(activeTab, Model, InspectorContent is not null))
             activeTab = CultureTab.Overview;
     }
 
-    /// <summary>Switches the currently displayed tab inside <see cref="CulturePanel"/>.</summary>
-    /// <param name="tab">Tab to activate.</param>
+    /// <summary>Unsubscribes from <see cref="MainEvents.CultureTabRequested"/>.</summary>
+    public void Dispose()
+    {
+        MainEvents.CultureTabRequested -= HandleExternalTabRequested;
+    }
+
+    void HandleExternalTabRequested(string tabKey)
+    {
+        _ = InvokeAsync(() =>
+        {
+            _ = MainEvents.ConsumePendingCultureTab();
+            ApplyRequestedTabKey(tabKey);
+            StateHasChanged();
+        });
+    }
+
+    void ApplyRequestedTabKey(string? tabKey)
+    {
+        if (string.IsNullOrWhiteSpace(tabKey)) return;
+        CultureTab target = tabKey.Trim().ToLowerInvariant() switch
+        {
+            "inspector" or "tags" or "livedata" or "info" => CultureTab.Inspector,
+            "history" => CultureTab.History,
+            "notepad" or "notes" => CultureTab.Notepad,
+            "nfo" or "diz" or "sidecar" => ResolvePreferredSidecarTab(Model),
+            "lyrics" or "lrc" => CultureTab.Lyrics,
+            _ => CultureTab.Overview
+        };
+
+        if (IsTabAvailable(target, Model, true))
+            activeTab = target;
+    }
+
+    static CultureTab ResolvePreferredSidecarTab(CulturePanelViewModel? vm)
+    {
+        if (vm?.SidecarBundle is { } bundle)
+        {
+            if (bundle.HasNfo) return CultureTab.Nfo;
+            if (bundle.HasLyrics) return CultureTab.Lyrics;
+        }
+        return !string.IsNullOrWhiteSpace(vm?.SidecarNfoText) ? CultureTab.Nfo : CultureTab.Inspector;
+    }
+
     void SelectTab(CultureTab tab) => activeTab = tab;
-
-    /// <summary>Toggles word wrapping on the embedded demoscene notepad view.</summary>
+    void SelectNfoDocument(int index)
+    {
+        selectedNfoIndex = index;
+        IReadOnlyList<TrackSidecarDocument> docs = Model?.SidecarBundle?.NfoAndTextDocuments ?? [];
+        if (docs.Count > 0)
+        {
+            TrackSidecarDocument doc = docs[Math.Clamp(index, 0, docs.Count - 1)];
+            lastActiveNfoPath = doc.FilePath;
+            preferNfoCp437 = doc.IsDefaultCp437;
+        }
+    }
     void ToggleNotepadWrap() => wrapNotepadText = !wrapNotepadText;
-
-    /// <summary>Toggles word wrapping on the sidecar NFO / ASCII art view.</summary>
     void ToggleNfoWrap() => wrapNfoText = !wrapNfoText;
+    void ToggleNfoEncoding() => preferNfoCp437 = !preferNfoCp437;
 
     #endregion
 
     #region Event Handlers
 
-    /// <summary>Invokes the companion Chip &amp; Math Wave Lab panel callback.</summary>
-    /// <returns>A task representing the asynchronous callback invocation.</returns>
     Task HandleOpenChipLabAsync() => OnOpenChipLab.InvokeAsync();
 
-    /// <summary>Publishes an updated loop policy with the selected <see cref="LoopPolicyMode"/>.</summary>
-    /// <param name="policy">Current loop policy configuration.</param>
-    /// <param name="mode">Newly selected loop termination mode.</param>
-    /// <returns>A task representing the asynchronous callback invocation.</returns>
     Task HandleLoopModeAsync(LoopPolicyConfig policy, LoopPolicyMode mode) =>
         OnLoopPolicyChanged.InvokeAsync(policy with { Mode = mode });
 
-    /// <summary>Publishes an updated loop policy toggling embedded format fade preference.</summary>
-    /// <param name="policy">Current loop policy configuration.</param>
-    /// <param name="preferEmbeddedFade">Whether embedded format fade durations should be preferred.</param>
-    /// <returns>A task representing the asynchronous callback invocation.</returns>
     Task HandlePreferEmbeddedFadeChangedAsync(LoopPolicyConfig policy, bool preferEmbeddedFade) =>
         OnLoopPolicyChanged.InvokeAsync(policy with { PreferEmbeddedFade = preferEmbeddedFade });
 
-    /// <summary>Parses and clamps the target loop count slider input and notifies the parent page.</summary>
-    /// <param name="policy">Current loop policy configuration.</param>
-    /// <param name="args">Slider change event arguments.</param>
-    /// <returns>A task representing the asynchronous callback invocation.</returns>
     Task HandleTargetLoopsInputAsync(LoopPolicyConfig policy, ChangeEventArgs args)
     {
         if (!int.TryParse(args.Value?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int loops))
@@ -151,10 +222,6 @@ public partial class CulturePanel : ThemeComponent
         return OnLoopPolicyChanged.InvokeAsync(policy with { TargetLoops = Math.Clamp(loops, MinTargetLoops, MaxTargetLoops) });
     }
 
-    /// <summary>Parses and clamps the maximum playback duration slider input in minutes and notifies the parent page.</summary>
-    /// <param name="policy">Current loop policy configuration.</param>
-    /// <param name="args">Slider change event arguments.</param>
-    /// <returns>A task representing the asynchronous callback invocation.</returns>
     Task HandleMaxMinutesInputAsync(LoopPolicyConfig policy, ChangeEventArgs args)
     {
         if (!int.TryParse(args.Value?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int minutes))
@@ -163,10 +230,6 @@ public partial class CulturePanel : ThemeComponent
         return OnLoopPolicyChanged.InvokeAsync(policy with { MaxDurationSeconds = clampedSeconds });
     }
 
-    /// <summary>Parses and clamps the fade-out duration slider input in seconds and notifies the parent page.</summary>
-    /// <param name="policy">Current loop policy configuration.</param>
-    /// <param name="args">Slider change event arguments.</param>
-    /// <returns>A task representing the asynchronous callback invocation.</returns>
     Task HandleFadeSecondsInputAsync(LoopPolicyConfig policy, ChangeEventArgs args)
     {
         if (!int.TryParse(args.Value?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int seconds))
@@ -174,25 +237,69 @@ public partial class CulturePanel : ThemeComponent
         return OnLoopPolicyChanged.InvokeAsync(policy with { FadeOutSeconds = Math.Clamp(seconds, MinFadeSeconds, MaxFadeSeconds) });
     }
 
-    /// <summary>Invokes the subsong selection callback for the chosen subsong index.</summary>
-    /// <param name="subsongIndex">Zero-based subsong index.</param>
-    /// <returns>A task representing the asynchronous callback invocation.</returns>
     Task HandleSubsongSelectedAsync(int subsongIndex) => OnSubsongSelected.InvokeAsync(subsongIndex);
 
-    /// <summary>Invokes the timeline seek callback for a clicked section marker or lyric timestamp.</summary>
-    /// <param name="targetTime">Target playback timestamp.</param>
-    /// <returns>A task representing the asynchronous callback invocation.</returns>
     Task HandleMarkerSeekAsync(TimeSpan targetTime) => OnMarkerSeek.InvokeAsync(targetTime);
+
+    Task HandleLyricLineClickAsync(MouseEventArgs e, TimeSpan targetTime, string lineText)
+    {
+        if (e.ShiftKey && OnLyricBookmarkRequested.HasDelegate)
+            return OnLyricBookmarkRequested.InvokeAsync((targetTime.TotalSeconds, lineText));
+        return OnMarkerSeek.HasDelegate ? OnMarkerSeek.InvokeAsync(targetTime) : Task.CompletedTask;
+    }
 
     #endregion
 
     #region Capability & View Helpers
 
-    /// <summary>Determines whether a given tab has meaningful content for the active <see cref="CulturePanelViewModel"/>.</summary>
-    /// <param name="tab">Tab to check.</param>
-    /// <param name="vm">Current culture view model.</param>
-    /// <returns>True when the tab should be visible and selectable; otherwise false.</returns>
-    static bool IsTabAvailable(CultureTab tab, CulturePanelViewModel? vm)
+    static IReadOnlyList<TrackSidecarDocument> ResolveNfoDocuments(CulturePanelViewModel vm) =>
+        vm.SidecarBundle?.NfoAndTextDocuments ?? [];
+
+    static TrackSidecarDocument? ResolveActiveNfoDocument(IReadOnlyList<TrackSidecarDocument> docs, int index)
+    {
+        if (docs.Count == 0) return null;
+        return docs[Math.Clamp(index, 0, docs.Count - 1)];
+    }
+
+    static string ResolveActiveNfoText(CulturePanelViewModel vm, TrackSidecarDocument? activeDoc, bool preferCp437, string query)
+    {
+        string raw = activeDoc is not null
+            ? activeDoc.GetText(preferCp437)
+            : (vm.SidecarNfoText ?? string.Empty);
+
+        string trimmedQuery = query.Trim();
+        if (trimmedQuery.Length == 0 || string.IsNullOrEmpty(raw))
+            return raw;
+
+        return string.Join('\n', raw.Split('\n').Where(l => l.Contains(trimmedQuery, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    static IReadOnlyList<SyncedLyricLine> ResolveEffectiveSyncedLyrics(CulturePanelViewModel vm)
+    {
+        if (vm.SidecarBundle?.LyricsDocument is { SyncedLines.Count: > 0 } lrcDoc)
+        {
+            List<SyncedLyricLine> converted = new(lrcDoc.SyncedLines.Count);
+            foreach (LrcLine ln in lrcDoc.SyncedLines)
+                converted.Add(new SyncedLyricLine(TimeSpan.FromSeconds(ln.Seconds), ln.Text, IsNewLine: true));
+            return converted;
+        }
+        return vm.LiveMetadata?.SyncedLyrics ?? [];
+    }
+
+    static string ResolvePlainLyrics(CulturePanelViewModel vm)
+    {
+        if (vm.LiveMetadata?.Sections is { Count: > 0 } secs)
+        {
+            foreach (CultureSection sec in secs)
+            {
+                if (sec.Kind == CultureSectionKind.Lyrics && !string.IsNullOrWhiteSpace(sec.Content))
+                    return sec.Content;
+            }
+        }
+        return string.Empty;
+    }
+
+    static bool IsTabAvailable(CultureTab tab, CulturePanelViewModel? vm, bool hasInspectorSlot)
     {
         if (vm is null)
             return tab == CultureTab.Overview;
@@ -200,56 +307,57 @@ public partial class CulturePanel : ThemeComponent
         return tab switch
         {
             CultureTab.Overview => true,
+            CultureTab.Inspector => hasInspectorSlot || vm.Track is not null || HasLiveData(vm),
             CultureTab.History => vm.Encyclopedia is not null,
-            CultureTab.LiveData => HasLiveData(vm),
             CultureTab.Notepad => ResolveNotepad(vm) is { Lines.Count: > 0 },
-            CultureTab.Nfo => !string.IsNullOrWhiteSpace(vm.SidecarNfoText),
-            CultureTab.Lyrics => vm.LiveMetadata is { SyncedLyrics.Count: > 0 },
+            CultureTab.Nfo => (vm.SidecarBundle?.HasNfo ?? false) || !string.IsNullOrWhiteSpace(vm.SidecarNfoText),
+            CultureTab.Lyrics => ResolveEffectiveSyncedLyrics(vm).Count > 0 || !string.IsNullOrWhiteSpace(ResolvePlainLyrics(vm)),
             _ => false
         };
     }
 
-    /// <summary>Builds the ordered list of capability-gated tabs available for the current track.</summary>
-    /// <param name="vm">Active culture view model.</param>
-    /// <param name="notepad">Resolved demoscene notepad data, if any.</param>
-    /// <returns>Ordered list of visible tab descriptors.</returns>
-    static List<CultureTabDescriptor> BuildVisibleTabs(CulturePanelViewModel vm, DemosceneNotepadData? notepad)
+    static List<CultureTabDescriptor> BuildVisibleTabs(
+        CulturePanelViewModel vm,
+        DemosceneNotepadData? notepad,
+        IReadOnlyList<TrackSidecarDocument> nfoDocs,
+        IReadOnlyList<SyncedLyricLine> syncedLyrics,
+        string plainLyrics,
+        bool hasInspectorSlot)
     {
         List<CultureTabDescriptor> tabs =
         [
             new(CultureTab.Overview, Strings.CultureTabOverview, 0)
         ];
 
+        int liveCount = (vm.LiveMetadata?.Fields.Count ?? 0) + (vm.LiveMetadata?.Sections.Count ?? 0);
+        if (hasInspectorSlot || vm.Track is not null || liveCount > 0)
+            tabs.Add(new(CultureTab.Inspector, Strings.CultureTabInspector, liveCount));
+
         if (vm.Encyclopedia is not null)
             tabs.Add(new(CultureTab.History, Strings.CultureTabHistory, 0));
-
-        if (HasLiveData(vm))
-        {
-            RichCultureSnapshot live = vm.LiveMetadata!;
-            tabs.Add(new(CultureTab.LiveData, Strings.CultureTabLiveData, live.Fields.Count + live.Sections.Count));
-        }
 
         if (notepad is { Lines.Count: > 0 })
             tabs.Add(new(CultureTab.Notepad, Strings.CultureTabNotepad, notepad.Lines.Count));
 
-        if (!string.IsNullOrWhiteSpace(vm.SidecarNfoText))
-            tabs.Add(new(CultureTab.Nfo, Strings.CultureTabNfo, 0));
+        if (nfoDocs.Count > 0 || !string.IsNullOrWhiteSpace(vm.SidecarNfoText))
+            tabs.Add(new(CultureTab.Nfo, Strings.CultureTabNfo, nfoDocs.Count > 1 ? nfoDocs.Count : 0));
 
-        if (vm.LiveMetadata is { SyncedLyrics.Count: > 0 } synced)
-            tabs.Add(new(CultureTab.Lyrics, Strings.CultureTabLyrics, synced.SyncedLyrics.Count));
+        if (syncedLyrics.Count > 0 || !string.IsNullOrWhiteSpace(plainLyrics))
+            tabs.Add(new(CultureTab.Lyrics, Strings.CultureTabLyrics, syncedLyrics.Count));
 
         return tabs;
     }
 
-    /// <summary>Returns true when the view model exposes live metadata fields, sections, or warnings.</summary>
-    /// <param name="vm">Active culture view model.</param>
-    /// <returns>True if the Live Data tab has content to render.</returns>
+    static string LocalizeGroupHeading(string groupKey) => groupKey.ToLowerInvariant() switch
+    {
+        "tags" => Strings.TrackInfoTagsSection,
+        "stream" => Strings.TrackInfoFileSection,
+        _ => groupKey
+    };
+
     static bool HasLiveData(CulturePanelViewModel? vm) =>
         vm?.LiveMetadata is { } live && (live.Fields.Count > 0 || live.Sections.Count > 0 || live.Warnings.Count > 0);
 
-    /// <summary>Returns true when the encyclopedia entry includes detailed museum lore for the History tab.</summary>
-    /// <param name="enc">Optional format encyclopedia entry.</param>
-    /// <returns>True when any detailed history, festival, quirk, or listening cue section is populated.</returns>
     static bool HasHistoryLore(FormatCultureEntry? enc) =>
         enc is not null
         && (!string.IsNullOrWhiteSpace(enc.HistoryStory)
@@ -257,17 +365,11 @@ public partial class CulturePanel : ThemeComponent
             || enc.TechnicalQuirks.Count > 0
             || enc.WhatToListenFor.Count > 0);
 
-    /// <summary>Returns true when the compression ratio is meaningful enough to display the Compression Miracle card.</summary>
-    /// <param name="compression">Computed compression summary for the active track.</param>
-    /// <returns>True when <see cref="CompressionMiracleSummary.Ratio"/> is finite and at least <see cref="SignificantCompressionRatio"/>.</returns>
     static bool ShouldShowCompressionMiracle(CompressionMiracleSummary? compression) =>
         compression is not null
         && double.IsFinite(compression.Ratio)
         && compression.Ratio >= SignificantCompressionRatio;
 
-    /// <summary>Formats the tight single-line passport subtitle combining creator and target hardware.</summary>
-    /// <param name="enc">Optional format encyclopedia entry.</param>
-    /// <returns>Combined <c>Creator · TargetHardware</c> subtitle, or empty when neither field is present.</returns>
     static string FormatPassportSubtitle(FormatCultureEntry? enc)
     {
         if (enc is null)
@@ -282,9 +384,6 @@ public partial class CulturePanel : ThemeComponent
         return creator.Length > 0 ? creator : hardware;
     }
 
-    /// <summary>Resolves the demoscene notepad from the view model, falling back to raw decoder notes when needed.</summary>
-    /// <param name="vm">Current culture view model.</param>
-    /// <returns>Resolved <see cref="DemosceneNotepadData"/>, or null when no embedded notes exist.</returns>
     static DemosceneNotepadData? ResolveNotepad(CulturePanelViewModel? vm)
     {
         if (vm is null)
@@ -296,11 +395,6 @@ public partial class CulturePanel : ThemeComponent
         return null;
     }
 
-    /// <summary>Builds a 3–4 line live spotlight preview from embedded demoscene notes or sibling NFO art for the Overview tab.</summary>
-    /// <param name="notepad">Resolved demoscene notepad data.</param>
-    /// <param name="sidecarNfoText">Optional decoded text of a sibling release NFO file.</param>
-    /// <param name="sidecarNfoName">Optional filename of the sibling NFO file.</param>
-    /// <returns>A populated <see cref="SpotlightPreview"/>, or null when neither source contains visible lines.</returns>
     static SpotlightPreview? BuildSpotlightPreview(DemosceneNotepadData? notepad, string? sidecarNfoText, string? sidecarNfoName)
     {
         if (notepad is { Lines.Count: > 0 })
@@ -332,10 +426,6 @@ public partial class CulturePanel : ThemeComponent
         return null;
     }
 
-    /// <summary>Extracts up to <paramref name="maxLines"/> non-empty lines while counting all non-empty lines in the source.</summary>
-    /// <param name="sourceLines">Ordered source lines.</param>
-    /// <param name="maxLines">Maximum number of preview lines to capture.</param>
-    /// <returns>A tuple containing the captured preview lines and the total non-empty line count.</returns>
     static (List<string> Preview, int TotalNonEmpty) TakeFirstNonEmptyLines(IReadOnlyList<string> sourceLines, int maxLines)
     {
         List<string> preview = new(maxLines);
@@ -355,16 +445,9 @@ public partial class CulturePanel : ThemeComponent
         return (preview, totalNonEmpty);
     }
 
-    /// <summary>Clamps loop maximum duration seconds into whole minutes within the slider bounds.</summary>
-    /// <param name="maxDurationSeconds">Configured maximum loop playback duration in seconds.</param>
-    /// <returns>Clamped duration in minutes.</returns>
     static int ClampMaxMinutes(int maxDurationSeconds) =>
         Math.Clamp((int)Math.Round(maxDurationSeconds / (double)SecondsPerMinute), MinMaxMinutes, MaxMaxMinutes);
 
-    /// <summary>Resolves the CSS class list for the live loop status badge.</summary>
-    /// <param name="naturallyLoops">True when the active track loops structurally.</param>
-    /// <param name="isFadingOut">True when the stream is actively fading out.</param>
-    /// <returns>Space-separated CSS class string.</returns>
     static string ResolveLoopBadgeClass(bool naturallyLoops, bool isFadingOut)
     {
         if (isFadingOut)
@@ -374,11 +457,6 @@ public partial class CulturePanel : ThemeComponent
         return CulturePanelClasses.StatusBadge;
     }
 
-    /// <summary>Computes a readable visual bar percentage comparing encoded file size against decoded PCM volume.</summary>
-    /// <param name="originalBytes">Encoded file size in bytes.</param>
-    /// <param name="estimatedPcmBytes">Estimated uncompressed PCM size in bytes.</param>
-    /// <param name="ratio">Computed compression multiplier.</param>
-    /// <returns>Clamped percentage in the range [2, 100].</returns>
     static double ComputeEncodedBarPercent(long originalBytes, long estimatedPcmBytes, double ratio)
     {
         if (ratio >= 1.0 && double.IsFinite(ratio))
@@ -388,11 +466,6 @@ public partial class CulturePanel : ThemeComponent
         return 10.0;
     }
 
-    /// <summary>Resolves the active loop status badge text from live playback state.</summary>
-    /// <param name="loopStatusBadge">Optional live badge text supplied by the stream.</param>
-    /// <param name="naturallyLoops">True when the current track loops structurally.</param>
-    /// <param name="isFadingOut">True while fading out.</param>
-    /// <returns>Localized badge text.</returns>
     static string ResolveLoopBadgeText(string? loopStatusBadge, bool naturallyLoops, bool isFadingOut)
     {
         if (isFadingOut)
@@ -402,10 +475,6 @@ public partial class CulturePanel : ThemeComponent
         return naturallyLoops ? Strings.LoopModeInfinite : Strings.LoopNaturalEndBadge;
     }
 
-    /// <summary>Groups flat culture fields by their declared <see cref="CultureField.Group"/> while preserving encounter order.</summary>
-    /// <param name="fields">Flat list of live metadata fields.</param>
-    /// <param name="defaultGroup">Fallback group heading for ungrouped fields.</param>
-    /// <returns>Ordered list of grouped field buckets.</returns>
     static List<(string GroupName, List<CultureField> Fields)> GroupFields(IReadOnlyList<CultureField> fields, string defaultGroup)
     {
         List<(string GroupName, List<CultureField> Fields)> ordered = [];
@@ -426,15 +495,9 @@ public partial class CulturePanel : ThemeComponent
         return ordered;
     }
 
-    /// <summary>Returns unified preformatted text for a <see cref="CultureSection"/>.</summary>
-    /// <param name="section">Live metadata section.</param>
-    /// <returns>Joined text block.</returns>
     static string ResolveSectionText(CultureSection section)
         => !string.IsNullOrEmpty(section.Content) ? section.Content : string.Join('\n', section.Lines);
 
-    /// <summary>Returns ordered lines for a list or lyrics <see cref="CultureSection"/>.</summary>
-    /// <param name="section">Live metadata section.</param>
-    /// <returns>Ordered list of text lines.</returns>
     static IReadOnlyList<string> ResolveSectionLines(CultureSection section)
     {
         if (section.Lines.Count > 0)
@@ -444,10 +507,6 @@ public partial class CulturePanel : ThemeComponent
         return section.Content.Split('\n');
     }
 
-    /// <summary>Finds the latest timeline marker whose timestamp is at or before <paramref name="position"/>.</summary>
-    /// <param name="markers">Ordered timeline section markers.</param>
-    /// <param name="position">Current playback position.</param>
-    /// <returns>Zero-based index of the active marker, or -1 if none has started yet.</returns>
     static int FindActiveMarkerIndex(IReadOnlyList<TrackSectionMarker> markers, TimeSpan position)
     {
         int active = -1;
@@ -459,10 +518,6 @@ public partial class CulturePanel : ThemeComponent
         return active;
     }
 
-    /// <summary>Finds the currently active synchronized lyric fragment index for <paramref name="position"/>.</summary>
-    /// <param name="lyrics">Ordered synchronized lyric entries.</param>
-    /// <param name="position">Current playback position.</param>
-    /// <returns>Zero-based index of the active lyric fragment, or -1 if none has started yet.</returns>
     static int FindActiveLyricFragmentIndex(IReadOnlyList<SyncedLyricLine> lyrics, TimeSpan position)
     {
         int active = -1;
@@ -476,9 +531,6 @@ public partial class CulturePanel : ThemeComponent
         return active;
     }
 
-    /// <summary>Groups syllable or line-level synchronized lyric entries into display lines and paragraphs.</summary>
-    /// <param name="lyrics">Ordered synchronized lyric entries.</param>
-    /// <returns>Grouped visual lyric lines.</returns>
     static List<LyricVisualLine> BuildLyricVisualLines(IReadOnlyList<SyncedLyricLine> lyrics)
     {
         List<LyricVisualLine> lines = [];
@@ -499,10 +551,6 @@ public partial class CulturePanel : ThemeComponent
         return lines;
     }
 
-    /// <summary>Builds a concise single-line preview of the currently active synchronized lyric line.</summary>
-    /// <param name="lyrics">Ordered synchronized lyric entries.</param>
-    /// <param name="position">Current playback position.</param>
-    /// <returns>Concatenated text of the currently active visual lyric line, or empty when inactive.</returns>
     static string GetActiveLyricPreview(IReadOnlyList<SyncedLyricLine> lyrics, TimeSpan position)
     {
         int activeIdx = FindActiveLyricFragmentIndex(lyrics, position);
@@ -518,9 +566,6 @@ public partial class CulturePanel : ThemeComponent
         return string.Empty;
     }
 
-    /// <summary>Formats a timeline timestamp in invariant <c>mm:ss</c> or <c>h:mm:ss</c> notation.</summary>
-    /// <param name="time">Timestamp to format.</param>
-    /// <returns>Formatted timestamp string.</returns>
     static string FormatTimestamp(TimeSpan time)
     {
         if (time < TimeSpan.Zero)

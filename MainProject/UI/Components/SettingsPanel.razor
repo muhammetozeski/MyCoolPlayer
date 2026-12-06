@@ -1,0 +1,495 @@
+@namespace MyCoolPlayer.MainProject.UI.Components
+@inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
+@implements IDisposable
+@using System.Globalization
+@using MyCoolPlayer.MainProject.Events
+@using MyCoolPlayer.MainProject.Services.Audio
+@using MyCoolPlayer.MainProject.Services.Layout
+@using MyCoolPlayer.MainProject.Services.Platform
+@using MyCoolPlayer.MainProject.UI.Elements.Core
+@using MyCoolPlayer.MainProject.UI.Elements.Studio
+@using AppSettings = MyCoolPlayer.MainProject.Infrastructure.Settings
+
+<SettingsPanelCss />
+
+<div class="@SettingsPanelClasses.Shell">
+    <div class="@SettingsPanelClasses.Tabs" role="tablist">
+        <CoreButton Appearance="ControlAppearance.Bare"
+                    CustomClass="@($"{SettingsPanelClasses.Tab} {(_activeTab == 0 ? SettingsPanelClasses.TabOn : string.Empty)}")"
+                    role="tab" aria-selected="@(_activeTab == 0 ? "true" : "false")"
+                    OnClick="@(() => _activeTab = 0)">@Strings.TabAppearanceSpeed</CoreButton>
+        <CoreButton Appearance="ControlAppearance.Bare"
+                    CustomClass="@($"{SettingsPanelClasses.Tab} {(_activeTab == 3 ? SettingsPanelClasses.TabOn : string.Empty)}")"
+                    role="tab" aria-selected="@(_activeTab == 3 ? "true" : "false")"
+                    OnClick="@(() => _activeTab = 3)">@Strings.TabTypography</CoreButton>
+        <CoreButton Appearance="ControlAppearance.Bare"
+                    CustomClass="@($"{SettingsPanelClasses.Tab} {(_activeTab == 1 ? SettingsPanelClasses.TabOn : string.Empty)}")"
+                    role="tab" aria-selected="@(_activeTab == 1 ? "true" : "false")"
+                    OnClick="@(() => _activeTab = 1)">@Strings.TabAudioMidiGuid</CoreButton>
+        <CoreButton Appearance="ControlAppearance.Bare"
+                    CustomClass="@($"{SettingsPanelClasses.Tab} {(_activeTab == 2 ? SettingsPanelClasses.TabOn : string.Empty)}")"
+                    role="tab" aria-selected="@(_activeTab == 2 ? "true" : "false")"
+                    OnClick="@(() => _activeTab = 2)">@Strings.TabWindowsProfiles</CoreButton>
+    </div>
+
+    <div class="@($"{SettingsPanelClasses.Body} {(_activeTab == 3 ? SettingsPanelClasses.BodyTypography : SettingsPanelClasses.BodyScroll)}")">
+        @if (_activeTab == 0)
+        {
+            <div class="@SettingsPanelClasses.Section">
+                <div class="@SettingsPanelClasses.SectionTitle">@Strings.Theme</div>
+                <div class="@SettingsPanelClasses.ThemeGrid">
+                    @foreach (var th in AppThemes.All)
+                    {
+                        string themeName = th.Name;
+                        bool active = ThemeManager.Current.Name == themeName;
+                        <CoreButton @key="themeName"
+                                    Appearance="ControlAppearance.Bare"
+                                    CustomClass="@($"{SettingsPanelClasses.ThemeCard} {(active ? SettingsPanelClasses.ThemeCardActive : string.Empty)}")"
+                                    OnClick="@(() => OnSelectTheme.InvokeAsync(themeName))">
+                            <span class="@SettingsPanelClasses.Swatch" style="background:@th.Primary.ToRgbaHex(true);"></span>
+                            <span>@themeName</span>
+                        </CoreButton>
+                    }
+                </div>
+            </div>
+
+            <div class="@SettingsPanelClasses.Section">
+                <div class="@SettingsPanelClasses.SectionTitle">@Strings.Language</div>
+                <div class="@SettingsPanelClasses.Row">
+                    <CoreButton Appearance="ControlAppearance.Bare"
+                                CustomClass="@($"{SettingsPanelClasses.Button} {(LocManager.Current == "tr" ? SettingsPanelClasses.ButtonPrimary : string.Empty)}")"
+                                OnClick="@(() => OnSelectLanguage.InvokeAsync("tr"))">Türkçe</CoreButton>
+                    <CoreButton Appearance="ControlAppearance.Bare"
+                                CustomClass="@($"{SettingsPanelClasses.Button} {(LocManager.Current == "en" ? SettingsPanelClasses.ButtonPrimary : string.Empty)}")"
+                                OnClick="@(() => OnSelectLanguage.InvokeAsync("en"))">English</CoreButton>
+                </div>
+            </div>
+
+            <div class="@SettingsPanelClasses.Section">
+                <div class="@SettingsPanelClasses.SectionTitle">@Strings.PlaybackSpeedLabel (@($"{AudioEngine.PlaybackSpeed:0.##}x")) &amp; @Strings.Sensitivity (@($"{VisualizerSensitivity:F2}x"))</div>
+                <div class="@SettingsPanelClasses.Row">
+                    @foreach (float sp in new[] { 0.75f, 1.0f, 1.25f, 1.5f, 2.0f })
+                    {
+                        float rate = sp;
+                        <CoreButton @key="rate"
+                                    Appearance="ControlAppearance.Bare"
+                                    CustomClass="@($"{SettingsPanelClasses.ModeChip} {(MathF.Abs(AudioEngine.PlaybackSpeed - rate) < 0.02f ? SettingsPanelClasses.ModeChipOn : string.Empty)}")"
+                                    OnClick="@(() => OnSetPlaybackSpeed.InvokeAsync(rate))">@($"{rate:0.##}x")</CoreButton>
+                    }
+                </div>
+                <div class="@SettingsPanelClasses.Row">
+                    <span class="@SettingsPanelClasses.Label">@Strings.Sensitivity</span>
+                    <CoreSlider Min="0.5" Max="3.5" Step="0.05"
+                                Value="@VisualizerSensitivity.ToString(CultureInfo.InvariantCulture)"
+                                OnInput="OnSensitivityInput"
+                                OnDoubleClick="OnResetSensitivity"
+                                title="1.65x"
+                                CustomClass="@CoreSliderClasses.Flex" />
+                </div>
+            </div>
+
+            <div class="@SettingsPanelClasses.Section">
+                <div class="@SettingsPanelClasses.SectionTitle">@Strings.VisualizerWaveformTitle</div>
+                <div class="@SettingsPanelClasses.Row">
+                    <CoreButton Appearance="ControlAppearance.Bare"
+                                CustomClass="@($"{SettingsPanelClasses.ModeChip} {(AppSettings.VisualizerFps.Value <= 30 ? SettingsPanelClasses.ModeChipOn : string.Empty)}")"
+                                OnClick="@(() => OnSetVisualizerFps.InvokeAsync(30))">30 FPS</CoreButton>
+                    <CoreButton Appearance="ControlAppearance.Bare"
+                                CustomClass="@($"{SettingsPanelClasses.ModeChip} {(AppSettings.VisualizerFps.Value > 30 ? SettingsPanelClasses.ModeChipOn : string.Empty)}")"
+                                OnClick="@(() => OnSetVisualizerFps.InvokeAsync(60))">60 FPS</CoreButton>
+                    <CoreButton Appearance="ControlAppearance.Bare"
+                                CustomClass="@($"{SettingsPanelClasses.ModeChip} {(AppSettings.VisualizerPeakHold.Value ? SettingsPanelClasses.ModeChipOn : string.Empty)}")"
+                                OnClick="OnTogglePeakHold">Peak-Hold</CoreButton>
+                    <CoreButton Appearance="ControlAppearance.Bare"
+                                CustomClass="@($"{SettingsPanelClasses.ModeChip} {(AppSettings.ShowSeekWaveform.Value ? SettingsPanelClasses.ModeChipOn : string.Empty)}")"
+                                OnClick="OnToggleSeekWaveform">@Strings.WaveformLabel</CoreButton>
+                </div>
+            </div>
+        }
+        else if (_activeTab == 1)
+        {
+            <div class="@SettingsPanelClasses.Section">
+                <div class="@SettingsPanelClasses.SectionTitle">@Strings.OutputDeviceLabel &amp; @Strings.CrossfadeLabel</div>
+                <div class="@SettingsPanelClasses.Row">
+                    <CoreSelect class="@SettingsPanelClasses.SelectBox" Value="@AudioEngine.SelectedOutputDeviceId" OnChange="OnOutputDeviceChanged">
+                        @foreach (var dev in AvailableOutputDevices)
+                        {
+                            <option value="@dev.Id">@dev.Name</option>
+                        }
+                    </CoreSelect>
+                    <div class="@SettingsPanelClasses.ModeStrip">
+                        @foreach (float cf in new[] { 0f, 1f, 2f, 3f })
+                        {
+                            float sec = cf;
+                            <CoreButton @key="sec"
+                                        Appearance="ControlAppearance.Bare"
+                                        CustomClass="@($"{SettingsPanelClasses.ModeChip} {(MathF.Abs(AudioEngine.CrossfadeSeconds - sec) < 0.05f ? SettingsPanelClasses.ModeChipOn : string.Empty)}")"
+                                        OnClick="@(() => OnSetCrossfade.InvokeAsync(sec))">@(sec == 0f ? "0s" : $"{sec:0}s")</CoreButton>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <div class="@SettingsPanelClasses.Section">
+                <div class="@SettingsPanelClasses.SectionTitleRow">
+                    <div class="@SettingsPanelClasses.SectionTitle">MIDI SoundFont (.sf2)</div>
+                    <CoreButton Appearance="ControlAppearance.Bare"
+                                CustomClass="@SettingsPanelClasses.LinkButton"
+                                title="SoundFonts (.sf2)"
+                                OnClick="OnOpenSoundFontsFolder">@Strings.OpenFolderShort</CoreButton>
+                </div>
+                <div class="@($"{SettingsPanelClasses.Row} {SettingsPanelClasses.RowWrap}")">
+                    @foreach (string sf in AvailableSoundFonts)
+                    {
+                        string sfName = sf;
+                        bool isCur = string.Equals(AppSettings.SelectedSoundFont.Value, sfName, StringComparison.OrdinalIgnoreCase);
+                        <CoreButton @key="sfName"
+                                    Appearance="ControlAppearance.Bare"
+                                    CustomClass="@($"{SettingsPanelClasses.ModeChip} {(isCur ? SettingsPanelClasses.ModeChipOn : string.Empty)}")"
+                                    OnClick="@(() => OnSelectSoundFont.InvokeAsync(sfName))">@Path.GetFileNameWithoutExtension(sfName)</CoreButton>
+                    }
+                </div>
+            </div>
+
+            <div class="@SettingsPanelClasses.Section">
+                <div class="@SettingsPanelClasses.SectionTitle">@Strings.AudioEngineSessionTitle</div>
+                <CoreCheckBox Label="@Strings.SoftLimiterLabel"
+                              Checked="@AppSettings.SoftLimiterEnabled.Value"
+                              CheckedChanged="@(v => { AppSettings.SoftLimiterEnabled.Value = v; ApplicationServices.SaveSettings(); })" />
+                <CoreCheckBox Label="@Strings.AutoNormalizeLabel"
+                              Checked="@AppSettings.AutoNormalizeLoudness.Value"
+                              CheckedChanged="@(v => OnToggleAutoNormalize.InvokeAsync(v))" />
+                <CoreCheckBox Label="@Strings.SkipSilenceLabel"
+                              Checked="@AppSettings.SkipSilenceEnabled.Value"
+                              CheckedChanged="@(v => OnToggleSkipSilence.InvokeAsync(v))" />
+                <CoreCheckBox Label="@Strings.GlobalMediaKeysLabel"
+                              Checked="@AppSettings.EnableGlobalMediaKeys.Value"
+                              CheckedChanged="@(v => OnToggleGlobalMediaKeys.InvokeAsync(v))" />
+                <CoreCheckBox Label="@Strings.ResumeSessionLabel"
+                              Checked="@AppSettings.ResumeLastSession.Value"
+                              CheckedChanged="@(v => { AppSettings.ResumeLastSession.Value = v; ApplicationServices.SaveSettings(); })" />
+            </div>
+
+            <div class="@SettingsPanelClasses.Section">
+                <div class="@SettingsPanelClasses.SectionTitle">@Strings.GuidIdentityTitle</div>
+                <CoreCheckBox Label="@Strings.AutoStampGuidLabel"
+                              Checked="@AppSettings.AutoStampGuid.Value"
+                              CheckedChanged="@(v => { AppSettings.AutoStampGuid.Value = v; ApplicationServices.SaveSettings(); })" />
+                <CoreCheckBox Label="@Strings.WriteGuidToCommentLabel"
+                              Checked="@AppSettings.WriteGuidToComment.Value"
+                              CheckedChanged="@(v => { AppSettings.WriteGuidToComment.Value = v; ApplicationServices.SaveSettings(); })" />
+                <CoreCheckBox Label="@Strings.WriteGuidToAdsLabel"
+                              Checked="@AppSettings.WriteGuidToNtfsAds.Value"
+                              CheckedChanged="@(v => { AppSettings.WriteGuidToNtfsAds.Value = v; ApplicationServices.SaveSettings(); })" />
+                <CoreCheckBox Label="@Strings.EnableLoggingLabel"
+                              Checked="@AppSettings.EnableLogging.Value"
+                              CheckedChanged="@(v => { AppSettings.EnableLogging.Value = v; ApplicationServices.SaveSettings(); })" />
+            </div>
+        }
+        else if (_activeTab == 2)
+        {
+            <div class="@SettingsPanelClasses.Section">
+                <div class="@SettingsPanelClasses.SectionTitle">@Strings.LayoutProfilesTitle</div>
+                <div class="@SettingsPanelClasses.Row">
+                    <CoreInput IsGrouped="false"
+                               Placeholder="@Strings.ProfileNamePlaceholder"
+                               Value="@_newPresetName"
+                               ValueChanged="@(v => _newPresetName = v ?? string.Empty)"
+                               CustomClass="@SettingsPanelClasses.RawInput" />
+                    <CoreButton Appearance="ControlAppearance.Bare"
+                                CustomClass="@($"{SettingsPanelClasses.Button} {SettingsPanelClasses.ButtonPrimary}")"
+                                OnClick="SaveLayoutProfileAsync">@Strings.SaveProfile</CoreButton>
+                </div>
+                @if (LayoutService.Config.SavedPresets.Count > 0)
+                {
+                    <div class="@SettingsPanelClasses.PresetList">
+                        @foreach (var pr in LayoutService.Config.SavedPresets.ToList())
+                        {
+                            string pName = pr.Name;
+                            <StudioRemovableChip @key="pName"
+                                                 RemoveTooltip="@Strings.Close"
+                                                 OnAction="@(_ => OnLoadLayoutPreset.InvokeAsync(pName))"
+                                                 OnRemove="@(() => OnDeleteLayoutPreset.InvokeAsync(pName))">@pName</StudioRemovableChip>
+                        }
+                    </div>
+                }
+            </div>
+
+            <div class="@SettingsPanelClasses.Section">
+                <div class="@SettingsPanelClasses.SectionTitle">@Strings.WindowsToolbarsTitle</div>
+                <CoreCheckBox Label="@Strings.AlwaysOnTopAllLabel"
+                              Checked="@IsAlwaysOnTop"
+                              CheckedChanged="@(_ => OnToggleAlwaysOnTop.InvokeAsync())" />
+                <CoreCheckBox Label="@Strings.MinimizeToTrayLabel"
+                              Checked="@AppSettings.MinimizeToTray.Value"
+                              CheckedChanged="@(v => OnToggleMinimizeToTray.InvokeAsync(v))" />
+                <div class="@SettingsPanelClasses.Row">
+                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@SettingsPanelClasses.Button" OnClick="OnArrangeWindows">@AppIcons.Grid(13)<span>@Strings.ArrangeWindows</span></CoreButton>
+                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@SettingsPanelClasses.Button" OnClick="OnResetToolbarZones">@Strings.ResetButtons</CoreButton>
+                </div>
+                <div class="@SettingsPanelClasses.Row">
+                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@SettingsPanelClasses.Button" OnClick="OnBackupWorkspace">@AppIcons.Export(13)<span>@Strings.BackupWorkspaceLabel</span></CoreButton>
+                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@SettingsPanelClasses.Button" OnClick="OnBatchStampAll">@AppIcons.Wrench(13)<span>@Strings.BatchStampGuidLabel</span></CoreButton>
+                </div>
+                <div class="@SettingsPanelClasses.Row">
+                    <CoreButton Appearance="ControlAppearance.Bare"
+                                CustomClass="@SettingsPanelClasses.Button"
+                                title="@Strings.UserDataFolderLabel"
+                                OnClick="OnOpenUserDataFolder">@AppIcons.FolderOpen(13)<span>@Strings.UserDataFolderLabel</span></CoreButton>
+                    <CoreButton Appearance="ControlAppearance.Bare"
+                                CustomClass="@SettingsPanelClasses.Button"
+                                title="@Strings.CacheLabel"
+                                OnClick="OnOpenCacheFolder">@Strings.CacheLabel: @CacheSizeLabel</CoreButton>
+                </div>
+                <div class="@SettingsPanelClasses.Row">
+                    <CoreButton Appearance="ControlAppearance.Bare"
+                                CustomClass="@($"{SettingsPanelClasses.Button} {(IsShellIntegrated ? SettingsPanelClasses.ButtonPrimary : string.Empty)}")"
+                                OnClick="OnToggleShellIntegration">
+                        @AppIcons.FolderOpen(13)<span>@(IsShellIntegrated ? Strings.ShellIntegrateOff : Strings.ShellIntegrateOn)</span>
+                    </CoreButton>
+                </div>
+            </div>
+        }
+        else if (_activeTab == 3)
+        {
+            var featuredFonts = GetFilteredFeaturedFonts();
+            var systemFonts = GetFilteredSystemFonts();
+            string activeFont = AppSettings.UiFontFamily.Value;
+            var activeInfo = SystemFontService.GetFamilyInfo(activeFont);
+            float curSize = Math.Clamp(AppSettings.UiFontSizePx.Value, AppStyles.MinFontSizePx, AppStyles.MaxFontSizePx);
+            int curWeightOff = Math.Clamp(AppSettings.UiFontWeightOffset.Value, AppStyles.MinFontWeightOffset, AppStyles.MaxFontWeightOffset);
+            int effectiveBaseWeight = AppStyles.ResolveFontWeight(400);
+
+            <div class="@SettingsPanelClasses.Section">
+                <div class="@SettingsPanelClasses.FontHeader">
+                    <span class="@SettingsPanelClasses.SectionTitle">@Strings.FontFamilyLabel: @activeFont <span class="@($"{SettingsPanelClasses.FontWeightBadge} {SettingsPanelClasses.FontWeightBadgeHead}")">@activeInfo.WeightBadge</span></span>
+                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@SettingsPanelClasses.ModeChip" OnClick="OnResetAllTypography">@Strings.ResetTypography</CoreButton>
+                </div>
+                <div class="@SettingsPanelClasses.FontPreview">
+                    MyCoolPlayer · 01-Neon-Passage.xm — 03:42 · ★5
+                </div>
+            </div>
+
+            <div class="@SettingsPanelClasses.Section">
+                <div class="@($"{SettingsPanelClasses.Row} {SettingsPanelClasses.RowSlider}")">
+                    <span class="@SettingsPanelClasses.Label">@Strings.FontSizeLabel (@($"{curSize:0.#} px"))</span>
+                    <CoreSlider Min="@AppStyles.MinFontSizePx.ToString(CultureInfo.InvariantCulture)"
+                                Max="@AppStyles.MaxFontSizePx.ToString(CultureInfo.InvariantCulture)"
+                                Step="0.5"
+                                Value="@curSize.ToString(CultureInfo.InvariantCulture)"
+                                OnInput="OnUiFontSizeInput"
+                                OnDoubleClick="OnResetUiFontSize"
+                                title="@Strings.FontSizeResetHint"
+                                CustomClass="@CoreSliderClasses.Flex" />
+                </div>
+
+                @{
+                    int[] usableWeights = activeInfo.AvailableWeights
+                        .Where(w => w is >= AppStyles.MinEffectiveFontWeight and <= AppStyles.MaxEffectiveFontWeight)
+                        .ToArray();
+                    if (usableWeights.Length == 0) usableWeights = activeInfo.AvailableWeights;
+                }
+                @if (activeInfo.IsVariable)
+                {
+                    int varMinOff = Math.Max(AppStyles.MinEffectiveFontWeight, activeInfo.MinWeight) - 400;
+                    int varMaxOff = Math.Min(AppStyles.MaxEffectiveFontWeight, activeInfo.MaxWeight) - 400;
+                    if (varMaxOff <= varMinOff) { varMinOff = AppStyles.MinFontWeightOffset; varMaxOff = AppStyles.MaxFontWeightOffset; }
+                    int clampedVarOff = Math.Clamp(curWeightOff, varMinOff, varMaxOff);
+                    <div class="@($"{SettingsPanelClasses.Row} {SettingsPanelClasses.RowSlider}")">
+                        <span class="@SettingsPanelClasses.Label">@Strings.FontWeightOffsetLabel (@($"{clampedVarOff:+0;-0;0}"))</span>
+                        <CoreSlider Min="@varMinOff.ToString(CultureInfo.InvariantCulture)"
+                                    Max="@varMaxOff.ToString(CultureInfo.InvariantCulture)"
+                                    Step="25"
+                                    Value="@clampedVarOff.ToString(CultureInfo.InvariantCulture)"
+                                    OnInput="OnUiFontWeightInput"
+                                    OnDoubleClick="OnResetUiFontWeight"
+                                    title="@Strings.FontWeightVarHint"
+                                    CustomClass="@CoreSliderClasses.Flex" />
+                    </div>
+                }
+                else if (usableWeights.Length > 1)
+                {
+                    <div class="@($"{SettingsPanelClasses.Row} {SettingsPanelClasses.RowSlider}")">
+                        <span class="@SettingsPanelClasses.Label">@Strings.FontWeightOffsetLabel (@($"{curWeightOff:+0;-0;0}"))</span>
+                        <div class="@SettingsPanelClasses.FontWeightChips">
+                            @foreach (int w in usableWeights)
+                            {
+                                int targetW = w;
+                                int targetOff = Math.Clamp(targetW - 400, AppStyles.MinFontWeightOffset, AppStyles.MaxFontWeightOffset);
+                                bool isCur = effectiveBaseWeight == Math.Clamp(targetW, AppStyles.MinEffectiveFontWeight, AppStyles.MaxEffectiveFontWeight);
+                                <CoreButton @key="targetW"
+                                            Appearance="ControlAppearance.Bare"
+                                            CustomClass="@($"{SettingsPanelClasses.ModeChip} {(isCur ? SettingsPanelClasses.ModeChipOn : string.Empty)}")"
+                                            title="@string.Format(Strings.FontWeightChipHintFormat, targetW, $"{targetOff:+0;-0;0}")"
+                                            OnClick="@(() => OnSetUiFontWeightOffset.InvokeAsync(targetOff))">@targetW</CoreButton>
+                            }
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <div class="@($"{SettingsPanelClasses.Row} {SettingsPanelClasses.RowSlider}")">
+                        <span class="@SettingsPanelClasses.Label">@Strings.FontWeightOffsetLabel</span>
+                        <span class="@SettingsPanelClasses.Muted">@activeInfo.WeightBadge (@Strings.SingleWeightFontNote)</span>
+                    </div>
+                }
+            </div>
+
+            <div class="@($"{SettingsPanelClasses.Section} {SettingsPanelClasses.SectionFontPicker}")">
+                <div class="@SettingsPanelClasses.InlineBar">
+                    <StudioSearchBox Placeholder="@Strings.FontSearchPlaceholder"
+                                     Value="@_fontSearchQuery"
+                                     ValueChanged="@(v => _fontSearchQuery = v ?? string.Empty)"
+                                     CustomClass="@SettingsPanelClasses.SearchFill"
+                                     InputClass="@SettingsPanelClasses.FontSearchInput"
+                                     ClearTooltip="@Strings.ClearLabel" />
+                </div>
+
+                <div class="@SettingsPanelClasses.FontList">
+                    @if (featuredFonts.Count == 0 && systemFonts.Count == 0)
+                    {
+                        <div class="@SettingsPanelClasses.FontEmpty">@Strings.NoMatchingFonts</div>
+                    }
+                    @if (featuredFonts.Count > 0)
+                    {
+                        <div class="@SettingsPanelClasses.FontGroup">@Strings.FeaturedFontsLabel</div>
+                        <div class="@SettingsPanelClasses.FontGrid">
+                            @foreach (var fi in featuredFonts)
+                            {
+                                var captured = fi;
+                                bool isSel = string.Equals(activeFont, captured.Name, StringComparison.OrdinalIgnoreCase);
+                                <CoreButton @key="captured.Name"
+                                            Appearance="ControlAppearance.Bare"
+                                            CustomClass="@($"{SettingsPanelClasses.FontItem} {SettingsPanelClasses.FontItemFeatured} {(isSel ? SettingsPanelClasses.FontItemActive : string.Empty)}")"
+                                            title="@($"{captured.Name} · {captured.WeightBadge}")"
+                                            OnClick="@(() => OnSelectUiFontFamily.InvokeAsync(captured.Name))">
+                                    <span class="@SettingsPanelClasses.FontName" style="font-family:@AppStyles.BuildUiFontFamily(captured.Name);">@captured.Name</span>
+                                    <span class="@SettingsPanelClasses.FontWeightBadge">@captured.WeightBadge</span>
+                                </CoreButton>
+                            }
+                        </div>
+                    }
+
+                    @if (systemFonts.Count > 0)
+                    {
+                        <div class="@($"{SettingsPanelClasses.FontGroup} {SettingsPanelClasses.FontGroupSeparator}")">@Strings.SystemFontsLabel (@systemFonts.Count)</div>
+                        <div class="@SettingsPanelClasses.FontGrid">
+                            @foreach (var fi in systemFonts)
+                            {
+                                var captured = fi;
+                                bool isSel = string.Equals(activeFont, captured.Name, StringComparison.OrdinalIgnoreCase);
+                                <CoreButton @key="captured.Name"
+                                            Appearance="ControlAppearance.Bare"
+                                            CustomClass="@($"{SettingsPanelClasses.FontItem} {(isSel ? SettingsPanelClasses.FontItemActive : string.Empty)}")"
+                                            title="@($"{captured.Name} · {captured.WeightBadge}")"
+                                            OnClick="@(() => OnSelectUiFontFamily.InvokeAsync(captured.Name))">
+                                    <span class="@SettingsPanelClasses.FontName" style="font-family:@AppStyles.BuildUiFontFamily(captured.Name);">@captured.Name</span>
+                                    <span class="@SettingsPanelClasses.FontWeightBadge">@captured.WeightBadge</span>
+                                </CoreButton>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter] public float VisualizerSensitivity { get; set; } = 1.65f;
+    [Parameter] public bool IsAlwaysOnTop { get; set; }
+    [Parameter] public bool IsShellIntegrated { get; set; }
+    [Parameter] public string CacheSizeLabel { get; set; } = "0 KB";
+    [Parameter] public IReadOnlyList<AudioEngine.AudioDeviceOption> AvailableOutputDevices { get; set; } = [];
+    [Parameter] public IReadOnlyList<string> AvailableSoundFonts { get; set; } = [];
+
+    [Parameter] public EventCallback<string> OnSelectTheme { get; set; }
+    [Parameter] public EventCallback<string> OnSelectLanguage { get; set; }
+    [Parameter] public EventCallback<float> OnSetPlaybackSpeed { get; set; }
+    [Parameter] public EventCallback<ChangeEventArgs> OnSensitivityInput { get; set; }
+    [Parameter] public EventCallback OnResetSensitivity { get; set; }
+    [Parameter] public EventCallback<int> OnSetVisualizerFps { get; set; }
+    [Parameter] public EventCallback OnTogglePeakHold { get; set; }
+    [Parameter] public EventCallback OnToggleSeekWaveform { get; set; }
+
+    [Parameter] public EventCallback<ChangeEventArgs> OnOutputDeviceChanged { get; set; }
+    [Parameter] public EventCallback<float> OnSetCrossfade { get; set; }
+    [Parameter] public EventCallback OnOpenSoundFontsFolder { get; set; }
+    [Parameter] public EventCallback<string> OnSelectSoundFont { get; set; }
+    [Parameter] public EventCallback<bool> OnToggleAutoNormalize { get; set; }
+    [Parameter] public EventCallback<bool> OnToggleSkipSilence { get; set; }
+    [Parameter] public EventCallback<bool> OnToggleGlobalMediaKeys { get; set; }
+
+    [Parameter] public EventCallback<string> OnSaveLayoutPreset { get; set; }
+    [Parameter] public EventCallback<string> OnLoadLayoutPreset { get; set; }
+    [Parameter] public EventCallback<string> OnDeleteLayoutPreset { get; set; }
+    [Parameter] public EventCallback OnToggleAlwaysOnTop { get; set; }
+    [Parameter] public EventCallback<bool> OnToggleMinimizeToTray { get; set; }
+    [Parameter] public EventCallback OnArrangeWindows { get; set; }
+    [Parameter] public EventCallback OnResetToolbarZones { get; set; }
+    [Parameter] public EventCallback OnBackupWorkspace { get; set; }
+    [Parameter] public EventCallback OnBatchStampAll { get; set; }
+    [Parameter] public EventCallback OnOpenUserDataFolder { get; set; }
+    [Parameter] public EventCallback OnOpenCacheFolder { get; set; }
+    [Parameter] public EventCallback OnToggleShellIntegration { get; set; }
+
+    [Parameter] public EventCallback<string> OnSelectUiFontFamily { get; set; }
+    [Parameter] public EventCallback<ChangeEventArgs> OnUiFontSizeInput { get; set; }
+    [Parameter] public EventCallback OnResetUiFontSize { get; set; }
+    [Parameter] public EventCallback<ChangeEventArgs> OnUiFontWeightInput { get; set; }
+    [Parameter] public EventCallback<int> OnSetUiFontWeightOffset { get; set; }
+    [Parameter] public EventCallback OnResetUiFontWeight { get; set; }
+    [Parameter] public EventCallback OnResetAllTypography { get; set; }
+
+    int _activeTab;
+    string _newPresetName = string.Empty;
+    string _fontSearchQuery = string.Empty;
+    bool _disposed;
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        MainEvents.SettingsChanged += HandleExternalStateChanged;
+        MainEvents.LayoutChanged += HandleExternalStateChanged;
+    }
+
+    void HandleExternalStateChanged()
+    {
+        if (_disposed) return;
+        InvokeAsync(StateHasChanged);
+    }
+
+    /// <summary>Unsubscribes from settings and layout events when the Settings window closes.</summary>
+    public void Dispose()
+    {
+        _disposed = true;
+        MainEvents.SettingsChanged -= HandleExternalStateChanged;
+        MainEvents.LayoutChanged -= HandleExternalStateChanged;
+    }
+
+    async Task SaveLayoutProfileAsync()
+    {
+        string trimmed = _newPresetName.Trim();
+        if (trimmed.Length == 0) return;
+        await OnSaveLayoutPreset.InvokeAsync(trimmed);
+        _newPresetName = string.Empty;
+    }
+
+    List<FontFamilyInfo> GetFilteredFeaturedFonts()
+    {
+        string q = _fontSearchQuery.Trim();
+        var all = SystemFontService.GetFeaturedFonts();
+        return string.IsNullOrEmpty(q)
+            ? [.. all]
+            : all.Where(f => f.Name.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
+    }
+
+    List<FontFamilyInfo> GetFilteredSystemFonts()
+    {
+        string q = _fontSearchQuery.Trim();
+        var all = SystemFontService.GetOtherSystemFonts();
+        return string.IsNullOrEmpty(q)
+            ? [.. all]
+            : all.Where(f => f.Name.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
+    }
+}

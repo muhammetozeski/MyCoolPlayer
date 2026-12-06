@@ -1,6 +1,7 @@
 @namespace MyCoolPlayer.MainProject.UI.Elements.Studio
 @using System.Globalization
 @using MyCoolPlayer.MainProject.DataModels
+@using MyCoolPlayer.MainProject.Localization
 @inherits CoreElement
 <CoreTooltip Text="@HoverTimeLabel"
              Anchor="@DomElement"
@@ -55,7 +56,7 @@
                 <StudioButton @key="@($"{bm.Seconds:0.###}_{bm.Label}")"
                               CustomClass="mcp-cue-mark"
                               Style="@($"left:{pct.ToString("F2", CultureInfo.InvariantCulture)}%;")"
-                              title="@($"Yer İmi: {bm.Label} (Sol Tık: Atla · Sağ Tık: A–B & Menü)")"
+                              title="@string.Format(CultureInfo.CurrentCulture, Strings.SeekBookmarkTooltipFormat, bm.Label)"
                               StopClickPropagation="true"
                               StopDoubleClickPropagation="true"
                               StopMouseUpPropagation="true"

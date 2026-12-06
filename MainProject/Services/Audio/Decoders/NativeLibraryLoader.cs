@@ -32,7 +32,9 @@ internal static class NativeLibraryLoader
         "mcp_v2redux", "mcp_v2redux.dll"
     };
 
+#pragma warning disable CA2255
     [ModuleInitializer]
+#pragma warning restore CA2255
     internal static void Register()
     {
         if (Interlocked.Exchange(ref _registered, 1) == 1)

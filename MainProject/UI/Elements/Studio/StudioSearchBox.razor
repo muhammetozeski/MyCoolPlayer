@@ -1,12 +1,18 @@
 @namespace MyCoolPlayer.MainProject.UI.Elements.Studio
-<CoreTooltip Text="@Tooltip" Flat="true" ShowOnFocus="false" IsActive="@(!string.IsNullOrWhiteSpace(Tooltip))">
-    <div class="mcp-search-box @CustomClass"
+@inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
+@using MyCoolPlayer.MainProject.Localization
+<StudioSearchBoxCss />
+@{
+    string effectiveClearTooltip = string.IsNullOrWhiteSpace(ClearTooltip) ? Strings.ClearLabel : ClearTooltip;
+}
+<CoreTooltip Text="@Tooltip" Flat="true" ShowOnFocus="false" IsActive="@(!string.IsNullOrWhiteSpace(Tooltip))" AnchorStyle="flex:1;min-width:0;display:flex;">
+    <div class="@($"{StudioSearchBoxClasses.Root} {CustomClass}".Trim())"
          @oncontextmenu:preventDefault="@PreventContextMenuDefault"
          @oncontextmenu:stopPropagation="@StopContextMenuPropagation"
          @oncontextmenu="OnContextMenu">
         @if (LeadingIcon is not null)
         {
-            <span class="mcp-search-ico">@LeadingIcon</span>
+            <span class="@StudioSearchBoxClasses.Icon">@LeadingIcon</span>
         }
         <CoreInput @ref="_input"
                    IsGrouped="false"
@@ -21,10 +27,10 @@
         @if (!string.IsNullOrEmpty(Value))
         {
             <CoreButton Appearance="ControlAppearance.Bare"
-                        CustomClass="mcp-search-clr"
+                        CustomClass="@StudioSearchBoxClasses.Clear"
                         OnClick="ClearAsync"
-                        title="@ClearTooltip"
-                        aria-label="@ClearTooltip">×</CoreButton>
+                        title="@effectiveClearTooltip"
+                        aria-label="@effectiveClearTooltip">×</CoreButton>
         }
     </div>
 </CoreTooltip>
@@ -39,7 +45,7 @@
     [Parameter] public string CustomClass { get; set; } = "";
     [Parameter] public string InputClass { get; set; } = "";
     [Parameter] public string Tooltip { get; set; } = "";
-    [Parameter] public string ClearTooltip { get; set; } = "Temizle";
+    [Parameter] public string? ClearTooltip { get; set; }
     [Parameter] public string? AriaLabel { get; set; }
     [Parameter] public RenderFragment? LeadingIcon { get; set; }
     [Parameter] public bool PreventContextMenuDefault { get; set; }
@@ -52,7 +58,7 @@
 
     CoreInput? _input;
 
-    string InputCssClass => string.IsNullOrWhiteSpace(InputClass) ? "mcp-search-input" : InputClass;
+    string InputCssClass => string.IsNullOrWhiteSpace(InputClass) ? StudioSearchBoxClasses.Input : $"{StudioSearchBoxClasses.Input} {InputClass}";
     string EffectiveAriaLabel => !string.IsNullOrWhiteSpace(AriaLabel) ? AriaLabel! : Placeholder;
 
     /// <summary>Focuses the underlying CoreInput and selects its current text via CoreElement/ElementHandle.</summary>

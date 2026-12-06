@@ -107,7 +107,6 @@ public partial class Home
             new("KOMUT", "Sonraki Temaya Geç (Alt+T)", $"Aktif tema: {ThemeManager.Current.Name}", () => CycleThemeAsync(1)),
             new("KOMUT", "Bu Parçadan Sonra Durdur (Alt+S)", AudioEngine.StopAfterCurrentTrack ? "Açık (iptal etmek için seç)" : "Parça bitince otomatik durdur", () => { ToggleStopAfterCurrentTrack(); return Task.CompletedTask; }),
             new("KOMUT", "Her Zaman Üstte Aç / Kapat (Alt+A)", IsAlwaysOnTop ? "Açık" : "Kapalı", () => { ToggleAlwaysOnTop(); return Task.CompletedTask; }),
-            new("KOMUT", "Pencere Opaklığını Döngüle (Alt+O)", $"Aktif: %{AppSettings.WindowOpacity.Value} (%100 → %90 → %80)", () => { CycleWindowOpacity(); return Task.CompletedTask; }),
             new("KOMUT", "Odak Modu Aç / Kapat (Alt+F)", _focusHiddenPanels is { Count: > 0 } ? $"Aktif ({_focusHiddenPanels.Count} panel gizli)" : "Yalnızca ana çaları bırak, yan panelleri gizle", () => { ToggleFocusMode(); return Task.CompletedTask; }),
             new("KOMUT", "Uyku Zamanlayıcısı Döngüsü (Alt+Z)", AudioEngine.SleepTimerRemaining is { } srem ? $"Aktif: {Math.Ceiling(srem.TotalMinutes):0} dk" : "Kapalı → 15 dk → 30 dk → 60 dk", () => { CycleSleepTimer(); return Task.CompletedTask; }),
             new("KOMUT", "Dalga Formu Seek Bar Aç / Kapat (Alt+V)", AppSettings.ShowSeekWaveform.Value ? "Açık" : "Kapalı", () => { ToggleSeekWaveform(); return Task.CompletedTask; }),
@@ -269,20 +268,13 @@ public partial class Home
     void HandleTrackStartedRecord(TrackItem track)
     {
         PlaylistService.RecordTrackPlayed(track);
-        int version = Interlocked.Increment(ref _artExtractVersion);
-        string path = track.FilePath;
-        _ = Task.Run(() =>
+        SafeUiInvoke(() =>
         {
-            try
-            {
-                var art = TrackArtService.ExtractArt(path);
-                if (version == Volatile.Read(ref _artExtractVersion))
-                    WindowHostBridge.UpdateMediaSessionThumbnail?.Invoke(art?.Bytes);
-            }
-            catch (Exception ex)
-            {
-                Log($"Track art extraction failed for '{path}': {ex.Message}", isRun: IsLogEnabled);
-            }
+            DialogWindowState.SetInspectedTrack(track);
+            LoadInspectedTrackDetails(track);
+            RefreshPlayerPassportState(forceRebuild: true);
+            RefreshCultureState(forceRebuild: true);
+            StateHasChanged();
         });
     }
 
@@ -294,9 +286,10 @@ public partial class Home
         ShowToast(enabled ? "Global medya tuşları etkin" : "Global medya tuşları kapalı");
     }
 
-    void SaveCurrentLayoutPreset()
+    void SaveCurrentLayoutPreset(string? explicitName = null)
     {
-        string name = string.IsNullOrWhiteSpace(NewPresetName) ? $"Profil {LayoutService.Config.SavedPresets.Count + 1}" : NewPresetName.Trim();
+        string raw = !string.IsNullOrWhiteSpace(explicitName) ? explicitName : NewPresetName;
+        string name = string.IsNullOrWhiteSpace(raw) ? $"Profil {LayoutService.Config.SavedPresets.Count + 1}" : raw.Trim();
         LayoutService.SaveLayoutPreset(name);
         NewPresetName = string.Empty;
         ShowToast($"Düzen profili kaydedildi: {name}");
@@ -456,7 +449,7 @@ public partial class Home
         {
             case "F1": ToggleEphemeralWindow(LayoutService.PanelShortcuts, OpenShortcutsWindow); break;
             case "F2":
-                if (ActivePlaylist is { } plToRename && !LayoutService.IsEphemeralPanel(ActivePanelId))
+                if (ActivePlaylist is { } plToRename && !IsWindowOpen(LayoutService.PanelDialog) && !IsWindowOpen(LayoutService.PanelPalette))
                     StartRenamePlaylist(plToRename);
                 break;
             case "Space":
@@ -464,7 +457,7 @@ public partial class Home
                 else TogglePlayPause();
                 break;
             case "Enter":
-                if (!LayoutService.IsEphemeralPanel(ActivePanelId) && SelectedTrack is { } selToPlay)
+                if (!IsWindowOpen(LayoutService.PanelDialog) && !IsWindowOpen(LayoutService.PanelPalette) && SelectedTrack is { } selToPlay)
                     await PlayTrackFromActivePlaylistAsync(selToPlay);
                 break;
             case "Delete":
@@ -479,13 +472,11 @@ public partial class Home
                 }
                 break;
             case "ArrowRight":
-                if (ActivePanelId == LayoutService.PanelInspector) StepInspectedTrack(+1);
-                else if (ctrl) await NextTrackAsync();
+                if (ctrl) await NextTrackAsync();
                 else AudioEngine.Seek(AudioEngine.Position + TimeSpan.FromSeconds(shift ? 30 : 5));
                 break;
             case "ArrowLeft":
-                if (ActivePanelId == LayoutService.PanelInspector) StepInspectedTrack(-1);
-                else if (ctrl) await PreviousTrackAsync();
+                if (ctrl) await PreviousTrackAsync();
                 else AudioEngine.Seek(AudioEngine.Position - TimeSpan.FromSeconds(shift ? 30 : 5));
                 break;
             case "ArrowUp":
@@ -565,9 +556,6 @@ public partial class Home
             case "AltKeyA":
                 ToggleAlwaysOnTop();
                 break;
-            case "AltKeyO":
-                CycleWindowOpacity();
-                break;
             case "AltKeyW":
                 ArrangeWindows();
                 break;
@@ -616,10 +604,14 @@ public partial class Home
                 if (key == "0" && !ctrl) { if (AudioEngine.CanSeek) { AudioEngine.Seek(TimeSpan.Zero); ShowToast("Başa sarıldı (00:00)"); } }
                 else if (key is "c" or "C")
                 {
-                    if (IsWindowOpen(LayoutService.PanelSidecar)) WindowHostBridge.ClosePanelWindow?.Invoke(LayoutService.PanelSidecar);
-                    else if (AudioEngine.ActiveSidecar is not null) OpenSidecarWindow();
-                    else if (LiveTracker is not null || AudioEngine.GetTrackerSnapshot() is not null) ToggleWindow(LayoutService.PanelTracker);
-                    else ShowToast("Bu parça için .lrc / .nfo / Tracker yorumu yok");
+                    if (AudioEngine.ActiveSidecarBundle is { HasAny: true } scb)
+                        DialogWindowState.OpenSidecar(scb.HasNfo ? "nfo" : "lyrics");
+                    else if (CurrentCultureModel is { HasLyrics: true })
+                        DialogWindowState.OpenSidecar("lyrics");
+                    else if (LiveTracker is not null || AudioEngine.GetTrackerSnapshot() is not null)
+                        ToggleWindow(LayoutService.PanelTracker);
+                    else
+                        ToggleWindow(LayoutService.PanelCulture);
                 }
                 else if (key is "m" or "M")
                 {
@@ -669,8 +661,12 @@ public partial class Home
                 else if (key is "l" or "L") { CycleRepeat(); ShowToast(AudioEngine.Repeat switch { RepeatMode.All => Strings.RepeatAll, RepeatMode.One => Strings.RepeatOne, _ => Strings.RepeatOff }); }
                 else if (key is "i" or "I")
                 {
-                    if (IsWindowOpen(LayoutService.PanelInspector)) CloseTrackInspector();
-                    else if ((SelectedTrack ?? AudioEngine.CurrentTrack) is { } tInsp) OpenTrackInspector(tInsp);
+                    if (IsWindowOpen(LayoutService.PanelCulture))
+                        CloseTrackInspector();
+                    else if ((SelectedTrack ?? AudioEngine.CurrentTrack) is { } tInsp)
+                        OpenTrackInspector(tInsp);
+                    else
+                        ToggleWindow(LayoutService.PanelCulture);
                 }
                 else if (key is "e" or "E")
                 {

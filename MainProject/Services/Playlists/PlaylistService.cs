@@ -1052,10 +1052,9 @@ public static class PlaylistService
                 archive.CreateEntryFromFile(FilePaths.LayoutConfigFile, "LayoutData/LayoutConfig.json", CompressionLevel.Optimal);
                 count++;
             }
-            string cfgFile = Path.Combine(AppPaths.UserData, "config.txt");
-            if (File.Exists(cfgFile))
+            if (File.Exists(AppConstants.ConfigFileName))
             {
-                archive.CreateEntryFromFile(cfgFile, "config.txt", CompressionLevel.Optimal);
+                archive.CreateEntryFromFile(AppConstants.ConfigFileName, "SettingsData/config.txt", CompressionLevel.Optimal);
                 count++;
             }
             string eqFile = Path.Combine(AppPaths.UserData, "EqPresets.json");
@@ -1294,8 +1293,7 @@ public static class PlaylistService
                 if (t.DurationSeconds > 0) totalSec += t.DurationSeconds;
                 if (!t.IsMissing)
                 {
-                    try { if (File.Exists(t.FilePath)) totalBytes += new FileInfo(t.FilePath).Length; }
-                    catch (Exception ex) { Log($"Library stat size skipped for '{t.FileName}': {ex.Message}", isRun: IsLogEnabled); }
+                    totalBytes += t.EnsureFileSizeCached();
                 }
                 cats[t.Category] = cats.TryGetValue(t.Category, out int c) ? c + 1 : 1;
                 string badge = t.FormatBadge;
@@ -1813,8 +1811,7 @@ public static class PlaylistService
             if (t.DurationSeconds > 0) totalSec += t.DurationSeconds;
             if (!t.IsMissing)
             {
-                try { if (File.Exists(t.FilePath)) totalBytes += new FileInfo(t.FilePath).Length; }
-                catch (Exception ex) { Log($"Track size stat skipped for '{t.FileName}': {ex.Message}", isRun: IsLogEnabled); }
+                totalBytes += t.EnsureFileSizeCached();
             }
             cats[t.Category] = cats.TryGetValue(t.Category, out int c) ? c + 1 : 1;
             string badge = string.IsNullOrWhiteSpace(t.FormatBadge) ? "?" : t.FormatBadge;
@@ -2332,10 +2329,8 @@ public static class PlaylistService
             located ??= await TrackIdentityService.LocateMovedTrackAsync(track.TrackGuid, track.FilePath, searchRoots, ct).ConfigureAwait(false);
             if (!string.IsNullOrWhiteSpace(located) && File.Exists(located))
             {
-                track.FilePath = located;
-                track.FileName = Path.GetFileName(located);
-                track.FolderName = Path.GetFileName(Path.GetDirectoryName(located) ?? string.Empty);
-                track.IsMissing = false;
+                track.ApplyRelocatedPath(located);
+                Events.MainEvents.NotifyTrackIdentityUpdated(located);
                 repaired++;
             }
         }
@@ -2606,5 +2601,6 @@ public static class PlaylistService
     {
         try { PlaylistsChanged?.Invoke(); }
         catch (Exception ex) { Log($"PlaylistsChanged handler failed: {ex.Message}", isRun: IsLogEnabled); }
+        Events.MainEvents.NotifyPlaylistsChanged();
     }
 }

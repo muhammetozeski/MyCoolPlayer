@@ -340,22 +340,6 @@ public partial class Home
         ShowToast($"Görselleştirici: {AppSettings.VisualizerFps.Value} FPS");
     }
 
-    void SetWindowOpacity(int percent)
-    {
-        int clamped = Math.Clamp(percent, 60, 100);
-        AppSettings.WindowOpacity.Value = clamped;
-        ApplicationServices.SaveSettings();
-        WindowHostBridge.SetWindowOpacityAll?.Invoke(clamped);
-        ShowToast($"Opaklık: {clamped}%");
-    }
-
-    void CycleWindowOpacity()
-    {
-        int cur = AppSettings.WindowOpacity.Value;
-        int next = cur > 95 ? 90 : (cur > 85 ? 80 : 100);
-        SetWindowOpacity(next);
-    }
-
     void OnSidecarLyricClick(MouseEventArgs e, double seconds, string lineText)
     {
         if (e.ShiftKey && AudioEngine.CurrentTrack is { } cur)
@@ -567,7 +551,6 @@ public partial class Home
 
     void SyncTaskbarIndicator()
     {
-        if (ActivePanelId != LayoutService.PanelPlayer) return;
         var cur = AudioEngine.CurrentTrack;
         string title = cur is not null ? $"MyCoolPlayer — {cur.DisplayTitle}" : "MyCoolPlayer";
         double ratio = AudioEngine.Duration.TotalSeconds > 0.1
@@ -673,7 +656,7 @@ public partial class Home
 
     async Task OnHistorySearchKeyDown(KeyboardEventArgs e)
     {
-        if (e.Key == "Escape") { CloseCurrentWindow(); return; }
+        if (e.Key == "Escape") { ClosePanelWindow(LayoutService.PanelHistory); return; }
         if (e.Key == "Enter")
         {
             var first = GetFilteredHistoryEntries().FirstOrDefault();
@@ -1053,8 +1036,16 @@ public partial class Home
     void HandleEscapeKey()
     {
         if (ActiveContextMenu is not null) { ActiveContextMenu = null; return; }
-        if (ActivePanelId == LayoutService.PanelDialog) { DialogWindowState.CloseCompactDialog(); return; }
-        if (LayoutService.IsEphemeralPanel(ActivePanelId)) { CloseCurrentWindow(); return; }
+        if (IsWindowOpen(LayoutService.PanelDialog)) { DialogWindowState.CloseCompactDialog(); return; }
+        if (IsWindowOpen(LayoutService.PanelPalette)) { ClosePanelWindow(LayoutService.PanelPalette); return; }
+        foreach (string eph in new[] { LayoutService.PanelShortcuts, LayoutService.PanelPlaylistStats, LayoutService.PanelLibraryStats, LayoutService.PanelQueue, LayoutService.PanelHistory })
+        {
+            if (IsWindowOpen(eph))
+            {
+                ClosePanelWindow(eph);
+                return;
+            }
+        }
         if (PlaylistService.SelectedTracks.Count > 1) { PlaylistService.ClearTrackSelection(); return; }
         if (HasActiveTrackFilter || !string.IsNullOrWhiteSpace(SearchQuery))
         {
@@ -1938,8 +1929,8 @@ public partial class Home
             string? found = await TrackIdentityService.LocateMovedTrackAsync(track.TrackGuid, track.FilePath, BuildRepairSearchRoots());
             if (found is not null)
             {
-                track.FilePath = found;
-                track.IsMissing = false;
+                track.ApplyRelocatedPath(found);
+                Events.MainEvents.NotifyTrackIdentityUpdated(found);
                 PlaylistService.SavePlaylist(ActivePlaylist);
                 ShowToast($"Onarıldı: {Path.GetFileName(found)}");
                 await PlayTrackFromActivePlaylistAsync(track);
@@ -1994,8 +1985,8 @@ public partial class Home
             string? found = await TrackIdentityService.LocateMovedTrackAsync(track.TrackGuid, track.FilePath, [folder]);
             if (found is not null)
             {
-                track.FilePath = found;
-                track.IsMissing = false;
+                track.ApplyRelocatedPath(found);
+                Events.MainEvents.NotifyTrackIdentityUpdated(found);
                 PlaylistService.SavePlaylist(ActivePlaylist);
                 ShowToast($"Onarıldı: {Path.GetFileName(found)}");
                 await PlayTrackFromActivePlaylistAsync(track);

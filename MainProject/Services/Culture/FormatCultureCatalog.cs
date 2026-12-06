@@ -194,16 +194,22 @@ public static class FormatCultureCatalog
     /// <param name="richTracker">Optional rich tracker snapshot providing uncapped instrument names.</param>
     /// <param name="languageCode">Optional language override (<c>tr</c> or <c>en</c>); defaults to <see cref="LocManager.Current"/>.</param>
     /// <returns>Aggregated presentation model for the Culture panel, or null when no track or metadata is active.</returns>
-    public static CulturePanelViewModel? BuildCultureViewModel(
+        public static CulturePanelViewModel? BuildCultureViewModel(
         TrackItem? track,
         RichCultureSnapshot? liveMetadata,
         string? activeComment,
         TimeSpan duration,
         TrackerRichSnapshot? richTracker = null,
-        string? languageCode = null)
+        string? languageCode = null,
+        TrackSidecarBundle? sidecarBundle = null,
+        TrackCoverArt? coverArt = null)
     {
         if (track is null && liveMetadata is null)
             return null;
+
+        // If inspecting a modern track whose stream metadata wasn't passed in, check ModernTrackMetadataProbe cache
+        if (liveMetadata is null && track is not null && Audio.Decoders.ModernTrackMetadataProbe.TryGetCached(track.FilePath) is { } cachedModern)
+            liveMetadata = Audio.Decoders.ModernTrackMetadataProbe.ToCultureSnapshot(cachedModern, duration);
 
         string ext = track?.Extension ?? string.Empty;
         string formatKey = !string.IsNullOrWhiteSpace(liveMetadata?.FormatKey)
@@ -226,7 +232,7 @@ public static class FormatCultureCatalog
         {
             long fileBytes = liveMetadata is { OriginalFileBytes: > 0 }
                 ? liveMetadata.OriginalFileBytes
-                : (track is not null ? TrackSearchService.TryGetFileSize(track) : -1L);
+                : (track is not null ? track.EnsureFileSizeCached() : 0L);
             if (fileBytes > 0)
             {
                 int pcmRate = liveMetadata is { DecodedPcmBytesPerSecond: > 0 }
@@ -240,10 +246,16 @@ public static class FormatCultureCatalog
 
         DemosceneNotepadData? notepad = ExtractDemosceneNotepad(liveMetadata, activeComment, richTracker);
 
-        string? nfoName = null;
-        string? nfoText = null;
-        if (track is not null && !string.IsNullOrWhiteSpace(track.FilePath))
-            TrackSidecarService.TryLoadSiblingNfo(track.FilePath, out nfoName, out nfoText);
+        TrackSidecarBundle resolvedBundle = sidecarBundle
+            ?? (track is not null && !string.IsNullOrWhiteSpace(track.FilePath)
+                ? TrackSidecarService.LoadBundleForTrack(track.FilePath)
+                : TrackSidecarBundle.Empty);
+
+        string? nfoName = resolvedBundle.HasNfo ? resolvedBundle.NfoAndTextDocuments[0].FileName : null;
+        string? nfoText = resolvedBundle.HasNfo ? resolvedBundle.NfoAndTextDocuments[0].RawText : null;
+
+        TrackCoverArt? resolvedArt = coverArt
+            ?? (track is not null ? TrackArtService.TryGetCached(track.FilePath, out _) : null);
 
         string trackTitle = !string.IsNullOrWhiteSpace(liveMetadata?.Title)
             ? liveMetadata.Title
@@ -257,7 +269,10 @@ public static class FormatCultureCatalog
             Compression: compression,
             Notepad: notepad,
             SidecarNfoText: nfoText,
-            SidecarNfoName: nfoName);
+            SidecarNfoName: nfoName,
+            SidecarBundle: resolvedBundle,
+            CoverArt: resolvedArt,
+            Track: track);
     }
 
     static DemosceneNotepadData? ExtractDemosceneNotepad(

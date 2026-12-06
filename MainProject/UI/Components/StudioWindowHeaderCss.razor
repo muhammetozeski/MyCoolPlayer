@@ -1,0 +1,201 @@
+@namespace MyCoolPlayer.MainProject.UI.Components
+@inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
+@{
+    string Fs(double px) => AppStyles.ScaleFontSize(px);
+    int Fw(int w) => AppStyles.ResolveFontWeight(w);
+
+    string primary = AppColors.Primary.ToRgbaHex(true);
+    string primaryLight = AppColors.PrimaryLight.ToRgbaHex(true);
+    string accent = AppColors.Accent.ToRgbaHex(true);
+    string error = AppColors.Error.ToRgbaHex(true);
+    string textPrimary = AppColors.TextPrimary.ToRgbaHex(true);
+    string textSecondary = AppColors.TextSecondary.ToRgbaHex(true);
+    string textMuted = AppColors.TextMuted.ToRgbaHex(true);
+    string textOnFill = AppColors.TextOnFilledSurface.ToRgbaHex(true);
+    string textOnBright = AppColors.TextOnBrightAccent.ToRgbaHex(true);
+    string surfNormal = AppColors.SurfaceNormal.ToRgbaHex(true);
+    string surfTint = AppColors.SurfaceTintPrimary.ToRgbaHex(true);
+    string surfDark = AppColors.SurfaceDarken.ToRgbaHex(true);
+    string borderDef = AppColors.GlassBorderDefault.ToRgbaHex(true);
+}
+<style>
+    .@StudioWindowHeaderClasses.Bar {
+        min-height: 28px;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 2px 6px 2px 9px;
+        background: @surfDark;
+        border-bottom: 1px solid @borderDef;
+        gap: 8px;
+        user-select: none;
+    }
+
+    .@StudioWindowHeaderClasses.DragArea {
+        flex: 1;
+        min-width: 0;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        cursor: grab;
+    }
+
+    .@StudioWindowHeaderClasses.DragArea:active {
+        cursor: grabbing;
+    }
+
+    .@StudioWindowHeaderClasses.Icon {
+        color: @primary;
+        display: inline-flex;
+        align-items: center;
+        flex-shrink: 0;
+    }
+
+    .@StudioWindowHeaderClasses.Title {
+        font-size: @Fs(10.5);
+        font-weight: @Fw(700);
+        letter-spacing: 0.75px;
+        color: @textPrimary;
+        white-space: nowrap;
+    }
+
+    .@StudioWindowHeaderClasses.Subtitle {
+        font-size: @Fs(11);
+        color: @textMuted;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        cursor: pointer;
+    }
+
+    .@StudioWindowHeaderClasses.Pill {
+        font-size: @Fs(10);
+        font-weight: @Fw(600);
+        padding: 1px 6px;
+        border-radius: 3px;
+        background: @surfNormal;
+        color: @textSecondary;
+        font-variant-numeric: tabular-nums;
+        flex-shrink: 0;
+    }
+
+    .@StudioWindowHeaderClasses.PillClickable {
+        border: none;
+        outline: none;
+        cursor: pointer;
+        font-family: inherit;
+    }
+
+    .@StudioWindowHeaderClasses.PillClickable:hover {
+        background: @primary;
+        color: @textOnFill;
+    }
+
+    .@StudioWindowHeaderClasses.PillSelection {
+        background: @surfTint;
+        border: 1px solid @primary;
+        color: @primaryLight;
+        cursor: pointer;
+        font-family: inherit;
+        outline: none;
+    }
+
+    .@StudioWindowHeaderClasses.PillSelection:hover {
+        background: @primary;
+        color: @textOnFill;
+    }
+
+    .@StudioWindowHeaderClasses.FilterChip {
+        min-height: 18px;
+        padding: 1px 7px;
+        border-radius: 999px;
+        border: 1px solid @accent;
+        background: @surfDark;
+        color: @accent;
+        font-size: @Fs(10);
+        font-weight: @Fw(700);
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        flex-shrink: 0;
+    }
+
+    .@StudioWindowHeaderClasses.FilterChip:hover {
+        background: @accent;
+        color: @textOnBright;
+    }
+
+    .@StudioWindowHeaderClasses.Actions {
+        display: flex;
+        align-items: center;
+        gap: 3px;
+        flex-shrink: 0;
+    }
+
+    .@StudioWindowHeaderClasses.Separator {
+        width: 1px;
+        height: 14px;
+        background: @borderDef;
+        margin: 0 3px;
+    }
+
+    .@StudioWindowHeaderClasses.IconButton {
+        width: 24px;
+        height: 22px;
+        border-radius: 4px;
+        border: 1px solid transparent;
+        background: transparent;
+        color: @textSecondary;
+        cursor: pointer;
+        padding: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        transition: background 0.1s, color 0.1s, border-color 0.1s;
+    }
+
+    .@StudioWindowHeaderClasses.IconButton:hover {
+        background: @surfNormal;
+        color: @textPrimary;
+    }
+
+    .@StudioWindowHeaderClasses.IconButtonOn {
+        background: @surfTint;
+        border-color: @primary;
+        color: @primaryLight;
+    }
+
+    .@StudioWindowHeaderClasses.IconButtonAccent {
+        background: @accent;
+        color: @textOnBright;
+    }
+
+    .@StudioWindowHeaderClasses.IconButtonClose:hover {
+        background: @error;
+        color: @textOnFill;
+    }
+
+    .@StudioWindowHeaderClasses.TextChip {
+        min-height: 22px;
+        padding: 1px 7px;
+        border-radius: 4px;
+        border: 1px solid @borderDef;
+        background: @surfNormal;
+        color: @textPrimary;
+        font-size: @Fs(10.5);
+        font-weight: @Fw(600);
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+    }
+
+    .@StudioWindowHeaderClasses.TextChipAccent {
+        background: @accent;
+        border-color: @accent;
+        color: @textOnBright;
+    }
+</style>

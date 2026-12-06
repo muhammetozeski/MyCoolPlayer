@@ -1,14 +1,20 @@
 using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
+using MyCoolPlayer.MainProject.Services.Audio.Capabilities;
 
 namespace MyCoolPlayer.MainProject.Services.Audio.Decoders;
 
 /// <summary>Instant direct NAudio / Windows Media Foundation streaming decoder for WAV, MP3, AIFF, M4A, AAC, WMA, MP4.</summary>
-public sealed class NAudioDirectStream : IAudioTrackStream
+public sealed class NAudioDirectStream : IAudioTrackStream, IRichCultureMetadata
 {
+    readonly string _filePath;
     readonly object _sync = new();
     readonly WaveStream _waveStream;
     readonly ISampleProvider _outputProvider;
+    readonly int _sourceSampleRate;
+    readonly int _sourceChannels;
+    readonly int _sourceBitsPerSample;
+    ModernTrackMetadata? _probedMetadata;
     bool _disposed;
     volatile bool _ended;
 
@@ -17,7 +23,7 @@ public sealed class NAudioDirectStream : IAudioTrackStream
     public TimeSpan Duration { get; }
     public bool CanSeek => true;
     public bool IsEnded => _ended;
-    public string? EmbeddedComment => null;
+    public string? EmbeddedComment => _probedMetadata is { CleanComment.Length: > 0 } m ? m.CleanComment : null;
 
     public TimeSpan Position
     {
@@ -32,6 +38,7 @@ public sealed class NAudioDirectStream : IAudioTrackStream
 
     public NAudioDirectStream(string filePath)
     {
+        _filePath = filePath;
         string ext = Path.GetExtension(filePath).ToLowerInvariant();
         if (ext is ".wav" or ".aiff" or ".aif" or ".mp3")
         {
@@ -47,6 +54,9 @@ public sealed class NAudioDirectStream : IAudioTrackStream
         try
         {
             Duration = _waveStream.TotalTime;
+            _sourceSampleRate = _waveStream.WaveFormat.SampleRate;
+            _sourceChannels = _waveStream.WaveFormat.Channels;
+            _sourceBitsPerSample = _waveStream.WaveFormat.BitsPerSample;
             ISampleProvider src = _waveStream.ToSampleProvider();
 
             if (src.WaveFormat.Channels == 1)
@@ -64,6 +74,40 @@ public sealed class NAudioDirectStream : IAudioTrackStream
             _waveStream.Dispose();
             throw;
         }
+
+        _probedMetadata = ModernTrackMetadataProbe.TryGetCached(filePath);
+        if (_probedMetadata is null)
+            _ = BeginBackgroundProbeAsync();
+    }
+
+    async Task BeginBackgroundProbeAsync()
+    {
+        var meta = await ModernTrackMetadataProbe.ProbeAsync(
+            _filePath,
+            _sourceSampleRate,
+            _sourceChannels,
+            _sourceBitsPerSample,
+            Duration).ConfigureAwait(false);
+        if (_disposed) return;
+        _probedMetadata = meta;
+        AudioEngine.RefreshActiveStreamMetadata(this, meta);
+        Events.MainEvents.NotifyTrackMetadataUpdated(_filePath);
+    }
+
+    /// <inheritdoc />
+    public RichCultureSnapshot GetCultureMetadata()
+    {
+        var meta = _probedMetadata ?? ModernTrackMetadataProbe.TryGetCached(_filePath);
+        if (meta is not null)
+            return ModernTrackMetadataProbe.ToCultureSnapshot(meta, Duration);
+
+        string ext = Path.GetExtension(_filePath).TrimStart('.').ToLowerInvariant();
+        return new RichCultureSnapshot(
+            FormatKey: ext,
+            Title: Path.GetFileNameWithoutExtension(_filePath),
+            Artist: string.Empty,
+            OriginalFileBytes: 0,
+            DecodedPcmBytesPerSecond: Math.Max(32000, _sourceSampleRate * Math.Max(1, _sourceChannels) * 2));
     }
 
     public int Read(float[] buffer, int offset, int count)

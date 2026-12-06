@@ -58,7 +58,7 @@ public sealed class TrackItem
             title = baseName[(dashIdx + 3)..].Trim();
         }
 
-        return new TrackItem
+        var item = new TrackItem
         {
             FilePath = fullPath,
             FileName = fileName,
@@ -68,8 +68,57 @@ public sealed class TrackItem
             Extension = ext,
             Category = desc.Category,
             FormatBadge = desc.ShortTag,
-            FileSizeBytes = fileSize,
-            SearchKey = $"{baseName} {parent} {ext} {desc.ShortTag}".ToLowerInvariant()
+            FileSizeBytes = fileSize
         };
+        item.RebuildSearchKey();
+        return item;
+    }
+
+    /// <summary>Updates all path-derived properties and rebuilds <see cref="SearchKey"/> after GUID relocation repair.</summary>
+    /// <param name="newFullPath">Verified relocated full path on disk.</param>
+    public void ApplyRelocatedPath(string newFullPath)
+    {
+        if (string.IsNullOrWhiteSpace(newFullPath)) return;
+        string fileName = Path.GetFileName(newFullPath);
+        string ext = Path.GetExtension(newFullPath).ToLowerInvariant();
+        string parent = Path.GetFileName(Path.GetDirectoryName(newFullPath) ?? string.Empty);
+        var desc = FormatCatalog.Describe(ext);
+
+        FilePath = newFullPath;
+        FileName = fileName;
+        FolderName = parent;
+        Extension = ext;
+        Category = desc.Category;
+        FormatBadge = desc.ShortTag;
+        IsMissing = false;
+        FileSizeBytes = 0;
+        _ = EnsureFileSizeCached();
+        RebuildSearchKey();
+    }
+
+    /// <summary>Recomputes <see cref="SearchKey"/> from current title, artist, note, file name, folder, extension, and badge.</summary>
+    public void RebuildSearchKey()
+    {
+        string baseName = Path.GetFileNameWithoutExtension(FileName);
+        SearchKey = $"{Title} {Artist} {baseName} {FolderName} {Extension} {FormatBadge} {Note}".ToLowerInvariant();
+    }
+
+    /// <summary>Returns cached <see cref="FileSizeBytes"/> when already known, probing <see cref="FileInfo.Length"/> at most once per existing file.</summary>
+    /// <returns>Non-negative file size in bytes.</returns>
+    public long EnsureFileSizeCached()
+    {
+        if (FileSizeBytes > 0) return FileSizeBytes;
+        if (IsMissing || string.IsNullOrWhiteSpace(FilePath)) return 0;
+        try
+        {
+            var info = new FileInfo(FilePath);
+            if (!info.Exists) return 0;
+            FileSizeBytes = Math.Max(0L, info.Length);
+            return FileSizeBytes;
+        }
+        catch
+        {
+            return 0;
+        }
     }
 }

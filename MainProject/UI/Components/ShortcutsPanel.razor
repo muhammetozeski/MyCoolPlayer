@@ -1,0 +1,56 @@
+@namespace MyCoolPlayer.MainProject.UI.Components
+@inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
+@using MyCoolPlayer.MainProject.UI.Elements.Core
+
+<StudioToolPanelCss />
+
+<div class="@StudioToolPanelClasses.Panel">
+    <div class="@StudioToolPanelClasses.Scroll">
+        <div class="@StudioToolPanelClasses.Head">
+            <h3 class="@StudioToolPanelClasses.Heading">@Strings.ShortcutsTitle</h3>
+            <span class="@StudioToolPanelClasses.FormatTag">F1</span>
+        </div>
+
+        <div class="@StudioToolPanelClasses.ShortcutsGrid">
+            @foreach (var item in ShortcutItems)
+            {
+                <div @key="item.Keys" class="@StudioToolPanelClasses.ShortcutCard">
+                    <kbd>@item.Keys</kbd>
+                    <span>@(IsTr ? item.DescTr : item.DescEn)</span>
+                </div>
+            }
+        </div>
+    </div>
+
+    <div class="@StudioToolPanelClasses.Actions">
+        <CoreButton Appearance="ControlAppearance.Bare"
+                    CustomClass="@($"{StudioToolPanelClasses.Button} {StudioToolPanelClasses.ButtonPrimary}")"
+                    OnClick="OnClose">@Strings.Ok</CoreButton>
+    </div>
+</div>
+
+@code {
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    bool IsTr => LocManager.Current == "tr";
+
+    static readonly (string Keys, string DescTr, string DescEn)[] ShortcutItems =
+    [
+        ("Space / F2", "Oynat · Liste adlandır", "Play/Pause · Rename playlist"),
+        ("1 – 9", "Çalan/seçiliyi listeye ekle", "Toggle track in slot 1–9"),
+        ("Ctrl+1..5", "Parçaya ★1–★5 puan ver", "Rate track ★1–★5"),
+        ("Ctrl+K / H", "Palet · Son Çalınanlar (60)", "Command Palette · History"),
+        ("T · X · V · C · Shift+S", "Tracker · EQ · Görsel · Kültür/NFO · Şerit", "Tracker · EQ · Visualizer · Culture/NFO · Shade"),
+        ("B / , / .", "Yer imi (+Shift) / Atla", "Bookmark (+Shift) / Step"),
+        ("[ / ] / \\ / <>", "A-B (+Ctrl: ±0.5s · ×2/÷2)", "A-B Loop (+Ctrl: ±0.5s · ×2/÷2)"),
+        ("←→ / Shift+↑↓ / Bksp", "Sar · Hız ±0.05x · 1.0x", "Seek · Speed ±0.05x · Reset 1.0x"),
+        ("M / Shift+M / 0", "Sessiz · DIM %25 · Başa sar", "Mute · DIM 25% · Restart 00:00"),
+        ("Ctrl+A / Z / Del", "Tümü / Geri al / Kaldır", "Select All / Undo / Remove"),
+        ("Ctrl+C / Ctrl+V", "Kopyala (+Shift: Yol) · Yapıştır", "Copy (+Shift: Path) · Paste"),
+        ("Q / Shift+Q", "Kuyruk / Yönetici penceresi", "Enqueue / Queue Manager"),
+        ("I / Alt+Enter / E", "Parça Bilgisi & Kültür · #Etiket notu", "Track Info & Culture · #Tag note"),
+        ("G / R / Ctrl+F", "Odak / Keşif / Listede ara", "Focus Playing / Discovery / Search"),
+        ("Alt+X", "EQ Ön Ayarı değiştir (+Shift: geri)", "Cycle EQ Preset (+Shift: prev)"),
+        ("Alt+Sürükle", "Butonu kopyala / Bağımsız taşı", "Clone button / Detach window drag")
+    ];
+}

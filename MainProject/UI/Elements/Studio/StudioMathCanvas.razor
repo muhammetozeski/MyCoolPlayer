@@ -25,7 +25,7 @@
         ? $"{ActiveChannelCount} CH"
         : (IsStereo ? "2 CH" : "1 CH");
     string stereoCueBadge = IsStereo ? "Stereo L/R" : "Mono";
-    object effectiveTheme = ThemeConfig ?? BuildDefaultThemeConfig();
+    object effectiveTheme = ThemeConfig ?? GetOrBuildDefaultThemeConfig();
 }
 
 <div class="@($"{StudioMathCanvasClasses.Root} {CustomClass}".Trim())">
@@ -135,6 +135,8 @@
     ];
 
     CoreCanvas? _canvas;
+    AppTheme? _cachedThemeSource;
+    object? _cachedDefaultThemeConfig;
 
     /// <summary>DOM identifier bound to the inner <see cref="CoreCanvas"/> instance.</summary>
     [Parameter] public string CanvasId { get; set; } = "studio-math-canvas";
@@ -190,7 +192,7 @@
     public ValueTask SetConfigAsync(string mode, object? themeConfig = null, CancellationToken token = default, string? phaseVariant = null)
         => _canvas is null
             ? ValueTask.CompletedTask
-            : _canvas.UpdateConfigAsync(mode, themeConfig ?? ThemeConfig ?? BuildDefaultThemeConfig(), token, phaseVariant ?? PhaseVariant);
+            : _canvas.UpdateConfigAsync(mode, themeConfig ?? ThemeConfig ?? GetOrBuildDefaultThemeConfig(), token, phaseVariant ?? PhaseVariant);
 
     /// <summary>Forwards one captured spectrum and phase-sample audio frame to the inner <see cref="CoreCanvas"/>.</summary>
     /// <param name="frame">Audio visualizer frame produced by <see cref="SpectrumAnalyzer"/>.</param>
@@ -289,24 +291,33 @@
         };
     }
 
-    /// <summary>Builds a theme token payload from <see cref="AppColors"/> when the host does not supply an explicit <see cref="ThemeConfig"/>.</summary>
-    static object BuildDefaultThemeConfig() => new
+    /// <summary>Returns a cached theme token payload for <see cref="ThemeManager.Current"/>, rebuilding only when the active palette instance changes.</summary>
+    object GetOrBuildDefaultThemeConfig()
     {
-        primary = AppColors.Primary.ToRgbaHex(false),
-        secondary = AppColors.PrimaryLight.ToRgbaHex(false),
-        accent = AppColors.Accent.ToRgbaHex(false),
-        success = AppColors.Success.ToRgbaHex(false),
-        error = AppColors.Error.ToRgbaHex(false),
-        bg = AppColors.BackgroundDeep.ToRgbaHex(false),
-        textPrimary = AppColors.TextPrimary.ToRgbaHex(false),
-        textSecondary = AppColors.TextSecondary.ToRgbaHex(false),
-        textMuted = AppColors.TextMuted.ToRgbaHex(false),
-        border = AppColors.GlassBorderDefault.ToRgbaHex(false),
-        telemetryCyan = AppColors.TelemetryCyan.ToRgbaHex(false),
-        telemetryAmber = AppColors.TelemetryAmber.ToRgbaHex(false),
-        telemetryEmerald = AppColors.TelemetryEmerald.ToRgbaHex(false),
-        telemetryMagenta = AppColors.TelemetryMagenta.ToRgbaHex(false),
-        telemetryDim = AppColors.TelemetryDim.ToRgbaHex(false),
-        showPeaks = true
-    };
+        AppTheme active = ThemeManager.Current;
+        if (_cachedDefaultThemeConfig is not null && ReferenceEquals(_cachedThemeSource, active))
+            return _cachedDefaultThemeConfig;
+
+        _cachedThemeSource = active;
+        _cachedDefaultThemeConfig = new
+        {
+            primary = AppColors.Primary.ToRgbaHex(false),
+            secondary = AppColors.PrimaryLight.ToRgbaHex(false),
+            accent = AppColors.Accent.ToRgbaHex(false),
+            success = AppColors.Success.ToRgbaHex(false),
+            error = AppColors.Error.ToRgbaHex(false),
+            bg = AppColors.BackgroundDeep.ToRgbaHex(false),
+            textPrimary = AppColors.TextPrimary.ToRgbaHex(false),
+            textSecondary = AppColors.TextSecondary.ToRgbaHex(false),
+            textMuted = AppColors.TextMuted.ToRgbaHex(false),
+            border = AppColors.GlassBorderDefault.ToRgbaHex(false),
+            telemetryCyan = AppColors.TelemetryCyan.ToRgbaHex(false),
+            telemetryAmber = AppColors.TelemetryAmber.ToRgbaHex(false),
+            telemetryEmerald = AppColors.TelemetryEmerald.ToRgbaHex(false),
+            telemetryMagenta = AppColors.TelemetryMagenta.ToRgbaHex(false),
+            telemetryDim = AppColors.TelemetryDim.ToRgbaHex(false),
+            showPeaks = true
+        };
+        return _cachedDefaultThemeConfig;
+    }
 }

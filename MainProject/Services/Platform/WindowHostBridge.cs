@@ -12,7 +12,7 @@ public sealed record CrossWindowDragPayload(
     string FilePath,
     string DisplayLabel);
 
-/// <summary>Snapshot of a live independent frameless OS panel window for layout sync and Debug API verification.</summary>
+/// <summary>Snapshot of a live floating panel window on the desktop stage for layout sync and Debug API verification.</summary>
 public sealed record OpenPanelWindowInfo(
     string PanelId,
     int X,
@@ -25,10 +25,17 @@ public sealed record OpenPanelWindowInfo(
     bool HasWebView,
     bool IsBorderlessPopup);
 
+/// <summary>Thread-safe snapshot of cursor coordinates, GPU pixel alpha under the cursor, active byte threshold, and pass-through state.</summary>
+public sealed record StageAlphaSnapshot(
+    int CursorX,
+    int CursorY,
+    byte PixelAlpha,
+    byte MinimumClickableAlpha,
+    bool IsClickThrough);
+
 /// <summary>
-/// Platform-agnostic bridge for zero-chrome WS_POPUP desktop panel windows (UsefulNotification technique),
-/// GWLP_HWNDPARENT unified focus, DeferWindowPos magnetic group dragging, 8-edge delta resizing,
-/// OS Explorer drag-drop, native file pickers, and per-panel Debug API hooks.
+/// Platform-agnostic bridge connecting the shared Blazor studio stage with the native Windows full-workarea
+/// per-pixel transparent SwapChain, 4-byte GPU hit-test engine, tray/SMTC/taskbar integrations, and Debug API hooks.
 /// </summary>
 public static class WindowHostBridge
 {
@@ -43,22 +50,42 @@ public static class WindowHostBridge
     public const uint HitBottomLeft = 16;
     public const uint HitBottomRight = 17;
 
+    /// <summary>True when hosted inside the Windows per-pixel transparent frameless stage (<c>0x00000000</c> root background).</summary>
+    public static bool IsFramelessTransparentStage { get; set; }
+
+    /// <summary>Width of the desktop stage viewport in CSS pixels.</summary>
+    public static int StageCssWidth { get; set; } = 1600;
+
+    /// <summary>Height of the desktop stage viewport in CSS pixels.</summary>
+    public static int StageCssHeight { get; set; } = 900;
+
     public static Action<string>? OpenPanelWindow { get; set; }
     public static Action<string>? ClosePanelWindow { get; set; }
     public static Action<string>? TogglePanelWindow { get; set; }
     public static Func<string, bool>? IsPanelWindowOpen { get; set; }
 
-    /// <summary>Starts delta-based window move (HitCaption) or 8-edge resize without entering Windows modal drag loops.</summary>
     public static Action<string, uint>? BeginPanelInteraction { get; set; }
     public static Action? EndPanelInteraction { get; set; }
 
-    /// <summary>Programmatically moves a panel (and its magnetically snapped group when groupDrag is true) for Debug API verification.</summary>
+    /// <summary>Locks or unlocks <c>WS_EX_TRANSPARENT</c> during pointer-captured HTML window drag, resize, or item drag.</summary>
+    public static Action<bool>? SetStageInteractionLock { get; set; }
+
+    /// <summary>Updates the live <see cref="byte"/> minimum clickable alpha threshold on <c>PixelHitTestEngine</c>.</summary>
+    public static Action<byte>? SetMinimumClickableAlpha { get; set; }
+
+    /// <summary>Reads the latest cursor GPU alpha snapshot from <c>PixelHitTestEngine</c>.</summary>
+    public static Func<StageAlphaSnapshot>? GetStageAlphaSnapshot { get; set; }
+
+    /// <summary>Programmatically moves a panel (and its magnetically snapped group when groupDrag is true).</summary>
     public static Action<string, int, int, bool>? MovePanelByDelta { get; set; }
 
-    /// <summary>Starts pointer-tracked drag-and-drop that works reliably on buttons and across separate WS_POPUP windows (zero HTML5 drag quirks).</summary>
+    /// <summary>Starts pointer-tracked drag-and-drop across panels on the stage.</summary>
     public static Action<CrossWindowDragPayload>? BeginCrossWindowDrag { get; set; }
 
-    /// <summary>Simulates a real pointer drop at exact CSS coordinates in any open panel window for Debug API testing.</summary>
+    /// <summary>Applies a completed in-DOM pointer drop to playlists, tracks, or customizable toolbar zones.</summary>
+    public static Func<CrossWindowDragPayload, string, string, int, bool, string>? ApplyInStagePointerDrop { get; set; }
+
+    /// <summary>Simulates a real pointer drop at exact CSS coordinates in any open panel for Debug API testing.</summary>
     public static Func<CrossWindowDragPayload, string, double, double, bool, Task<string>>? SimulateCrossWindowDropAsync { get; set; }
 
     public static Action? MinimizeAllWindows { get; set; }
@@ -72,12 +99,12 @@ public static class WindowHostBridge
     public static Action? CloseAllWindows { get; set; }
     public static Action? ArrangeDefaultWindows { get; set; }
     public static Action<bool>? SetAlwaysOnTopAll { get; set; }
-    public static Action<int>? SetWindowOpacityAll { get; set; }
     public static Action? TogglePlayerShadeMode { get; set; }
     public static bool IsPlayerShadeMode { get; set; }
     public static Action? ApplySavedLayoutToWindows { get; set; }
     public static Action<bool>? SetGlobalMediaKeysEnabled { get; set; }
     public static Action? BringAllToFront { get; set; }
+
     /// <summary>Updates Windows taskbar title and ITaskbarList3 progress indicator (state: 0=None, 1=Normal, 2=Paused).</summary>
     public static Action<string, double, int>? UpdateTaskbarStatus { get; set; }
 
@@ -91,19 +118,23 @@ public static class WindowHostBridge
     public static Func<Task<string?>>? PickFolderAsync { get; set; }
     public static Func<string, string, Task<string?>>? PickSaveFileAsync { get; set; }
 
-    /// <summary>Captures an in-app PNG of any open panel's WebView2 without touching the desktop or focus.</summary>
+    /// <summary>Captures an in-app PNG of the stage or a specific panel via WebView2 without touching desktop focus.</summary>
     public static Func<string, string, Task<bool>>? CapturePanelScreenshotAsync { get; set; }
 
-    /// <summary>Evaluates JS inside any open panel's WebView2 for automated self-testing.</summary>
+    /// <summary>Evaluates JS inside the stage WebView2 for automated self-testing.</summary>
     public static Func<string, string, Task<string?>>? EvalInPanelJsAsync { get; set; }
 
-    /// <summary>Lists all open independent OS panel windows and their exact screen coordinates.</summary>
+    /// <summary>Lists all open floating studio windows and their screen coordinates.</summary>
     public static Func<OpenPanelWindowInfo[]>? GetOpenWindowsInfo { get; set; }
 
     public static event Action<string[]>? NativeFilesDropped;
     public static event Action<string[]>? ExternalOpenPathsReceived;
     public static event Action<string, string>? DebugKeyDispatched;
     public static event Action? OpenWindowsChanged;
+    public static event Action? InteractionEndedFromHost;
+    public static event Action? StageDeactivated;
+    public static event Action<string?>? SyncStageLayoutRequested;
+    public static event Action<string>? BringPanelToFrontRequested;
 
     public static void RaiseNativeFilesDropped(string[] paths)
     {
@@ -128,5 +159,30 @@ public static class WindowHostBridge
     {
         try { OpenWindowsChanged?.Invoke(); }
         catch (Exception ex) { Log($"OpenWindowsChanged handler failed: {ex.Message}", isRun: IsLogEnabled); }
+    }
+
+    public static void RaiseInteractionEndedFromHost()
+    {
+        try { InteractionEndedFromHost?.Invoke(); }
+        catch (Exception ex) { Log($"InteractionEndedFromHost handler failed: {ex.Message}", isRun: IsLogEnabled); }
+    }
+
+    public static void RaiseStageDeactivated()
+    {
+        try { StageDeactivated?.Invoke(); }
+        catch (Exception ex) { Log($"StageDeactivated handler failed: {ex.Message}", isRun: IsLogEnabled); }
+    }
+
+    public static void RequestSyncStageLayout(string? panelId = null)
+    {
+        try { SyncStageLayoutRequested?.Invoke(panelId); }
+        catch (Exception ex) { Log($"SyncStageLayoutRequested handler failed: {ex.Message}", isRun: IsLogEnabled); }
+    }
+
+    public static void RequestBringPanelToFront(string panelId)
+    {
+        if (string.IsNullOrWhiteSpace(panelId)) return;
+        try { BringPanelToFrontRequested?.Invoke(panelId); }
+        catch (Exception ex) { Log($"BringPanelToFrontRequested handler failed: {ex.Message}", isRun: IsLogEnabled); }
     }
 }

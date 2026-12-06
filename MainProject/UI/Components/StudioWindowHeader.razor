@@ -1,0 +1,161 @@
+@namespace MyCoolPlayer.MainProject.UI.Components
+@inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
+@using MyCoolPlayer.MainProject.Services.Layout
+@using MyCoolPlayer.MainProject.UI.Elements.Core
+
+<StudioWindowHeaderCss />
+
+<header class="@StudioWindowHeaderClasses.Bar"
+        @oncontextmenu:preventDefault="true"
+        @oncontextmenu:stopPropagation="true"
+        @oncontextmenu="OnHeaderContextMenu">
+    <CoreTooltip Text="@DragTooltip" Flat="true" ShowOnFocus="false" AnchorStyle="flex:1;min-width:0;display:flex;">
+        <div class="@StudioWindowHeaderClasses.DragArea"
+             @onmouseup="OnDragAuxClick"
+             @ondblclick="OnDragDoubleClick">
+            <span class="@StudioWindowHeaderClasses.Icon">@Icon</span>
+            <span class="@StudioWindowHeaderClasses.Title">@Title</span>
+            @if (Badges is not null)
+            {
+                @Badges
+            }
+        </div>
+    </CoreTooltip>
+
+    <div class="@StudioWindowHeaderClasses.Actions" data-no-drag="1">
+        @if (IsMainPlayer)
+        {
+            <CoreButton Appearance="ControlAppearance.Bare"
+                        CustomClass="@($"{StudioWindowHeaderClasses.IconButton} {(IsWindowOpen(LayoutService.PanelPlaylists) ? StudioWindowHeaderClasses.IconButtonOn : string.Empty)}")"
+                        title="@Strings.PanelPlaylistsTitle"
+                        OnClick="@(() => OnTogglePanel.InvokeAsync(LayoutService.PanelPlaylists))">@AppIcons.ListMusic(13)</CoreButton>
+            <CoreButton Appearance="ControlAppearance.Bare"
+                        CustomClass="@($"{StudioWindowHeaderClasses.IconButton} {(IsWindowOpen(LayoutService.PanelTracks) ? StudioWindowHeaderClasses.IconButtonOn : string.Empty)}")"
+                        title="@Strings.PanelTracksTitle"
+                        OnClick="@(() => OnTogglePanel.InvokeAsync(LayoutService.PanelTracks))">@AppIcons.Music(13)</CoreButton>
+            <CoreButton Appearance="ControlAppearance.Bare"
+                        CustomClass="@($"{StudioWindowHeaderClasses.IconButton} {(IsWindowOpen(LayoutService.PanelTracker) ? StudioWindowHeaderClasses.IconButtonOn : string.Empty)}")"
+                        title="@Strings.PanelTrackerTitle"
+                        OnClick="@(() => OnTogglePanel.InvokeAsync(LayoutService.PanelTracker))">@AppIcons.Tracker(13)</CoreButton>
+            <CoreButton Appearance="ControlAppearance.Bare"
+                        CustomClass="@($"{StudioWindowHeaderClasses.IconButton} {(IsWindowOpen(LayoutService.PanelEq) ? StudioWindowHeaderClasses.IconButtonOn : string.Empty)}")"
+                        title="@Strings.PanelEqTitle"
+                        OnClick="@(() => OnTogglePanel.InvokeAsync(LayoutService.PanelEq))">@AppIcons.Equalizer(13)</CoreButton>
+            <CoreButton Appearance="ControlAppearance.Bare"
+                        CustomClass="@($"{StudioWindowHeaderClasses.IconButton} {(IsWindowOpen(LayoutService.PanelCulture) ? StudioWindowHeaderClasses.IconButtonOn : string.Empty)}")"
+                        data-tooltip="@Strings.PanelCultureTitle"
+                        aria-label="@Strings.PanelCultureTitle"
+                        OnClick="@(() => OnTogglePanel.InvokeAsync(LayoutService.PanelCulture))">@AppIcons.Culture(13)</CoreButton>
+            <CoreButton Appearance="ControlAppearance.Bare"
+                        CustomClass="@($"{StudioWindowHeaderClasses.IconButton} {(IsWindowOpen(LayoutService.PanelChipLab) ? StudioWindowHeaderClasses.IconButtonOn : string.Empty)}")"
+                        data-tooltip="@Strings.PanelChipLabTitle"
+                        aria-label="@Strings.PanelChipLabTitle"
+                        OnClick="@(() => OnTogglePanel.InvokeAsync(LayoutService.PanelChipLab))">@AppIcons.ChipLab(13)</CoreButton>
+
+            <span class="@StudioWindowHeaderClasses.Separator"></span>
+
+            <CoreButton Appearance="ControlAppearance.Bare"
+                        CustomClass="@($"{StudioWindowHeaderClasses.IconButton} {(CustomizeMode ? StudioWindowHeaderClasses.IconButtonAccent : string.Empty)}")"
+                        title="@CustomizeTooltip"
+                        OnClick="OnToggleCustomizeMode">@AppIcons.Edit(13)</CoreButton>
+
+            @if (CustomizeMode)
+            {
+                <CoreButton Appearance="ControlAppearance.Bare"
+                            CustomClass="@($"{StudioWindowHeaderClasses.TextChip} {(CloneDragMode ? StudioWindowHeaderClasses.TextChipAccent : string.Empty)}")"
+                            title="@CloneTooltip"
+                            OnClick="OnToggleCloneDragMode">
+                    @AppIcons.Copy(11)
+                    <span>@(CloneDragMode ? CopyLabel : MoveLabel)</span>
+                </CoreButton>
+            }
+
+            <CoreButton Appearance="ControlAppearance.Bare"
+                        CustomClass="@($"{StudioWindowHeaderClasses.IconButton} {(IsWindowOpen(LayoutService.PanelSettings) ? StudioWindowHeaderClasses.IconButtonOn : string.Empty)}")"
+                        title="@Strings.SettingsTitle"
+                        OnClick="@(() => OnTogglePanel.InvokeAsync(LayoutService.PanelSettings))">@AppIcons.Settings(13)</CoreButton>
+
+            <span class="@StudioWindowHeaderClasses.Separator"></span>
+
+            <CoreButton Appearance="ControlAppearance.Bare"
+                        CustomClass="@StudioWindowHeaderClasses.IconButton"
+                        title="@Strings.Minimize"
+                        OnClick="OnMinimizeAll">@AppIcons.Minimize(12)</CoreButton>
+            <CoreButton Appearance="ControlAppearance.Bare"
+                        CustomClass="@($"{StudioWindowHeaderClasses.IconButton} {StudioWindowHeaderClasses.IconButtonClose}")"
+                        title="@Strings.Close"
+                        OnClick="OnClose">@AppIcons.Close(12)</CoreButton>
+        }
+        else
+        {
+            <CoreButton Appearance="ControlAppearance.Bare"
+                        CustomClass="@($"{StudioWindowHeaderClasses.IconButton} {StudioWindowHeaderClasses.IconButtonClose}")"
+                        title="@Strings.Hide"
+                        OnClick="OnClose">@AppIcons.Close(12)</CoreButton>
+        }
+    </div>
+</header>
+
+@code {
+    /// <summary>Panel icon rendered at the start of the header bar.</summary>
+    [Parameter] public MarkupString Icon { get; set; }
+
+    /// <summary>Uppercase panel title text.</summary>
+    [Parameter] public string Title { get; set; } = string.Empty;
+
+    /// <summary>True when rendering the primary Player deck header with window-switching actions.</summary>
+    [Parameter] public bool IsMainPlayer { get; set; }
+
+    /// <summary>True when toolbar button customization mode is active.</summary>
+    [Parameter] public bool CustomizeMode { get; set; }
+
+    /// <summary>True when toolbar drag mode clones buttons instead of moving them.</summary>
+    [Parameter] public bool CloneDragMode { get; set; }
+
+    /// <summary>Predicate checking whether a given panel identifier is currently open on the stage.</summary>
+    [Parameter] public Func<string, bool>? CheckWindowOpen { get; set; }
+
+    /// <summary>Optional contextual badges rendered inside the header strip.</summary>
+    [Parameter] public RenderFragment? Badges { get; set; }
+
+    /// <summary>Invoked when a panel toggle icon is clicked on the main Player header.</summary>
+    [Parameter] public EventCallback<string> OnTogglePanel { get; set; }
+
+    /// <summary>Invoked when the toolbar customize toggle is clicked.</summary>
+    [Parameter] public EventCallback OnToggleCustomizeMode { get; set; }
+
+    /// <summary>Invoked when the toolbar clone/move chip is clicked.</summary>
+    [Parameter] public EventCallback OnToggleCloneDragMode { get; set; }
+
+    /// <summary>Invoked when the minimize-all button is clicked on the main Player header.</summary>
+    [Parameter] public EventCallback OnMinimizeAll { get; set; }
+
+    /// <summary>Invoked when the close/hide button is clicked.</summary>
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    /// <summary>Invoked when the header bar is right-clicked.</summary>
+    [Parameter] public EventCallback<MouseEventArgs> OnHeaderContextMenu { get; set; }
+
+    /// <summary>Invoked on mouseup over the drag strip (for example middle-click Always-on-Top).</summary>
+    [Parameter] public EventCallback<MouseEventArgs> OnDragAuxClick { get; set; }
+
+    /// <summary>Invoked when the drag strip is double-clicked (for example toggling Player Shade mode).</summary>
+    [Parameter] public EventCallback OnDragDoubleClick { get; set; }
+
+    string DragTooltip => LocManager.Current == "tr"
+        ? "Sürükle: Taşı · Orta Tık: Her Zaman Üstte"
+        : "Drag: Move · Middle Click: Always on Top";
+
+    string CustomizeTooltip => LocManager.Current == "tr"
+        ? "Özelleştir: Butonları sürükleyerek taşı veya Alt+Sürükle ile kopyala"
+        : "Customize: Drag buttons to move or Alt+Drag to clone";
+
+    string CloneTooltip => LocManager.Current == "tr"
+        ? "Sürüklenen butonu taşımak yerine kopyalar"
+        : "Clones dragged buttons instead of moving them";
+
+    string CopyLabel => LocManager.Current == "tr" ? "Kopyala" : "Copy";
+    string MoveLabel => LocManager.Current == "tr" ? "Taşı" : "Move";
+
+    bool IsWindowOpen(string panelId) => CheckWindowOpen?.Invoke(panelId) ?? LayoutService.IsPanelOpen(panelId);
+}

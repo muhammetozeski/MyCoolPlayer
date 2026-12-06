@@ -1,0 +1,171 @@
+@namespace MyCoolPlayer.MainProject.UI.Elements.Studio
+@inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
+@{
+    string surfDark = AppColors.SurfaceDarken.ToRgbaHex(true);
+    string surfStrong = AppColors.SurfaceStrong.ToRgbaHex(true);
+    string surfSubtle = AppColors.SurfaceSubtle.ToRgbaHex(true);
+    string borderDef = AppColors.GlassBorderDefault.ToRgbaHex(true);
+    string borderTop = AppColors.GlassBorderTop.ToRgbaHex(true);
+    string primary = AppColors.Primary.ToRgbaHex(true);
+    string textPrimary = AppColors.TextPrimary.ToRgbaHex(true);
+    string textSecondary = AppColors.TextSecondary.ToRgbaHex(true);
+    string textMuted = AppColors.TextMuted.ToRgbaHex(true);
+    string shadow = AppStyles.ShadowHeavy;
+    string fsSmall = AppStyles.ScaleFontSize(9.5);
+    string fsNormal = AppStyles.ScaleFontSize(11.5);
+    int fwBold = AppStyles.ResolveFontWeight(700);
+    int fwSemi = AppStyles.ResolveFontWeight(600);
+}
+<style>
+    .@StudioCoverArtClasses.Root {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        position: relative;
+    }
+
+    .@StudioCoverArtClasses.TriggerButton {
+        padding: 0;
+        margin: 0;
+        border: 1px solid @borderDef;
+        border-radius: 4px;
+        background: @surfDark;
+        overflow: hidden;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        transition: border-color 120ms ease, transform 120ms ease;
+    }
+
+    .@StudioCoverArtClasses.TriggerButton:hover {
+        border-color: @primary;
+    }
+
+    .@StudioCoverArtClasses.Image {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+    }
+
+    .@StudioCoverArtClasses.FallbackBox {
+        border: 1px solid @borderDef;
+        border-radius: 4px;
+        background: @surfSubtle;
+        display: inline-flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 1px;
+        user-select: none;
+        flex-shrink: 0;
+    }
+
+    .@StudioCoverArtClasses.FallbackBadge {
+        font-size: @fsSmall;
+        font-weight: @fwBold;
+        letter-spacing: 0.03em;
+        line-height: 1;
+        color: @textSecondary;
+    }
+
+    .@StudioCoverArtClasses.ZoomSurface {
+        background: @surfStrong;
+        border: 1px solid @borderTop;
+        border-radius: 6px;
+        box-shadow: @shadow;
+        padding: 10px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        max-width: min(440px, 86vw);
+        color: @textPrimary;
+    }
+
+    .@StudioCoverArtClasses.ZoomHeader {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+    }
+
+    .@StudioCoverArtClasses.ZoomTitleBlock {
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+    }
+
+    .@StudioCoverArtClasses.ZoomTitle {
+        font-size: @fsNormal;
+        font-weight: @fwSemi;
+        color: @textPrimary;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .@StudioCoverArtClasses.ZoomSubtitle {
+        font-size: @fsSmall;
+        color: @textSecondary;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .@StudioCoverArtClasses.ZoomCloseButton {
+        width: 22px;
+        height: 22px;
+        border-radius: 4px;
+        border: 1px solid @borderDef;
+        background: @surfSubtle;
+        color: @textSecondary;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        flex-shrink: 0;
+    }
+
+    .@StudioCoverArtClasses.ZoomCloseButton:hover {
+        color: @textPrimary;
+        border-color: @primary;
+    }
+
+    .@StudioCoverArtClasses.ZoomImageWrap {
+        background: @surfDark;
+        border: 1px solid @borderDef;
+        border-radius: 4px;
+        overflow: hidden;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .@StudioCoverArtClasses.ZoomImage {
+        display: block;
+        max-width: min(418px, 82vw);
+        max-height: min(418px, 72vh);
+        width: auto;
+        height: auto;
+        object-fit: contain;
+    }
+
+    .@StudioCoverArtClasses.ZoomMetaRow {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+    }
+
+    .@StudioCoverArtClasses.ZoomMetaBadge {
+        font-size: @fsSmall;
+        color: @textMuted;
+        background: @surfSubtle;
+        border: 1px solid @borderDef;
+        border-radius: 3px;
+        padding: 1px 6px;
+    }
+</style>

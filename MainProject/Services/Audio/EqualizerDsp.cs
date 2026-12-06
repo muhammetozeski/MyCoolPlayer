@@ -29,13 +29,77 @@ public sealed class EqualizerDsp
 
     static string CustomPresetsFilePath => Path.Combine(AppPaths.UserData, "EqPresets.json");
 
-    public bool Enabled { get; set; }
+    bool _enabled;
+    bool _bypassed;
+    float _preampDb;
+    float _balance;
+    float _stereoWidth = 1.0f;
+    int _suppressNotifications;
+
+    /// <summary>Raised whenever equalizer bands, preset, preamp, balance, stereo width, or bypass state mutates.</summary>
+    public event Action? Changed;
+
+    public bool Enabled
+    {
+        get => _enabled;
+        set
+        {
+            if (_enabled == value) return;
+            _enabled = value;
+            NotifyChanged();
+        }
+    }
+
     /// <summary>Instant A/B bypass without losing band gains, preamp, or stereo width.</summary>
-    public bool Bypassed { get; set; }
+    public bool Bypassed
+    {
+        get => _bypassed;
+        set
+        {
+            if (_bypassed == value) return;
+            _bypassed = value;
+            NotifyChanged();
+        }
+    }
+
     public string ActivePreset { get; private set; } = "Flat";
-    public float PreampDb { get; set; }
-    public float Balance { get; set; } // -1.0 (Full Left) .. 0.0 (Center) .. +1.0 (Full Right)
-    public float StereoWidth { get; set; } = 1.0f; // 0.0=Mono, 0.5=Amiga Crossfeed, 1.0=Normal, 1.4=Wide
+
+    public float PreampDb
+    {
+        get => _preampDb;
+        set
+        {
+            float clamped = float.IsFinite(value) ? Math.Clamp(value, -6f, 6f) : 0f;
+            if (MathF.Abs(_preampDb - clamped) < 0.001f) return;
+            _preampDb = clamped;
+            NotifyChanged();
+        }
+    }
+
+    public float Balance
+    {
+        get => _balance;
+        set
+        {
+            float clamped = float.IsFinite(value) ? Math.Clamp(value, -1f, 1f) : 0f;
+            if (MathF.Abs(_balance - clamped) < 0.001f) return;
+            _balance = clamped;
+            NotifyChanged();
+        }
+    }
+
+    public float StereoWidth
+    {
+        get => _stereoWidth;
+        set
+        {
+            float clamped = float.IsFinite(value) ? Math.Clamp(value, 0f, 1.5f) : 1.0f;
+            if (MathF.Abs(_stereoWidth - clamped) < 0.001f) return;
+            _stereoWidth = clamped;
+            NotifyChanged();
+        }
+    }
+
     public IReadOnlyList<CustomEqPreset> CustomPresets => _customPresets;
 
     public EqualizerDsp(int sampleRate = AppConstants.MasterSampleRate)
@@ -58,6 +122,7 @@ public sealed class EqualizerDsp
         _gainsDb[band] = db;
         ActivePreset = "Custom";
         UpdateBand(band, db);
+        NotifyChanged();
     }
 
     public void ApplyPreset(string presetName)
@@ -70,19 +135,26 @@ public sealed class EqualizerDsp
                 _gainsDb[i] = vals[i];
                 UpdateBand(i, vals[i]);
             }
+            NotifyChanged();
             return;
         }
         var custom = _customPresets.FirstOrDefault(p => string.Equals(p.Name, presetName, StringComparison.OrdinalIgnoreCase));
         if (custom is not null && custom.Gains.Length == 10)
         {
-            ActivePreset = custom.Name;
-            for (int i = 0; i < 10; i++)
+            _suppressNotifications++;
+            try
             {
-                _gainsDb[i] = Math.Clamp(custom.Gains[i], -12f, 12f);
-                UpdateBand(i, _gainsDb[i]);
+                ActivePreset = custom.Name;
+                for (int i = 0; i < 10; i++)
+                {
+                    _gainsDb[i] = Math.Clamp(custom.Gains[i], -12f, 12f);
+                    UpdateBand(i, _gainsDb[i]);
+                }
+                PreampDb = Math.Clamp(custom.PreampDb, -6f, 6f);
+                StereoWidth = Math.Clamp(custom.StereoWidth, 0f, 1.5f);
             }
-            PreampDb = Math.Clamp(custom.PreampDb, -6f, 6f);
-            StereoWidth = Math.Clamp(custom.StereoWidth, 0f, 1.5f);
+            finally { _suppressNotifications--; }
+            NotifyChanged();
         }
     }
 
@@ -284,40 +356,55 @@ public sealed class EqualizerDsp
         Settings.StereoBalance.Value = Math.Clamp(Balance, -1f, 1f);
         Settings.StereoWidth.Value = Math.Clamp(StereoWidth, 0f, 1.5f);
         ApplicationServices.SaveSettings();
+        NotifyChanged();
+    }
+
+    void NotifyChanged()
+    {
+        if (_suppressNotifications > 0) return;
+        try { Changed?.Invoke(); }
+        catch (Exception ex) { Log($"EqualizerDsp.Changed handler failed: {ex.Message}", isRun: IsLogEnabled); }
+        Events.MainEvents.NotifyEqualizerChanged();
     }
 
     readonly object _dspLock = new();
 
     public void LoadFromSettings(bool enabled, string presetName, string csvGains, float preampDb = 0f, float balance = 0f, float stereoWidth = 1.0f)
     {
-        LoadCustomPresets();
-        Enabled = enabled;
-        if (!string.IsNullOrWhiteSpace(presetName))
-            ApplyPreset(presetName);
-
-        PreampDb = float.IsFinite(preampDb) ? Math.Clamp(preampDb, -6f, 6f) : 0f;
-        Balance = float.IsFinite(balance) ? Math.Clamp(balance, -1f, 1f) : 0f;
-        StereoWidth = float.IsFinite(stereoWidth) ? Math.Clamp(stereoWidth, 0f, 1.5f) : 1.0f;
-
-        if (!string.IsNullOrWhiteSpace(csvGains))
+        _suppressNotifications++;
+        try
         {
-            string[] parts = csvGains.Split(',', StringSplitOptions.TrimEntries);
-            if (parts.Length == 10)
+            LoadCustomPresets();
+            Enabled = enabled;
+            if (!string.IsNullOrWhiteSpace(presetName))
+                ApplyPreset(presetName);
+
+            PreampDb = float.IsFinite(preampDb) ? Math.Clamp(preampDb, -6f, 6f) : 0f;
+            Balance = float.IsFinite(balance) ? Math.Clamp(balance, -1f, 1f) : 0f;
+            StereoWidth = float.IsFinite(stereoWidth) ? Math.Clamp(stereoWidth, 0f, 1.5f) : 1.0f;
+
+            if (!string.IsNullOrWhiteSpace(csvGains))
             {
-                bool parsedAny = false;
-                for (int i = 0; i < 10; i++)
+                string[] parts = csvGains.Split(',', StringSplitOptions.TrimEntries);
+                if (parts.Length == 10)
                 {
-                    if (float.TryParse(parts[i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float db) && float.IsFinite(db))
+                    bool parsedAny = false;
+                    for (int i = 0; i < 10; i++)
                     {
-                        _gainsDb[i] = Math.Clamp(db, -12f, 12f);
-                        UpdateBand(i, _gainsDb[i]);
-                        parsedAny = true;
+                        if (float.TryParse(parts[i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float db) && float.IsFinite(db))
+                        {
+                            _gainsDb[i] = Math.Clamp(db, -12f, 12f);
+                            UpdateBand(i, _gainsDb[i]);
+                            parsedAny = true;
+                        }
                     }
+                    if (parsedAny && !string.IsNullOrWhiteSpace(presetName))
+                        ActivePreset = presetName;
                 }
-                if (parsedAny && !string.IsNullOrWhiteSpace(presetName))
-                    ActivePreset = presetName;
             }
         }
+        finally { _suppressNotifications--; }
+        NotifyChanged();
     }
 
     /// <summary>Processes interleaved stereo float samples in place with zero allocations.</summary>

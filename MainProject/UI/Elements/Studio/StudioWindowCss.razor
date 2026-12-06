@@ -1,0 +1,86 @@
+@namespace MyCoolPlayer.MainProject.UI.Elements.Studio
+@inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
+@{
+    string bgBase = AppColors.BackgroundBase.ToRgbaHex(true);
+    string borderDef = AppColors.GlassBorderDefault.ToRgbaHex(true);
+    string borderTop = AppColors.GlassBorderTop.ToRgbaHex(true);
+    string primary = AppColors.Primary.ToRgbaHex(true);
+    string textMuted = AppColors.TextMuted.ToRgbaHex(true);
+    string outerShadow = AppStyles.ShadowHeavy;
+}
+<style>
+    .@StudioWindowClasses.Box {
+        position: absolute;
+        display: flex;
+        flex-direction: column;
+        overflow: visible;
+        pointer-events: auto;
+        border-radius: 6px;
+        box-shadow: @outerShadow;
+    }
+
+    .@StudioWindowClasses.BoxShade {
+        min-height: 44px;
+        max-height: 44px;
+    }
+
+    .@StudioWindowClasses.Frame {
+        flex: 1;
+        min-height: 0;
+        width: 100%;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        background: @bgBase;
+        border: 1px solid @borderDef;
+        border-top-color: @borderTop;
+        border-radius: 6px;
+        overflow: hidden;
+        position: relative;
+    }
+
+    .@StudioWindowClasses.Box:focus-within > .@StudioWindowClasses.Frame {
+        border-color: @borderTop;
+    }
+
+    .@StudioWindowClasses.HeaderSlot {
+        flex-shrink: 0;
+    }
+
+    .@StudioWindowClasses.BodySlot {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+    }
+
+    .@StudioWindowClasses.EdgeN { position: absolute; top: 0; left: 8px; right: 8px; height: 4px; cursor: ns-resize; z-index: 12; }
+    .@StudioWindowClasses.EdgeS { position: absolute; bottom: 0; left: 8px; right: 12px; height: 4px; cursor: ns-resize; z-index: 12; }
+    .@StudioWindowClasses.EdgeW { position: absolute; left: 0; top: 8px; bottom: 8px; width: 4px; cursor: ew-resize; z-index: 12; }
+    .@StudioWindowClasses.EdgeE { position: absolute; right: 0; top: 8px; bottom: 12px; width: 4px; cursor: ew-resize; z-index: 12; }
+
+    .@StudioWindowClasses.CornerNW { position: absolute; top: 0; left: 0; width: 8px; height: 8px; cursor: nwse-resize; z-index: 13; }
+    .@StudioWindowClasses.CornerNE { position: absolute; top: 0; right: 0; width: 8px; height: 8px; cursor: nesw-resize; z-index: 13; }
+    .@StudioWindowClasses.CornerSW { position: absolute; bottom: 0; left: 0; width: 8px; height: 8px; cursor: nesw-resize; z-index: 13; }
+    .@StudioWindowClasses.CornerSE { position: absolute; bottom: 0; right: 0; width: 11px; height: 11px; cursor: nwse-resize; z-index: 14; }
+
+    .@StudioWindowClasses.ResizeGrip {
+        position: absolute;
+        right: 2px;
+        bottom: 2px;
+        width: 8px;
+        height: 8px;
+        cursor: nwse-resize;
+        z-index: 15;
+        border-right: 2px solid @textMuted;
+        border-bottom: 2px solid @textMuted;
+        border-bottom-right-radius: 2px;
+        opacity: 0.65;
+    }
+
+    .@StudioWindowClasses.ResizeGrip:hover {
+        border-color: @primary;
+        opacity: 1;
+    }
+</style>

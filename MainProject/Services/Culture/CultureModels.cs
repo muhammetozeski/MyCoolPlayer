@@ -1,3 +1,5 @@
+using MyCoolPlayer.MainProject.DataModels;
+using MyCoolPlayer.MainProject.Services.Audio;
 using MyCoolPlayer.MainProject.Services.Audio.Capabilities;
 
 namespace MyCoolPlayer.MainProject.Services.Culture;
@@ -55,15 +57,18 @@ public sealed record DemosceneNotepadData(
     IReadOnlyList<string> Lines,
     bool HasAsciiArt);
 
-/// <summary>Aggregated presentation model passed to the Format &amp; Culture panel component.</summary>
-/// <param name="TrackTitle">Display title of the active track.</param>
-/// <param name="FormatKey">Canonical format key for the active track.</param>
+/// <summary>Aggregated presentation model passed to the unified Track Info &amp; Culture panel component.</summary>
+/// <param name="TrackTitle">Display title of the active or inspected track.</param>
+/// <param name="FormatKey">Canonical format key for the track.</param>
 /// <param name="Encyclopedia">Optional static format encyclopedia entry.</param>
-/// <param name="LiveMetadata">Optional live metadata snapshot from <see cref="IRichCultureMetadata"/>.</param>
+/// <param name="LiveMetadata">Optional live or probed metadata snapshot from <see cref="IRichCultureMetadata"/> or <c>ModernTrackMetadataProbe</c>.</param>
 /// <param name="Compression">Optional computed compression miracle summary.</param>
 /// <param name="Notepad">Optional extracted demoscene notepad content.</param>
-/// <param name="SidecarNfoText">Optional decoded text of a sibling release <c>.nfo</c>/<c>.diz</c>/<c>.txt</c> file.</param>
-/// <param name="SidecarNfoName">Optional filename of the discovered sidecar text file.</param>
+/// <param name="SidecarNfoText">Optional decoded text of the primary sibling release <c>.nfo</c>/<c>.diz</c>/<c>.txt</c> file.</param>
+/// <param name="SidecarNfoName">Optional filename of the primary discovered sidecar text file.</param>
+/// <param name="SidecarBundle">Optional complete bundle of all sibling <c>.nfo</c>, <c>.diz</c>, <c>.txt</c>, and <c>.lrc</c> files.</param>
+/// <param name="CoverArt">Optional cached cover art for the track.</param>
+/// <param name="Track">Optional underlying <see cref="TrackItem"/> for header emblems and inspector actions.</param>
 public sealed record CulturePanelViewModel(
     string TrackTitle,
     string FormatKey,
@@ -72,4 +77,14 @@ public sealed record CulturePanelViewModel(
     CompressionMiracleSummary? Compression,
     DemosceneNotepadData? Notepad,
     string? SidecarNfoText,
-    string? SidecarNfoName);
+    string? SidecarNfoName,
+    TrackSidecarBundle? SidecarBundle = null,
+    TrackCoverArt? CoverArt = null,
+    TrackItem? Track = null)
+{
+    /// <summary>True when either an external <c>.lrc</c> file or embedded lyrics are available.</summary>
+    public bool HasLyrics =>
+        (SidecarBundle?.HasLyrics ?? false)
+        || (LiveMetadata?.SyncedLyrics is { Count: > 0 })
+        || (LiveMetadata?.Sections?.Any(static s => s.Kind == CultureSectionKind.Lyrics && !string.IsNullOrWhiteSpace(s.Content)) ?? false);
+}

@@ -5,7 +5,9 @@
              x:Class="MyCoolPlayer.MainPage"
              BackgroundColor="Transparent">
 
-    <BlazorWebView x:Name="blazorWebView" HostPage="wwwroot/index.html" StartPath="/panel/player">
+    <BlazorWebView x:Name="blazorWebView"
+                   HostPage="wwwroot/index.html"
+                   BackgroundColor="Transparent">
         <BlazorWebView.RootComponents>
             <RootComponent Selector="#app" ComponentType="{x:Type shared:Routes}" />
         </BlazorWebView.RootComponents>

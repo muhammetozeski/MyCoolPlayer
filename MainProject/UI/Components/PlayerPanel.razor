@@ -1,0 +1,570 @@
+@namespace MyCoolPlayer.MainProject.UI.Components
+@inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
+@using System.Globalization
+@using MyCoolPlayer.MainProject.DataModels
+@using MyCoolPlayer.MainProject.Services.Audio
+@using MyCoolPlayer.MainProject.Services.Identity
+@using MyCoolPlayer.MainProject.Services.Layout
+@using MyCoolPlayer.MainProject.UI.Elements.Core
+@using MyCoolPlayer.MainProject.UI.Elements.Studio
+@using AppSettings = MyCoolPlayer.MainProject.Infrastructure.Settings
+
+<PlayerPanelCss />
+
+@if (IsShadeMode)
+{
+    <header class="@PlayerPanelClasses.ShadeBar"
+            data-drag-handle
+            @onwheel="OnVolumeWheel"
+            @onwheel:preventDefault="true"
+            @oncontextmenu:preventDefault="true"
+            @oncontextmenu:stopPropagation="true"
+            @oncontextmenu="OnHeaderContextMenu">
+        <CoreTooltip Text="@ShadeDragTooltip" Flat="true" ShowOnFocus="false" AnchorStyle="flex:1;min-width:0;display:flex;">
+            <div class="@PlayerPanelClasses.ShadeDrag" @ondblclick="OnToggleShadeMode">
+                <StudioButton CustomClass="@PlayerPanelClasses.IconButton"
+                              title="@PaletteTooltip"
+                              aria-label="@PaletteTooltip"
+                              StopPointerDownPropagation="true" StopClickPropagation="true" StopDoubleClickPropagation="true" StopMouseUpPropagation="true"
+                              OnClick="@(_ => OnOpenCommandPalette.InvokeAsync())">@AppIcons.Bolt(13)</StudioButton>
+                <div data-no-drag="1">
+                    <StudioCoverArt Art="@AudioEngine.ActiveArt"
+                                    Category="@(AudioEngine.CurrentTrack?.Category ?? AudioFormatCategory.Lossless)"
+                                    FormatBadge="@(AudioEngine.CurrentTrack?.FormatBadge ?? string.Empty)"
+                                    TrackTitle="@AudioEngine.CurrentTrack?.DisplayTitle"
+                                    TrackSubtitle="@AudioEngine.CurrentTrack?.Artist"
+                                    SizePx="28" />
+                </div>
+                @if (AudioEngine.CurrentTrack is { } shCur)
+                {
+                    <StudioButton CustomClass="@($"{PlayerPanelClasses.FormatTag} {PlayerPanelClasses.CategoryClass((int)shCur.Category)}")"
+                                  title="@FormatBadgeTooltip(shCur)"
+                                  StopPointerDownPropagation="true" StopClickPropagation="true" StopDoubleClickPropagation="true" StopMouseUpPropagation="true"
+                                  OnClick="@(e => OnFormatBadgeClick.InvokeAsync((e, shCur)))">@shCur.FormatBadge</StudioButton>
+                    <StudioButton CustomClass="@PlayerPanelClasses.ShadeTitle"
+                                  title="@NowTitleTooltip"
+                                  StopPointerDownPropagation="true" StopClickPropagation="true" StopDoubleClickPropagation="true" StopMouseUpPropagation="true"
+                                  OnClick="OnNowTitleClick"
+                                  OnMouseUp="OnNowTitleAuxClick"
+                                  OnContextMenu="OnCurrentTrackContextMenu" PreventContextMenuDefault="true" StopContextMenuPropagation="true">@shCur.DisplayTitle</StudioButton>
+                }
+                else
+                {
+                    <span class="@($"{PlayerPanelClasses.ShadeTitle} {PlayerPanelClasses.ShadeTitleMuted}")">MYCOOLPLAYER</span>
+                }
+            </div>
+        </CoreTooltip>
+
+        <StudioButton CustomClass="@PlayerPanelClasses.TimeButton"
+                      title="@ShadeTimeTooltip"
+                      OnClick="@(_ => OnToggleRemainingTime.InvokeAsync())"
+                      OnWheel="OnSeekWheel" PreventWheelDefault="true" StopWheelPropagation="true"
+                      OnContextMenu="OnRightTimeContextMenu" PreventContextMenuDefault="true" StopContextMenuPropagation="true">@TrackItem.FormatTime(DisplayPosition) / @RightDurationText</StudioButton>
+
+        @if (AudioEngine.ActiveSidecarBundle is { HasAny: true } shSc)
+        {
+            <StudioButton CustomClass="@($"{PlayerPanelClasses.StatusPill} {PlayerPanelClasses.StatusPillSidecar}")"
+                          title="@SidecarBadgeTooltip(shSc)"
+                          OnClick="@(_ => OnOpenSidecarBadge.InvokeAsync(shSc.HasNfo ? "nfo" : "lyrics"))">@shSc.BadgeText</StudioButton>
+        }
+        @if (AudioEngine.UpNextQueue.Count > 0)
+        {
+            <StudioButton CustomClass="@($"{PlayerPanelClasses.StatusPill} {PlayerPanelClasses.StatusPillQueue}")"
+                          title="@UpNextTooltip"
+                          OnClick="@(_ => OnOpenQueue.InvokeAsync())"
+                          OnMouseUp="OnUpNextAuxClick"
+                          OnContextMenu="OnUpNextContextMenu" PreventContextMenuDefault="true" StopContextMenuPropagation="true">Q:@AudioEngine.UpNextQueue.Count</StudioButton>
+        }
+        @if (AudioEngine.LoopA is { } shLa)
+        {
+            <StudioButton CustomClass="@PlayerPanelClasses.AbChip"
+                          title="@AbChipTooltip"
+                          OnClick="@(_ => AudioEngine.Seek(shLa))"
+                          OnMouseUp="OnAbChipAuxClick"
+                          OnWheel="OnAbChipWheel" PreventWheelDefault="true" StopWheelPropagation="true"
+                          OnContextMenu="@(_ => AudioEngine.ClearAbLoop())" PreventContextMenuDefault="true" StopContextMenuPropagation="true">A-B</StudioButton>
+        }
+        @if (LoopState is { NaturallyLoops: true } shLoop && !string.IsNullOrWhiteSpace(shLoop.LoopStatusBadge))
+        {
+            <StudioButton CustomClass="@($"{PlayerPanelClasses.StatusPill} {(shLoop.IsFadingOut ? PlayerPanelClasses.StatusPillWarn : PlayerPanelClasses.StatusPillLoop)}")"
+                          data-tooltip="@Strings.LoopPolicyLabel"
+                          OnClick="@(_ => OnToggleCulture.InvokeAsync())">@shLoop.LoopStatusBadge</StudioButton>
+        }
+        <div class="@PlayerPanelClasses.ShadeControls" data-no-drag="1">
+            <StudioButton CustomClass="@PlayerPanelClasses.IconButton"
+                          title="@Strings.Previous"
+                          aria-label="@Strings.Previous"
+                          OnClick="@(_ => OnPreviousTrack.InvokeAsync())"
+                          OnContextMenu="@(e => OnShadeTransportMenu.InvokeAsync((e, "prev")))" PreventContextMenuDefault="true" StopContextMenuPropagation="true">@AppIcons.ForAction("prev")</StudioButton>
+            <StudioButton CustomClass="@($"{PlayerPanelClasses.IconButton} {PlayerPanelClasses.IconButtonOn}")"
+                          title="@Strings.Play"
+                          aria-label="@Strings.Play"
+                          OnClick="@(_ => OnTogglePlayPause.InvokeAsync())"
+                          OnContextMenu="@(e => OnShadeTransportMenu.InvokeAsync((e, "play")))" PreventContextMenuDefault="true" StopContextMenuPropagation="true">@AppIcons.ForAction("play", AudioEngine.IsPlaying)</StudioButton>
+            <StudioButton CustomClass="@PlayerPanelClasses.IconButton"
+                          title="@Strings.Next"
+                          aria-label="@Strings.Next"
+                          OnClick="@(_ => OnNextTrack.InvokeAsync())"
+                          OnContextMenu="@(e => OnShadeTransportMenu.InvokeAsync((e, "next")))" PreventContextMenuDefault="true" StopContextMenuPropagation="true">@AppIcons.ForAction("next")</StudioButton>
+            <CoreButton Appearance="ControlAppearance.Bare"
+                        CustomClass="@PlayerPanelClasses.IconButton"
+                        title="@ExpandShadeTooltip"
+                        aria-label="@ExpandShadeTooltip"
+                        OnClick="OnToggleShadeMode">@AppIcons.ArrowDown(12)</CoreButton>
+            <CoreButton Appearance="ControlAppearance.Bare"
+                        CustomClass="@($"{PlayerPanelClasses.IconButton} {PlayerPanelClasses.IconButtonClose}")"
+                        title="@Strings.Close"
+                        aria-label="@Strings.Close"
+                        OnClick="OnCloseWindow">@AppIcons.Close(12)</CoreButton>
+        </div>
+    </header>
+}
+else
+{
+    <div class="@PlayerPanelClasses.Deck">
+        <div class="@PlayerPanelClasses.NowRow">
+            <div class="@PlayerPanelClasses.NowInfo"
+                 @oncontextmenu:preventDefault="true"
+                 @oncontextmenu:stopPropagation="true"
+                 @oncontextmenu="OnCurrentTrackContextMenu">
+                <StudioCoverArt Art="@AudioEngine.ActiveArt"
+                                Category="@(AudioEngine.CurrentTrack?.Category ?? AudioFormatCategory.Lossless)"
+                                FormatBadge="@(AudioEngine.CurrentTrack?.FormatBadge ?? string.Empty)"
+                                TrackTitle="@AudioEngine.CurrentTrack?.DisplayTitle"
+                                TrackSubtitle="@AudioEngine.CurrentTrack?.Artist"
+                                SizePx="40" />
+
+                <div class="@PlayerPanelClasses.NowTextStack">
+                    @if (AudioEngine.CurrentTrack is { } cur)
+                    {
+                        var desc = FormatCatalog.Describe(cur.Extension);
+                        <div class="@PlayerPanelClasses.NowTitleRow">
+                            <StudioButton CustomClass="@($"{PlayerPanelClasses.FormatTag} {PlayerPanelClasses.CategoryClass((int)cur.Category)}")"
+                                          title="@FormatBadgeTooltip(cur)"
+                                          OnClick="@(e => OnFormatBadgeClick.InvokeAsync((e, cur)))">@cur.FormatBadge</StudioButton>
+                            <StudioButton CustomClass="@($"{PlayerPanelClasses.NowTitle} {PlayerPanelClasses.NowTitleClickable}")"
+                                          title="@NowTitleTooltip"
+                                          OnClick="OnNowTitleClick"
+                                          OnMouseUp="OnNowTitleAuxClick"
+                                          OnDoubleClick="@(_ => OnOpenTrackInspector.InvokeAsync(cur))">@cur.DisplayTitle</StudioButton>
+                            @if (!string.IsNullOrWhiteSpace(cur.Artist))
+                            {
+                                string curArtist = cur.Artist;
+                                <StudioButton CustomClass="@PlayerPanelClasses.NowArtist"
+                                              title="@ArtistTooltip(curArtist)"
+                                              OnClick="@(e => OnTrackArtistClick.InvokeAsync((e, curArtist)))">@curArtist</StudioButton>
+                            }
+                        </div>
+                        <StudioButton CustomClass="@PlayerPanelClasses.NowMeta"
+                                      title="@($"{(LocManager.Current == "tr" ? desc.CultureNoteTr : desc.CultureNoteEn)}")"
+                                      OnClick="@(_ => OnNowMetaClick.InvokeAsync(cur))"
+                                      OnContextMenu="@(e => OnDecoderMetaContextMenu.InvokeAsync((e, cur)))"
+                                      PreventContextMenuDefault="true"
+                                      StopContextMenuPropagation="true">
+                            @FormatCatalog.GetCategoryDisplayName(cur.Category)@(!string.IsNullOrWhiteSpace(AudioEngine.ActiveDecoderName) ? $" · {AudioEngine.ActiveDecoderName}" : string.Empty)
+                            @if (AudioEngine.LastLoadElapsedMs > 0)
+                            {
+                                <text> · @($"{AudioEngine.LastLoadElapsedMs:F0}ms")</text>
+                            }
+                        </StudioButton>
+                    }
+                    else
+                    {
+                        <div class="@PlayerPanelClasses.NowTitleRow">
+                            <span class="@($"{PlayerPanelClasses.NowTitle} {PlayerPanelClasses.NowTitleMuted}")">@Strings.NoTrackPlaying</span>
+                            @if (ResumableTrack is { } resume)
+                            {
+                                <CoreButton Appearance="ControlAppearance.Bare"
+                                            CustomClass="@PlayerPanelClasses.ResumeChip"
+                                            title="@resume.Path"
+                                            OnClick="OnResumeLastTrack">▶ @resume.Name@(resume.PosSec >= 2 ? $" ({TrackItem.FormatTime(TimeSpan.FromSeconds(resume.PosSec))})" : "")</CoreButton>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <CoreTooltip Text="@VisualizerModesTooltip" Flat="true" ShowOnFocus="false">
+                <div class="@PlayerPanelClasses.VisualizerModes"
+                     @onwheel="OnVisualizerModesWheel"
+                     @onwheel:preventDefault="true"
+                     @oncontextmenu:preventDefault="true"
+                     @oncontextmenu:stopPropagation="true"
+                     @oncontextmenu="OnVisualizerContextMenu">
+                    @foreach (var vm in VisualizerModeOptions)
+                    {
+                        string id = vm.Id;
+                        <CoreButton @key="id"
+                                    Appearance="ControlAppearance.Bare"
+                                    CustomClass="@($"{PlayerPanelClasses.VisualizerMode} {(SelectedVisualizerMode == id ? PlayerPanelClasses.VisualizerModeOn : string.Empty)}")"
+                                    OnClick="@(() => OnSelectVisualizerMode.InvokeAsync(id))">@vm.Label()</CoreButton>
+                    }
+                </div>
+            </CoreTooltip>
+        </div>
+
+        <CoreTooltip Text="@VisualizerCanvasTooltip" Flat="true" ShowOnFocus="false">
+            <div class="@PlayerPanelClasses.VisualizerWrap"
+                 @ondblclick="OnCycleNextVisualizerMode"
+                 @onmouseup="OnVisualizerAuxClick"
+                 @onwheel="OnVisualizerWheel"
+                 @onwheel:preventDefault="true"
+                 @oncontextmenu:preventDefault="true"
+                 @oncontextmenu:stopPropagation="true"
+                 @oncontextmenu="OnVisualizerContextMenu">
+                <CoreCanvas @ref="VisualizerCanvas"
+                            CanvasId="mcp-visualizer"
+                            CustomClass="@PlayerPanelClasses.VisualizerCanvas"
+                            Mode="@SelectedVisualizerMode"
+                            PhaseVariant="@PlayerPhaseVariant"
+                            ThemeConfig="@VisualizerThemeConfig"
+                            OnChannelAction="OnCanvasChannelAction" />
+                @if (!string.IsNullOrEmpty(AudioEngine.LastError))
+                {
+                    <div class="@PlayerPanelClasses.ErrorBar">@AudioEngine.LastError</div>
+                }
+            </div>
+        </CoreTooltip>
+
+        <div class="@PlayerPanelClasses.SeekRow"
+             @onwheel="OnSeekWheel"
+             @onwheel:preventDefault="true"
+             @onmouseup="OnSeekAuxClick"
+             @oncontextmenu:preventDefault="true"
+             @oncontextmenu:stopPropagation="true"
+             @oncontextmenu="OnSeekContextMenu">
+            <StudioButton CustomClass="@PlayerPanelClasses.TimeButton"
+                          title="@LeftTimeTooltip"
+                          OnClick="OnLeftTimeClick">@TrackItem.FormatTime(DisplayPosition)</StudioButton>
+            <StudioSeekBar SliderValue="@SeekSliderValue"
+                           PositionSeconds="@DisplayPosition.TotalSeconds"
+                           DurationSeconds="@AudioEngine.Duration.TotalSeconds"
+                           Disabled="@(!AudioEngine.CanSeek || AudioEngine.Duration <= TimeSpan.Zero)"
+                           ShowWaveform="@AppSettings.ShowSeekWaveform.Value"
+                           WaveformBins="@AudioEngine.ActiveWaveformBins"
+                           LoopASeconds="@AudioEngine.LoopA?.TotalSeconds"
+                           LoopBSeconds="@AudioEngine.LoopB?.TotalSeconds"
+                           Bookmarks="@AudioEngine.CurrentTrack?.Bookmarks"
+                           OnPointerDown="OnSeekPointerDown"
+                           OnInput="OnSeekInput"
+                           OnBookmarkClick="@(bm => AudioEngine.Seek(TimeSpan.FromSeconds(bm.Seconds)))"
+                           OnBookmarkContextMenu="OnBookmarkContextMenu" />
+            <StudioButton CustomClass="@PlayerPanelClasses.TimeButton"
+                          title="@RightTimeTooltip"
+                          OnClick="@(_ => OnToggleRemainingTime.InvokeAsync())"
+                          OnContextMenu="OnRightTimeContextMenu" PreventContextMenuDefault="true" StopContextMenuPropagation="true">@RightDurationText</StudioButton>
+            @if (AudioEngine.LoopA is { } la)
+            {
+                <StudioButton CustomClass="@PlayerPanelClasses.AbChip"
+                              title="@AbChipTooltip"
+                              OnClick="@(e => OnAbChipClick.InvokeAsync((e, la)))"
+                              OnWheel="OnAbChipWheel" PreventWheelDefault="true" StopWheelPropagation="true"
+                              OnContextMenu="OnClearAbLoop" PreventContextMenuDefault="true" StopContextMenuPropagation="true">A @TrackItem.FormatTime(la)@(AudioEngine.LoopB is { } lb ? $" → B {TrackItem.FormatTime(lb)}" : " …")</StudioButton>
+            }
+        </div>
+
+        <div class="@PlayerPanelClasses.TransportRow">
+            <div class="@PlayerPanelClasses.TransportLeft">
+                @if (LayoutService.CustomizeMode)
+                {
+                    <span class="@PlayerPanelClasses.EditHint">@CustomizeHintText</span>
+                }
+                else
+                {
+                    <StudioButton CustomClass="@($"{PlayerPanelClasses.InfoBadge} {(IsCultureOpen ? PlayerPanelClasses.InfoBadgeOn : string.Empty)}")"
+                                  title="@InfoButtonTooltip"
+                                  OnClick="OnInfoBadgeClick"
+                                  OnMouseUp="OnInfoBadgeAuxClick">
+                        @AppIcons.Culture(11)
+                        <span>@(LocManager.Current == "tr" ? "BİLGİ" : "INFO")</span>
+                    </StudioButton>
+
+                    @if (AudioEngine.ActiveSidecarBundle is { HasAny: true } scBundle)
+                    {
+                        <StudioButton CustomClass="@($"{PlayerPanelClasses.StatusPill} {PlayerPanelClasses.StatusPillSidecar}")"
+                                      title="@SidecarBadgeTooltip(scBundle)"
+                                      OnClick="@(_ => OnOpenSidecarBadge.InvokeAsync(scBundle.HasNfo ? "nfo" : "lyrics"))">@scBundle.BadgeText</StudioButton>
+                    }
+                    else if (HasEmbeddedLyrics)
+                    {
+                        <StudioButton CustomClass="@($"{PlayerPanelClasses.StatusPill} {PlayerPanelClasses.StatusPillSidecar}")"
+                                      title="@Strings.CultureTabLyrics"
+                                      OnClick="@(_ => OnOpenSidecarBadge.InvokeAsync("lyrics"))">LYR</StudioButton>
+                    }
+
+                    @if (AudioEngine.CurrentTrack is { TrackGuid: { Length: > 0 } g } curTrack)
+                    {
+                        string fullGuid = TrackIdentityService.FormatDelimitedGuid(g);
+                        string shortGuid = g.Length > 6 ? g[..6] : g;
+                        <StudioButton CustomClass="@PlayerPanelClasses.GuidChip"
+                                      title="@GuidChipTooltip(fullGuid)"
+                                      OnClick="@(_ => OnOpenTrackInspector.InvokeAsync(curTrack))"
+                                      OnMouseUp="@(e => OnGuidChipAuxClick.InvokeAsync((e, curTrack)))"
+                                      OnContextMenu="@(_ => OnCopyGuid.InvokeAsync(fullGuid))" PreventContextMenuDefault="true" StopContextMenuPropagation="true">⧇@shortGuid</StudioButton>
+                    }
+
+                    @if (!string.IsNullOrEmpty(PassportLabel) || !string.IsNullOrEmpty(ChipBadgeLabel))
+                    {
+                        <div class="@PlayerPanelClasses.PassportGroup">
+                            @if (!string.IsNullOrEmpty(PassportLabel))
+                            {
+                                <CoreTooltip Text="@Strings.PlayerPassportTooltip" Flat="true" ShowOnFocus="false">
+                                    <StudioButton CustomClass="@PlayerPanelClasses.PassportPill"
+                                                  aria-label="@Strings.PlayerPassportTooltip"
+                                                  OnClick="@(_ => OnOpenCultureOverview.InvokeAsync())">@PassportLabel</StudioButton>
+                                </CoreTooltip>
+                            }
+                            @if (!string.IsNullOrEmpty(ChipBadgeLabel))
+                            {
+                                <CoreTooltip Text="@Strings.PanelChipLabTitle" Flat="true" ShowOnFocus="false">
+                                    <StudioButton CustomClass="@PlayerPanelClasses.ChipBadge"
+                                                  aria-label="@Strings.PanelChipLabTitle"
+                                                  OnClick="@(_ => OnOpenChipLab.InvokeAsync())">@ChipBadgeLabel</StudioButton>
+                                </CoreTooltip>
+                            }
+                        </div>
+                    }
+
+                    @if (AudioEngine.SubsongCount > 1)
+                    {
+                        <CoreTooltip Text="@SubsongTooltip" Flat="true" ShowOnFocus="false">
+                            <span class="@PlayerPanelClasses.SubsongPill"
+                                  @onwheel="OnSubsongWheel"
+                                  @onwheel:preventDefault="true"
+                                  @onmouseup="OnSubsongAuxClick">
+                                <StudioButton CustomClass="@PlayerPanelClasses.SubsongStep" StopMouseUpPropagation="true" aria-label="Previous Subsong" OnClick="@(_ => AudioEngine.StepSubsong(-1))">‹</StudioButton>
+                                <StudioButton CustomClass="@PlayerPanelClasses.SubsongJump" StopMouseUpPropagation="true" title="@SubsongTooltip" OnClick="OnOpenSubsongPicker">@(AudioEngine.CurrentSubsong + 1)/@AudioEngine.SubsongCount</StudioButton>
+                                <StudioButton CustomClass="@PlayerPanelClasses.SubsongStep" StopMouseUpPropagation="true" aria-label="Next Subsong" OnClick="@(_ => AudioEngine.StepSubsong(+1))">›</StudioButton>
+                            </span>
+                        </CoreTooltip>
+                    }
+
+                    @if (LoopState is { NaturallyLoops: true } loopBadge && !string.IsNullOrWhiteSpace(loopBadge.LoopStatusBadge))
+                    {
+                        <StudioButton CustomClass="@($"{PlayerPanelClasses.StatusPill} {(loopBadge.IsFadingOut ? PlayerPanelClasses.StatusPillWarn : PlayerPanelClasses.StatusPillLoop)}")"
+                                      data-tooltip="@Strings.LoopPolicyLabel"
+                                      OnClick="@(_ => OnToggleCulture.InvokeAsync())">@loopBadge.LoopStatusBadge</StudioButton>
+                    }
+
+                    @if (AudioEngine.UpNextQueue.Count > 0)
+                    {
+                        <StudioButton CustomClass="@($"{PlayerPanelClasses.StatusPill} {PlayerPanelClasses.StatusPillQueue}")"
+                                      title="@UpNextTooltip"
+                                      OnClick="@(_ => OnOpenQueue.InvokeAsync())"
+                                      OnMouseUp="OnUpNextAuxClick"
+                                      OnContextMenu="OnUpNextContextMenu" PreventContextMenuDefault="true" StopContextMenuPropagation="true">Q:@AudioEngine.UpNextQueue.Count</StudioButton>
+                    }
+
+                    @if (MathF.Abs(AudioEngine.PlaybackSpeed - 1.0f) > 0.01f)
+                    {
+                        <StudioButton CustomClass="@PlayerPanelClasses.StatusPill"
+                                      title="@SpeedPillTooltip"
+                                      OnClick="@(_ => OnResetPlaybackSpeed.InvokeAsync())"
+                                      OnWheel="OnSpeedWheel" PreventWheelDefault="true"
+                                      OnContextMenu="OnSpeedContextMenu" PreventContextMenuDefault="true" StopContextMenuPropagation="true">@($"{AudioEngine.PlaybackSpeed:0.##}x")</StudioButton>
+                    }
+
+                    @if (AudioEngine.SleepTimerRemaining is { } rem)
+                    {
+                        <StudioButton CustomClass="@($"{PlayerPanelClasses.StatusPill} {PlayerPanelClasses.StatusPillWarn}")"
+                                      title="@SleepPillTooltip"
+                                      OnClick="@(_ => OnCancelSleepTimer.InvokeAsync())"
+                                      OnWheel="OnSleepTimerWheel" PreventWheelDefault="true"
+                                      OnContextMenu="@(_ => OnExtendSleepTimer.InvokeAsync())" PreventContextMenuDefault="true" StopContextMenuPropagation="true">@($"{(int)rem.TotalMinutes:D2}:{rem.Seconds:D2}")</StudioButton>
+                    }
+
+                    @if (AudioEngine.StopAfterCurrentTrack)
+                    {
+                        <CoreButton Appearance="ControlAppearance.Bare"
+                                    CustomClass="@($"{PlayerPanelClasses.StatusPill} {PlayerPanelClasses.StatusPillWarn}")"
+                                    title="@StopAfterTooltip"
+                                    OnClick="@(() => { AudioEngine.StopAfterCurrentTrack = false; })">@(LocManager.Current == "tr" ? "Son" : "End")</CoreButton>
+                    }
+                }
+            </div>
+
+            <StudioToolbarZone ZoneId="@LayoutService.ZoneTransport"
+                               IsTransport="true"
+                               AbLoopLabel="@AbLoopLabel"
+                               IsActionActive="@IsActionActive"
+                               BuildButtonTooltip="@BuildButtonTooltip"
+                               OnExecuteAction="OnExecuteAction"
+                               OnZoneContextMenu="OnZoneContextMenu"
+                               OnButtonContextMenu="OnButtonContextMenu" />
+
+            <CoreTooltip Text="@VolumeTooltip" Flat="true" ShowOnFocus="false">
+                <div class="@PlayerPanelClasses.TransportRight"
+                     @onwheel="OnVolumeWheel"
+                     @onwheel:preventDefault="true"
+                     @oncontextmenu:preventDefault="true"
+                     @oncontextmenu:stopPropagation="true"
+                     @oncontextmenu="OnVolumeContextMenu">
+                    <CoreButton Appearance="ControlAppearance.Bare"
+                                CustomClass="@($"{PlayerPanelClasses.IconButton} {(AudioEngine.IsMuted ? PlayerPanelClasses.IconButtonMuted : string.Empty)}")"
+                                OnClick="OnToggleMute"
+                                title="@Strings.Mute"
+                                aria-label="@Strings.Mute">
+                        @AppIcons.ForAction("mute", false, AudioEngine.IsMuted, AudioEngine.Volume)
+                    </CoreButton>
+                    <CoreSlider Min="0" Max="150" Step="1"
+                                Value="@(((int)Math.Round(AudioEngine.Volume * 100)).ToString(CultureInfo.InvariantCulture))"
+                                OnInput="OnVolumeInput"
+                                OnDoubleClick="OnResetVolumeQuick"
+                                title="@VolumeResetTooltip"
+                                CustomClass="@PlayerPanelClasses.VolumeSlider" />
+                    <StudioButton CustomClass="@($"{PlayerPanelClasses.VolumePercent} {((AudioEngine.IsMuted || AudioEngine.IsDimmed) ? PlayerPanelClasses.VolumePercentMuted : (AudioEngine.Volume > 1.005f ? PlayerPanelClasses.VolumePercentBoost : string.Empty))}")"
+                                  title="@VolumePctTooltip"
+                                  OnClick="OnVolumePctClick">@($"{(int)Math.Round(AudioEngine.Volume * 100)}%")</StudioButton>
+                </div>
+            </CoreTooltip>
+        </div>
+    </div>
+}
+
+@code {
+    /// <summary>Underlying 60 FPS visualizer canvas owned by the Player deck.</summary>
+    public CoreCanvas? VisualizerCanvas { get; private set; }
+
+    [Parameter] public bool IsShadeMode { get; set; }
+    [Parameter] public bool IsCultureOpen { get; set; }
+    [Parameter] public bool HasEmbeddedLyrics { get; set; }
+    [Parameter] public TimeSpan DisplayPosition { get; set; }
+    [Parameter] public int SeekSliderValue { get; set; }
+    [Parameter] public string RightDurationText { get; set; } = "00:00";
+    [Parameter] public string SelectedVisualizerMode { get; set; } = "PrecisionBars";
+    [Parameter] public string PlayerPhaseVariant { get; set; } = StudioMathCanvas.VariantDelay;
+    [Parameter] public object VisualizerThemeConfig { get; set; } = new();
+    [Parameter] public IReadOnlyList<(string Id, Func<string> Label)> VisualizerModeOptions { get; set; } = [];
+    [Parameter] public AudioEngine.LoopPolicyStateSnapshot? LoopState { get; set; }
+    [Parameter] public (string Path, string Name, double PosSec)? ResumableTrack { get; set; }
+    [Parameter] public string? PassportLabel { get; set; }
+    [Parameter] public string? ChipBadgeLabel { get; set; }
+    [Parameter] public string? AbLoopLabel { get; set; }
+    [Parameter] public string UpNextTooltip { get; set; } = string.Empty;
+    [Parameter] public Func<string, bool>? IsActionActive { get; set; }
+    [Parameter] public Func<string, string, string>? BuildButtonTooltip { get; set; }
+
+    [Parameter] public EventCallback<string> OnExecuteAction { get; set; }
+    [Parameter] public EventCallback<(MouseEventArgs Args, string ZoneId)> OnZoneContextMenu { get; set; }
+    [Parameter] public EventCallback<(MouseEventArgs Args, string ZoneId, ToolbarButtonItem Item, ButtonActionSpec Spec)> OnButtonContextMenu { get; set; }
+    [Parameter] public EventCallback OnToggleShadeMode { get; set; }
+    [Parameter] public EventCallback OnCloseWindow { get; set; }
+    [Parameter] public EventCallback<MouseEventArgs> OnHeaderContextMenu { get; set; }
+    [Parameter] public EventCallback OnOpenCommandPalette { get; set; }
+    [Parameter] public EventCallback OnTogglePlayPause { get; set; }
+    [Parameter] public EventCallback OnPreviousTrack { get; set; }
+    [Parameter] public EventCallback OnNextTrack { get; set; }
+    [Parameter] public EventCallback<(MouseEventArgs Args, string Action)> OnShadeTransportMenu { get; set; }
+
+    [Parameter] public EventCallback<MouseEventArgs> OnNowTitleClick { get; set; }
+    [Parameter] public EventCallback<MouseEventArgs> OnNowTitleAuxClick { get; set; }
+    [Parameter] public EventCallback<MouseEventArgs> OnCurrentTrackContextMenu { get; set; }
+    [Parameter] public EventCallback<(MouseEventArgs Args, TrackItem Track)> OnFormatBadgeClick { get; set; }
+    [Parameter] public EventCallback<(MouseEventArgs Args, string Artist)> OnTrackArtistClick { get; set; }
+    [Parameter] public EventCallback<TrackItem> OnNowMetaClick { get; set; }
+    [Parameter] public EventCallback<(MouseEventArgs Args, TrackItem Track)> OnDecoderMetaContextMenu { get; set; }
+    [Parameter] public EventCallback OnResumeLastTrack { get; set; }
+
+    [Parameter] public EventCallback<string> OnSelectVisualizerMode { get; set; }
+    [Parameter] public EventCallback OnCycleNextVisualizerMode { get; set; }
+    [Parameter] public EventCallback<WheelEventArgs> OnVisualizerModesWheel { get; set; }
+    [Parameter] public EventCallback<WheelEventArgs> OnVisualizerWheel { get; set; }
+    [Parameter] public EventCallback<MouseEventArgs> OnVisualizerAuxClick { get; set; }
+    [Parameter] public EventCallback<MouseEventArgs> OnVisualizerContextMenu { get; set; }
+    [Parameter] public EventCallback<CoreCanvas.CanvasChannelAction> OnCanvasChannelAction { get; set; }
+
+    [Parameter] public EventCallback<WheelEventArgs> OnSeekWheel { get; set; }
+    [Parameter] public EventCallback<MouseEventArgs> OnSeekAuxClick { get; set; }
+    [Parameter] public EventCallback<MouseEventArgs> OnSeekContextMenu { get; set; }
+    [Parameter] public EventCallback<MouseEventArgs> OnLeftTimeClick { get; set; }
+    [Parameter] public EventCallback OnToggleRemainingTime { get; set; }
+    [Parameter] public EventCallback<MouseEventArgs> OnRightTimeContextMenu { get; set; }
+    [Parameter] public EventCallback<PointerEventArgs> OnSeekPointerDown { get; set; }
+    [Parameter] public EventCallback<ChangeEventArgs> OnSeekInput { get; set; }
+    [Parameter] public EventCallback<(MouseEventArgs Args, TrackCueBookmark Bookmark)> OnBookmarkContextMenu { get; set; }
+
+    [Parameter] public EventCallback<(MouseEventArgs Args, TimeSpan LoopA)> OnAbChipClick { get; set; }
+    [Parameter] public EventCallback<MouseEventArgs> OnAbChipAuxClick { get; set; }
+    [Parameter] public EventCallback<WheelEventArgs> OnAbChipWheel { get; set; }
+    [Parameter] public EventCallback<MouseEventArgs> OnClearAbLoop { get; set; }
+
+    [Parameter] public EventCallback<MouseEventArgs> OnInfoBadgeClick { get; set; }
+    [Parameter] public EventCallback<MouseEventArgs> OnInfoBadgeAuxClick { get; set; }
+    [Parameter] public EventCallback<string> OnOpenSidecarBadge { get; set; }
+    [Parameter] public EventCallback<TrackItem> OnOpenTrackInspector { get; set; }
+    [Parameter] public EventCallback<(MouseEventArgs Args, TrackItem Track)> OnGuidChipAuxClick { get; set; }
+    [Parameter] public EventCallback<string> OnCopyGuid { get; set; }
+    [Parameter] public EventCallback OnOpenCultureOverview { get; set; }
+    [Parameter] public EventCallback OnToggleCulture { get; set; }
+    [Parameter] public EventCallback OnOpenChipLab { get; set; }
+    [Parameter] public EventCallback<WheelEventArgs> OnSubsongWheel { get; set; }
+    [Parameter] public EventCallback<MouseEventArgs> OnSubsongAuxClick { get; set; }
+    [Parameter] public EventCallback<MouseEventArgs> OnOpenSubsongPicker { get; set; }
+    [Parameter] public EventCallback OnOpenQueue { get; set; }
+    [Parameter] public EventCallback<MouseEventArgs> OnUpNextAuxClick { get; set; }
+    [Parameter] public EventCallback<MouseEventArgs> OnUpNextContextMenu { get; set; }
+    [Parameter] public EventCallback OnResetPlaybackSpeed { get; set; }
+    [Parameter] public EventCallback<WheelEventArgs> OnSpeedWheel { get; set; }
+    [Parameter] public EventCallback<MouseEventArgs> OnSpeedContextMenu { get; set; }
+    [Parameter] public EventCallback OnCancelSleepTimer { get; set; }
+    [Parameter] public EventCallback<WheelEventArgs> OnSleepTimerWheel { get; set; }
+    [Parameter] public EventCallback OnExtendSleepTimer { get; set; }
+
+    [Parameter] public EventCallback OnToggleMute { get; set; }
+    [Parameter] public EventCallback<ChangeEventArgs> OnVolumeInput { get; set; }
+    [Parameter] public EventCallback OnResetVolumeQuick { get; set; }
+    [Parameter] public EventCallback<MouseEventArgs> OnVolumePctClick { get; set; }
+    [Parameter] public EventCallback<WheelEventArgs> OnVolumeWheel { get; set; }
+    [Parameter] public EventCallback<MouseEventArgs> OnVolumeContextMenu { get; set; }
+
+    bool IsTr => LocManager.Current == "tr";
+
+    string ShadeDragTooltip => IsTr ? "Sürükle: Taşı · Çift Tık: Genişlet" : "Drag: Move · Double Click: Expand";
+    string PaletteTooltip => IsTr ? "Komut & Parça Paleti (Ctrl+K)" : "Command & Track Palette (Ctrl+K)";
+    string ExpandShadeTooltip => IsTr ? "Tam Boyuta Genişlet" : "Expand Full Deck";
+    string NowTitleTooltip => IsTr
+        ? "Tıkla: Parça adını kopyala · Shift+Tık: Dosya yolunu kopyala · Alt+Tık: Klasörde göster · Orta/Çift Tık: Parça Bilgisi"
+        : "Click: Copy title · Shift+Click: Copy path · Alt+Click: Show in Explorer · Middle/DblClick: Track Info";
+    string ShadeTimeTooltip => IsTr ? "Sol Tık: Toplam / Kalan süre · Tekerlek: ±5 sn sar · Sağ Tık: Menü" : "Click: Total / Remaining · Wheel: ±5s · Right Click: Menu";
+    string VisualizerModesTooltip => IsTr ? "Fare Tekerleği: Önceki/Sonraki görselleştirici modu · Sağ Tık: Seçenekler" : "Mouse Wheel: Cycle mode · Right Click: Options";
+    string VisualizerCanvasTooltip => IsTr ? "Çift Tık: Sonraki mod · Orta Tık: Peak-Hold · Tekerlek: Hassasiyet · Sağ Tık: Seçenekler" : "Double Click: Next mode · Middle Click: Peak-Hold · Wheel: Sensitivity · Right Click: Options";
+    string LeftTimeTooltip => IsTr ? "Sol Tık: Zaman damgasını kopyala · Shift+Tık: Yer imi ekle" : "Click: Copy timestamp · Shift+Click: Add bookmark";
+    string RightTimeTooltip => IsTr ? "Sol Tık: Toplam / Kalan süre · Sağ Tık: Menü & Kopyala" : "Click: Total / Remaining · Right Click: Menu";
+    string AbChipTooltip => IsTr ? "Sol Tık: A noktasına sar · Shift+Tık: A-B .wav · Tekerlek: ±2 sn · Sağ Tık: Temizle" : "Click: Seek A · Shift+Click: A-B .wav · Wheel: ±2s · Right Click: Clear";
+    string CustomizeHintText => IsTr ? "Sürükle: Taşı · Alt+Sürükle: Kopyala" : "Drag: Move · Alt+Drag: Copy";
+    string InfoButtonTooltip => IsTr
+        ? "Parça Bilgisi & Kültür (I) · Shift/Orta Tık: Doğrudan Etiket & GUID sekmesi"
+        : "Track Info & Culture (I) · Shift/Middle Click: Tags & GUID tab";
+    string SubsongTooltip => IsTr ? "Alt-Parça (Subsong) değiştir · Tekerlek: Önceki/Sonraki · Orta Tık: 1. Alt-Parça" : "Switch Subsong · Wheel: Prev/Next · Middle Click: Subsong 1";
+    string SpeedPillTooltip => IsTr ? "Sol Tık: 1.0x sıfırla · Tekerlek: ±0.05x · Sağ Tık: Hız seç" : "Click: Reset 1.0x · Wheel: ±0.05x · Right Click: Menu";
+    string SleepPillTooltip => IsTr ? "Sol Tık: İptal · Tekerlek: ±5 dk · Sağ Tık: +10 dk uzat" : "Click: Cancel · Wheel: ±5m · Right Click: +10m";
+    string StopAfterTooltip => IsTr ? "Parça sonu durdurmayı iptal et" : "Cancel stop after current track";
+    string VolumeTooltip => IsTr ? "Fare tekerleği: ±5% · Shift+Tekerlek: ±1% · Sağ Tık: Hızlı seviyeler" : "Wheel: ±5% · Shift+Wheel: ±1% · Right Click: Presets";
+    string VolumeResetTooltip => IsTr ? "Çift Tık: %100 / %85 sıfırla" : "Double Click: Reset 100% / 85%";
+    string VolumePctTooltip => AudioEngine.IsDimmed
+        ? (IsTr ? "DIM Aktif (Alt+Tık / Shift+M: Eski Sese Dön)" : "DIM Active (Alt+Click / Shift+M: Restore)")
+        : (IsTr ? "Sol Tık: %100/%85 · Shift+Tık: %125 Boost · Alt+Tık: DIM (%25)" : "Click: 100%/85% · Shift+Click: 125% Boost · Alt+Click: DIM (25%)");
+
+    string FormatBadgeTooltip(TrackItem tr) => IsTr
+        ? $"Tıkla: {FormatCatalog.GetCategoryDisplayName(tr.Category)} süz · Shift+Tık: Sadece {tr.FormatBadge} süz"
+        : $"Click: Filter {FormatCatalog.GetCategoryDisplayName(tr.Category)} · Shift+Click: Filter {tr.FormatBadge}";
+
+    string ArtistTooltip(string artist) => IsTr
+        ? $"Sol Tık: Sanatçıya göre süz ({artist}) · Shift+Tık: Bu sanatçıdan yeni playlist"
+        : $"Click: Filter by artist ({artist}) · Shift+Click: New playlist";
+
+    string GuidChipTooltip(string fullGuid) => IsTr
+        ? $"Sol Tık: Parça Bilgisi · Orta Tık: GUID Doğrula/Damgala · Sağ Tık: {fullGuid} kopyala"
+        : $"Click: Track Info · Middle Click: Verify/Stamp GUID · Right Click: Copy {fullGuid}";
+
+    static string SidecarBadgeTooltip(TrackSidecarBundle bundle)
+    {
+        if (bundle.NfoAndTextDocuments is { Count: > 0 } nfos)
+            return nfos.Count > 1
+                ? $"{nfos.Count} NFO/DIZ ({nfos[0].FileName})"
+                : nfos[0].FileName;
+        if (bundle.LyricsDocument is { } lrc)
+            return lrc.FileName;
+        return bundle.BadgeText;
+    }
+}

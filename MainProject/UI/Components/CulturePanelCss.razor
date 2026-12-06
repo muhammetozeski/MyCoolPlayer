@@ -827,6 +827,42 @@
         font-weight: @Fw(AppMeasures.Weight.Bold);
     }
 
+    .@(CulturePanelClasses.HeaderHeroRow) {
+        display: flex;
+        align-items: center;
+        gap: @(AppMeasures.Space.Px10)px;
+        min-width: 0;
+    }
+
+    .@(CulturePanelClasses.HeaderHeroRight) {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: @(AppMeasures.Space.Px4)px;
+    }
+
+    .@(CulturePanelClasses.HeaderActionsRow) {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: @(AppMeasures.Space.Px4)px;
+        padding-top: @(AppMeasures.Space.Px2)px;
+    }
+
+    .@(CulturePanelClasses.ToolbarRightGroup) {
+        display: inline-flex;
+        align-items: center;
+        gap: @(AppMeasures.Space.Px4)px;
+        flex-shrink: 0;
+    }
+
+    .@(CulturePanelClasses.SearchRow) {
+        display: flex;
+        align-items: center;
+        gap: @(AppMeasures.Space.Px6)px;
+    }
+
     .@(CulturePanelClasses.LyricSyllableUpcoming) {
         color: @textMuted;
     }

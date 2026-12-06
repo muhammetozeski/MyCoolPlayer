@@ -9,6 +9,9 @@ public static class CulturePanelClasses
     public const string EmptyHint = "CulturePanelEmptyHint";
 
     public const string Header = "CulturePanelHeader";
+    public const string HeaderHeroRow = "CulturePanelHeaderHeroRow";
+    public const string HeaderHeroRight = "CulturePanelHeaderHeroRight";
+    public const string HeaderActionsRow = "CulturePanelHeaderActionsRow";
     public const string HeaderTop = "CulturePanelHeaderTop";
     public const string PassportRow = "CulturePanelPassportRow";
     public const string EraBadge = "CulturePanelEraBadge";
@@ -97,4 +100,6 @@ public static class CulturePanelClasses
     public const string LyricSyllableCurrent = "CulturePanelLyricSyllableCurrent";
     public const string LyricSyllableUpcoming = "CulturePanelLyricSyllableUpcoming";
     public const string LyricSeekButton = "CulturePanelLyricSeekButton";
+    public const string ToolbarRightGroup = "CulturePanelToolbarRightGroup";
+    public const string SearchRow = "CulturePanelSearchRow";
 }

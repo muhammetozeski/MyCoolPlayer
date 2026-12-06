@@ -1,0 +1,199 @@
+@namespace MyCoolPlayer.MainProject.UI.Components
+@inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
+@{
+    string Fs(double px) => AppStyles.ScaleFontSize(px);
+    int Fw(int w) => AppStyles.ResolveFontWeight(w);
+
+    string primary = AppColors.Primary.ToRgbaHex(true);
+    string accent = AppColors.Accent.ToRgbaHex(true);
+    string success = AppColors.Success.ToRgbaHex(true);
+    string successSoft = AppColors.SuccessSoft.ToRgbaHex(true);
+    string successTint22 = AppColors.Success.WithAlpha(0.22f).ToRgbaHex(true);
+    string error = AppColors.Error.ToRgbaHex(true);
+    string errorLabel = AppColors.ErrorLabel.ToRgbaHex(true);
+    string errorTint28 = AppColors.Error.WithAlpha(0.28f).ToRgbaHex(true);
+    string warning = AppColors.Warning.ToRgbaHex(true);
+    string textPrimary = AppColors.TextPrimary.ToRgbaHex(true);
+    string textSecondary = AppColors.TextSecondary.ToRgbaHex(true);
+    string textMuted = AppColors.TextMuted.ToRgbaHex(true);
+    string textOnFill = AppColors.TextOnFilledSurface.ToRgbaHex(true);
+    string surfSubtle = AppColors.SurfaceSubtle.ToRgbaHex(true);
+    string surfNormal = AppColors.SurfaceNormal.ToRgbaHex(true);
+    string surfTint = AppColors.SurfaceTintPrimary.ToRgbaHex(true);
+    string surfDark = AppColors.SurfaceDarken.ToRgbaHex(true);
+    string borderDef = AppColors.GlassBorderDefault.ToRgbaHex(true);
+    string bgDeep = AppColors.BackgroundDeep.ToRgbaHex(true);
+}
+<style>
+    .@PlaylistsPanelClasses.Column {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        user-select: none;
+    }
+
+    .@PlaylistsPanelClasses.Toolbar {
+        min-height: 34px;
+        flex-shrink: 0;
+        padding: 3px 7px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        background: @surfSubtle;
+        border-bottom: 1px solid @borderDef;
+    }
+
+    .@PlaylistsPanelClasses.InlineBar {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 7px;
+        border-bottom: 1px solid @borderDef;
+        background: @surfDark;
+        flex-shrink: 0;
+    }
+
+    .@PlaylistsPanelClasses.RawInput {
+        flex: 1;
+        min-width: 0;
+        min-height: 24px;
+        padding: 2px 8px;
+        border-radius: 4px;
+        border: 1px solid @borderDef;
+        background: @bgDeep;
+        color: @textPrimary;
+        font-size: @Fs(11.5);
+        outline: none;
+    }
+
+    .@PlaylistsPanelClasses.RawInput:focus {
+        border-color: @primary;
+    }
+
+    .@PlaylistsPanelClasses.SearchFill {
+        flex: 1;
+        max-width: none;
+    }
+
+    .@PlaylistsPanelClasses.PrimaryButton {
+        min-height: 24px;
+        padding: 2px 8px;
+        border-radius: 4px;
+        border: 1px solid @primary;
+        background: @primary;
+        color: @textOnFill;
+        font-size: @Fs(11);
+        font-weight: @Fw(600);
+        cursor: pointer;
+    }
+
+    .@PlaylistsPanelClasses.Scroll {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        padding: 4px;
+    }
+
+    .@PlaylistsPanelClasses.Row {
+        height: @(AppStyles.PlaylistRowHeightPx)px;
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        padding: 0 6px;
+        border-radius: 4px;
+        border: 1px solid transparent;
+        cursor: pointer;
+    }
+
+    .@PlaylistsPanelClasses.Row:hover {
+        background: @surfNormal;
+    }
+
+    .@PlaylistsPanelClasses.RowActive {
+        background: @surfTint;
+        border-color: @primary;
+    }
+
+    .@PlaylistsPanelClasses.Slot {
+        min-width: 20px;
+        min-height: 20px;
+        border-radius: 4px;
+        border: 1px solid @borderDef;
+        background: @surfDark;
+        color: @textMuted;
+        font-size: @Fs(10);
+        font-weight: @Fw(700);
+        cursor: pointer;
+        padding: 0 3px;
+        flex-shrink: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .@PlaylistsPanelClasses.SlotSet {
+        border-color: @accent;
+        color: @accent;
+    }
+
+    .@PlaylistsPanelClasses.Name {
+        flex: 1;
+        min-width: 0;
+        font-size: @Fs(12);
+        font-weight: @Fw(600);
+        color: @textPrimary;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .@PlaylistsPanelClasses.Count {
+        font-size: @Fs(10.5);
+        color: @textMuted;
+        font-variant-numeric: tabular-nums;
+        display: inline-flex;
+        gap: 4px;
+    }
+
+    .@PlaylistsPanelClasses.MissingBadge {
+        color: @warning;
+        font-weight: @Fw(800);
+    }
+
+    .@PlaylistsPanelClasses.QuickAdd {
+        min-width: 20px;
+        min-height: 20px;
+        border-radius: 4px;
+        border: 1px solid @borderDef;
+        background: @surfDark;
+        color: @textSecondary;
+        cursor: pointer;
+        padding: 0 3px;
+        flex-shrink: 0;
+        font-size: @Fs(12);
+        font-weight: @Fw(800);
+        line-height: 1;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .@PlaylistsPanelClasses.QuickAdd:hover {
+        background: @primary;
+        border-color: @primary;
+        color: @textOnFill;
+    }
+
+    .@PlaylistsPanelClasses.QuickAddMember {
+        background: @successTint22;
+        border-color: @success;
+        color: @successSoft;
+    }
+
+    .@PlaylistsPanelClasses.QuickAddMember:hover {
+        background: @errorTint28;
+        border-color: @error;
+        color: @errorLabel;
+    }
+</style>

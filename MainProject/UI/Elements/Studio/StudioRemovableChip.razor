@@ -1,4 +1,8 @@
 @namespace MyCoolPlayer.MainProject.UI.Elements.Studio
+@using MyCoolPlayer.MainProject.Localization
+@{
+    string effectiveRemoveTooltip = string.IsNullOrWhiteSpace(RemoveTooltip) ? Strings.DeleteLabel : RemoveTooltip;
+}
 <span class="@WrapperClass">
     <StudioButton CustomClass="@ActionClass"
                   OnClick="OnAction"
@@ -8,8 +12,8 @@
     <CoreButton Appearance="ControlAppearance.Bare"
                 CustomClass="@RemoveClass"
                 OnClick="OnRemove"
-                title="@RemoveTooltip"
-                aria-label="@RemoveTooltip">×</CoreButton>
+                title="@effectiveRemoveTooltip"
+                aria-label="@effectiveRemoveTooltip">×</CoreButton>
 </span>
 @code {
     /// <summary>
@@ -21,7 +25,7 @@
     [Parameter] public string ActionClass { get; set; } = "mcp-preset-load";
     [Parameter] public string RemoveClass { get; set; } = "mcp-preset-del";
     [Parameter] public string? ActionTooltip { get; set; }
-    [Parameter] public string RemoveTooltip { get; set; } = "Sil";
+    [Parameter] public string? RemoveTooltip { get; set; }
     [Parameter] public bool PreventContextMenuDefault { get; set; }
     [Parameter] public EventCallback<MouseEventArgs> OnAction { get; set; }
     [Parameter] public EventCallback<MouseEventArgs> OnContextMenu { get; set; }

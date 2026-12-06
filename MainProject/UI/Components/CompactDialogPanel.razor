@@ -1,0 +1,155 @@
+@namespace MyCoolPlayer.MainProject.UI.Components
+@inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
+@using MyCoolPlayer.MainProject.DataModels
+@using MyCoolPlayer.MainProject.Services.Platform
+@using MyCoolPlayer.MainProject.UI.Elements.Core
+
+<StudioToolPanelCss />
+
+<div class="@StudioToolPanelClasses.Panel">
+    @switch (DialogWindowState.ActiveDialog)
+    {
+        case CompactDialogKind.MissingTrackRepair when DialogWindowState.MissingTrack is { } missingItem:
+            <div class="@StudioToolPanelClasses.Scroll">
+                <h3 class="@StudioToolPanelClasses.Heading">@Strings.MissingTrackTitle</h3>
+                <div class="@StudioToolPanelClasses.Subheading">@missingItem.DisplayTitle</div>
+                <code class="@StudioToolPanelClasses.PathCode">@missingItem.FilePath</code>
+                <p class="@StudioToolPanelClasses.Muted">@Strings.MissingTrackPrompt</p>
+            </div>
+            <div class="@StudioToolPanelClasses.Actions">
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" OnClick="OnCancelMissing">@Strings.Cancel</CoreButton>
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" OnClick="OnBrowseRepairMissing">@Strings.BrowseAndRepair</CoreButton>
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"{StudioToolPanelClasses.Button} {StudioToolPanelClasses.ButtonPrimary}")" OnClick="OnConfirmRepairMissing">@Strings.FindAndRepair</CoreButton>
+            </div>
+            break;
+
+        case CompactDialogKind.RenamePlaylist when DialogWindowState.RenamingPlaylist is not null:
+            <div class="@StudioToolPanelClasses.Scroll">
+                <h3 class="@StudioToolPanelClasses.Heading">@Strings.RenamePlaylistTitle</h3>
+                <CoreInput @ref="PrimaryInput"
+                           IsGrouped="false"
+                           Value="@RenamePlaylistValue"
+                           ValueChanged="RenamePlaylistValueChanged"
+                           CustomClass="@StudioToolPanelClasses.RawInput"
+                           @onkeydown="OnRenameKeyDown" />
+            </div>
+            <div class="@StudioToolPanelClasses.Actions">
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" OnClick="OnCancelRename">@Strings.Cancel</CoreButton>
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"{StudioToolPanelClasses.Button} {StudioToolPanelClasses.ButtonPrimary}")" OnClick="OnConfirmRename">@Strings.Save</CoreButton>
+            </div>
+            break;
+
+        case CompactDialogKind.TrackNote when DialogWindowState.TargetTrack is not null || DialogWindowState.TargetTracks is { Count: > 0 }:
+            <div class="@StudioToolPanelClasses.Scroll">
+                <h3 class="@StudioToolPanelClasses.Heading">@(DialogWindowState.TargetTracks is { Count: > 1 } nt ? BatchNoteTitle(nt.Count) : Strings.NotesTagsTitle)</h3>
+                <p class="@StudioToolPanelClasses.Muted">@(DialogWindowState.TargetTracks is { Count: > 1 } ? BatchNoteHint : DialogWindowState.TargetTrack?.DisplayTitle)</p>
+                <CoreInput @ref="PrimaryInput"
+                           IsGrouped="false"
+                           Placeholder="#keygen #boss-theme #drop-1:20"
+                           Value="@NoteEditValue"
+                           ValueChanged="NoteEditValueChanged"
+                           CustomClass="@StudioToolPanelClasses.RawInput"
+                           @onkeydown="OnNoteKeyDown" />
+            </div>
+            <div class="@StudioToolPanelClasses.Actions">
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" OnClick="OnCancelNote">@Strings.Cancel</CoreButton>
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"{StudioToolPanelClasses.Button} {StudioToolPanelClasses.ButtonPrimary}")" OnClick="OnConfirmNote">@Strings.Save</CoreButton>
+            </div>
+            break;
+
+        case CompactDialogKind.TrackMetadata when DialogWindowState.TargetTrack is { } metaTr:
+            <div class="@StudioToolPanelClasses.Scroll">
+                <h3 class="@StudioToolPanelClasses.Heading">@Strings.EditTitleArtistTitle</h3>
+                <p class="@StudioToolPanelClasses.Muted">@metaTr.FileName</p>
+                <CoreInput @ref="PrimaryInput"
+                           IsGrouped="false"
+                           Placeholder="@TitlePlaceholder"
+                           Value="@MetaEditTitle"
+                           ValueChanged="MetaEditTitleChanged"
+                           CustomClass="@StudioToolPanelClasses.RawInput"
+                           @onkeydown="OnMetaEditKeyDown" />
+                <CoreInput IsGrouped="false"
+                           Placeholder="@ArtistPlaceholder"
+                           Value="@MetaEditArtist"
+                           ValueChanged="MetaEditArtistChanged"
+                           CustomClass="@StudioToolPanelClasses.RawInput"
+                           @onkeydown="OnMetaEditKeyDown" />
+            </div>
+            <div class="@StudioToolPanelClasses.Actions">
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" OnClick="OnCancelMetadata">@Strings.Cancel</CoreButton>
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"{StudioToolPanelClasses.Button} {StudioToolPanelClasses.ButtonPrimary}")" OnClick="OnConfirmMetadata">@Strings.Save</CoreButton>
+            </div>
+            break;
+
+        case CompactDialogKind.NamedBookmark when DialogWindowState.TargetTrack is { } bmTr:
+            <div class="@StudioToolPanelClasses.Scroll">
+                <h3 class="@StudioToolPanelClasses.Heading">@string.Format(Strings.NamedBookmarkTitleFormat, TrackItem.FormatTime(TimeSpan.FromSeconds(DialogWindowState.BookmarkSeconds)))</h3>
+                <p class="@StudioToolPanelClasses.Muted">@bmTr.DisplayTitle</p>
+                <CoreInput @ref="PrimaryInput"
+                           IsGrouped="false"
+                           Placeholder="Drop, Solo, Chorus, Pattern 12"
+                           Value="@NamedBookmarkLabel"
+                           ValueChanged="NamedBookmarkLabelChanged"
+                           CustomClass="@StudioToolPanelClasses.RawInput"
+                           @onkeydown="OnNamedBookmarkKeyDown" />
+            </div>
+            <div class="@StudioToolPanelClasses.Actions">
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" OnClick="OnCancelBookmark">@Strings.Cancel</CoreButton>
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"{StudioToolPanelClasses.Button} {StudioToolPanelClasses.ButtonPrimary}")" OnClick="OnConfirmBookmark">@Strings.Save</CoreButton>
+            </div>
+            break;
+
+        default:
+            <div class="@StudioToolPanelClasses.Scroll">
+                <p class="@StudioToolPanelClasses.Muted">—</p>
+            </div>
+            break;
+    }
+</div>
+
+@code {
+    /// <summary>Primary input field focused automatically when a form dialog opens.</summary>
+    public CoreInput? PrimaryInput { get; private set; }
+
+    [Parameter] public string RenamePlaylistValue { get; set; } = string.Empty;
+    [Parameter] public EventCallback<string> RenamePlaylistValueChanged { get; set; }
+    [Parameter] public string NoteEditValue { get; set; } = string.Empty;
+    [Parameter] public EventCallback<string> NoteEditValueChanged { get; set; }
+    [Parameter] public string MetaEditTitle { get; set; } = string.Empty;
+    [Parameter] public EventCallback<string> MetaEditTitleChanged { get; set; }
+    [Parameter] public string MetaEditArtist { get; set; } = string.Empty;
+    [Parameter] public EventCallback<string> MetaEditArtistChanged { get; set; }
+    [Parameter] public string NamedBookmarkLabel { get; set; } = string.Empty;
+    [Parameter] public EventCallback<string> NamedBookmarkLabelChanged { get; set; }
+
+    [Parameter] public EventCallback OnCancelMissing { get; set; }
+    [Parameter] public EventCallback OnBrowseRepairMissing { get; set; }
+    [Parameter] public EventCallback OnConfirmRepairMissing { get; set; }
+
+    [Parameter] public EventCallback<KeyboardEventArgs> OnRenameKeyDown { get; set; }
+    [Parameter] public EventCallback OnCancelRename { get; set; }
+    [Parameter] public EventCallback OnConfirmRename { get; set; }
+
+    [Parameter] public EventCallback<KeyboardEventArgs> OnNoteKeyDown { get; set; }
+    [Parameter] public EventCallback OnCancelNote { get; set; }
+    [Parameter] public EventCallback OnConfirmNote { get; set; }
+
+    [Parameter] public EventCallback<KeyboardEventArgs> OnMetaEditKeyDown { get; set; }
+    [Parameter] public EventCallback OnCancelMetadata { get; set; }
+    [Parameter] public EventCallback OnConfirmMetadata { get; set; }
+
+    [Parameter] public EventCallback<KeyboardEventArgs> OnNamedBookmarkKeyDown { get; set; }
+    [Parameter] public EventCallback OnCancelBookmark { get; set; }
+    [Parameter] public EventCallback OnConfirmBookmark { get; set; }
+
+    bool IsTr => LocManager.Current == "tr";
+    string BatchNoteHint => IsTr
+        ? "Girilen #etiket veya not, seçili parçaların mevcut notlarına eklenir."
+        : "Entered #tags or notes are appended to the selected tracks.";
+    string TitlePlaceholder => IsTr ? "Parça Başlığı (boş bırak: dosya adı)" : "Track Title (leave empty for filename)";
+    string ArtistPlaceholder => IsTr ? "Sanatçı / Grup (opsiyonel)" : "Artist / Group (optional)";
+
+    string BatchNoteTitle(int count) => IsTr
+        ? $"Seçili {count} Parçaya Not / #Etiket Ekle"
+        : $"Append Note / #Tag to {count} Tracks";
+}

@@ -1,0 +1,62 @@
+@namespace MyCoolPlayer.MainProject.UI.Components
+@inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
+@using MyCoolPlayer.MainProject.DataModels
+@using MyCoolPlayer.MainProject.UI.Elements.Core
+@using MyCoolPlayer.MainProject.UI.Elements.Studio
+
+<StudioToolPanelCss />
+
+<div class="@StudioToolPanelClasses.Panel">
+    <div class="@StudioToolPanelClasses.PaletteHead">
+        <CoreInput @ref="SearchInput"
+                   IsGrouped="false"
+                   Placeholder="@Strings.CommandPalettePlaceholder"
+                   Value="@Query"
+                   ValueChanged="OnQueryChanged"
+                   CustomClass="@StudioToolPanelClasses.RawInput"
+                   @onkeydown="OnKeyDown" />
+    </div>
+
+    <div class="@StudioToolPanelClasses.List">
+        @{
+            int selIdx = Entries.Count > 0 ? Math.Clamp(SelectedIndex, 0, Entries.Count - 1) : 0;
+        }
+        @for (int pi = 0; pi < Entries.Count; pi++)
+        {
+            int idx = pi;
+            var captured = Entries[idx];
+            <div @key="@($"{idx}_{captured.Kind}_{captured.Title}")" class="@StudioToolPanelClasses.ItemRow">
+                <StudioButton CustomClass="@($"{StudioToolPanelClasses.ItemButton} {(idx == selIdx ? StudioToolPanelClasses.ItemButtonActive : string.Empty)}")"
+                              OnMouseEnter="@(_ => SelectedIndexChanged.InvokeAsync(idx))"
+                              OnClick="@(_ => OnExecuteEntry.InvokeAsync(captured))">
+                    <span class="@StudioToolPanelClasses.ItemKind">@captured.Kind</span>
+                    <span class="@StudioToolPanelClasses.ItemTitle">@captured.Title</span>
+                    @if (!string.IsNullOrEmpty(captured.Subtitle))
+                    {
+                        <span class="@StudioToolPanelClasses.ItemSub">@captured.Subtitle</span>
+                    }
+                </StudioButton>
+                @if (captured.Track is { } palTrack)
+                {
+                    <StudioButton CustomClass="@StudioToolPanelClasses.MiniAdd"
+                                  title="Queue"
+                                  OnClick="@(e => OnQueueClick.InvokeAsync((e, palTrack)))">Q</StudioButton>
+                }
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    /// <summary>Underlying input element focused automatically when the palette opens.</summary>
+    public CoreInput? SearchInput { get; private set; }
+
+    [Parameter] public string Query { get; set; } = string.Empty;
+    [Parameter] public EventCallback<string> OnQueryChanged { get; set; }
+    [Parameter] public int SelectedIndex { get; set; }
+    [Parameter] public EventCallback<int> SelectedIndexChanged { get; set; }
+    [Parameter] public IReadOnlyList<PaletteEntry> Entries { get; set; } = [];
+    [Parameter] public EventCallback<KeyboardEventArgs> OnKeyDown { get; set; }
+    [Parameter] public EventCallback<PaletteEntry> OnExecuteEntry { get; set; }
+    [Parameter] public EventCallback<(MouseEventArgs Args, TrackItem Track)> OnQueueClick { get; set; }
+}

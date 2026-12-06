@@ -6,6 +6,7 @@ using MyCoolPlayer.MainProject.DataModels;
 using MyCoolPlayer.MainProject.Events;
 using MyCoolPlayer.MainProject.Services.Audio;
 using MyCoolPlayer.MainProject.Services.Audio.Capabilities;
+using MyCoolPlayer.MainProject.Services.Audio.Decoders;
 using MyCoolPlayer.MainProject.Services.Culture;
 using MyCoolPlayer.MainProject.Services.Layout;
 using MyCoolPlayer.MainProject.Services.Platform;
@@ -154,7 +155,6 @@ public partial class Home
         ShowToast($"Kopyalandı: {text}");
     }
 
-    bool ShowSaveEqPresetInput;
     string NewEqPresetName = string.Empty;
 
     void ApplyEqPreset(string preset)
@@ -186,7 +186,6 @@ public partial class Home
         if (name.Length == 0) return;
         if (AudioEngine.Equalizer.SaveCustomPreset(name))
         {
-            ShowSaveEqPresetInput = false;
             NewEqPresetName = string.Empty;
             ShowToast($"EQ ön ayarı kaydedildi: {name}");
         }
@@ -200,12 +199,6 @@ public partial class Home
     {
         if (AudioEngine.Equalizer.DeleteCustomPreset(name))
             ShowToast($"EQ ön ayarı silindi: {name}");
-    }
-
-    void OnNewEqPresetKeyDown(KeyboardEventArgs e)
-    {
-        if (e.Key == "Enter") SaveCustomEqPreset();
-        else if (e.Key == "Escape") { ShowSaveEqPresetInput = false; NewEqPresetName = string.Empty; }
     }
 
     void OnEqBandInput(int band, ChangeEventArgs e)
@@ -729,8 +722,6 @@ public partial class Home
     void CycleRepeat() => AudioEngine.CycleRepeat();
     void ToggleMute() => AudioEngine.ToggleMute();
 
-    CoreScrollContainer? TracksScrollElement;
-
     async Task StepSelectedTrackAsync(int delta, bool extendSelection = false)
     {
         if (FilteredTracks.Count == 0) return;
@@ -1150,8 +1141,18 @@ public partial class Home
 
     void RefreshCultureState(bool forceRebuild)
     {
-        TrackItem? cur = AudioEngine.CurrentTrack;
-        string cacheKey = $"{cur?.FilePath ?? string.Empty}|{AudioEngine.CurrentSubsong}|{AudioEngine.ActiveDecoderName}|{AudioEngine.IsLoading}|{LocManager.Current}|{(int)AudioEngine.Duration.TotalSeconds}";
+        TrackItem? target = InspectedTrack ?? DialogWindowState.InspectedTrack ?? AudioEngine.CurrentTrack ?? SelectedTrack;
+        bool isPlayingTarget = target is not null && AudioEngine.CurrentTrack is not null &&
+            string.Equals(target.FilePath, AudioEngine.CurrentTrack.FilePath, StringComparison.OrdinalIgnoreCase);
+
+        TrackCoverArt? art = isPlayingTarget
+            ? (AudioEngine.ActiveArt ?? _inspectedCoverArt)
+            : _inspectedCoverArt;
+        TrackSidecarBundle sidecars = isPlayingTarget
+            ? AudioEngine.ActiveSidecarBundle
+            : (target is not null ? TrackSidecarService.LoadBundleForTrack(target.FilePath) : TrackSidecarBundle.Empty);
+
+        string cacheKey = $"{target?.FilePath ?? string.Empty}|{isPlayingTarget}|{AudioEngine.CurrentSubsong}|{AudioEngine.ActiveDecoderName}|{AudioEngine.IsLoading}|{LocManager.Current}|{(int)AudioEngine.Duration.TotalSeconds}|{sidecars.AllDocuments.Count}|{(art is not null ? 1 : 0)}";
         CurrentLoopPolicy = AudioEngine.BuildLoopPolicyFromSettings();
         CurrentLoopState = AudioEngine.GetLoopPolicyState();
 
@@ -1159,14 +1160,27 @@ public partial class Home
             return;
 
         _cultureModelCacheKey = cacheKey;
-        RichCultureSnapshot? live = AudioEngine.GetRichCultureMetadata();
-        TrackerRichSnapshot? richTracker = AudioEngine.GetRichTrackerSnapshot();
+        TimeSpan dur = isPlayingTarget && AudioEngine.Duration > TimeSpan.Zero
+            ? AudioEngine.Duration
+            : TimeSpan.FromSeconds(Math.Max(0, target?.DurationSeconds ?? 0));
+        ModernTrackMetadata? cachedModern = !isPlayingTarget && target is not null
+            ? ModernTrackMetadataProbe.TryGetCached(target.FilePath)
+            : null;
+        RichCultureSnapshot? live = isPlayingTarget
+            ? AudioEngine.GetRichCultureMetadata()
+            : (cachedModern is not null ? ModernTrackMetadataProbe.ToCultureSnapshot(cachedModern, dur) : null);
+        TrackerRichSnapshot? richTracker = isPlayingTarget ? AudioEngine.GetRichTrackerSnapshot() : null;
+        string? rawComment = isPlayingTarget ? AudioEngine.ActiveComment : cachedModern?.CleanComment;
+
         CurrentCultureModel = FormatCultureCatalog.BuildCultureViewModel(
-            cur,
+            target,
             live,
-            AudioEngine.ActiveComment,
-            AudioEngine.Duration,
-            richTracker);
+            rawComment,
+            dur,
+            richTracker,
+            languageCode: null,
+            sidecarBundle: sidecars,
+            coverArt: art);
     }
 
     void RefreshChipLabState(bool forceOptions = false)
@@ -1367,7 +1381,7 @@ public partial class Home
             AudioEngine.SetChipChannelMute(action.ChannelIndex, !currentlyMuted);
         }
 
-        if (ActivePanelId == LayoutService.PanelChipLab)
+        if (IsWindowOpen(LayoutService.PanelChipLab))
             LiveChipChannels = AudioEngine.GetChipChannels();
 
         StateHasChanged();

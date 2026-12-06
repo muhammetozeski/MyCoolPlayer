@@ -4,5 +4,20 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:maui="using:Microsoft.Maui"
     xmlns:local="using:MyCoolPlayer.WinUI">
-
+    <maui:MauiWinUIApplication.Resources>
+        <ResourceDictionary>
+            <!-- Critical: WinUI 3 WebView2 reads SolidBackgroundFillColorBase (Color, not Brush) for its internal ContentExternalOutputLink -->
+            <Color x:Key="SolidBackgroundFillColorBase">#00000000</Color>
+            <Color x:Key="SystemColorWindowColor">#00000000</Color>
+            <SolidColorBrush x:Key="SolidBackgroundFillColorBaseBrush" Color="Transparent" />
+            <SolidColorBrush x:Key="ApplicationPageBackgroundThemeBrush" Color="Transparent" />
+            <SolidColorBrush x:Key="NavigationViewContentBackground" Color="Transparent" />
+            <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="Transparent" />
+            <SolidColorBrush x:Key="NavigationViewTopPaneBackground" Color="Transparent" />
+            <SolidColorBrush x:Key="NavigationViewExpandedPaneBackground" Color="Transparent" />
+            <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="Transparent" />
+            <SolidColorBrush x:Key="WindowCaptionBackground" Color="Transparent" />
+            <SolidColorBrush x:Key="WindowCaptionBackgroundDisabled" Color="Transparent" />
+        </ResourceDictionary>
+    </maui:MauiWinUIApplication.Resources>
 </maui:MauiWinUIApplication>

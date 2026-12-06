@@ -1,4 +1,5 @@
 using MyCoolPlayer.MainProject.DataModels;
+using MyCoolPlayer.MainProject.Events;
 using MyCoolPlayer.MainProject.Services.Layout;
 using MyCoolPlayer.MainProject.Services.Playlists;
 
@@ -73,16 +74,17 @@ public static class DialogWindowState
     /// <summary>Opens or brings forward the global Library &amp; Listening Overview window.</summary>
     public static void OpenLibraryStats() => BumpAndOpen(LayoutService.PanelLibraryStats);
 
-    /// <summary>Opens or retargets the Track Inspector window for <paramref name="track"/>.</summary>
+    /// <summary>Opens or retargets the unified Track Info &amp; Culture panel on the Inspector tab for <paramref name="track"/>.</summary>
     /// <param name="track">Track to inspect.</param>
     public static void OpenTrackInspector(TrackItem track)
     {
         InspectedTrack = track;
-        BumpAndOpen(LayoutService.PanelInspector);
+        MainEvents.RequestCultureTab("inspector");
+        BumpAndOpen(LayoutService.PanelCulture);
     }
 
     /// <summary>Updates the inspected track without forcing window re-activation when stepping with wheel or arrow keys.</summary>
-    /// <param name="track">Next track to display in the open Inspector window.</param>
+    /// <param name="track">Next track to display in the unified Track Info &amp; Culture panel.</param>
     public static void SetInspectedTrack(TrackItem track)
     {
         InspectedTrack = track;
@@ -102,8 +104,13 @@ public static class DialogWindowState
     /// <summary>Opens the Keyboard Shortcuts window.</summary>
     public static void OpenShortcuts() => BumpAndOpen(LayoutService.PanelShortcuts);
 
-    /// <summary>Opens the Sidecar NFO/LRC/TXT viewer window.</summary>
-    public static void OpenSidecar() => BumpAndOpen(LayoutService.PanelSidecar);
+    /// <summary>Opens the unified Track Info &amp; Culture panel directly on the requested NFO or Lyrics tab.</summary>
+    /// <param name="preferredTab">Target tab identifier (<c>nfo</c> or <c>lyrics</c>).</param>
+    public static void OpenSidecar(string preferredTab = "nfo")
+    {
+        MainEvents.RequestCultureTab(preferredTab);
+        BumpAndOpen(LayoutService.PanelCulture);
+    }
 
     /// <summary>Opens or brings forward the persistent Format &amp; Culture panel window.</summary>
     public static void OpenCulture() => BumpAndOpen(LayoutService.PanelCulture);

@@ -3,6 +3,7 @@ using System.Text;
 using Microsoft.AspNetCore.Components.Web;
 using MyCoolPlayer.MainProject.DataModels;
 using MyCoolPlayer.MainProject.Services.Audio;
+using MyCoolPlayer.MainProject.Services.Audio.Decoders;
 using MyCoolPlayer.MainProject.Services.Identity;
 using MyCoolPlayer.MainProject.Services.Layout;
 using MyCoolPlayer.MainProject.Services.Platform;
@@ -38,8 +39,10 @@ public partial class Home
         StateHasChanged();
     }
 
-    void OpenHeaderContextMenu(MouseEventArgs e)
+    void OpenHeaderContextMenu(MouseEventArgs e, string? targetPanelId = null)
     {
+        string panelId = targetPanelId ?? LayoutService.PanelPlayer;
+        bool isMain = string.Equals(panelId, LayoutService.PanelPlayer, StringComparison.OrdinalIgnoreCase);
         List<ContextMenuItem> items =
         [
             ContextMenuItem.Section("Pencereler"),
@@ -68,9 +71,9 @@ public partial class Home
             ContextMenuItem.Cmd("Özelleştirme Modu", ToggleCustomizeMode, isChecked: LayoutService.CustomizeMode),
             ContextMenuItem.Cmd("Ayarlar", () => ToggleWindow(LayoutService.PanelSettings)),
             ContextMenuItem.Sep(),
-            ContextMenuItem.Cmd(ActivePanelId == LayoutService.PanelPlayer ? "Uygulamayı Kapat" : "Bu Pencereyi Gizle", CloseCurrentWindow, danger: ActivePanelId == LayoutService.PanelPlayer)
+            ContextMenuItem.Cmd(isMain ? "Uygulamayı Kapat" : "Bu Pencereyi Gizle", () => ClosePanelWindow(panelId), danger: isMain)
         ];
-        OpenContextMenu(e, GetPanelTitle(ActivePanelId), items);
+        OpenContextMenu(e, GetPanelTitle(panelId), items);
     }
 
     void OpenVisualizerContextMenu(MouseEventArgs e)
@@ -1016,7 +1019,29 @@ public partial class Home
         InspectedTrack = track;
         InspectedFileSummary = BuildInspectedFileSummary(track);
         InspectedGuidDiag = TrackIdentityService.InspectFileGuidStatus(track.FilePath);
-        InspectedCoverDataUri = TrackArtService.ExtractArtDataUri(track.FilePath);
+        _inspectedCoverArt = TrackArtService.LoadArt(track.FilePath);
+        InspectedCoverDataUri = _inspectedCoverArt?.DataUri;
+
+        bool isPlayingTrack = AudioEngine.CurrentTrack is not null &&
+            string.Equals(AudioEngine.CurrentTrack.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase);
+        if (!isPlayingTrack && ModernTrackMetadataProbe.TryGetCached(track.FilePath) is null)
+            _ = ProbeInspectedTrackAsync(track.FilePath);
+
+        RefreshCultureState(forceRebuild: true);
+    }
+
+    async Task ProbeInspectedTrackAsync(string filePath)
+    {
+        var snap = await ModernTrackMetadataProbe.ProbeAsync(filePath).ConfigureAwait(false);
+        if (snap is null || _disposed) return;
+        SafeUiInvoke(() =>
+        {
+            if (InspectedTrack is not null && string.Equals(InspectedTrack.FilePath, filePath, StringComparison.OrdinalIgnoreCase))
+            {
+                RefreshCultureState(forceRebuild: true);
+                StateHasChanged();
+            }
+        });
     }
 
     void ClearInspectedTrackDetails()
@@ -1025,11 +1050,12 @@ public partial class Home
         InspectedFileSummary = string.Empty;
         InspectedGuidDiag = null;
         InspectedCoverDataUri = null;
+        _inspectedCoverArt = null;
     }
 
     static void OpenTrackInspector(TrackItem track) => DialogWindowState.OpenTrackInspector(track);
 
-    static void CloseTrackInspector() => WindowHostBridge.ClosePanelWindow?.Invoke(LayoutService.PanelInspector);
+    static void CloseTrackInspector() => WindowHostBridge.ClosePanelWindow?.Invoke(LayoutService.PanelCulture);
 
     void StepInspectedTrack(int delta)
     {
@@ -1331,7 +1357,7 @@ public partial class Home
             ContextMenuItem.Cmd("SINC (8-Tap Yumuşak)", () => SetTrackerInterpolation(8), isChecked: AppSettings.TrackerInterpolation.Value == 8),
             ContextMenuItem.Sep(),
             ContextMenuItem.Cmd("Her Zaman Üstte Tut", ToggleAlwaysOnTop, isChecked: IsAlwaysOnTop),
-            ContextMenuItem.Cmd("Pencereyi Gizle", CloseCurrentWindow)
+            ContextMenuItem.Cmd("Pencereyi Gizle", () => ClosePanelWindow(LayoutService.PanelTracker))
         ];
         OpenContextMenu(e, "Keygen Tracker", items);
     }
@@ -1376,7 +1402,7 @@ public partial class Home
             items.Add(ContextMenuItem.Cmd(lbl, () => SetStereoWidth(wVal), isChecked: MathF.Abs(AudioEngine.Equalizer.StereoWidth - wVal) < 0.05f));
         }
         items.Add(ContextMenuItem.Sep());
-        items.Add(ContextMenuItem.Cmd("Pencereyi Gizle", CloseCurrentWindow));
+        items.Add(ContextMenuItem.Cmd("Pencereyi Gizle", () => ClosePanelWindow(LayoutService.PanelEq)));
         OpenContextMenu(e, "10-Band EQ", items);
     }
 

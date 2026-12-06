@@ -1,0 +1,420 @@
+@namespace MyCoolPlayer.MainProject.UI.Components
+@inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
+@{
+    string Fs(double px) => AppStyles.ScaleFontSize(px);
+    int Fw(int w) => AppStyles.ResolveFontWeight(w);
+
+    string primary = AppColors.Primary.ToRgbaHex(true);
+    string primaryLight = AppColors.PrimaryLight.ToRgbaHex(true);
+    string accent = AppColors.Accent.ToRgbaHex(true);
+    string error = AppColors.Error.ToRgbaHex(true);
+    string textPrimary = AppColors.TextPrimary.ToRgbaHex(true);
+    string textSecondary = AppColors.TextSecondary.ToRgbaHex(true);
+    string textMuted = AppColors.TextMuted.ToRgbaHex(true);
+    string textOnFill = AppColors.TextOnFilledSurface.ToRgbaHex(true);
+    string surfNormal = AppColors.SurfaceNormal.ToRgbaHex(true);
+    string surfStrong = AppColors.SurfaceStrong.ToRgbaHex(true);
+    string surfTint = AppColors.SurfaceTintPrimary.ToRgbaHex(true);
+    string surfDark = AppColors.SurfaceDarken.ToRgbaHex(true);
+    string borderDef = AppColors.GlassBorderDefault.ToRgbaHex(true);
+    string borderTop = AppColors.GlassBorderTop.ToRgbaHex(true);
+    string bgDeep = AppColors.BackgroundDeep.ToRgbaHex(true);
+}
+<style>
+    .@StudioToolPanelClasses.Panel {
+        flex: 1;
+        min-height: 0;
+        padding: 10px 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 9px;
+        overflow: hidden;
+        user-select: none;
+    }
+
+    .@StudioToolPanelClasses.Scroll {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 9px;
+        overflow-y: auto;
+        padding-right: 2px;
+    }
+
+    .@StudioToolPanelClasses.Head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+    }
+
+    .@StudioToolPanelClasses.Heading {
+        margin: 0;
+        font-size: @Fs(13.5);
+        color: @textPrimary;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .@StudioToolPanelClasses.Subheading {
+        font-size: @Fs(12);
+        font-weight: @Fw(600);
+        color: @primaryLight;
+    }
+
+    .@StudioToolPanelClasses.Muted {
+        margin: 0;
+        font-size: @Fs(11.5);
+        color: @textMuted;
+    }
+
+    .@StudioToolPanelClasses.FormatTag {
+        display: inline-block;
+        font-size: @Fs(9);
+        font-weight: @Fw(800);
+        padding: 1px 5px;
+        border-radius: 3px;
+        background: @surfStrong;
+        color: @textSecondary;
+        letter-spacing: 0.3px;
+        flex-shrink: 0;
+    }
+
+    .@StudioToolPanelClasses.PathCode {
+        display: block;
+        padding: 6px 8px;
+        border-radius: 4px;
+        background: @bgDeep;
+        color: @textSecondary;
+        font-size: @Fs(10.5);
+        word-break: break-all;
+    }
+
+    .@StudioToolPanelClasses.InlineBar {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 7px;
+        border-radius: 4px;
+        border: 1px solid @borderDef;
+        background: @surfDark;
+        flex-shrink: 0;
+    }
+
+    .@StudioToolPanelClasses.RawInput {
+        flex: 1;
+        min-width: 0;
+        min-height: 24px;
+        padding: 2px 8px;
+        border-radius: 4px;
+        border: 1px solid @borderDef;
+        background: @bgDeep;
+        color: @textPrimary;
+        font-size: @Fs(11.5);
+        outline: none;
+    }
+
+    .@StudioToolPanelClasses.RawInput:focus {
+        border-color: @primary;
+    }
+
+    .@StudioToolPanelClasses.SearchFill {
+        flex: 1;
+        max-width: none;
+    }
+
+    .@StudioToolPanelClasses.PaletteHead {
+        flex-shrink: 0;
+        width: 100%;
+    }
+
+    .@StudioToolPanelClasses.PaletteHead > *,
+    .@StudioToolPanelClasses.PaletteHead input {
+        width: 100%;
+        box-sizing: border-box;
+    }
+
+    .@StudioToolPanelClasses.StatsGrid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+        margin: 4px 0;
+    }
+
+    .@StudioToolPanelClasses.StatsGridFour {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .@StudioToolPanelClasses.StatBox {
+        background: @surfDark;
+        border: 1px solid @borderDef;
+        border-radius: 5px;
+        padding: 8px 10px;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        text-align: left;
+        font-family: inherit;
+    }
+
+    .@StudioToolPanelClasses.StatBox strong {
+        font-size: @Fs(15);
+        color: @textPrimary;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .@StudioToolPanelClasses.StatBoxClickable:not(:disabled) {
+        cursor: pointer;
+    }
+
+    .@StudioToolPanelClasses.StatBoxClickable:not(:disabled):hover {
+        border-color: @primary;
+        background: @surfTint;
+    }
+
+    .@StudioToolPanelClasses.StatBoxClickable:disabled {
+        opacity: 0.65;
+        cursor: default;
+    }
+
+    .@StudioToolPanelClasses.StatLabel {
+        font-size: @Fs(10);
+        color: @textMuted;
+        text-transform: uppercase;
+        letter-spacing: 0.4px;
+    }
+
+    .@StudioToolPanelClasses.StatsCats {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+
+    .@StudioToolPanelClasses.StatPill {
+        font-size: @Fs(10.5);
+        font-weight: @Fw(700);
+        padding: 3px 8px;
+        border-radius: 4px;
+        background: @surfStrong;
+        color: @textSecondary;
+    }
+
+    .@StudioToolPanelClasses.StatPillJump {
+        border: 1px solid @primary;
+        background: @surfTint;
+        color: @primaryLight;
+        cursor: pointer;
+        font-family: inherit;
+    }
+
+    .@StudioToolPanelClasses.StatPillJump:hover {
+        background: @primary;
+        color: @textOnFill;
+    }
+
+    .@StudioToolPanelClasses.TopList {
+        max-height: 118px;
+        overflow-y: auto;
+        border: 1px solid @borderDef;
+        border-radius: 4px;
+        background: @bgDeep;
+        padding: 3px;
+    }
+
+    .@StudioToolPanelClasses.List {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+    }
+
+    .@StudioToolPanelClasses.ItemRow {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+    }
+
+    .@StudioToolPanelClasses.ItemButton {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        width: 100%;
+        text-align: left;
+        padding: 6px 8px;
+        border-radius: 4px;
+        border: 1px solid transparent;
+        background: transparent;
+        color: @textPrimary;
+        font-size: @Fs(11.5);
+        cursor: pointer;
+    }
+
+    .@StudioToolPanelClasses.ItemButton:hover,
+    .@StudioToolPanelClasses.ItemButtonActive {
+        background: @surfTint;
+        border-color: @primary;
+    }
+
+    .@StudioToolPanelClasses.ItemKind {
+        font-size: @Fs(9);
+        font-weight: @Fw(800);
+        padding: 1px 5px;
+        border-radius: 3px;
+        background: @surfStrong;
+        color: @accent;
+        min-width: 44px;
+        text-align: center;
+        flex-shrink: 0;
+    }
+
+    .@StudioToolPanelClasses.ItemTitle {
+        font-weight: @Fw(600);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .@StudioToolPanelClasses.ItemSub {
+        margin-left: auto;
+        font-size: @Fs(10.5);
+        color: @textMuted;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 45%;
+    }
+
+    .@StudioToolPanelClasses.MiniAdd {
+        min-width: 20px;
+        min-height: 20px;
+        border-radius: 4px;
+        border: 1px solid @borderDef;
+        background: @surfDark;
+        color: @textSecondary;
+        cursor: pointer;
+        padding: 0 3px;
+        flex-shrink: 0;
+        font-size: @Fs(12);
+        font-weight: @Fw(800);
+        line-height: 1;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .@StudioToolPanelClasses.MiniAdd:hover {
+        background: @primary;
+        border-color: @primary;
+        color: @textOnFill;
+    }
+
+    .@StudioToolPanelClasses.TinyButton {
+        width: 19px;
+        height: 19px;
+        border: none;
+        border-radius: 3px;
+        background: transparent;
+        color: @textSecondary;
+        cursor: pointer;
+        padding: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+
+    .@StudioToolPanelClasses.TinyButton:hover {
+        background: @surfStrong;
+        color: @textPrimary;
+    }
+
+    .@StudioToolPanelClasses.TinyButtonDanger:hover {
+        background: @error;
+        color: @textOnFill;
+    }
+
+    .@StudioToolPanelClasses.ShortcutsGrid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(265px, 1fr));
+        gap: 5px 8px;
+        margin: 0;
+        font-size: @Fs(11);
+    }
+
+    .@StudioToolPanelClasses.ShortcutCard {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        background: @surfDark;
+        border: 1px solid @borderDef;
+        border-radius: 4px;
+        padding: 5px 8px;
+    }
+
+    .@StudioToolPanelClasses.ShortcutCard kbd {
+        font-family: @((MarkupString)AppMeasures.Font.MonoStack);
+        font-size: @Fs(10);
+        font-weight: @Fw(700);
+        color: @accent;
+        background: @surfStrong;
+        border: 1px solid @borderDef;
+        border-radius: 3px;
+        padding: 2px 6px;
+        white-space: nowrap;
+        flex-shrink: 0;
+    }
+
+    .@StudioToolPanelClasses.ShortcutCard span {
+        color: @textSecondary;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .@StudioToolPanelClasses.Actions {
+        display: flex;
+        justify-content: flex-end;
+        flex-wrap: wrap;
+        gap: 6px;
+        padding-top: 6px;
+        border-top: 1px solid @borderDef;
+        flex-shrink: 0;
+    }
+
+    .@StudioToolPanelClasses.Button {
+        min-height: 24px;
+        padding: 2px 8px;
+        border-radius: 4px;
+        border: 1px solid @borderDef;
+        background: @surfNormal;
+        color: @textSecondary;
+        font-size: @Fs(11);
+        font-weight: @Fw(500);
+        cursor: pointer;
+        white-space: nowrap;
+    }
+
+    .@StudioToolPanelClasses.Button:hover:not(:disabled) {
+        background: @surfStrong;
+        color: @textPrimary;
+        border-color: @borderTop;
+    }
+
+    .@StudioToolPanelClasses.Button:disabled {
+        opacity: 0.45;
+        cursor: default;
+    }
+
+    .@StudioToolPanelClasses.ButtonPrimary {
+        background: @primary;
+        border-color: @primary;
+        color: @textOnFill;
+        font-weight: @Fw(600);
+    }
+</style>

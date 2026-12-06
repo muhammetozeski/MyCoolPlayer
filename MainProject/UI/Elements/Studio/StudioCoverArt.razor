@@ -1,0 +1,134 @@
+@namespace MyCoolPlayer.MainProject.UI.Elements.Studio
+@inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
+@using System.Globalization
+@using MyCoolPlayer.MainProject.Localization
+@using MyCoolPlayer.MainProject.Services.Audio
+
+<StudioCoverArtCss />
+
+@{
+    int clampedSize = Math.Clamp(SizePx, 20, 128);
+    string boxStyle = $"width:{clampedSize.ToString(CultureInfo.InvariantCulture)}px;height:{clampedSize.ToString(CultureInfo.InvariantCulture)}px;";
+    string accentHex = ResolveCategoryAccent(Category);
+    string shortBadge = string.IsNullOrWhiteSpace(FormatBadge) ? "PCM" : (FormatBadge.Length > 5 ? FormatBadge[..5] : FormatBadge);
+    int iconPx = Math.Max(11, clampedSize / 2 - 2);
+}
+
+<div class="@($"{StudioCoverArtClasses.Root} {CustomClass}".Trim())">
+    @if (Art is { DataUri.Length: > 0 } art && !_imgFailed)
+    {
+        <StudioButton @ref="_triggerBtn"
+                      CustomClass="@StudioCoverArtClasses.TriggerButton"
+                      Style="@boxStyle"
+                      title="@Strings.CoverArtZoomTooltip"
+                      StopClickPropagation="true"
+                      StopDoubleClickPropagation="true"
+                      OnClick="ToggleZoom">
+            <img class="@StudioCoverArtClasses.Image" src="@art.DataUri" alt="@(TrackTitle ?? Strings.AppTitle)" @onerror="HandleImageError" />
+        </StudioButton>
+
+        <CorePopup IsVisible="@_zoomOpen"
+                   DismissOnOutside="true"
+                   Anchor="@_triggerBtn?.DomElement"
+                   SurfaceClass="@StudioCoverArtClasses.ZoomSurface"
+                   OnDismiss="CloseZoom">
+            <div class="@StudioCoverArtClasses.ZoomHeader">
+                <div class="@StudioCoverArtClasses.ZoomTitleBlock">
+                    @if (!string.IsNullOrWhiteSpace(TrackTitle))
+                    {
+                        <div class="@StudioCoverArtClasses.ZoomTitle">@TrackTitle</div>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(TrackSubtitle))
+                    {
+                        <div class="@StudioCoverArtClasses.ZoomSubtitle">@TrackSubtitle</div>
+                    }
+                </div>
+                <CoreButton Appearance="ControlAppearance.Bare"
+                            CustomClass="@StudioCoverArtClasses.ZoomCloseButton"
+                            title="@Strings.Close"
+                            aria-label="@Strings.Close"
+                            OnClick="CloseZoom">✕</CoreButton>
+            </div>
+            <div class="@StudioCoverArtClasses.ZoomImageWrap">
+                <img class="@StudioCoverArtClasses.ZoomImage" src="@art.DataUri" alt="@(TrackTitle ?? Strings.AppTitle)" />
+            </div>
+            <div class="@StudioCoverArtClasses.ZoomMetaRow">
+                <span class="@StudioCoverArtClasses.ZoomMetaBadge">@art.MimeType.Replace("image/", "").ToUpperInvariant()</span>
+                <span class="@StudioCoverArtClasses.ZoomMetaBadge">@($"{Math.Max(1, art.Bytes.Length / 1024)} KB")</span>
+                <span class="@StudioCoverArtClasses.ZoomMetaBadge">@art.SourceKind</span>
+            </div>
+        </CorePopup>
+    }
+    else
+    {
+        <CoreTooltip Text="@Strings.CoverArtNoImage" Flat="true" ShowOnFocus="false">
+            <div class="@StudioCoverArtClasses.FallbackBox" style="@($"{boxStyle}border-color:{accentHex};")">
+                <span style="@($"color:{accentHex};line-height:1;display:inline-flex;")">@AppIcons.Music(iconPx)</span>
+                @if (clampedSize >= 36)
+                {
+                    <span class="@StudioCoverArtClasses.FallbackBadge" style="@($"color:{accentHex};")">@shortBadge</span>
+                }
+            </div>
+        </CoreTooltip>
+    }
+</div>
+
+@code {
+    StudioButton? _triggerBtn;
+    bool _zoomOpen;
+    bool _imgFailed;
+    string? _lastDataUri;
+
+    /// <summary>Resolved album cover art for the track, or null when only the format emblem should be displayed.</summary>
+    [Parameter] public TrackCoverArt? Art { get; set; }
+
+    /// <summary>Format category used to colorize the fallback emblem when no cover image exists.</summary>
+    [Parameter] public AudioFormatCategory Category { get; set; } = AudioFormatCategory.Digital;
+
+    /// <summary>Short format badge (e.g. <c>FLAC</c>, <c>OPUS</c>, <c>SID</c>) displayed inside larger fallback emblems.</summary>
+    [Parameter] public string FormatBadge { get; set; } = "";
+
+    /// <summary>Square edge size in CSS pixels (<c>28</c> for Shade strip, <c>40</c> for Player, <c>64</c> for Track Info header).</summary>
+    [Parameter] public int SizePx { get; set; } = 40;
+
+    /// <summary>Track title shown inside the enlarged popup header.</summary>
+    [Parameter] public string? TrackTitle { get; set; }
+
+    /// <summary>Artist or album subtitle shown inside the enlarged popup header.</summary>
+    [Parameter] public string? TrackSubtitle { get; set; }
+
+    /// <summary>Optional extra CSS class applied to the root wrapper.</summary>
+    [Parameter] public string CustomClass { get; set; } = "";
+
+    protected override void OnParametersSet()
+    {
+        string? curUri = Art?.DataUri;
+        if (!string.Equals(_lastDataUri, curUri, StringComparison.Ordinal))
+        {
+            _lastDataUri = curUri;
+            _imgFailed = false;
+            if (curUri is null)
+                _zoomOpen = false;
+        }
+    }
+
+    void HandleImageError()
+    {
+        _imgFailed = true;
+        _zoomOpen = false;
+    }
+
+    void ToggleZoom() => _zoomOpen = !_zoomOpen;
+    void CloseZoom() => _zoomOpen = false;
+
+    static string ResolveCategoryAccent(AudioFormatCategory category) => category switch
+    {
+        AudioFormatCategory.Keygen => AppColors.CategoryKeygen.ToRgbaHex(true),
+        AudioFormatCategory.Console => AppColors.CategoryConsole.ToRgbaHex(true),
+        AudioFormatCategory.Exotic => AppColors.CategoryExotic.ToRgbaHex(true),
+        AudioFormatCategory.Midi => AppColors.CategoryMidi.ToRgbaHex(true),
+        AudioFormatCategory.Telecom => AppColors.CategoryTelecom.ToRgbaHex(true),
+        AudioFormatCategory.Lossless => AppColors.CategoryLossless.ToRgbaHex(true),
+        _ => AppColors.Primary.ToRgbaHex(true)
+    };
+}

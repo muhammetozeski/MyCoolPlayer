@@ -1,0 +1,92 @@
+@namespace MyCoolPlayer.MainProject.UI.Components
+@inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
+@using MyCoolPlayer.MainProject.DataModels
+@using MyCoolPlayer.MainProject.Services.Audio
+@using MyCoolPlayer.MainProject.Services.Playlists
+@using MyCoolPlayer.MainProject.UI.Elements.Core
+@using MyCoolPlayer.MainProject.UI.Elements.Studio
+
+<StudioToolPanelCss />
+
+<div class="@StudioToolPanelClasses.Panel">
+    <div class="@StudioToolPanelClasses.Head">
+        <h3 class="@StudioToolPanelClasses.Heading">@string.Format(Strings.PlaybackHistoryTitleFormat, AudioEngine.HistoryEntries.Count)</h3>
+        <span class="@StudioToolPanelClasses.FormatTag">Ctrl+H</span>
+    </div>
+
+    @if (AudioEngine.HistoryEntries.Count == 0)
+    {
+        <div class="@StudioToolPanelClasses.Scroll">
+            <p class="@StudioToolPanelClasses.Muted">@(IsTr ? "Bu oturumda henüz parça çalınmadı." : "No tracks played in this session yet.")</p>
+        </div>
+    }
+    else
+    {
+        <div class="@StudioToolPanelClasses.InlineBar">
+            <StudioSearchBox Placeholder="@SearchPlaceholder"
+                             Value="@SearchQuery"
+                             ValueChanged="SearchQueryChanged"
+                             CustomClass="@StudioToolPanelClasses.SearchFill"
+                             ClearTooltip="@Strings.ClearLabel"
+                             OnKeyDown="OnSearchKeyDown" />
+        </div>
+
+        <div class="@StudioToolPanelClasses.List">
+            @foreach (var entry in Entries)
+            {
+                var captured = entry.Track;
+                <div @key="@($"{entry.PlayedAt.Ticks}_{captured.FilePath}")" class="@StudioToolPanelClasses.ItemRow">
+                    <StudioButton CustomClass="@StudioToolPanelClasses.ItemButton"
+                                  title="@ItemTooltip"
+                                  OnClick="@(async e => await AudioEngine.PlayTrackAsync(captured))"
+                                  OnMouseUp="@(e => { if (e.Button == 1) OnEnqueueTrack.InvokeAsync(captured); })">
+                        <span class="@StudioToolPanelClasses.ItemKind">@entry.PlayedAt.ToString("HH:mm")</span>
+                        <span class="@StudioToolPanelClasses.ItemTitle">@captured.DisplayTitle</span>
+                        <span class="@StudioToolPanelClasses.ItemSub">@captured.FormatBadge</span>
+                    </StudioButton>
+                    <CoreButton Appearance="ControlAppearance.Bare"
+                                CustomClass="@StudioToolPanelClasses.MiniAdd"
+                                title="Queue"
+                                OnClick="@(() => OnEnqueueTrack.InvokeAsync(captured))">Q</CoreButton>
+                    @if (ActivePlaylist is { } apl)
+                    {
+                        <CoreButton Appearance="ControlAppearance.Bare"
+                                    CustomClass="@StudioToolPanelClasses.MiniAdd"
+                                    title="@apl.Name"
+                                    OnClick="@(() => OnAddTrackToPlaylist.InvokeAsync((captured, apl)))">+</CoreButton>
+                    }
+                </div>
+            }
+        </div>
+    }
+
+    <div class="@StudioToolPanelClasses.Actions">
+        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(AudioEngine.HistoryEntries.Count == 0)" OnClick="OnEnqueueAll">@(IsTr ? "Hepsini Kuyruğa Ekle" : "Enqueue All")</CoreButton>
+        @if (ActivePlaylist is not null)
+        {
+            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(AudioEngine.HistoryEntries.Count == 0)" OnClick="OnAddAllToActive">@(IsTr ? "Aktif Listeye Ekle" : "Add to Active")</CoreButton>
+        }
+        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(AudioEngine.HistoryEntries.Count == 0)" OnClick="OnCreatePlaylist">@(IsTr ? "Geçmişten Playlist" : "New Playlist")</CoreButton>
+        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(AudioEngine.HistoryEntries.Count == 0)" OnClick="OnClearHistory">@Strings.ClearLabel</CoreButton>
+        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"{StudioToolPanelClasses.Button} {StudioToolPanelClasses.ButtonPrimary}")" OnClick="OnClose">@Strings.Close</CoreButton>
+    </div>
+</div>
+
+@code {
+    [Parameter] public IReadOnlyList<AudioEngine.PlaybackHistoryEntry> Entries { get; set; } = [];
+    [Parameter] public PlaylistDocument? ActivePlaylist { get; set; }
+    [Parameter] public string SearchQuery { get; set; } = string.Empty;
+    [Parameter] public EventCallback<string> SearchQueryChanged { get; set; }
+    [Parameter] public EventCallback<KeyboardEventArgs> OnSearchKeyDown { get; set; }
+    [Parameter] public EventCallback<TrackItem> OnEnqueueTrack { get; set; }
+    [Parameter] public EventCallback<(TrackItem Track, PlaylistDocument Playlist)> OnAddTrackToPlaylist { get; set; }
+    [Parameter] public EventCallback OnEnqueueAll { get; set; }
+    [Parameter] public EventCallback OnAddAllToActive { get; set; }
+    [Parameter] public EventCallback OnCreatePlaylist { get; set; }
+    [Parameter] public EventCallback OnClearHistory { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    bool IsTr => LocManager.Current == "tr";
+    string SearchPlaceholder => IsTr ? "Geçmişte ara (Enter: çal)..." : "Filter history (Enter: play)...";
+    string ItemTooltip => IsTr ? "Sol Tık: Çal · Orta Tık: Kuyruğa ekle" : "Click: Play · Middle Click: Enqueue";
+}
