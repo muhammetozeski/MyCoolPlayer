@@ -180,7 +180,7 @@ public sealed class SidStream :
         _formatKey = Path.GetExtension(filePath).ToLowerInvariant().TrimStart('.');
         if (_formatKey is "psid" or "rsid") _formatKey = "sid";
 
-        byte[] rawBytes = File.ReadAllBytes(filePath);
+        byte[] rawBytes = AudioDecoderFactory.ReadTrackBytesResilient(filePath);
         _originalFileBytes = rawBytes.Length;
 
         using (var mem = new MemoryStream(rawBytes, writable: false))
@@ -248,17 +248,27 @@ public sealed class SidStream :
 
         _channelMixer = new ChipChannelScopeMixer(chipCount * VoicesPerSid, AppConstants.MasterSampleRate, enableScope: false);
 
-        _engine = new SidPlayFp();
-        _engine.SetRoms(Kernal.Data, Basic.Data, Character.Data);
-        _builder = new ReSidFpBuilder("MyCoolPlayer");
+        try
+        {
+            _engine = new SidPlayFp();
+            _engine.SetRoms(Kernal.Data, Basic.Data, Character.Data);
+            _builder = new ReSidFpBuilder("MyCoolPlayer");
 
-        _effectiveSidModel = ResolveTargetSidModel();
-        _duration = TimeSpan.FromSeconds(DefaultPlayOnceCapSeconds);
-        _loopController.ConfigureTrack(naturallyLoops: true);
-        _loopController.ApplyPolicy(new LoopPolicyConfig(LoopPolicyMode.PlayOnce));
+            _effectiveSidModel = ResolveTargetSidModel();
+            _duration = TimeSpan.FromSeconds(DefaultPlayOnceCapSeconds);
+            _loopController.ConfigureTrack(naturallyLoops: true);
+            _loopController.ApplyPolicy(new LoopPolicyConfig(LoopPolicyMode.PlayOnce));
 
-        _tune.SelectSong((uint)(_currentSubsong + 1));
-        ConfigureEngineLocked(loadTune: true);
+            _tune.SelectSong((uint)(_currentSubsong + 1));
+            ConfigureEngineLocked(loadTune: true);
+            Log($"Opened SidStream '{Path.GetFileName(filePath)}' ({_formatString}, {_installedSids} SID, model={_effectiveSidModel}, subsongs={_subsongCount})", isRun: IsLogEnabled);
+        }
+        catch (Exception ex)
+        {
+            Log($"SidStream initialization failed for '{Path.GetFileName(filePath)}': {ex.Message}", isRun: IsLogEnabled);
+            Dispose();
+            throw;
+        }
     }
 
     SidConfig.sid_model_t ResolveTargetSidModel() => _chipModelOption switch

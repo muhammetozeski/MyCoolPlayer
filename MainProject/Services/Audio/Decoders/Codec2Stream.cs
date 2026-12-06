@@ -350,7 +350,7 @@ public sealed class Codec2Stream :
     /// <param name="filePath">Absolute path to the .c2 file.</param>
     public Codec2Stream(string filePath)
     {
-        byte[] data = File.ReadAllBytes(filePath);
+        byte[] data = AudioDecoderFactory.ReadTrackBytesResilient(filePath);
         _originalFileBytes = data.Length;
         if (data.Length < HeaderSize || data[0] != Magic[0] || data[1] != Magic[1] || data[2] != Magic[2])
             throw new InvalidDataException("Not a valid Codec 2 (.c2) file (missing C0 DE C2 header).");

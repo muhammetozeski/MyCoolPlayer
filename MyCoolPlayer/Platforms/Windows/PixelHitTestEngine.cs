@@ -112,9 +112,17 @@ internal sealed unsafe class PixelHitTestEngine : IDisposable
         _winTop = winTop;
     }
 
+    /// <summary>True when the stage is disposed, hidden to tray, or minimized to taskbar so GPU capture can sleep.</summary>
+    public bool IsDormant => _disposed || _suspended || (_hwnd != IntPtr.Zero && IsIconic(_hwnd));
+
     /// <summary>Suspends or resumes GPU hit-testing (for example while hidden to the system tray).</summary>
     /// <param name="suspended">True to pause GPU reads; false to resume.</param>
-    public void SetSuspended(bool suspended) => _suspended = suspended;
+    public void SetSuspended(bool suspended)
+    {
+        _suspended = suspended;
+        if (suspended && _wgcRunning)
+            ReleaseCaptureObjectsOnly();
+    }
 
     /// <summary>Locks <c>WS_EX_TRANSPARENT</c> off during an active pointer-captured window drag, resize, or item drag.</summary>
     /// <param name="locked">True when interaction starts; false when finished.</param>
@@ -133,7 +141,13 @@ internal sealed unsafe class PixelHitTestEngine : IDisposable
     /// <summary>Executes one 100 Hz iteration: GPU VRAM frame refresh, 4-byte alpha read, and <c>WS_EX_TRANSPARENT</c> toggle.</summary>
     public void Tick()
     {
-        if (_disposed || _suspended || IsIconic(_hwnd)) return;
+        if (_disposed) return;
+        if (_suspended || IsIconic(_hwnd))
+        {
+            if (_wgcRunning)
+                ReleaseCaptureObjectsOnly();
+            return;
+        }
 
         bool hasCursor = GetCursorPos(out POINT pt);
         int lx = hasCursor ? pt.X - _winLeft : -1;

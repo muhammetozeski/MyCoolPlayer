@@ -72,7 +72,7 @@ public partial class Home
         ("StereoMeters", () => "VU"),
         ("DualStudio", () => Strings.VizDualStudio),
         ("Spectrogram", () => Strings.VizSpectrogram),
-        ("PhaseScope", () => "Faz"),
+        ("PhaseScope", static () => Strings.VizPhaseScope),
         ("StereoScope", () => "L/R"),
         ("phase-attractor", static () => Strings.VizPhaseAttractor),
         ("polar-wave", static () => Strings.VizPolarWave),
@@ -200,6 +200,8 @@ public partial class Home
     string _chipLabOptionsCacheKey = string.Empty;
     bool _playerHadPerChannelScope;
     bool _chipLabHadPerChannelScope;
+    bool _playerCanvasAtRest;
+    bool _chipLabCanvasAtRest;
     readonly List<float[]> _scopeChannelBuffers = [];
 
     int SeekSliderValue
@@ -223,6 +225,7 @@ public partial class Home
         PlaylistService.PlaylistsChanged += HandlePlaylistsChanged;
         PlaylistService.ActiveSelectionChanged += HandleActiveSelectionChanged;
         PlaylistService.IngestProgressChanged += HandleIngestProgressChanged;
+        PlaylistService.BulkProgressChanged += HandleBulkProgressChanged;
         LayoutService.LayoutChanged += HandleLayoutChanged;
         WindowHostBridge.OpenWindowsChanged += HandleOpenWindowsChanged;
         WindowHostBridge.NativeFilesDropped += HandleNativeFilesDropped;
@@ -237,6 +240,7 @@ public partial class Home
         MainEvents.TrackMediaEnriched += HandleTrackMediaEnriched;
         MainEvents.TrackIdentityUpdated += HandleTrackIdentityUpdated;
         MainEvents.TrackerChannelsChanged += HandleTrackerChannelsChanged;
+        SystemFontService.FontsLoaded += HandleFontsLoaded;
 
         VisualizerThemeConfig = BuildJsTheme();
         DisplayPosition = AudioEngine.Position;
@@ -265,11 +269,13 @@ public partial class Home
             {
                 Task playlistsTask = PlaylistService.EnsureInitializedAsync();
                 Task diagnosticsTask = RefreshSettingsDiagnosticsAsync();
+                Task fontsTask = SystemFontService.EnsureLoadedAsync();
 
                 await playlistsTask.ConfigureAwait(false);
                 await ProcessStartupCommandLineArgsAsync().ConfigureAwait(false);
                 await ProbeResumableLastTrackAsync().ConfigureAwait(false);
                 await diagnosticsTask.ConfigureAwait(false);
+                await fontsTask.ConfigureAwait(false);
 
                 SafeUiInvoke(() =>
                 {
@@ -371,6 +377,14 @@ public partial class Home
         }
     }
 
+    static bool ModeUsesStereoWave(string mode) =>
+        string.Equals(mode, "PhaseScope", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(mode, "StereoScope", StringComparison.OrdinalIgnoreCase);
+
+    static bool ModeUsesPhaseSamples(string mode) =>
+        string.Equals(mode, StudioMathCanvas.ModePhaseAttractor, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(mode, StudioMathCanvas.ModePolarWave, StringComparison.OrdinalIgnoreCase);
+
     async Task RunRealtimeLoopAsync(CancellationToken ct)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(22));
@@ -381,52 +395,87 @@ public partial class Home
             while (await timer.WaitForNextTickAsync(ct))
             {
                 if (_disposed) break;
+                if (!(WindowHostBridge.IsStageVisible?.Invoke() ?? true))
+                    continue;
+
                 tick++;
+                bool isPlaying = AudioEngine.IsPlaying;
+                if (isPlaying)
+                {
+                    _playerCanvasAtRest = false;
+                    _chipLabCanvasAtRest = false;
+                }
 
                 bool needsUiRefresh = false;
 
-                // 1) Main Player Deck Visualizer (~45 FPS at 60 mode, ~22 FPS at 30 mode)
+                // 1) Main Player Deck Visualizer (~45 FPS at 60 mode, ~22 FPS at 30 mode; 0 FPS once silent at rest)
                 bool shouldDrawPlayer = AppSettings.VisualizerFps.Value > 30 || (tick % 2 == 0);
-                if (shouldDrawPlayer && IsWindowOpen(LayoutService.PanelPlayer) && !WindowHostBridge.IsPlayerShadeMode && VisualizerCanvas is { IsReady: true } canvas)
+                if (shouldDrawPlayer && !_playerCanvasAtRest && IsWindowOpen(LayoutService.PanelPlayer) && !WindowHostBridge.IsPlayerShadeMode && VisualizerCanvas is { IsReady: true } canvas)
                 {
                     if (string.Equals(SelectedVisualizerMode, StudioMathCanvas.ModeCorrscope, StringComparison.OrdinalIgnoreCase))
                     {
                         await PushCorrscopeOrMasterFrameAsync(canvas.RenderChannelScopeAsync, canvas.RenderFrameAsync, isChipLab: false, ct);
+                        if (!isPlaying && AudioEngine.Spectrum.IsSilentRest)
+                            _playerCanvasAtRest = true;
                     }
                     else
                     {
                         _playerHadPerChannelScope = false;
+                        bool includePhase = ModeUsesPhaseSamples(SelectedVisualizerMode);
                         bool includeStereo = string.Equals(SelectedVisualizerMode, StudioMathCanvas.ModePhaseAttractor, StringComparison.OrdinalIgnoreCase)
                             && string.Equals(PlayerPhaseVariant, StudioMathCanvas.VariantStereoXy, StringComparison.OrdinalIgnoreCase);
-                        var frame = AudioEngine.Spectrum.CaptureFrame(VisualizerSensitivity, AudioEngine.IsPlaying, includeStereoPhase: includeStereo);
+                        bool includeStereoWave = ModeUsesStereoWave(SelectedVisualizerMode);
+                        var frame = AudioEngine.Spectrum.CaptureFrame(
+                            VisualizerSensitivity,
+                            isPlaying,
+                            includeStereoPhase: includeStereo,
+                            includeStereoWave: includeStereoWave,
+                            includePhaseSamples: includePhase);
                         await canvas.RenderFrameAsync(frame, ct);
+                        if (!isPlaying && AudioEngine.Spectrum.IsSilentRest)
+                            _playerCanvasAtRest = true;
                     }
                 }
 
-                // 2) Chip & Math Wave Lab (~22 FPS)
+                // 2) Chip & Math Wave Lab (~22 FPS while playing; 0 FPS once silent at rest)
                 if (tick % 2 == 0 && IsWindowOpen(LayoutService.PanelChipLab))
                 {
-                    RefreshChipLabState();
-                    if (_chipLabPanel?.MathCanvas is { IsReady: true } labCanvas)
+                    if (isPlaying)
+                    {
+                        RefreshChipLabState();
+                        needsUiRefresh = true;
+                    }
+
+                    if (!_chipLabCanvasAtRest && _chipLabPanel?.MathCanvas is { IsReady: true } labCanvas)
                     {
                         if (string.Equals(SelectedChipLabCanvasMode, StudioMathCanvas.ModeCorrscope, StringComparison.OrdinalIgnoreCase))
                         {
                             await PushCorrscopeOrMasterFrameAsync(labCanvas.RenderChannelScopeAsync, labCanvas.RenderFrameAsync, isChipLab: true, ct);
+                            if (!isPlaying && AudioEngine.Spectrum.IsSilentRest)
+                                _chipLabCanvasAtRest = true;
                         }
                         else
                         {
                             _chipLabHadPerChannelScope = false;
+                            bool includePhase = ModeUsesPhaseSamples(SelectedChipLabCanvasMode);
                             bool includeStereo = string.Equals(SelectedChipLabCanvasMode, StudioMathCanvas.ModePhaseAttractor, StringComparison.OrdinalIgnoreCase)
                                 && string.Equals(SelectedChipLabPhaseVariant, StudioMathCanvas.VariantStereoXy, StringComparison.OrdinalIgnoreCase);
-                            var frame = AudioEngine.Spectrum.CaptureFrame(VisualizerSensitivity, AudioEngine.IsPlaying, includeStereoPhase: includeStereo);
+                            bool includeStereoWave = ModeUsesStereoWave(SelectedChipLabCanvasMode);
+                            var frame = AudioEngine.Spectrum.CaptureFrame(
+                                VisualizerSensitivity,
+                                isPlaying,
+                                includeStereoPhase: includeStereo,
+                                includeStereoWave: includeStereoWave,
+                                includePhaseSamples: includePhase);
                             await labCanvas.RenderFrameAsync(frame, ct);
+                            if (!isPlaying && AudioEngine.Spectrum.IsSilentRest)
+                                _chipLabCanvasAtRest = true;
                         }
                     }
-                    needsUiRefresh = true;
                 }
 
-                // 3) Keygen Tracker Pattern Matrix (~15 FPS)
-                if (tick % 3 == 0 && IsWindowOpen(LayoutService.PanelTracker) && AudioEngine.IsPlaying)
+                // 3) Keygen Tracker Pattern Matrix (~15 FPS while playing)
+                if (tick % 3 == 0 && isPlaying && IsWindowOpen(LayoutService.PanelTracker))
                 {
                     TrackerSnapshot? snap = AudioEngine.GetTrackerSnapshot();
                     TrackerRichSnapshot? rich = AudioEngine.GetRichTrackerSnapshot();
@@ -439,7 +488,7 @@ public partial class Home
                 }
 
                 // 4) Position, Loop Policy, Culture Synced Lyrics, and Taskbar (~5.5 Hz)
-                if (tick % 8 == 0 && (AudioEngine.IsPlaying || AudioEngine.SleepTimerRemaining is not null))
+                if (tick % 8 == 0 && (isPlaying || AudioEngine.SleepTimerRemaining is not null))
                 {
                     DisplayPosition = AudioEngine.Position;
                     CurrentLoopState = AudioEngine.GetLoopPolicyState();
@@ -522,9 +571,9 @@ public partial class Home
         LayoutService.PanelSettings => Strings.PanelSettingsTitle,
         LayoutService.PanelLibraryStats => ToHeaderUpper(Strings.LibraryOverviewTitle),
         LayoutService.PanelPlaylistStats => ToHeaderUpper(DialogWindowState.StatsPlaylist?.Name ?? Strings.PanelPlaylistsTitle),
-        LayoutService.PanelHistory => LocManager.Current == "tr" ? "SON ÇALINANLAR" : "PLAYBACK HISTORY",
-        LayoutService.PanelQueue => LocManager.Current == "tr" ? "SIRADAKİ ÇAL" : "UP NEXT QUEUE",
-        LayoutService.PanelPalette => LocManager.Current == "tr" ? "KOMUT & PARÇA PALETİ" : "COMMAND & TRACK PALETTE",
+        LayoutService.PanelHistory => Strings.PanelHistoryTitle,
+        LayoutService.PanelQueue => Strings.PanelQueueTitle,
+        LayoutService.PanelPalette => Strings.PanelPaletteTitle,
         LayoutService.PanelShortcuts => ToHeaderUpper(Strings.ShortcutsTitle),
         LayoutService.PanelDialog => DialogWindowState.ActiveDialog switch
         {
@@ -532,7 +581,7 @@ public partial class Home
             CompactDialogKind.RenamePlaylist => ToHeaderUpper(Strings.RenamePlaylistTitle),
             CompactDialogKind.TrackNote => ToHeaderUpper(Strings.NotesTagsTitle),
             CompactDialogKind.TrackMetadata => ToHeaderUpper(Strings.EditTitleArtistTitle),
-            CompactDialogKind.NamedBookmark => LocManager.Current == "tr" ? "İSİMLİ YER İMİ" : "NAMED BOOKMARK",
+            CompactDialogKind.NamedBookmark => Strings.DialogNamedBookmarkHeader,
             _ => "DIALOG"
         },
         _ => ToHeaderUpper(id)
@@ -574,8 +623,8 @@ public partial class Home
     static void OpenShortcutsWindow() => DialogWindowState.OpenShortcuts();
     void MinimizeAllWindows() => WindowHostBridge.MinimizeAllWindows?.Invoke();
     void TogglePlayerShadeMode() => WindowHostBridge.TogglePlayerShadeMode?.Invoke();
-    void ArrangeWindows() { WindowHostBridge.ArrangeDefaultWindows?.Invoke(); ShowToast("Pencereler hizalandı"); }
-    void ResetToolbarZones() { LayoutService.ResetZonesToDefault(); ShowToast("Butonlar varsayılana sıfırlandı"); }
+    void ArrangeWindows() { WindowHostBridge.ArrangeDefaultWindows?.Invoke(); ShowToast(Strings.ToastWindowsArranged); }
+    void ResetToolbarZones() { LayoutService.ResetZonesToDefault(); ShowToast(Strings.ToastButtonsReset); }
 
     TrackItem? ResolveInspectedOrCurrentTrack()
         => InspectedTrack ?? DialogWindowState.InspectedTrack ?? AudioEngine.CurrentTrack ?? SelectedTrack;
@@ -608,7 +657,7 @@ public partial class Home
         string trimmed = req.Label.Trim();
         if (trimmed.Length > 36) trimmed = trimmed[..36].TrimEnd() + "…";
         var bm = PlaylistService.AddTrackBookmark(cur, req.Seconds, string.IsNullOrWhiteSpace(trimmed) ? null : trimmed);
-        ShowToast($"Yer imi eklendi: ⚑ {bm.Label}");
+        ShowToast(string.Format(Strings.ToastBookmarkAddedFlagFormat, bm.Label));
     }
 
     void SaveCustomEqPresetByName(string name)
@@ -633,13 +682,13 @@ public partial class Home
     void ToggleCustomizeMode()
     {
         LayoutService.SetCustomizeMode(!LayoutService.CustomizeMode);
-        ShowToast(LayoutService.CustomizeMode ? "Özelleştirme açık: Sürükle=Taşı · Alt+Sürükle=Kopyala" : "Özelleştirme kapatıldı");
+        ShowToast(LayoutService.CustomizeMode ? Strings.ToastCustomizeModeOn : Strings.ToastCustomizeModeOff);
     }
 
     void ToggleCloneDragMode()
     {
         LayoutService.SetCloneDragMode(!LayoutService.CloneDragMode);
-        ShowToast(LayoutService.CloneDragMode ? "Sürükleme modu: Kopyala" : "Sürükleme modu: Taşı");
+        ShowToast(LayoutService.CloneDragMode ? Strings.ToastDragModeCopy : Strings.ToastDragModeMove);
     }
 
     /// <summary>Starts a cross-window pointer drag initiated by <see cref="CoreSurfaceHost"/>.</summary>
@@ -770,9 +819,23 @@ public partial class Home
     string BuildFilteredHeaderTooltip() => _cachedFilteredHeaderTooltip;
 
     static string FormatStreamingBadgeText(StreamingIngestProgress prog) =>
-        LocManager.Current == "tr"
-            ? $"⚡ +{prog.AddedCount} parça…"
-            : $"⚡ +{prog.AddedCount} tracks…";
+        string.Format(Strings.StreamingBadgeAddedFormat, prog.AddedCount);
+
+    static string FormatBulkBadgeText(BulkOperationProgress bulk) =>
+        bulk.TotalCount > 0
+            ? $"⚡ {bulk.Label} {bulk.ProcessedCount}/{bulk.TotalCount}"
+            : $"⚡ {bulk.Label} {bulk.ProcessedCount}";
+
+    static string FormatBulkBadgeCompactText(BulkOperationProgress bulk) =>
+        bulk.TotalCount > 0
+            ? $"{bulk.ProcessedCount}/{bulk.TotalCount} ×"
+            : $"{bulk.ProcessedCount} ×";
+
+    void CancelActiveBulkOperationFromUi()
+    {
+        if (PlaylistService.CancelActiveBulkOperation())
+            ShowToast(Strings.BulkOperationCanceledToast);
+    }
 
     TrackIdentityService.TrackGuidDiagnostics? GetInspectedGuidDiagnostics(TrackItem? targetTrack)
     {
@@ -819,12 +882,14 @@ public partial class Home
     static string BuildUpNextTooltip()
     {
         var q = AudioEngine.UpNextQueue;
-        if (q.Count == 0) return "Sıradaki Çal Kuyruğu boş";
+        if (q.Count == 0) return Strings.UpNextEmptyTooltip;
         string dur = FormatUpNextTotalDuration();
-        string head = string.IsNullOrEmpty(dur) ? $"Sıradaki ({q.Count} parça)" : $"Sıradaki ({q.Count} parça · {dur})";
+        string head = string.IsNullOrEmpty(dur)
+            ? string.Format(Strings.UpNextHeadCountFormat, q.Count)
+            : string.Format(Strings.UpNextHeadCountDurFormat, q.Count, dur);
         string preview = string.Join(" → ", q.Take(3).Select((t, i) => $"{i + 1}. {t.DisplayTitle}"));
         if (q.Count > 3) preview += $" (+{q.Count - 3})";
-        return $"{head}: {preview} · Sol Tık: Yönet · Sağ Tık: Menü";
+        return string.Format(Strings.UpNextTooltipFormat, head, preview);
     }
 
     async Task SelectEdgeTrackAsync(bool top)
@@ -839,7 +904,7 @@ public partial class Home
                 await TracksScrollElement.ScrollToCenterAsync(idx * AppStyles.TrackRowHeightPx);
         }
         catch (Exception ex) { Log($"ScrollToCenterAsync failed: {ex.Message}", isRun: IsLogEnabled); }
-        ShowToast(top ? $"Liste başı: {target.DisplayTitle}" : $"Liste sonu: {target.DisplayTitle}");
+        ShowToast(string.Format(top ? Strings.ToastListTopFormat : Strings.ToastListBottomFormat, target.DisplayTitle));
     }
 
     (string Path, string Name, double PosSec)? GetResumableLastTrackInfo()
@@ -864,7 +929,7 @@ public partial class Home
         await AudioEngine.PlayTrackAsync(track);
         if (targetSec >= 2.0 && AudioEngine.CanSeek && AudioEngine.Duration.TotalSeconds > targetSec + 1.0)
             AudioEngine.Seek(TimeSpan.FromSeconds(targetSec));
-        ShowToast($"Devam ediliyor: {track.DisplayTitle}");
+        ShowToast(string.Format(Strings.ToastResumingTrackFormat, track.DisplayTitle));
     }
 
     void RefreshFilteredTracks(bool force = false)
@@ -916,7 +981,7 @@ public partial class Home
         _cachedFilteredDurationText = totalSec >= 1.0 ? TrackItem.FormatTime(TimeSpan.FromSeconds(totalSec)) : string.Empty;
         string durPart = string.IsNullOrEmpty(_cachedFilteredDurationText) ? string.Empty : $" · {_cachedFilteredDurationText}";
         string ratePart = ratedCnt > 0 ? $" · ★4+: {ratedCnt}" : string.Empty;
-        _cachedFilteredHeaderTooltip = $"Tıkla: Playlist İstatistikleri & Dağılım ({filtered.Count} parça{durPart} · {guidCnt} GUID{ratePart})";
+        _cachedFilteredHeaderTooltip = string.Format(Strings.FilteredHeaderStatsTooltipFormat, filtered.Count, durPart, guidCnt, ratePart);
     }
 
     void OnInspectorTitleClick(MouseEventArgs e, TrackItem tr)
@@ -924,13 +989,13 @@ public partial class Home
         if (e.ShiftKey)
         {
             long sz = TrackSearchService.TryGetFileSize(tr);
-            string szStr = sz >= 0 ? FormatFileSize(sz) : "Eksik";
+            string szStr = sz >= 0 ? FormatFileSize(sz) : Strings.StatusMissingWord;
             string brStr = sz >= 0 && tr.DurationSeconds > 1 ? $" · {(int)Math.Round(sz * 8.0 / tr.DurationSeconds / 1000.0)} kbps" : "";
             string guidStr = !string.IsNullOrEmpty(tr.TrackGuid) ? $" · {TrackIdentityService.FormatDelimitedGuid(tr.TrackGuid)}" : "";
             string artistStr = !string.IsNullOrWhiteSpace(tr.Artist) ? $" — {tr.Artist}" : "";
             string summary = $"{tr.DisplayTitle}{artistStr} [{tr.FormatBadge} · {tr.FormattedDuration} · {szStr}{brStr}{guidStr}] — {tr.FilePath}";
             WindowHostBridge.CopyTextToClipboard?.Invoke(summary);
-            ShowToast("Teknik özet panoya kopyalandı");
+            ShowToast(Strings.ToastTechSummaryCopied);
             return;
         }
         CopyTrackNamesToClipboard([tr]);
@@ -1042,6 +1107,8 @@ public partial class Home
 
     void HandleAudioStateChanged() => SafeUiInvoke(() =>
     {
+        _playerCanvasAtRest = false;
+        _chipLabCanvasAtRest = false;
         DisplayPosition = AudioEngine.Position;
         CurrentLoopState = AudioEngine.GetLoopPolicyState();
         RefreshPlayerPassportState(forceRebuild: false);
@@ -1103,6 +1170,12 @@ public partial class Home
         StateHasChanged();
     });
 
+    void HandleBulkProgressChanged(BulkOperationProgress _) => SafeUiInvoke(() =>
+    {
+        RefreshFilteredTracks();
+        StateHasChanged();
+    });
+
     void HandleTrackerChannelsChanged() => SafeUiInvoke(() =>
     {
         if (IsWindowOpen(LayoutService.PanelTracker))
@@ -1134,7 +1207,7 @@ public partial class Home
             string title = AudioEngine.CurrentTrack?.DisplayTitle ?? rich.SongTitle;
             string summary = $"{title} [{rich.TrackerType} · ORD {rich.CurrentOrder:D2}/{rich.TotalOrders:D2} · PAT {rich.CurrentPattern:D2} · {rich.Bpm:F0} BPM · SPD {rich.Speed} · {rich.ChannelCount} CH · {FormatTrackerInterp(AppSettings.TrackerInterpolation.Value)}]";
             WindowHostBridge.CopyTextToClipboard?.Invoke(summary);
-            ShowToast("Tracker teknik özeti panoya kopyalandı");
+            ShowToast(Strings.ToastTrackerTechCopied);
         }
     }
 
@@ -1160,7 +1233,7 @@ public partial class Home
                 sb.AppendLine();
             }
             WindowHostBridge.CopyTextToClipboard?.Invoke(sb.ToString().TrimEnd());
-            ShowToast($"Pattern matrisi kopyalandı ({rich.VisibleRows.Count} satır)");
+            ShowToast(string.Format(Strings.ToastPatternCopiedFormat, rich.VisibleRows.Count));
             return;
         }
 
@@ -1178,7 +1251,7 @@ public partial class Home
         if (AudioEngine.JumpTrackerOrder(order))
         {
             RefreshTrackerSnapshots();
-            ShowToast(order == 0 ? "Pattern başa sarıldı: ORD 00" : $"Pattern atlandı: ORD {order:D2}");
+            ShowToast(order == 0 ? Strings.ToastPatternRewoundOrd00 : string.Format(Strings.ToastPatternJumpedFormat, order));
             StateHasChanged();
         }
     }
@@ -1281,6 +1354,8 @@ public partial class Home
     void HandleLayoutChanged() => SafeUiInvoke(StateHasChanged);
     void HandleOpenWindowsChanged() => SafeUiInvoke(() =>
     {
+        _playerCanvasAtRest = false;
+        _chipLabCanvasAtRest = false;
         if (IsWindowOpen(LayoutService.PanelSettings))
             _ = RefreshSettingsDiagnosticsAsync();
         if (IsWindowOpen(LayoutService.PanelCulture))
@@ -1299,12 +1374,20 @@ public partial class Home
         StateHasChanged();
     });
 
+    void HandleFontsLoaded() => SafeUiInvoke(() =>
+    {
+        if (IsWindowOpen(LayoutService.PanelSettings))
+            StateHasChanged();
+    });
+
     void HandleAppEvent(string name, object? _)
     {
         if (name is "OnThemeChanged" or "OnVisualizerConfigChanged")
         {
             SafeUiInvoke(() =>
             {
+                _playerCanvasAtRest = false;
+                _chipLabCanvasAtRest = false;
                 VisualizerThemeConfig = BuildJsTheme();
                 if (_chipLabPanel?.MathCanvas is { IsReady: true } labCanvas)
                     _ = labCanvas.SetConfigAsync(SelectedChipLabCanvasMode, VisualizerThemeConfig, default, SelectedChipLabPhaseVariant);
@@ -1334,6 +1417,7 @@ public partial class Home
         PlaylistService.PlaylistsChanged -= HandlePlaylistsChanged;
         PlaylistService.ActiveSelectionChanged -= HandleActiveSelectionChanged;
         PlaylistService.IngestProgressChanged -= HandleIngestProgressChanged;
+        PlaylistService.BulkProgressChanged -= HandleBulkProgressChanged;
         LayoutService.LayoutChanged -= HandleLayoutChanged;
         WindowHostBridge.OpenWindowsChanged -= HandleOpenWindowsChanged;
         WindowHostBridge.NativeFilesDropped -= HandleNativeFilesDropped;
@@ -1348,6 +1432,7 @@ public partial class Home
         MainEvents.TrackMediaEnriched -= HandleTrackMediaEnriched;
         MainEvents.TrackIdentityUpdated -= HandleTrackIdentityUpdated;
         MainEvents.TrackerChannelsChanged -= HandleTrackerChannelsChanged;
+        SystemFontService.FontsLoaded -= HandleFontsLoaded;
 
         _loopCts?.Cancel();
         if (_loopTask is not null)

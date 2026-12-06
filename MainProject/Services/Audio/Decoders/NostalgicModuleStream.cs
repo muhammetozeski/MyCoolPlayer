@@ -175,6 +175,7 @@ public sealed class NostalgicModuleStream :
 
     Loader? _loader;
     IModulePlayer? _player;
+    string? _stagedTempDir;
     ModuleInfoStatic? _staticInfo;
     SampleInfo[] _samples = [];
     int[] _synthSampleIndices = [];
@@ -304,7 +305,26 @@ public sealed class NostalgicModuleStream :
         {
             _loader = NostalgicRuntime.CreateLoader();
             if (!_loader.Load(filePath, out string loadErr))
-                throw new InvalidDataException($"NostalgicPlayer could not load '{Path.GetFileName(filePath)}': {loadErr}");
+            {
+                try
+                {
+                    Log($"NostalgicPlayer direct load failed for '{Path.GetFileName(filePath)}' ({loadErr}); retrying Tier 2 staged companion copy.", isRun: IsLogEnabled);
+                    var (stagedPath, stageDir) = AudioDecoderFactory.StageFileWithCompanionsForNativeOpen(filePath);
+                    _stagedTempDir = stageDir;
+                    if (!_loader.Load(stagedPath, out string stagedErr))
+                    {
+                        AudioDecoderFactory.TryCleanStagePath(_stagedTempDir, isDirectory: true);
+                        _stagedTempDir = null;
+                        throw new InvalidDataException($"NostalgicPlayer could not load '{Path.GetFileName(filePath)}': {loadErr} | staged: {stagedErr}");
+                    }
+                }
+                catch (Exception stageEx) when (stageEx is not InvalidDataException)
+                {
+                    AudioDecoderFactory.TryCleanStagePath(_stagedTempDir, isDirectory: true);
+                    _stagedTempDir = null;
+                    throw new InvalidDataException($"NostalgicPlayer could not load '{Path.GetFileName(filePath)}': {loadErr} (staging failed: {stageEx.Message})", stageEx);
+                }
+            }
 
             if (_loader.Player is not IModulePlayer modulePlayer)
                 throw new InvalidDataException($"NostalgicPlayer loaded '{Path.GetFileName(filePath)}' with unsupported player type.");
@@ -1038,6 +1058,11 @@ public sealed class NostalgicModuleStream :
                 {
                     _player = null;
                     _loader = null;
+                    if (_stagedTempDir is not null)
+                    {
+                        AudioDecoderFactory.TryCleanStagePath(_stagedTempDir, isDirectory: true);
+                        _stagedTempDir = null;
+                    }
                 }
             }
         }

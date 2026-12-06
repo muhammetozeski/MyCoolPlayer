@@ -9,6 +9,7 @@ using System.Text.RegularExpressions;
 using System.Threading.Channels;
 using MyCoolPlayer.MainProject.DataModels;
 using MyCoolPlayer.MainProject.Services.Audio;
+using MyCoolPlayer.MainProject.Services.Audio.Decoders;
 using MyCoolPlayer.MainProject.Services.Identity;
 
 namespace MyCoolPlayer.MainProject.Services.Playlists;
@@ -200,8 +201,15 @@ public static partial class PlaylistService
         get { lock (UndoLock) return _undoStack.Count > 0 ? _undoStack.Peek().Label : null; }
     }
 
+    static readonly object BulkOperationLock = new();
+    static CancellationTokenSource? _activeBulkCts;
+    static CancellationTokenSource? _activeIngestCts;
+
     /// <summary>Gets the live progress state of any active streaming file/folder ingestion.</summary>
     public static StreamingIngestProgress CurrentIngestProgress { get; private set; }
+
+    /// <summary>Gets the live progress and cancellation state of any active multi-track background task.</summary>
+    public static BulkOperationProgress CurrentBulkProgress { get; private set; }
 
     /// <summary>Raised when playlists or their tracks change.</summary>
     public static event Action? PlaylistsChanged;
@@ -211,6 +219,108 @@ public static partial class PlaylistService
 
     /// <summary>Raised when live streaming ingestion starts, flushes a batch, or completes.</summary>
     public static event Action<StreamingIngestProgress>? IngestProgressChanged;
+
+    /// <summary>Raised when a multi-track background operation starts, advances per item, cancels, or completes.</summary>
+    public static event Action<BulkOperationProgress>? BulkProgressChanged;
+
+    /// <summary>Starts a cancellable multi-track background operation scope and publishes its initial live status.</summary>
+    public static CancellationTokenSource BeginBulkOperationScope(string kind, string label, int totalCount, CancellationToken externalCt = default)
+    {
+        var cts = externalCt.CanBeCanceled
+            ? CancellationTokenSource.CreateLinkedTokenSource(externalCt)
+            : new CancellationTokenSource();
+
+        CancellationTokenSource? superseded;
+        lock (BulkOperationLock)
+        {
+            superseded = _activeBulkCts;
+            _activeBulkCts = cts;
+        }
+
+        if (superseded is { IsCancellationRequested: false })
+        {
+            try { superseded.Cancel(); }
+            catch (ObjectDisposedException) { }
+        }
+
+        PublishBulkProgress(new BulkOperationProgress(true, kind, label, 0, Math.Max(0, totalCount), 0));
+        return cts;
+    }
+
+    /// <summary>Releases a finished bulk operation scope and clears the live header pill unless superseded by a newer task.</summary>
+    public static void EndBulkOperationScope(CancellationTokenSource scope, string kind, string label, int processed, int total, int updated)
+    {
+        bool wasCanceled = scope.IsCancellationRequested;
+        bool isCurrent;
+        lock (BulkOperationLock)
+        {
+            isCurrent = ReferenceEquals(_activeBulkCts, scope);
+            if (isCurrent)
+                _activeBulkCts = null;
+        }
+
+        if (isCurrent)
+            PublishBulkProgressCore(new BulkOperationProgress(false, kind, label, processed, total, updated, wasCanceled));
+
+        scope.Dispose();
+    }
+
+    /// <summary>Publishes an incremental live progress snapshot to UI subscribers while guarding against stale canceled scopes.</summary>
+    public static void PublishBulkProgress(BulkOperationProgress progress)
+    {
+        if (progress.IsActive)
+        {
+            lock (BulkOperationLock)
+            {
+                if (_activeBulkCts is null || _activeBulkCts.IsCancellationRequested)
+                    return;
+            }
+        }
+
+        PublishBulkProgressCore(progress);
+    }
+
+    static void PublishBulkProgressCore(BulkOperationProgress progress)
+    {
+        CurrentBulkProgress = progress;
+        Interlocked.Increment(ref _playlistsRevision);
+        try
+        {
+            BulkProgressChanged?.Invoke(progress);
+        }
+        catch (Exception ex)
+        {
+            Log($"BulkProgressChanged handler failed; error={ex}", isRun: IsLogEnabled);
+        }
+    }
+
+    /// <summary>Cancels any currently running streaming ingestion or multi-track background operation immediately.</summary>
+    /// <returns>True when an active background task was signaled to cancel.</returns>
+    public static bool CancelActiveBulkOperation()
+    {
+        bool canceledAny = false;
+        bool hadActiveBulk = false;
+        lock (BulkOperationLock)
+        {
+            if (_activeIngestCts is { IsCancellationRequested: false } ingestCts)
+            {
+                try { ingestCts.Cancel(); canceledAny = true; }
+                catch (ObjectDisposedException) { }
+            }
+            if (_activeBulkCts is { IsCancellationRequested: false } bulkCts)
+            {
+                try { bulkCts.Cancel(); canceledAny = true; hadActiveBulk = true; }
+                catch (ObjectDisposedException) { }
+            }
+        }
+        if (hadActiveBulk && CurrentBulkProgress.IsActive)
+        {
+            PublishBulkProgressCore(CurrentBulkProgress with { IsActive = false, WasCanceled = true });
+        }
+        if (canceledAny)
+            Log("User requested immediate cancellation of active background bulk/ingest operation.", isRun: IsLogEnabled);
+        return canceledAny;
+    }
 
     #region Selection & Filter State
     /// <summary>Records a search query in the MRU session history list.</summary>
@@ -1193,6 +1303,12 @@ public static partial class PlaylistService
             ?? CreatePlaylist("Favoriler", hotkeySlot: 1);
 
         Interlocked.Increment(ref _activeStreamingJobs);
+        using var ingestCts = ct.CanBeCanceled
+            ? CancellationTokenSource.CreateLinkedTokenSource(ct)
+            : new CancellationTokenSource();
+        lock (BulkOperationLock) { _activeIngestCts = ingestCts; }
+        CancellationToken linkedCt = ingestCts.Token;
+
         Stopwatch totalSw = Stopwatch.StartNew();
         Log($"Streaming ingestion started; inputCount={paths.Count}; targetPlaylist={target.Name}", isRun: IsLogEnabled);
 
@@ -1228,7 +1344,7 @@ public static partial class PlaylistService
 
                     if (!undoRecorded)
                     {
-                        PushUndo(target, $"Akışla parça ekleme ({target.Name})");
+                        PushUndo(target, string.Format(Strings.UndoStreamAddFormat, target.Name));
                         undoRecorded = true;
                     }
 
@@ -1305,7 +1421,7 @@ public static partial class PlaylistService
 
                 for (int i = 0; i < paths.Count; i++)
                 {
-                    if (ct.IsCancellationRequested)
+                    if (linkedCt.IsCancellationRequested)
                         break;
 
                     string rawPath = paths[i];
@@ -1319,7 +1435,7 @@ public static partial class PlaylistService
                             var dirInfo = new DirectoryInfo(rawPath);
                             foreach (FileInfo fi in dirInfo.EnumerateFiles("*", enumOpts))
                             {
-                                if (ct.IsCancellationRequested)
+                                if (linkedCt.IsCancellationRequested)
                                     break;
 
                                 string ext = fi.Extension;
@@ -1378,15 +1494,20 @@ public static partial class PlaylistService
                 }
 
                 FlushPendingBatch();
-            }, ct).ConfigureAwait(false);
+            }, CancellationToken.None).ConfigureAwait(false);
 
-            if (totalAdded > 0)
+            if (totalAdded > 0 && !linkedCt.IsCancellationRequested)
                 _ = EnrichPlaylistMetadataAsync(target);
 
             return new StreamingIngestProgress(false, target.Name, discovered, totalAdded, skippedDuplicates, importedPlaylists);
         }
         finally
         {
+            lock (BulkOperationLock)
+            {
+                if (ReferenceEquals(_activeIngestCts, ingestCts))
+                    _activeIngestCts = null;
+            }
             totalSw.Stop();
             bool stillActive = Interlocked.Decrement(ref _activeStreamingJobs) > 0;
             var finalState = new StreamingIngestProgress(stillActive, target.Name, discovered, totalAdded, skippedDuplicates, importedPlaylists);
@@ -1431,7 +1552,7 @@ public static partial class PlaylistService
         if (index < 0 || index >= snap.Length)
             return;
 
-        PushUndo(playlist, "Parça kaldırma");
+        PushUndo(playlist, Strings.UndoRemoveTrack);
         var removed = playlist.RemoveTrackAtIndex(index);
         if (removed is null)
             return;
@@ -1459,7 +1580,7 @@ public static partial class PlaylistService
         if (set.Count == 0)
             return 0;
 
-        PushUndo(playlist, $"{set.Count} parça kaldırma");
+        PushUndo(playlist, string.Format(Strings.UndoRemoveTracksFormat, set.Count));
         int removed = playlist.RemoveWhere(set.Contains);
         if (removed > 0)
         {
@@ -1488,7 +1609,7 @@ public static partial class PlaylistService
         if (fromIndex == toIndex)
             return;
 
-        PushUndo(playlist, "Sıra değiştirme");
+        PushUndo(playlist, Strings.UndoReorderTrack);
         if (!playlist.MoveTrackIndex(fromIndex, toIndex))
             return;
 
@@ -1514,7 +1635,7 @@ public static partial class PlaylistService
         if (nextOrder.SequenceEqual(current))
             return false;
 
-        PushUndo(playlist, toTop ? "En üste taşıma" : "En alta taşıma");
+        PushUndo(playlist, toTop ? Strings.UndoMoveToTop : Strings.UndoMoveToBottom);
         playlist.ReplaceTracks(nextOrder);
         SchedulePlaylistSave(playlist);
         NotifyChanged();
@@ -1548,7 +1669,7 @@ public static partial class PlaylistService
 
             if (removed > 0)
             {
-                PushUndo(playlist, "Yinelenen temizleme");
+                PushUndo(playlist, Strings.UndoDeduplicate);
                 playlist.ReplaceTracks(unique);
                 SchedulePlaylistSave(playlist);
                 NotifyChanged();
@@ -1606,7 +1727,7 @@ public static partial class PlaylistService
         Stopwatch sw = Stopwatch.StartNew();
         try
         {
-            PushUndo(playlist, sortKey switch { "shuffle" => "Listeyi karıştırma", "reverse" => "Sırayı tersine çevirme", _ => "Sıralama" });
+            PushUndo(playlist, sortKey switch { "shuffle" => Strings.UndoShufflePlaylist, "reverse" => Strings.UndoReversePlaylist, _ => Strings.UndoSortPlaylist });
             List<TrackItem> sorted = sortKey switch
             {
                 "title-asc" => [.. current.OrderBy(static t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
@@ -1700,7 +1821,7 @@ public static partial class PlaylistService
         if (missingSet.Count == 0)
             return 0;
 
-        PushUndo(playlist, "Eksik parça temizleme");
+        PushUndo(playlist, Strings.UndoRemoveMissing);
         int removed = playlist.RemoveWhere(missingSet.Contains);
         if (removed > 0)
         {
@@ -1830,7 +1951,7 @@ public static partial class PlaylistService
         if (updates.Count == 0)
             return 0;
 
-        PushUndo(playlist, $"{updates.Count} parçada Sanatçı-Başlık ayrıştırma");
+        PushUndo(playlist, string.Format(Strings.UndoParseArtistTitleFormat, updates.Count));
         foreach (var (tr, art, ttl) in updates)
         {
             tr.Artist = art;
@@ -1848,7 +1969,7 @@ public static partial class PlaylistService
     {
         if (ReferenceEquals(source, target))
             return 0;
-        PushUndo(target, $"'{source.Name}' birleştirme");
+        PushUndo(target, string.Format(Strings.UndoMergePlaylistFormat, source.Name));
         return AddTracks(target, source.GetTracksSnapshot(), preventDuplicates: true);
     }
 
@@ -1879,25 +2000,25 @@ public static partial class PlaylistService
 
             (string Name, List<TrackItem> Tracks) picked = kind switch
             {
-                "top-rated" => ("★4+ Seçkim", allUnique.Where(static t => t.Rating >= 4).OrderByDescending(static t => t.Rating).ThenBy(static t => t.DisplayTitle).ToList()),
-                "keygen" => ("Keygen Koleksiyonu", allUnique.Where(static t => t.Category == AudioFormatCategory.Keygen).OrderBy(static t => t.DisplayTitle).ToList()),
-                "retro" => ("Retro & Demoscene", allUnique.Where(static t => t.Category is AudioFormatCategory.Keygen or AudioFormatCategory.Console or AudioFormatCategory.Exotic or AudioFormatCategory.Telecom).OrderBy(static t => t.Category).ThenBy(static t => t.DisplayTitle).ToList()),
-                "most-played" => ("En Çok Dinlenenler", allUnique.Where(static t => t.PlayCount > 0).OrderByDescending(static t => t.PlayCount).Take(50).ToList()),
-                "unplayed" => ("Hiç Dinlenmemişler", allUnique.Where(static t => t.PlayCount == 0 && !t.IsMissing).OrderBy(static t => t.DisplayTitle).ToList()),
-                "unrated" => ("Puanlanmamışlar", allUnique.Where(static t => t.Rating == 0 && !t.IsMissing).OrderBy(static t => t.DisplayTitle).ToList()),
-                "bookmarked" => ("Yer İmli Parçalar", allUnique.Where(static t => t.Bookmarks.Count > 0 && !t.IsMissing).OrderByDescending(static t => t.Bookmarks.Count).ThenBy(static t => t.DisplayTitle).ToList()),
-                "noted" => ("Not & Etiketli Parçalar", allUnique.Where(static t => !string.IsNullOrWhiteSpace(t.Note) && !t.IsMissing).OrderBy(static t => t.DisplayTitle).ToList()),
-                "gained" => ("Ses Telafili Parçalar", allUnique.Where(static t => MathF.Abs(t.GainDb) >= 0.1f && !t.IsMissing).OrderByDescending(static t => MathF.Abs(t.GainDb)).ToList()),
-                "long" => ("Uzun Parçalar (4+ dk)", allUnique.Where(static t => t.DurationSeconds >= 240 && !t.IsMissing).OrderByDescending(static t => t.DurationSeconds).ToList()),
-                "short" => ("Kısa Parçalar (< 2 dk)", allUnique.Where(static t => t.DurationSeconds > 0 && t.DurationSeconds < 120 && !t.IsMissing).OrderBy(static t => t.DurationSeconds).ToList()),
-                "lossless" => ("Kayıpsız Arşiv (FLAC/WAV)", allUnique.Where(static t => t.Category == AudioFormatCategory.Lossless && !t.IsMissing).OrderBy(static t => t.DisplayTitle).ToList()),
-                "recent-files" => ("En Yeni Dosyalar (Son 30)", allUnique.Where(static t => !t.IsMissing && GetTrackLastWriteTicks(t) > 0).OrderByDescending(GetTrackLastWriteTicks).Take(30).ToList()),
-                "no-artist" => ("Sanatçısız Parçalar", allUnique.Where(static t => string.IsNullOrWhiteSpace(t.Artist) && !t.IsMissing).OrderBy(static t => t.DisplayTitle).ToList()),
-                "all-missing" => ("Tüm Eksik Parçalar", allUnique.Where(static t => t.IsMissing).OrderBy(static t => t.DisplayTitle).ToList()),
-                "unique-only" => ("Yalnızca Tek Listedekiler", allUnique.Where(t => !t.IsMissing && plCount.GetValueOrDefault(!string.IsNullOrWhiteSpace(t.TrackGuid) ? t.TrackGuid : t.FilePath) == 1).OrderBy(static t => t.DisplayTitle).ToList()),
-                "high-gain" => ("Yüksek Telafililer (≥3 dB)", allUnique.Where(static t => MathF.Abs(t.GainDb) >= 3.0f && !t.IsMissing).OrderByDescending(static t => MathF.Abs(t.GainDb)).ToList()),
-                "console-chip" => ("Konsol & Chiptune Seçkisi", allUnique.Where(static t => t.Category == AudioFormatCategory.Console && !t.IsMissing).OrderBy(static t => t.DisplayTitle).ToList()),
-                _ => ("Akıllı Seçki", [])
+                "top-rated" => (Strings.SmartTopRatedName, allUnique.Where(static t => t.Rating >= 4).OrderByDescending(static t => t.Rating).ThenBy(static t => t.DisplayTitle).ToList()),
+                "keygen" => (Strings.SmartKeygenName, allUnique.Where(static t => t.Category == AudioFormatCategory.Keygen).OrderBy(static t => t.DisplayTitle).ToList()),
+                "retro" => (Strings.SmartRetroName, allUnique.Where(static t => t.Category is AudioFormatCategory.Keygen or AudioFormatCategory.Console or AudioFormatCategory.Exotic or AudioFormatCategory.Telecom).OrderBy(static t => t.Category).ThenBy(static t => t.DisplayTitle).ToList()),
+                "most-played" => (Strings.SmartMostPlayedName, allUnique.Where(static t => t.PlayCount > 0).OrderByDescending(static t => t.PlayCount).Take(50).ToList()),
+                "unplayed" => (Strings.SmartUnplayedName, allUnique.Where(static t => t.PlayCount == 0 && !t.IsMissing).OrderBy(static t => t.DisplayTitle).ToList()),
+                "unrated" => (Strings.SmartUnratedName, allUnique.Where(static t => t.Rating == 0 && !t.IsMissing).OrderBy(static t => t.DisplayTitle).ToList()),
+                "bookmarked" => (Strings.SmartBookmarkedName, allUnique.Where(static t => t.Bookmarks.Count > 0 && !t.IsMissing).OrderByDescending(static t => t.Bookmarks.Count).ThenBy(static t => t.DisplayTitle).ToList()),
+                "noted" => (Strings.SmartNotedName, allUnique.Where(static t => !string.IsNullOrWhiteSpace(t.Note) && !t.IsMissing).OrderBy(static t => t.DisplayTitle).ToList()),
+                "gained" => (Strings.SmartGainedName, allUnique.Where(static t => MathF.Abs(t.GainDb) >= 0.1f && !t.IsMissing).OrderByDescending(static t => MathF.Abs(t.GainDb)).ToList()),
+                "long" => (Strings.SmartLongName, allUnique.Where(static t => t.DurationSeconds >= 240 && !t.IsMissing).OrderByDescending(static t => t.DurationSeconds).ToList()),
+                "short" => (Strings.SmartShortName, allUnique.Where(static t => t.DurationSeconds > 0 && t.DurationSeconds < 120 && !t.IsMissing).OrderBy(static t => t.DurationSeconds).ToList()),
+                "lossless" => (Strings.SmartLosslessName, allUnique.Where(static t => t.Category == AudioFormatCategory.Lossless && !t.IsMissing).OrderBy(static t => t.DisplayTitle).ToList()),
+                "recent-files" => (Strings.SmartRecentFilesName, allUnique.Where(static t => !t.IsMissing && GetTrackLastWriteTicks(t) > 0).OrderByDescending(GetTrackLastWriteTicks).Take(30).ToList()),
+                "no-artist" => (Strings.SmartNoArtistName, allUnique.Where(static t => string.IsNullOrWhiteSpace(t.Artist) && !t.IsMissing).OrderBy(static t => t.DisplayTitle).ToList()),
+                "all-missing" => (Strings.SmartAllMissingName, allUnique.Where(static t => t.IsMissing).OrderBy(static t => t.DisplayTitle).ToList()),
+                "unique-only" => (Strings.SmartUniqueOnlyName, allUnique.Where(t => !t.IsMissing && plCount.GetValueOrDefault(!string.IsNullOrWhiteSpace(t.TrackGuid) ? t.TrackGuid : t.FilePath) == 1).OrderBy(static t => t.DisplayTitle).ToList()),
+                "high-gain" => (Strings.SmartHighGainName, allUnique.Where(static t => MathF.Abs(t.GainDb) >= 3.0f && !t.IsMissing).OrderByDescending(static t => MathF.Abs(t.GainDb)).ToList()),
+                "console-chip" => (Strings.SmartConsoleChipName, allUnique.Where(static t => t.Category == AudioFormatCategory.Console && !t.IsMissing).OrderBy(static t => t.DisplayTitle).ToList()),
+                _ => (Strings.SmartDefaultName, [])
             };
 
             if (picked.Tracks.Count == 0)
@@ -1926,7 +2047,7 @@ public static partial class PlaylistService
             return null;
         var shuffled = ShuffleArray(pool);
         int take = Math.Min(Math.Max(1, maxCount), shuffled.Count);
-        return CreatePlaylistFromTracks($"{source.Name} · Rastgele {take}", shuffled.Take(take));
+        return CreatePlaylistFromTracks(string.Format(Strings.RandomSampleNameFormat, source.Name, take), shuffled.Take(take));
     }
 
     /// <summary>Splits <paramref name="source"/> non-destructively into per-category playlists.</summary>
@@ -1972,7 +2093,7 @@ public static partial class PlaylistService
         for (int i = 0; i < snap.Length; i += chunkSize)
         {
             var slice = snap.Skip(i).Take(chunkSize).ToList();
-            created.Add(CreatePlaylistFromTracks($"{source.Name} · Bölüm {partNo++}", slice));
+            created.Add(CreatePlaylistFromTracks(string.Format(Strings.ChunkPartNameFormat, source.Name, partNo++), slice));
         }
         return created;
     }
@@ -1988,6 +2109,9 @@ public static partial class PlaylistService
         Stopwatch sw = Stopwatch.StartNew();
         int foldersScanned = 0;
         int addedCount = 0;
+        string opLabel = Strings.BulkOpFolderScan;
+        var scope = BeginBulkOperationScope("folder-scan", opLabel, 0, ct);
+        CancellationToken linkedCt = scope.Token;
 
         try
         {
@@ -2007,10 +2131,13 @@ public static partial class PlaylistService
                 if (foldersScanned == 0)
                     return (0, 0);
 
+                PublishBulkProgress(new BulkOperationProgress(true, "folder-scan", opLabel, 0, foldersScanned, 0));
+
                 List<TrackItem> batch = new(StreamingMaxBatchSize);
                 List<TrackItem> addedOut = new(StreamingMaxBatchSize);
                 Stopwatch flushSw = Stopwatch.StartNew();
                 bool undoPushed = false;
+                int dirIndex = 0;
 
                 void FlushDiscovered()
                 {
@@ -2018,7 +2145,7 @@ public static partial class PlaylistService
                         return;
                     if (!undoPushed)
                     {
-                        PushUndo(playlist, $"Klasörlerden yeni parça tarama ({playlist.Name})");
+                        PushUndo(playlist, string.Format(Strings.UndoScanFoldersFormat, playlist.Name));
                         undoPushed = true;
                     }
                     addedOut.Clear();
@@ -2029,6 +2156,7 @@ public static partial class PlaylistService
                         addedCount += n;
                         SchedulePlaylistSave(playlist);
                         EnqueueGuidStampRange(playlist, addedOut);
+                        PublishBulkProgress(new BulkOperationProgress(true, "folder-scan", opLabel, dirIndex, foldersScanned, addedCount));
                         NotifyChanged();
                     }
                     flushSw.Restart();
@@ -2036,13 +2164,15 @@ public static partial class PlaylistService
 
                 foreach (string dir in existingDirs)
                 {
-                    if (ct.IsCancellationRequested)
+                    if (linkedCt.IsCancellationRequested)
                         break;
+                    dirIndex++;
+                    PublishBulkProgress(new BulkOperationProgress(true, "folder-scan", opLabel, dirIndex, foldersScanned, addedCount));
                     try
                     {
                         foreach (FileInfo fi in new DirectoryInfo(dir).EnumerateFiles())
                         {
-                            if (ct.IsCancellationRequested)
+                            if (linkedCt.IsCancellationRequested)
                                 break;
                             if (!FormatCatalog.IsSupportedAudioFile(fi.Name))
                                 continue;
@@ -2057,7 +2187,7 @@ public static partial class PlaylistService
                             item.IsMissing = false;
                             batch.Add(item);
 
-                            if (flushSw.ElapsedMilliseconds >= StreamingFlushIntervalMs || batch.Count >= StreamingMaxBatchSize)
+                            if (addedCount == 0 || flushSw.ElapsedMilliseconds >= StreamingFlushIntervalMs || batch.Count >= StreamingMaxBatchSize)
                                 FlushDiscovered();
                         }
                     }
@@ -2069,10 +2199,11 @@ public static partial class PlaylistService
 
                 FlushDiscovered();
                 return (foldersScanned, addedCount);
-            }, ct).ConfigureAwait(false);
+            }, CancellationToken.None).ConfigureAwait(false);
         }
         finally
         {
+            EndBulkOperationScope(scope, "folder-scan", opLabel, foldersScanned, foldersScanned, addedCount);
             sw.Stop();
             Log($"ScanNewFilesInPlaylistFolders finished; playlist={playlist.Name}; folders={foldersScanned}; added={addedCount}; elapsedMs={sw.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
         }
@@ -2090,19 +2221,51 @@ public static partial class PlaylistService
         Stopwatch sw = Stopwatch.StartNew();
         int scanned = 0;
         int foundCount = 0;
+        PlaylistDocument? created = null;
+        string opLabel = Strings.BulkOpUncategorizedScan;
+        var scope = BeginBulkOperationScope("uncategorized-scan", opLabel, 0, ct);
+        CancellationToken linkedCt = scope.Token;
 
         try
         {
-            var result = await Task.Run(() =>
+            await Task.Run(() =>
             {
                 if (!Directory.Exists(folderPath))
-                    return (Scanned: 0, Fresh: new List<TrackItem>());
+                    return;
 
                 var playlists = Playlists;
-                int count = 0;
-                List<TrackItem> found = [];
+                List<TrackItem> pending = new(StreamingMaxBatchSize);
+                List<TrackItem> addedOut = new(StreamingMaxBatchSize);
                 HashSet<string> batchPaths = new(StringComparer.OrdinalIgnoreCase);
                 HashSet<string> batchGuids = new(StringComparer.OrdinalIgnoreCase);
+                Stopwatch flushSw = Stopwatch.StartNew();
+                string folderTitle = Path.GetFileName(folderPath.TrimEnd('\\', '/'));
+                string plName = string.IsNullOrWhiteSpace(folderTitle)
+                    ? Strings.UncategorizedPlaylistName
+                    : string.Format(Strings.UncategorizedFolderPlaylistFormat, folderTitle);
+
+                void FlushUncategorized()
+                {
+                    if (pending.Count == 0)
+                        return;
+                    if (created is null)
+                    {
+                        created = CreatePlaylist(plName);
+                        SetActivePlaylist(created);
+                    }
+                    addedOut.Clear();
+                    int added = created.AddTrackRange(pending, preventDuplicates: true, addedOut);
+                    pending.Clear();
+                    if (added > 0)
+                    {
+                        foundCount += added;
+                        SchedulePlaylistSave(created);
+                        EnqueueGuidStampRange(created, addedOut);
+                        PublishBulkProgress(new BulkOperationProgress(true, "uncategorized-scan", opLabel, scanned, 0, foundCount));
+                        NotifyChanged();
+                    }
+                    flushSw.Restart();
+                }
 
                 var opts = new EnumerationOptions
                 {
@@ -2113,12 +2276,12 @@ public static partial class PlaylistService
 
                 foreach (FileInfo fi in new DirectoryInfo(folderPath).EnumerateFiles("*", opts))
                 {
-                    if (ct.IsCancellationRequested)
+                    if (linkedCt.IsCancellationRequested)
                         break;
                     if (!FormatCatalog.IsSupportedAudioFile(fi.Name))
                         continue;
 
-                    count++;
+                    scanned++;
                     string fullPath = fi.FullName;
                     if (!batchPaths.Add(fullPath))
                         continue;
@@ -2134,31 +2297,34 @@ public static partial class PlaylistService
                         }
                     }
                     if (knownInAny)
+                    {
+                        if (flushSw.ElapsedMilliseconds >= StreamingFlushIntervalMs)
+                        {
+                            PublishBulkProgress(new BulkOperationProgress(true, "uncategorized-scan", opLabel, scanned, 0, foundCount));
+                            flushSw.Restart();
+                        }
                         continue;
+                    }
                     if (!string.IsNullOrWhiteSpace(existingGuid) && !batchGuids.Add(existingGuid))
                         continue;
 
                     var item = TrackItem.FromFilePath(fullPath, Math.Max(0L, fi.Length));
                     item.TrackGuid = existingGuid;
                     item.IsMissing = false;
-                    found.Add(item);
+                    pending.Add(item);
+
+                    if (created is null || flushSw.ElapsedMilliseconds >= StreamingFlushIntervalMs || pending.Count >= StreamingMaxBatchSize)
+                        FlushUncategorized();
                 }
 
-                return (Scanned: count, Fresh: found);
-            }, ct).ConfigureAwait(false);
+                FlushUncategorized();
+            }, CancellationToken.None).ConfigureAwait(false);
 
-            scanned = result.Scanned;
-            foundCount = result.Fresh.Count;
-            if (foundCount == 0)
-                return new UncategorizedScanResult(scanned, 0, null);
-
-            string folderTitle = Path.GetFileName(folderPath.TrimEnd('\\', '/'));
-            string plName = string.IsNullOrWhiteSpace(folderTitle) ? "Listelenmemiş" : $"Listelenmemiş ({folderTitle})";
-            var created = CreatePlaylistFromTracks(plName, result.Fresh);
             return new UncategorizedScanResult(scanned, foundCount, created);
         }
         finally
         {
+            EndBulkOperationScope(scope, "uncategorized-scan", opLabel, scanned, scanned, foundCount);
             sw.Stop();
             Log($"FindUncategorizedTracksInFolder finished; folder={folderPath}; scanned={scanned}; uncategorized={foundCount}; elapsedMs={sw.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
         }
@@ -2169,15 +2335,21 @@ public static partial class PlaylistService
     {
         Stopwatch sw = Stopwatch.StartNew();
         var playlists = Playlists;
-        return await Task.Run(() =>
+        int expectedTotal = playlists.Sum(static p => p.TrackCount);
+        string opLabel = "GUID";
+        var scope = BeginBulkOperationScope("guid-stamp", opLabel, expectedTotal, ct);
+        CancellationToken linkedCt = scope.Token;
+        int total = 0, newly = 0, already = 0, missing = 0;
+
+        try
         {
-            int total = 0, newly = 0, already = 0, missing = 0;
-            try
+            return await Task.Run(() =>
             {
+                Stopwatch flushSw = Stopwatch.StartNew();
                 HashSet<string> processedPaths = new(StringComparer.OrdinalIgnoreCase);
                 for (int pi = 0; pi < playlists.Count; pi++)
                 {
-                    if (ct.IsCancellationRequested)
+                    if (linkedCt.IsCancellationRequested)
                         break;
 
                     var pl = playlists[pi];
@@ -2186,64 +2358,88 @@ public static partial class PlaylistService
 
                     for (int ti = 0; ti < tracks.Length; ti++)
                     {
-                        if (ct.IsCancellationRequested)
+                        if (linkedCt.IsCancellationRequested)
                             break;
 
                         var t = tracks[ti];
                         total++;
+                        bool itemDirty = false;
                         if (!File.Exists(t.FilePath))
                         {
                             if (pl.UpdateTrackMissingState(t, isMissing: true))
-                                dirty = true;
-                            missing++;
-                            continue;
-                        }
-
-                        if (t.IsMissing)
-                            pl.UpdateTrackMissingState(t, isMissing: false);
-
-                        bool hadGuid = !string.IsNullOrWhiteSpace(t.TrackGuid);
-                        bool isPlayingNow = string.Equals(AudioEngine.CurrentTrack?.FilePath, t.FilePath, StringComparison.OrdinalIgnoreCase);
-                        if (processedPaths.Add(t.FilePath))
-                        {
-                            string? g = TrackIdentityService.EnsureTrackGuid(t, writeCommentTag: !isPlayingNow, notifyUi: false);
-                            if (!string.IsNullOrWhiteSpace(g))
                             {
-                                pl.RegisterStampedGuid(t, g);
-                                if (!hadGuid) { newly++; dirty = true; }
-                                else already++;
+                                dirty = true;
+                                itemDirty = true;
                             }
+                            missing++;
                         }
                         else
                         {
-                            string? g = TrackIdentityService.TryGetIndexedGuid(t.FilePath) ?? TrackIdentityService.ReadGuid(t.FilePath);
-                            if (!string.IsNullOrWhiteSpace(g) && string.IsNullOrWhiteSpace(t.TrackGuid))
+                            if (t.IsMissing)
                             {
-                                pl.RegisterStampedGuid(t, g);
-                                newly++;
+                                pl.UpdateTrackMissingState(t, isMissing: false);
                                 dirty = true;
+                                itemDirty = true;
                             }
-                            else if (hadGuid)
+
+                            bool hadGuid = !string.IsNullOrWhiteSpace(t.TrackGuid);
+                            bool isPlayingNow = string.Equals(AudioEngine.CurrentTrack?.FilePath, t.FilePath, StringComparison.OrdinalIgnoreCase);
+                            if (processedPaths.Add(t.FilePath))
                             {
-                                already++;
+                                string? g = TrackIdentityService.EnsureTrackGuid(t, writeCommentTag: !isPlayingNow, notifyUi: false);
+                                if (!string.IsNullOrWhiteSpace(g))
+                                {
+                                    pl.RegisterStampedGuid(t, g);
+                                    if (!hadGuid) { newly++; dirty = true; itemDirty = true; }
+                                    else already++;
+                                }
                             }
+                            else
+                            {
+                                string? g = TrackIdentityService.TryGetIndexedGuid(t.FilePath) ?? TrackIdentityService.ReadGuid(t.FilePath);
+                                if (!string.IsNullOrWhiteSpace(g) && string.IsNullOrWhiteSpace(t.TrackGuid))
+                                {
+                                    pl.RegisterStampedGuid(t, g);
+                                    newly++;
+                                    dirty = true;
+                                    itemDirty = true;
+                                }
+                                else if (hadGuid)
+                                {
+                                    already++;
+                                }
+                            }
+                        }
+
+                        if ((itemDirty && newly == 1) || flushSw.ElapsedMilliseconds >= StreamingFlushIntervalMs)
+                        {
+                            if (dirty)
+                                pl.TouchRevision();
+                            PublishBulkProgress(new BulkOperationProgress(true, "guid-stamp", opLabel, total, expectedTotal, newly));
+                            if (dirty)
+                                NotifyChanged();
+                            flushSw.Restart();
                         }
                     }
 
                     if (dirty)
+                    {
+                        pl.TouchRevision();
                         SchedulePlaylistSave(pl);
+                    }
                 }
 
                 if (newly > 0 || missing > 0)
                     NotifyChanged();
                 return new BatchGuidAuditResult(total, newly, already, missing);
-            }
-            finally
-            {
-                sw.Stop();
-                Log($"BatchStampAllPlaylists finished; total={total}; newly={newly}; already={already}; missing={missing}; elapsedMs={sw.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
-            }
-        }, ct).ConfigureAwait(false);
+            }, CancellationToken.None).ConfigureAwait(false);
+        }
+        finally
+        {
+            EndBulkOperationScope(scope, "guid-stamp", opLabel, total, expectedTotal, newly);
+            sw.Stop();
+            Log($"BatchStampAllPlaylists finished; total={total}; newly={newly}; already={already}; missing={missing}; elapsedMs={sw.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
+        }
     }
 
     /// <summary>Creates a timestamped ZIP snapshot of all <c>.mcppl</c> playlists, GUID index, layout config, and settings.</summary>
@@ -2305,7 +2501,7 @@ public static partial class PlaylistService
     /// <summary>Duplicates <paramref name="source"/> into a new independent playlist.</summary>
     public static PlaylistDocument DuplicatePlaylist(PlaylistDocument source)
     {
-        var copy = CreatePlaylist(EnsureUniquePlaylistName($"{source.Name} (Kopya)"));
+        var copy = CreatePlaylist(EnsureUniquePlaylistName(string.Format(Strings.DuplicatePlaylistNameFormat, source.Name)));
         copy.ReplaceTracks([.. source.GetTracksSnapshot().Select(static t => CloneTrackItem(t))]);
         SchedulePlaylistSave(copy);
         NotifyChanged();
@@ -2320,7 +2516,7 @@ public static partial class PlaylistService
             .ToList();
         if (existing.Count == 0)
             return null;
-        var copy = CreatePlaylist(EnsureUniquePlaylistName($"{source.Name} (Mevcut)"));
+        var copy = CreatePlaylist(EnsureUniquePlaylistName(string.Format(Strings.CloneExistingPlaylistFormat, source.Name)));
         copy.ReplaceTracks([.. existing.Select(static t => CloneTrackItem(t, forceMissing: false))]);
         SchedulePlaylistSave(copy);
         NotifyChanged();
@@ -2356,7 +2552,7 @@ public static partial class PlaylistService
             }
             if (all.Count == 0)
                 return null;
-            return CreatePlaylistFromTracks("Tüm Koleksiyon (Birleşik)", all);
+            return CreatePlaylistFromTracks(Strings.MasterCollectionPlaylistName, all);
         }
         finally
         {
@@ -2399,7 +2595,7 @@ public static partial class PlaylistService
 
         if (exclusive.Count == 0)
             return null;
-        return CreatePlaylistFromTracks($"{source.Name} (Yalnızca Burada)", exclusive);
+        return CreatePlaylistFromTracks(string.Format(Strings.ExclusivePlaylistFormat, source.Name), exclusive);
     }
 
     /// <summary>Removes tracks from <paramref name="target"/> that already exist (by path or GUID) in <paramref name="toExclude"/>.</summary>
@@ -2412,7 +2608,7 @@ public static partial class PlaylistService
         if (!target.GetTracksSnapshot().Any(ShouldDrop))
             return 0;
 
-        PushUndo(target, $"'{toExclude.Name}' ayıklama");
+        PushUndo(target, string.Format(Strings.UndoSubtractPlaylistFormat, toExclude.Name));
         int removed = target.RemoveWhere(ShouldDrop);
         if (removed > 0)
         {
@@ -2431,7 +2627,7 @@ public static partial class PlaylistService
         var common = first.GetTracksSnapshot().Where(second.ContainsTrack).ToList();
         if (common.Count == 0)
             return null;
-        return CreatePlaylistFromTracks($"Ortak ({first.Name} ∩ {second.Name})", common);
+        return CreatePlaylistFromTracks(string.Format(Strings.IntersectionPlaylistFormat, first.Name, second.Name), common);
     }
 
     /// <summary>Creates a new non-destructive playlist containing tracks in <paramref name="source"/> that are NOT in <paramref name="exclude"/>.</summary>
@@ -2443,7 +2639,7 @@ public static partial class PlaylistService
         var diff = source.GetTracksSnapshot().Where(t => !exclude.ContainsTrack(t)).ToList();
         if (diff.Count == 0)
             return null;
-        return CreatePlaylistFromTracks($"Fark ({source.Name} ∖ {exclude.Name})", diff);
+        return CreatePlaylistFromTracks(string.Format(Strings.DifferencePlaylistFormat, source.Name, exclude.Name), diff);
     }
 
     /// <summary>Finds tracks inside a playlist that likely represent the same song across different folders or formats.</summary>
@@ -2469,7 +2665,7 @@ public static partial class PlaylistService
 
         if (groups.Count == 0)
             return null;
-        return CreatePlaylistFromTracks($"Olası Kopyalar ({source.Name})", groups);
+        return CreatePlaylistFromTracks(string.Format(Strings.ProbableDuplicatesPlaylistFormat, source.Name), groups);
     }
 
     /// <summary>Finds tracks appearing in 2 or more playlists (by path or GUID) and gathers them into a non-destructive review list.</summary>
@@ -2503,7 +2699,7 @@ public static partial class PlaylistService
 
             if (shared.Count == 0)
                 return null;
-            return CreatePlaylistFromTracks("Çoklu Listedeki Parçalar", shared);
+            return CreatePlaylistFromTracks(Strings.CrossPlaylistDuplicatesName, shared);
         }
         finally
         {
@@ -2525,7 +2721,7 @@ public static partial class PlaylistService
             if (!pl.ContainsTrack(track))
                 continue;
 
-            PushUndo(pl, $"Tüm listelerden kaldır: {track.DisplayTitle}");
+            PushUndo(pl, string.Format(Strings.UndoRemoveFromAllFormat, track.DisplayTitle));
             int removed = pl.RemoveWhere(t => IsSameTrackIdentity(t, track));
             if (removed > 0)
             {
@@ -2814,7 +3010,7 @@ public static partial class PlaylistService
         int affected = tracks.Count(static t => t.PlayCount > 0);
         if (affected == 0)
             return 0;
-        PushUndo(playlist, "Çalma sayaçlarını sıfırla");
+        PushUndo(playlist, Strings.UndoResetPlayCounts);
         for (int i = 0; i < tracks.Length; i++)
             tracks[i].PlayCount = 0;
         playlist.TouchRevision();
@@ -2830,7 +3026,7 @@ public static partial class PlaylistService
         int affected = tracks.Count(static t => t.Rating > 0);
         if (affected == 0)
             return 0;
-        PushUndo(playlist, "Tüm puanları sıfırla");
+        PushUndo(playlist, Strings.UndoResetRatings);
         for (int i = 0; i < tracks.Length; i++)
             tracks[i].Rating = 0;
         playlist.TouchRevision();
@@ -2846,7 +3042,7 @@ public static partial class PlaylistService
         int affected = tracks.Count(static t => !string.IsNullOrWhiteSpace(t.Note));
         if (affected == 0)
             return 0;
-        PushUndo(playlist, "Tüm notları temizle");
+        PushUndo(playlist, Strings.UndoClearNotes);
         for (int i = 0; i < tracks.Length; i++)
         {
             tracks[i].Note = string.Empty;
@@ -3066,12 +3262,17 @@ public static partial class PlaylistService
             NotifyChanged();
     }
 
-    /// <summary>Analyzes every existing track in <paramref name="playlist"/> off the UI thread and persists per-track <c>GainDb</c>.</summary>
+    /// <summary>Analyzes every existing track in <paramref name="playlist"/> off the UI thread, streaming each <c>GainDb</c> badge live to the UI as it finishes.</summary>
     public static async Task<(int Analyzed, int Updated)> AnalyzePlaylistLoudnessAsync(
         PlaylistDocument playlist,
         CancellationToken ct = default)
     {
         Stopwatch sw = Stopwatch.StartNew();
+        var snapshot = playlist.GetTracksSnapshot();
+        string opLabel = "-14 dBFS";
+        var scope = BeginBulkOperationScope("loudness", opLabel, snapshot.Length, ct);
+        CancellationToken linkedCt = scope.Token;
+        int processed = 0;
         int analyzed = 0;
         int updated = 0;
 
@@ -3079,23 +3280,47 @@ public static partial class PlaylistService
         {
             return await Task.Run(async () =>
             {
-                var tracks = playlist.GetTracksSnapshot();
-                for (int i = 0; i < tracks.Length; i++)
+                Stopwatch flushSw = Stopwatch.StartNew();
+                for (int i = 0; i < snapshot.Length; i++)
                 {
-                    if (ct.IsCancellationRequested)
+                    if (linkedCt.IsCancellationRequested)
                         break;
-                    var t = tracks[i];
+                    processed = i + 1;
+                    var t = snapshot[i];
                     if (t.IsMissing || !File.Exists(t.FilePath))
+                    {
+                        if (flushSw.ElapsedMilliseconds >= StreamingFlushIntervalMs)
+                        {
+                            PublishBulkProgress(new BulkOperationProgress(true, "loudness", opLabel, processed, snapshot.Length, updated));
+                            flushSw.Restart();
+                        }
                         continue;
+                    }
 
-                    var res = await TrackLoudnessService.AnalyzeAsync(t.FilePath, ct).ConfigureAwait(false);
+                    var res = await TrackLoudnessService.AnalyzeAsync(t.FilePath, linkedCt).ConfigureAwait(false);
                     if (res is null)
+                    {
+                        PublishBulkProgress(new BulkOperationProgress(true, "loudness", opLabel, processed, snapshot.Length, updated));
                         continue;
+                    }
+
                     analyzed++;
+                    bool changed = false;
                     if (MathF.Abs(t.GainDb - res.RecommendedGainDb) >= 0.25f)
                     {
                         t.GainDb = res.RecommendedGainDb;
                         updated++;
+                        changed = true;
+                        playlist.TouchRevision();
+                        SchedulePlaylistSave(playlist);
+                    }
+
+                    if (changed || flushSw.ElapsedMilliseconds >= StreamingFlushIntervalMs)
+                    {
+                        PublishBulkProgress(new BulkOperationProgress(true, "loudness", opLabel, processed, snapshot.Length, updated));
+                        if (changed)
+                            NotifyChanged();
+                        flushSw.Restart();
                     }
                 }
 
@@ -3106,12 +3331,65 @@ public static partial class PlaylistService
                     NotifyChanged();
                 }
                 return (analyzed, updated);
-            }, ct).ConfigureAwait(false);
+            }, CancellationToken.None).ConfigureAwait(false);
         }
         finally
         {
+            EndBulkOperationScope(scope, "loudness", opLabel, processed, snapshot.Length, updated);
             sw.Stop();
             Log($"AnalyzePlaylistLoudness finished; playlist={playlist.Name}; analyzed={analyzed}; updated={updated}; elapsedMs={sw.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
+        }
+    }
+
+    /// <summary>Analyzes an explicit selection of tracks off the UI thread, streaming each <c>GainDb</c> update live as it completes.</summary>
+    public static async Task<(int Analyzed, int Updated)> AnalyzeSelectedTracksLoudnessAsync(
+        IReadOnlyList<TrackItem> targets,
+        CancellationToken ct = default)
+    {
+        if (targets is null || targets.Count == 0)
+            return (0, 0);
+
+        Stopwatch sw = Stopwatch.StartNew();
+        string opLabel = "-14 dBFS";
+        var scope = BeginBulkOperationScope("loudness-selection", opLabel, targets.Count, ct);
+        CancellationToken linkedCt = scope.Token;
+        int processed = 0;
+        int analyzed = 0;
+        int updated = 0;
+
+        try
+        {
+            return await Task.Run(async () =>
+            {
+                for (int i = 0; i < targets.Count; i++)
+                {
+                    if (linkedCt.IsCancellationRequested)
+                        break;
+                    processed = i + 1;
+                    var t = targets[i];
+                    if (t.IsMissing || !File.Exists(t.FilePath))
+                    {
+                        PublishBulkProgress(new BulkOperationProgress(true, "loudness-selection", opLabel, processed, targets.Count, updated));
+                        continue;
+                    }
+
+                    var res = await TrackLoudnessService.AnalyzeAsync(t.FilePath, linkedCt).ConfigureAwait(false);
+                    if (res is not null)
+                    {
+                        analyzed++;
+                        SetTrackGain(t, res.RecommendedGainDb);
+                        updated++;
+                    }
+                    PublishBulkProgress(new BulkOperationProgress(true, "loudness-selection", opLabel, processed, targets.Count, updated));
+                }
+                return (analyzed, updated);
+            }, CancellationToken.None).ConfigureAwait(false);
+        }
+        finally
+        {
+            EndBulkOperationScope(scope, "loudness-selection", opLabel, processed, targets.Count, updated);
+            sw.Stop();
+            Log($"AnalyzeSelectedTracksLoudness finished; total={targets.Count}; analyzed={analyzed}; updated={updated}; elapsedMs={sw.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
         }
     }
 
@@ -3122,7 +3400,7 @@ public static partial class PlaylistService
         int changed = tracks.Count(static t => MathF.Abs(t.GainDb) >= 0.05f);
         if (changed == 0)
             return 0;
-        PushUndo(playlist, "Ses telafilerini sıfırla");
+        PushUndo(playlist, Strings.UndoResetGains);
         for (int i = 0; i < tracks.Length; i++)
             tracks[i].GainDb = 0f;
         playlist.TouchRevision();
@@ -3131,24 +3409,21 @@ public static partial class PlaylistService
         return changed;
     }
 
-    /// <summary>Re-reads duration, title, and artist tags from disk for a single track and syncs all matching playlist entries.</summary>
+    /// <summary>Re-reads duration, title, and artist tags from disk across all 60+ formats using 3-tier recovery and syncs all matching playlist entries.</summary>
     public static bool RefreshSingleTrackMetadata(TrackItem track)
     {
         if (!File.Exists(track.FilePath))
             return false;
         try
         {
-            using var tf = TagLib.File.Create(track.FilePath);
-            double dur = tf.Properties?.Duration.TotalSeconds ?? 0;
-            string? artist = tf.Tag?.FirstPerformer?.Trim();
-            string? title = tf.Tag?.Title?.Trim();
+            bool probed = AudioDecoderFactory.TryProbeTrackMetadataResilient(track.FilePath, out double dur, out string? title, out string? artist);
             bool any = false;
             if (dur > 0.1) { track.DurationSeconds = dur; any = true; }
             if (!string.IsNullOrWhiteSpace(artist)) { track.Artist = artist; any = true; }
             if (!string.IsNullOrWhiteSpace(title)) { track.Title = title; any = true; }
             if (string.IsNullOrWhiteSpace(track.Artist) && ParseSingleTrackArtistFromFilename(track))
                 any = true;
-            if (!any)
+            if (!any && !probed)
                 return false;
 
             track.RebuildSearchKey();
@@ -3181,87 +3456,155 @@ public static partial class PlaylistService
             NotifyChanged();
             return true;
         }
-        catch
+        catch (Exception ex)
         {
+            Log($"RefreshSingleTrackMetadata failed for '{track.FileName}': {ex.Message}", isRun: IsLogEnabled);
             return false;
         }
     }
 
-    /// <summary>Quietly fills missing <c>DurationSeconds</c> and <c>Artist</c>/<c>Title</c> tags in the background without blocking playback.</summary>
-    public static Task EnrichPlaylistMetadataAsync(PlaylistDocument playlist, int maxItems = 40) =>
-        Task.Run(() =>
-        {
-            Stopwatch sw = Stopwatch.StartNew();
-            int updated = 0;
-            try
-            {
-                var targets = playlist.GetTracksSnapshot()
-                    .Where(static t => t.DurationSeconds <= 0 && !t.IsMissing && File.Exists(t.FilePath))
-                    .Take(maxItems)
-                    .ToList();
-                if (targets.Count == 0)
-                    return;
+    /// <summary>Streams missing <c>DurationSeconds</c> and <c>Artist</c>/<c>Title</c> metadata across all unprobed tracks in <paramref name="playlist"/> at ~30 FPS without artificial item caps.</summary>
+    public static async Task EnrichPlaylistMetadataAsync(PlaylistDocument playlist, int maxItems = int.MaxValue, CancellationToken ct = default)
+    {
+        var initialTargets = playlist.GetTracksSnapshot()
+            .Where(static t => t.DurationSeconds <= 0 && !t.IsMissing)
+            .Take(Math.Max(1, maxItems))
+            .ToArray();
+        if (initialTargets.Length == 0)
+            return;
 
-                foreach (var t in targets)
+        string opLabel = Strings.BulkOpMetadataEnrich;
+        var scope = BeginBulkOperationScope("metadata-enrich", opLabel, initialTargets.Length, ct);
+        CancellationToken linkedCt = scope.Token;
+        Stopwatch sw = Stopwatch.StartNew();
+        int processed = 0;
+        int updated = 0;
+
+        try
+        {
+            await Task.Run(() =>
+            {
+                Stopwatch flushSw = Stopwatch.StartNew();
+                bool dirtySinceFlush = false;
+
+                for (int i = 0; i < initialTargets.Length; i++)
                 {
+                    if (linkedCt.IsCancellationRequested)
+                        break;
+
+                    processed = i + 1;
+                    var t = initialTargets[i];
+                    if (t.DurationSeconds > 0 || t.IsMissing || !File.Exists(t.FilePath))
+                    {
+                        if (flushSw.ElapsedMilliseconds >= StreamingFlushIntervalMs)
+                        {
+                            PublishBulkProgress(new BulkOperationProgress(true, "metadata-enrich", opLabel, processed, initialTargets.Length, updated));
+                            flushSw.Restart();
+                        }
+                        continue;
+                    }
+
                     try
                     {
-                        using var tf = TagLib.File.Create(t.FilePath);
-                        double dur = tf.Properties?.Duration.TotalSeconds ?? 0;
-                        if (dur > 0.1)
+                        if (AudioDecoderFactory.TryProbeTrackMetadataResilient(t.FilePath, out double dur, out string? title, out string? artist))
                         {
-                            t.DurationSeconds = dur;
-                            if (string.IsNullOrWhiteSpace(t.Artist) && !string.IsNullOrWhiteSpace(tf.Tag?.FirstPerformer))
-                                t.Artist = tf.Tag.FirstPerformer.Trim();
-                            if (!string.IsNullOrWhiteSpace(tf.Tag?.Title))
-                                t.Title = tf.Tag.Title.Trim();
-                            t.RebuildSearchKey();
-                            updated++;
+                            bool itemChanged = false;
+                            if (dur > 0.1)
+                            {
+                                t.DurationSeconds = dur;
+                                itemChanged = true;
+                            }
+                            if (string.IsNullOrWhiteSpace(t.Artist) && !string.IsNullOrWhiteSpace(artist))
+                            {
+                                t.Artist = artist;
+                                itemChanged = true;
+                            }
+                            if (!string.IsNullOrWhiteSpace(title) && (string.IsNullOrWhiteSpace(t.Title) || string.Equals(t.Title, Path.GetFileNameWithoutExtension(t.FilePath), StringComparison.OrdinalIgnoreCase)))
+                            {
+                                t.Title = title;
+                                itemChanged = true;
+                            }
+                            if (string.IsNullOrWhiteSpace(t.Artist) && ParseSingleTrackArtistFromFilename(t))
+                                itemChanged = true;
+
+                            if (itemChanged)
+                            {
+                                t.RebuildSearchKey();
+                                updated++;
+                                dirtySinceFlush = true;
+                            }
                         }
                     }
                     catch (Exception ex)
                     {
                         Log($"Metadata enrichment skipped; file={t.FileName}; error={ex.Message}", isRun: IsLogEnabled);
                     }
+
+                    if ((dirtySinceFlush && updated == 1) || flushSw.ElapsedMilliseconds >= StreamingFlushIntervalMs)
+                    {
+                        if (dirtySinceFlush)
+                        {
+                            playlist.TouchRevision();
+                            SchedulePlaylistSave(playlist);
+                        }
+                        PublishBulkProgress(new BulkOperationProgress(true, "metadata-enrich", opLabel, processed, initialTargets.Length, updated));
+                        if (dirtySinceFlush)
+                        {
+                            NotifyChanged();
+                            dirtySinceFlush = false;
+                        }
+                        flushSw.Restart();
+                    }
                 }
 
-                if (updated > 0)
+                if (dirtySinceFlush || updated > 0)
                 {
                     playlist.TouchRevision();
                     SchedulePlaylistSave(playlist);
                     NotifyChanged();
                 }
-            }
-            finally
-            {
-                sw.Stop();
-                if (updated > 0)
-                    Log($"EnrichPlaylistMetadata finished; playlist={playlist.Name}; updated={updated}; elapsedMs={sw.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
-            }
-        });
+            }, CancellationToken.None).ConfigureAwait(false);
+        }
+        finally
+        {
+            EndBulkOperationScope(scope, "metadata-enrich", opLabel, processed, initialTargets.Length, updated);
+            sw.Stop();
+            if (updated > 0)
+                Log($"EnrichPlaylistMetadata finished; playlist={playlist.Name}; processed={processed}; updated={updated}; elapsedMs={sw.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
+        }
+    }
     #endregion
 
     #region Export, Import & Portable Bundle Operations
-    /// <summary>Exports a portable folder bundle containing copies of all existing tracks plus relative <c>.mcppl</c> and <c>.m3u8</c> files.</summary>
-    public static Task<(int Copied, string BundleFolder)> ExportPortableBundleAsync(PlaylistDocument playlist, string parentFolder) =>
-        Task.Run(() =>
-        {
-            Stopwatch sw = Stopwatch.StartNew();
-            int copied = 0;
-            string safeName = SanitizeFileName(playlist.Name);
-            string bundleDir = Path.Combine(parentFolder, safeName);
+    /// <summary>Exports a portable folder bundle containing copies of all existing tracks plus relative <c>.mcppl</c> and <c>.m3u8</c> files with live item progress and cancellation.</summary>
+    public static async Task<(int Copied, string BundleFolder)> ExportPortableBundleAsync(PlaylistDocument playlist, string parentFolder, CancellationToken ct = default)
+    {
+        var snapshot = playlist.GetTracksSnapshot();
+        string opLabel = Strings.BulkOpBundleExport;
+        var scope = BeginBulkOperationScope("bundle-export", opLabel, snapshot.Length, ct);
+        CancellationToken linkedCt = scope.Token;
+        Stopwatch sw = Stopwatch.StartNew();
+        int processed = 0;
+        int copied = 0;
+        string safeName = SanitizeFileName(playlist.Name);
+        string bundleDir = Path.Combine(parentFolder, safeName);
 
-            try
+        try
+        {
+            return await Task.Run(() =>
             {
                 string tracksDir = Path.Combine(bundleDir, "Tracks");
                 Directory.CreateDirectory(tracksDir);
 
-                var snapshot = playlist.GetTracksSnapshot();
                 List<TrackItem> bundledTracks = [];
                 HashSet<string> usedNames = new(StringComparer.OrdinalIgnoreCase);
+                Stopwatch flushSw = Stopwatch.StartNew();
 
                 for (int i = 0; i < snapshot.Length; i++)
                 {
+                    if (linkedCt.IsCancellationRequested)
+                        break;
+                    processed = i + 1;
                     var t = snapshot[i];
                     if (!File.Exists(t.FilePath))
                         continue;
@@ -3288,6 +3631,12 @@ public static partial class PlaylistService
                     copy.Bookmarks = [.. t.Bookmarks];
                     copy.RebuildSearchKey();
                     bundledTracks.Add(copy);
+
+                    if (copied == 1 || flushSw.ElapsedMilliseconds >= StreamingFlushIntervalMs)
+                    {
+                        PublishBulkProgress(new BulkOperationProgress(true, "bundle-export", opLabel, processed, snapshot.Length, copied));
+                        flushSw.Restart();
+                    }
                 }
 
                 var bundleDoc = new PlaylistDocument
@@ -3308,13 +3657,15 @@ public static partial class PlaylistService
                 }
                 File.WriteAllText(Path.Combine(bundleDir, safeName + ".m3u8"), sb.ToString(), Utf8NoBom);
                 return (copied, bundleDir);
-            }
-            finally
-            {
-                sw.Stop();
-                Log($"ExportPortableBundle finished; playlist={playlist.Name}; copied={copied}; bundleDir={bundleDir}; elapsedMs={sw.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
-            }
-        });
+            }, CancellationToken.None).ConfigureAwait(false);
+        }
+        finally
+        {
+            EndBulkOperationScope(scope, "bundle-export", opLabel, processed, snapshot.Length, copied);
+            sw.Stop();
+            Log($"ExportPortableBundle finished; playlist={playlist.Name}; copied={copied}; bundleDir={bundleDir}; elapsedMs={sw.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
+        }
+    }
 
     /// <summary>Exports <paramref name="playlist"/> immediately to <paramref name="targetPath"/> in lossless <c>.mcppl</c> JSONL format.</summary>
     public static void ExportMcppl(PlaylistDocument playlist, string targetPath)
@@ -3429,15 +3780,15 @@ public static partial class PlaylistService
         if (missing.Count == 0)
             return 0;
         var sb = new StringBuilder();
-        sb.AppendLine($"MyCoolPlayer Eksik Parça Raporu — {playlist.Name}");
-        sb.AppendLine($"Tarih: {DateTime.Now:yyyy-MM-dd HH:mm:ss} | Eksik: {missing.Count} / {tracks.Length}");
+        sb.AppendLine(string.Format(Strings.MissingReportSingleHeaderFormat, playlist.Name));
+        sb.AppendLine(string.Format(Strings.MissingReportSingleMetaFormat, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture), missing.Count, tracks.Length));
         sb.AppendLine(new string('-', 72));
         for (int i = 0; i < missing.Count; i++)
         {
             var t = missing[i];
-            string guid = string.IsNullOrWhiteSpace(t.TrackGuid) ? "(GUID yok)" : TrackIdentityService.FormatDelimitedGuid(t.TrackGuid);
+            string guid = string.IsNullOrWhiteSpace(t.TrackGuid) ? Strings.MissingReportNoGuid : TrackIdentityService.FormatDelimitedGuid(t.TrackGuid);
             sb.AppendLine($"{i + 1,3}. {t.DisplayTitle}");
-            sb.AppendLine($"     Yol : {t.FilePath}");
+            sb.AppendLine($"     {Strings.MissingReportPathLabel,-4}: {t.FilePath}");
             sb.AppendLine($"     GUID: {guid}");
         }
         File.WriteAllText(targetPath, sb.ToString(), Utf8NoBom);
@@ -3456,20 +3807,20 @@ public static partial class PlaylistService
 
         int total = groups.Sum(static g => g.Missing.Count);
         var sb = new StringBuilder();
-        sb.AppendLine("MyCoolPlayer Toplu Eksik Parça Raporu (Tüm Playlistler)");
-        sb.AppendLine($"Tarih: {DateTime.Now:yyyy-MM-dd HH:mm:ss} | Liste: {groups.Count} | Toplam Eksik: {total}");
+        sb.AppendLine(Strings.MissingReportAllHeader);
+        sb.AppendLine(string.Format(Strings.MissingReportAllMetaFormat, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture), groups.Count, total));
         sb.AppendLine(new string('=', 72));
         foreach (var g in groups)
         {
             sb.AppendLine();
-            sb.AppendLine($"[{g.Playlist.Name}] ({g.Missing.Count} / {g.AllCount} eksik)");
+            sb.AppendLine(string.Format(Strings.MissingReportGroupHeaderFormat, g.Playlist.Name, g.Missing.Count, g.AllCount));
             sb.AppendLine(new string('-', 72));
             for (int i = 0; i < g.Missing.Count; i++)
             {
                 var t = g.Missing[i];
-                string guid = string.IsNullOrWhiteSpace(t.TrackGuid) ? "(GUID yok)" : TrackIdentityService.FormatDelimitedGuid(t.TrackGuid);
+                string guid = string.IsNullOrWhiteSpace(t.TrackGuid) ? Strings.MissingReportNoGuid : TrackIdentityService.FormatDelimitedGuid(t.TrackGuid);
                 sb.AppendLine($"{i + 1,3}. {t.DisplayTitle}");
-                sb.AppendLine($"     Yol : {t.FilePath}");
+                sb.AppendLine($"     {Strings.MissingReportPathLabel,-4}: {t.FilePath}");
                 sb.AppendLine($"     GUID: {guid}");
             }
         }
@@ -3503,13 +3854,13 @@ public static partial class PlaylistService
             ? TimeSpan.FromSeconds(totalSec).ToString(@"hh\:mm\:ss")
             : TimeSpan.FromSeconds(totalSec).ToString(@"mm\:ss");
         var sb = new StringBuilder();
-        sb.AppendLine("<!DOCTYPE html><html lang=\"tr\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">");
+        sb.AppendLine($"<!DOCTYPE html><html lang=\"{H(Strings.HtmlReportLangCode)}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">");
         sb.AppendLine($"<title>{H(playlist.Name)} — MyCoolPlayer</title>");
         sb.AppendLine("<style>body{margin:0;padding:20px;background:#090b10;color:#e2e8f0;font:13px/1.45 'Segoe UI',system-ui,sans-serif}h1{margin:0 0 6px;font-size:18px;color:#f8fafc}.meta{color:#94a3b8;font-size:12px;margin-bottom:14px}input{width:100%;max-width:380px;padding:7px 10px;margin-bottom:12px;background:#111622;color:#f1f5f9;border:1px solid #263147;border-radius:6px;outline:none}table{width:100%;border-collapse:collapse;background:#0e131e;border:1px solid #1e293b;border-radius:8px;overflow:hidden}th,td{padding:7px 10px;border-bottom:1px solid #172033;text-align:left}th{background:#121929;color:#94a3b8;font-size:11px;text-transform:uppercase;letter-spacing:.4px}tr:hover{background:#151e30}.num,.dur,.pc{text-align:right;font-variant-numeric:tabular-nums;color:#94a3b8}.fmt{display:inline-block;padding:1px 6px;border-radius:4px;background:#1e293b;color:#7dd3fc;font:600 11px Consolas,monospace}.star{color:#fbbf24}.note{color:#a78bfa;font-size:12px}</style></head><body>");
         sb.AppendLine($"<h1>{H(playlist.Name)}</h1>");
-        sb.AppendLine($"<div class=\"meta\">{tracks.Length} parça · Toplam süre: {H(totalDur)} · MyCoolPlayer HTML Raporu</div>");
-        sb.AppendLine("<input id=\"q\" type=\"search\" placeholder=\"Parça, sanatçı, format veya #etiket ara...\" oninput=\"const v=this.value.toLowerCase();for(const r of document.querySelectorAll('tbody tr'))r.style.display=r.textContent.toLowerCase().includes(v)?'':'none';\">");
-        sb.AppendLine("<table><thead><tr><th class=\"num\">#</th><th>Parça</th><th>Sanatçı</th><th>Format</th><th class=\"dur\">Süre</th><th>Puan</th><th class=\"pc\">Çalma</th><th>Not / #Etiket</th></tr></thead><tbody>");
+        sb.AppendLine($"<div class=\"meta\">{H(string.Format(Strings.HtmlReportMetaFormat, tracks.Length, totalDur))}</div>");
+        sb.AppendLine($"<input id=\"q\" type=\"search\" placeholder=\"{H(Strings.HtmlReportSearchPlaceholder)}\" oninput=\"const v=this.value.toLowerCase();for(const r of document.querySelectorAll('tbody tr'))r.style.display=r.textContent.toLowerCase().includes(v)?'':'none';\">");
+        sb.AppendLine($"<table><thead><tr><th class=\"num\">#</th><th>{H(Strings.HtmlReportColTrack)}</th><th>{H(Strings.HtmlReportColArtist)}</th><th>{H(Strings.HtmlReportColFormat)}</th><th class=\"dur\">{H(Strings.HtmlReportColDuration)}</th><th>{H(Strings.HtmlReportColRating)}</th><th class=\"pc\">{H(Strings.HtmlReportColPlays)}</th><th>{H(Strings.HtmlReportColNote)}</th></tr></thead><tbody>");
         for (int i = 0; i < tracks.Length; i++)
         {
             var t = tracks[i];
@@ -3568,8 +3919,8 @@ public static partial class PlaylistService
 
         var sb = new StringBuilder();
         sb.AppendLine($"Playlist: {playlist.Name}");
-        sb.AppendLine($"Parça: {total} (Mevcut: {existing}, Eksik: {missing}) · Toplam Süre: {dur}");
-        sb.AppendLine($"GUID Damgalı: {guidCount}/{total} (%{guidPct}) · Toplam Çalma: {totalPlays} · Puanlı: {rated}");
+        sb.AppendLine(string.Format(Strings.StatsReportTracksLineFormat, total, existing, missing, dur));
+        sb.AppendLine(string.Format(Strings.StatsReportGuidLineFormat, guidCount, total, guidPct, totalPlays, rated));
         var fmts = tracks
             .GroupBy(static t => t.FormatBadge, StringComparer.OrdinalIgnoreCase)
             .OrderByDescending(static g => g.Count())
@@ -3577,10 +3928,10 @@ public static partial class PlaylistService
             .Select(static g => $"{g.Key} ({g.Count()})")
             .ToList();
         if (fmts.Count > 0)
-            sb.AppendLine($"Formatlar: {string.Join(", ", fmts)}");
+            sb.AppendLine(string.Format(Strings.StatsReportFormatsLineFormat, string.Join(", ", fmts)));
         var topPlayed = tracks.Where(static t => t.PlayCount > 0).OrderByDescending(static t => t.PlayCount).Take(3).ToList();
         if (topPlayed.Count > 0)
-            sb.AppendLine($"En Çok Dinlenenler: {string.Join(" | ", topPlayed.Select(static t => $"{t.DisplayTitle} ({t.PlayCount}×)"))}");
+            sb.AppendLine(string.Format(Strings.StatsReportTopPlayedLineFormat, string.Join(" | ", topPlayed.Select(static t => $"{t.DisplayTitle} ({t.PlayCount}×)"))));
         return sb.ToString().TrimEnd();
     }
 
@@ -3592,7 +3943,7 @@ public static partial class PlaylistService
         var sb = new StringBuilder();
         sb.AppendLine($"### {playlist.Name} ({tracks.Length})");
         sb.AppendLine();
-        sb.AppendLine("| # | Parça | Sanatçı | Format | Süre | Puan | Çalma | Telafi | Not |");
+        sb.AppendLine(Strings.MarkdownTableHeader);
         sb.AppendLine("| ---: | :--- | :--- | :---: | :---: | :---: | ---: | :---: | :--- |");
         for (int i = 0; i < tracks.Length; i++)
         {
@@ -4027,7 +4378,7 @@ public static partial class PlaylistService
     #endregion
 
     #region Move-Proof GUID Repair
-    /// <summary>Repairs missing tracks inside <paramref name="playlist"/> off the UI thread using GUID lookup across known search folders.</summary>
+    /// <summary>Repairs missing tracks inside <paramref name="playlist"/> off the UI thread using GUID lookup across known search folders, streaming each relocated row live.</summary>
     public static async Task<PlaylistRepairReport> RepairPlaylistAsync(
         PlaylistDocument playlist,
         IEnumerable<string> searchRoots,
@@ -4035,15 +4386,19 @@ public static partial class PlaylistService
     {
         Stopwatch sw = Stopwatch.StartNew();
         string[] rawRoots = searchRoots is null ? [] : [.. searchRoots];
+        var tracks = playlist.GetTracksSnapshot();
+        string opLabel = Strings.BulkOpGuidRepair;
+        var scope = BeginBulkOperationScope("guid-repair", opLabel, tracks.Length, ct);
+        CancellationToken linkedCt = scope.Token;
+        int processed = 0;
+        int missingBefore = 0;
+        int repaired = 0;
 
-        return await Task.Run(async () =>
+        try
         {
-            int missingBefore = 0;
-            int repaired = 0;
-            var tracks = playlist.GetTracksSnapshot();
-
-            try
+            return await Task.Run(async () =>
             {
+                Stopwatch flushSw = Stopwatch.StartNew();
                 Dictionary<string, string> siblingByGuid = new(StringComparer.OrdinalIgnoreCase);
                 Dictionary<string, string> siblingByName = new(StringComparer.OrdinalIgnoreCase);
                 foreach (var otherPl in Playlists)
@@ -4065,12 +4420,19 @@ public static partial class PlaylistService
 
                 for (int i = 0; i < tracks.Length; i++)
                 {
-                    if (ct.IsCancellationRequested)
+                    if (linkedCt.IsCancellationRequested)
                         break;
+                    processed = i + 1;
                     var track = tracks[i];
                     if (File.Exists(track.FilePath))
                     {
-                        playlist.UpdateTrackMissingState(track, isMissing: false);
+                        bool cleared = playlist.UpdateTrackMissingState(track, isMissing: false);
+                        if (cleared || flushSw.ElapsedMilliseconds >= StreamingFlushIntervalMs)
+                        {
+                            PublishBulkProgress(new BulkOperationProgress(true, "guid-repair", opLabel, processed, tracks.Length, repaired));
+                            if (cleared) NotifyChanged();
+                            flushSw.Restart();
+                        }
                         continue;
                     }
 
@@ -4083,12 +4445,21 @@ public static partial class PlaylistService
                     else if (!string.IsNullOrWhiteSpace(track.FileName) && siblingByName.TryGetValue(track.FileName, out string? byN) && File.Exists(byN))
                         located = byN;
 
-                    located ??= await TrackIdentityService.LocateMovedTrackAsync(track.TrackGuid, track.FilePath, rawRoots, ct).ConfigureAwait(false);
+                    located ??= await TrackIdentityService.LocateMovedTrackAsync(track.TrackGuid, track.FilePath, rawRoots, linkedCt).ConfigureAwait(false);
                     if (!string.IsNullOrWhiteSpace(located) && File.Exists(located))
                     {
                         playlist.NotifyTrackRelocated(track, located);
                         Events.MainEvents.NotifyTrackIdentityUpdated(located);
                         repaired++;
+                        SchedulePlaylistSave(playlist);
+                        PublishBulkProgress(new BulkOperationProgress(true, "guid-repair", opLabel, processed, tracks.Length, repaired));
+                        NotifyChanged();
+                        flushSw.Restart();
+                    }
+                    else if (flushSw.ElapsedMilliseconds >= StreamingFlushIntervalMs)
+                    {
+                        PublishBulkProgress(new BulkOperationProgress(true, "guid-repair", opLabel, processed, tracks.Length, repaired));
+                        flushSw.Restart();
                     }
                 }
 
@@ -4097,13 +4468,14 @@ public static partial class PlaylistService
 
                 NotifyChanged();
                 return new PlaylistRepairReport(tracks.Length, missingBefore, repaired, missingBefore - repaired);
-            }
-            finally
-            {
-                sw.Stop();
-                Log($"RepairPlaylist finished; playlist={playlist.Name}; checked={tracks.Length}; missingBefore={missingBefore}; repaired={repaired}; elapsedMs={sw.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
-            }
-        }, ct).ConfigureAwait(false);
+            }, CancellationToken.None).ConfigureAwait(false);
+        }
+        finally
+        {
+            EndBulkOperationScope(scope, "guid-repair", opLabel, processed, tracks.Length, repaired);
+            sw.Stop();
+            Log($"RepairPlaylist finished; playlist={playlist.Name}; checked={tracks.Length}; missingBefore={missingBefore}; repaired={repaired}; elapsedMs={sw.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
+        }
     }
 
     /// <summary>Repairs missing tracks across all playlists off the UI thread in one batch.</summary>

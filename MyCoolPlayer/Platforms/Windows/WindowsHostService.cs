@@ -279,7 +279,13 @@ internal static class WindowsHostService
             {
                 timer = new PeriodicTimer(TimeSpan.FromMilliseconds(10));
                 while (!ct.IsCancellationRequested && await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
-                    _hitTestEngine?.Tick();
+                {
+                    var engine = _hitTestEngine;
+                    if (engine is null) continue;
+                    engine.Tick();
+                    if (engine.IsDormant)
+                        await Task.Delay(120, ct).ConfigureAwait(false);
+                }
             }
             catch (OperationCanceledException) { }
             catch (ObjectDisposedException) { }
@@ -517,6 +523,7 @@ internal static class WindowsHostService
         WindowHostBridge.HideToTray = () => mainNative.DispatcherQueue.TryEnqueue(HideToTrayInternal);
         WindowHostBridge.RestoreFromTray = () => mainNative.DispatcherQueue.TryEnqueue(RestoreFromTrayInternal);
         WindowHostBridge.IsHiddenToTray = () => _hiddenToTray;
+        WindowHostBridge.IsStageVisible = () => !_hiddenToTray && (_hwnd == IntPtr.Zero || !IsIconic(_hwnd));
         WindowHostBridge.IsTrayIconActive = () => WindowsTrayService.IsActive;
         WindowHostBridge.IsSmtcActive = () => WindowsSmtcService.IsActive;
 

@@ -86,104 +86,105 @@ public partial class Home
             b.Contains(q, StringComparison.OrdinalIgnoreCase);
 
         // Quick commands
+        string cmdBadge = Strings.PaletteBadgeCommand;
         List<PaletteEntry> commands =
         [
-            new("KOMUT", "Kompakt Şerit Modu (Shade)", "Oynatıcıyı 44px şeride katla/aç", () => { TogglePlayerShadeMode(); return Task.CompletedTask; }),
-            new("KOMUT", Strings.HideToTrayLabel, "Tüm pencereleri sistem tepsisine gizle", () => { WindowHostBridge.HideToTray?.Invoke(); return Task.CompletedTask; }),
-            new("KOMUT", "Pencereleri Hizala", "Tüm modülleri düzenli yerleştir", () => { ArrangeWindows(); return Task.CompletedTask; }),
-            new("KOMUT", "Tüm Playlistleri GUID ile Onar", "Taşınan dosyaları ⧇ kimliğiyle bul", RepairAllPlaylistsAsync),
-            new("KOMUT", "Tüm Playlistlerde Yinelenenleri Temizle", "Her playlistteki yinelenen kayıtları Ctrl+Z güvenliğiyle temizle", () => { DeduplicateAllPlaylists(); return Task.CompletedTask; }),
-            new("KOMUT", "Tüm Playlistlerde Eksikleri Temizle", "Diskte bulunamayan kırık kayıtları Ctrl+Z güvenliğiyle temizle", () => { RemoveMissingAllPlaylists(); return Task.CompletedTask; }),
-            new("KOMUT", "Kütüphane & Dinleme Özeti", "Toplam parça, GUID kapsamı ve en çok dinlenenler", () => { OpenLibraryOverviewModal(); return Task.CompletedTask; }),
-            new("KOMUT", "Tüm Playlistleri Tek Listede Birleştir", "Tüm listeleri bozmadan tekilleştirilmiş birleşik koleksiyon oluştur", () => { MergeAllPlaylistsFromMenu(); return Task.CompletedTask; }),
-            new("KOMUT", "Son Çalınanlar Geçmişi (Ctrl+H)", "Oturumda dinlenen son 60 parça", () => { OpenHistoryWindow(); return Task.CompletedTask; }),
-            new("KOMUT", "Sıradaki Çal Kuyruk Yöneticisi (Shift+Q)", $"Kuyruktaki {AudioEngine.UpNextQueue.Count} parçayı sırala veya listeye çevir", () => { OpenQueueWindow(); return Task.CompletedTask; }),
-            new("KOMUT", "Sıradaki Çal Kuyruğunu Karıştır", "Öncelikli kuyruk sırasını rastgele karıştır", () => { AudioEngine.ShuffleUpNext(); ShowToast(AudioEngine.UpNextQueue.Count >= 2 ? "Sıradaki kuyruğu karıştırıldı" : "Karıştırmak için en az 2 parça gerekli"); return Task.CompletedTask; }),
-            new("KOMUT", "Sıradaki Çal Kuyruğunu Tersine Çevir", "Öncelikli kuyruktaki parça sırasını ters çevir", () => { AudioEngine.ReverseUpNext(); ShowToast(AudioEngine.UpNextQueue.Count >= 2 ? "Sıradaki kuyruğu tersine çevrildi" : "Tersine çevirmek için en az 2 parça gerekli"); return Task.CompletedTask; }),
-            new("KOMUT", "UserData Klasörünü Aç", "Playlistler, ayarlar, yedekler ve GUID indeksi klasörünü Explorer'da aç", () => { OpenUserDataFolder(); return Task.CompletedTask; }),
-            new("KOMUT", "Panodan Dosya / Klasör Yapıştır", "Explorer'dan kopyalanan müzikleri veya dosya yollarını aktif playliste ekle (Ctrl+V)", PastePathsFromClipboardAsync),
-            new("KOMUT", "Aktif Playlisti Markdown Tablosu Olarak Kopyala", "Puan, süre ve notlarla Markdown tablosunu panoya al", () => { if (ActivePlaylist is { } ap) { WindowHostBridge.CopyTextToClipboard?.Invoke(PlaylistService.FormatPlaylistAsMarkdown(ap)); ShowToast($"'{ap.Name}' Markdown olarak kopyalandı"); } return Task.CompletedTask; }),
-            new("KOMUT", "Aktif Playlisti CSV Olarak Dışa Aktar (.csv)...", "Excel uyumlu UTF-8 CSV dosyası oluştur", () => ActivePlaylist is { } ap ? ExportPlaylistCsvAsync(ap) : Task.CompletedTask),
-            new("KOMUT", "Aktif Playlisti HTML Raporu Olarak Dışa Aktar (.html)...", "Aranabilir, tek-dosya koyu stüdyo HTML tablosu oluştur", () => ActivePlaylist is { } ap ? ExportPlaylistHtmlAsync(ap) : Task.CompletedTask),
-            new("KOMUT", "Aktif Playlist Sırasını Tersine Çevir", "Parça sırasını ters çevir (Ctrl+Z ile geri alınabilir)", () => { if (ActivePlaylist is { } ap) { PlaylistService.SortTracks(ap, "reverse"); ShowToast($"'{ap.Name}' sırası tersine çevrildi (Ctrl+Z)"); } return Task.CompletedTask; }),
-            new("KOMUT", "Aktif Playlisti Puana Göre Sırala (★5→★1)", "Yüksek puanlı parçaları en üste al (Ctrl+Z)", () => { if (ActivePlaylist is { } ap) { PlaylistService.SortTracks(ap, "rating"); ShowToast($"'{ap.Name}' puana göre sıralandı (Ctrl+Z)"); } return Task.CompletedTask; }),
-            new("KOMUT", "Aktif Playlisti Süreye Göre Sırala (Kısa→Uzun)", "Kısa parçaları en üste al (Ctrl+Z)", () => { if (ActivePlaylist is { } ap) { PlaylistService.SortTracks(ap, "duration-asc"); ShowToast($"'{ap.Name}' kısadan uzuna sıralandı (Ctrl+Z)"); } return Task.CompletedTask; }),
-            new("KOMUT", "Dosya Adından Sanatçı - Başlık Ayrıştır", "Aktif listede 'Sanatçı - Parça' dosya adlarını temizle (Ctrl+Z)", () => { if (ActivePlaylist is { } ap) { int c = PlaylistService.ParseArtistsFromFilenames(ap); ShowToast(c > 0 ? $"{c} parçada Sanatçı & Başlık ayrıştırıldı" : "Ayrıştırılacak parça bulunamadı"); } return Task.CompletedTask; }),
-            new("KOMUT", "Aktif Listeyi Kategorilere Göre Böl", "Mevcut listeyi bozmadan kategori alt-listeleri oluştur", () => { if (ActivePlaylist is { } ap) { var p = PlaylistService.SplitPlaylistByCategory(ap); ShowToast(p.Count > 0 ? $"{p.Count} kategori alt-listesi oluşturuldu" : "Bölünecek 2+ kategori yok"); } return Task.CompletedTask; }),
-            new("KOMUT", "Aktif Listeyi 50'şer Parçalık Bölümlere Ayır", "Büyük playlisti bozmadan 50'şer parçalık alt-listelere böl", () => { if (ActivePlaylist is { } ap) { var p = PlaylistService.SplitPlaylistIntoChunks(ap, 50); ShowToast(p.Count > 0 ? $"{p.Count} bölüm oluşturuldu" : "Bölmek için 51+ parça gerekli"); } return Task.CompletedTask; }),
-            new("KOMUT", "İsimli Yer İmi Ekle (Shift+B)", "Aktif saniyeye özel etiketli yer imi koy", () => { OpenNamedBookmarkDialog(); return Task.CompletedTask; }),
-            new("KOMUT", "Parça Bilgisi & GUID İncele (I)", "Kapak, puan, ses telafisi ve ⧇GUID durumu", () => { if ((SelectedTrack ?? AudioEngine.CurrentTrack) is { } ti) OpenTrackInspector(ti); return Task.CompletedTask; }),
-            new("KOMUT", "Hızlı 5 sn A-B Döngüsü", "Mevcut saniyeden 5 saniyelik A-B döngüsü kur", () => { AudioEngine.SetQuickAbLoop(5); return Task.CompletedTask; }),
-            new("KOMUT", "Hızlı 10 sn A-B Döngüsü", "Mevcut saniyeden 10 saniyelik A-B döngüsü kur", () => { AudioEngine.SetQuickAbLoop(10); return Task.CompletedTask; }),
-            new("KOMUT", "Aktif Playlist Ses Seviyesini Dengele (-14 dBFS)", "Tüm parçaların RMS/Tepe sesini ölçüp GainDb uygula", () => AnalyzePlaylistLoudnessFromMenuAsync(ActivePlaylist)),
-            new("KOMUT", "Klasördeki Playlistleri Toplu İçe Aktar...", "Klasördeki tüm .dpl / .m3u8 / .pls / .mcppl listelerini aktar", ImportPlaylistsFromFolderAsync),
-            new("KOMUT", "Tüm Playlistleri .m3u8 Klasörüne Aktar...", "Tüm playlistleri standart .m3u8 olarak tek klasöre dışa aktar", ExportAllPlaylistsM3u8Async),
-            new("KOMUT", "Tüm Playlistleri .mcppl Klasörüne Yedekle...", "Tüm playlistleri GUID, puan, yer imi ve notlarla kayıpsız .mcppl aktar", ExportAllPlaylistsMcpplAsync),
-            new("KOMUT", "Stüdyo DIM %25 Aç / Kapat (Shift+M)", AudioEngine.IsDimmed ? "DIM aktif (eski sese dön)" : "Sesi geçici %25 kısık moda al", () => { ToggleDim(); return Task.CompletedTask; }),
-            new("KOMUT", "Sonraki EQ Ön Ayarına Geç (Alt+X)", $"Aktif: {AudioEngine.Equalizer.ActivePreset}", () => { CycleEqPreset(1); return Task.CompletedTask; }),
-            new("KOMUT", "Oynatma Hızını 1.00x Sıfırla (Backspace)", $"Aktif hız: {AudioEngine.PlaybackSpeed:0.##}x", () => { SetPlaybackSpeed(1.0f); return Task.CompletedTask; }),
-            new("KOMUT", "Sonraki Temaya Geç (Alt+T)", $"Aktif tema: {ThemeManager.Current.Name}", () => CycleThemeAsync(1)),
-            new("KOMUT", "Bu Parçadan Sonra Durdur (Alt+S)", AudioEngine.StopAfterCurrentTrack ? "Açık (iptal etmek için seç)" : "Parça bitince otomatik durdur", () => { ToggleStopAfterCurrentTrack(); return Task.CompletedTask; }),
-            new("KOMUT", "Her Zaman Üstte Aç / Kapat (Alt+A)", IsAlwaysOnTop ? "Açık" : "Kapalı", () => { ToggleAlwaysOnTop(); return Task.CompletedTask; }),
-            new("KOMUT", "Odak Modu Aç / Kapat (Alt+F)", _focusHiddenPanels is { Count: > 0 } ? $"Aktif ({_focusHiddenPanels.Count} panel gizli)" : "Yalnızca ana çaları bırak, yan panelleri gizle", () => { ToggleFocusMode(); return Task.CompletedTask; }),
-            new("KOMUT", "Uyku Zamanlayıcısı Döngüsü (Alt+Z)", AudioEngine.SleepTimerRemaining is { } srem ? $"Aktif: {Math.Ceiling(srem.TotalMinutes):0} dk" : "Kapalı → 15 dk → 30 dk → 60 dk", () => { CycleSleepTimer(); return Task.CompletedTask; }),
-            new("KOMUT", "Dalga Formu Seek Bar Aç / Kapat (Alt+V)", AppSettings.ShowSeekWaveform.Value ? "Açık" : "Kapalı", () => { ToggleSeekWaveform(); return Task.CompletedTask; }),
-            new("KOMUT", "Görselleştirici Peak-Hold Aç / Kapat (Alt+P)", AppSettings.VisualizerPeakHold.Value ? "Açık" : "Kapalı", ToggleVisualizerPeakHoldAsync),
-            new("KOMUT", "Otomatik RMS Ses Dengeleme Aç / Kapat (Alt+N)", AppSettings.AutoNormalizeLoudness.Value ? "Açık (-14 dBFS)" : "Kapalı", () => { ToggleAutoNormalizeLoudness(); return Task.CompletedTask; }),
-            new("KOMUT", "Aktif Playlisti JSON Olarak Dışa Aktar (.json)...", "Tüm parça alanlarını (GUID, puan, yer imi, not) JSON olarak kaydet", () => ActivePlaylist is { } ap ? ExportPlaylistJsonAsync(ap) : Task.CompletedTask),
-            new("KOMUT", "Rastgele Keşif Çal (R)", "Koleksiyondan rastgele bir parçaya zıpla", PlayRandomDiscoveryAsync),
-            new("KOMUT", "Parça İçinde Rastgele Bir Konuma Zıpla", "Çalan parçanın %10–%85 arasında rastgele bir saniyesine atla", () => { SeekRandomPosition(); return Task.CompletedTask; }),
-            new("KOMUT", "Aktif Listeden Rastgele 15 Parçalık Mini Liste", "Aktif playlistten rastgele en fazla 15 parçalık yeni seçki oluştur", () => { if (ActivePlaylist is { } ap && PlaylistService.CreateRandomSamplePlaylist(ap, 15) is { } s) { PlaylistService.SetActivePlaylist(s); ShowToast($"'{s.Name}' oluşturuldu ({s.TrackCount} parça)"); } return Task.CompletedTask; }),
-            new("KOMUT", "Parça Sonu Sessizliği Atla", AppSettings.SkipSilenceEnabled.Value ? "Açık (kapatmak için seç)" : "Kapalı (açmak için seç)", () => { ToggleSkipSilence(); return Task.CompletedTask; }),
-            new("KOMUT", Strings.FindUncategorizedLabel, "Hiçbir playlistte olmayan parçaları topla", FindUncategorizedInFolderAsync),
-            new("KOMUT", "Çoklu Listedeki Ortak Parçalar", "2+ playlistte birden bulunan parçaları inceleme listesinde topla", () => { CreateCrossPlaylistDuplicatesFromMenu(); return Task.CompletedTask; }),
-            new("KOMUT", "Retro & Demoscene Seçkisi", "Tüm Keygen, Konsol, Egzotik ve Codec2 parçalarını topla", () => { CreateSmartPlaylistFromMenu("retro"); return Task.CompletedTask; }),
-            new("KOMUT", "Hiç Dinlenmemişler", "Henüz 0 kez çalınan parçaları kürasyon listesinde topla", () => { CreateSmartPlaylistFromMenu("unplayed"); return Task.CompletedTask; }),
-            new("KOMUT", "Yer İmli Parçalar (⚑)", "İçinde zaman damgalı yer imi bulunan tüm parçaları topla", () => { CreateSmartPlaylistFromMenu("bookmarked"); return Task.CompletedTask; }),
-            new("KOMUT", "Not & Etiketli Parçalar (#)", "Not veya #etiket eklediğin tüm parçaları topla", () => { CreateSmartPlaylistFromMenu("noted"); return Task.CompletedTask; }),
-            new("KOMUT", "Ses Telafili Parçalar (±dB)", "Özel veya -14 dBFS ses telafisi uygulanmış parçaları topla", () => { CreateSmartPlaylistFromMenu("gained"); return Task.CompletedTask; }),
-            new("KOMUT", "Uzun Parçalar (4+ dk)", "4 dakika ve üzeri uzun parçaları topla", () => { CreateSmartPlaylistFromMenu("long"); return Task.CompletedTask; }),
-            new("KOMUT", "Kısa Parçalar (< 2 dk)", "2 dakikadan kısa hızlı parçaları topla", () => { CreateSmartPlaylistFromMenu("short"); return Task.CompletedTask; }),
-            new("KOMUT", "Kayıpsız Arşiv (FLAC/WAV)", "Tüm FLAC/WAV/WV/APE kayıpsız parçaları topla", () => { CreateSmartPlaylistFromMenu("lossless"); return Task.CompletedTask; }),
-            new("KOMUT", "En Yeni Dosyalar (Son 30)", "Diskteki en yeni 30 müzik dosyasını topla", () => { CreateSmartPlaylistFromMenu("recent-files"); return Task.CompletedTask; }),
-            new("KOMUT", "Sanatçısız Parçalar", "Sanatçı etiketi boş olan parçaları düzenleme listesinde topla", () => { CreateSmartPlaylistFromMenu("no-artist"); return Task.CompletedTask; }),
-            new("KOMUT", "Yalnızca Tek Listedekiler", "Sadece tek bir playlistte bulunan benzersiz parçaları topla", () => { CreateSmartPlaylistFromMenu("unique-only"); return Task.CompletedTask; }),
-            new("KOMUT", "Tüm Eksik Parçalar", "Tüm playlistlerdeki diskte bulunamayan parçaları onarım listesinde topla", () => { CreateSmartPlaylistFromMenu("all-missing"); return Task.CompletedTask; }),
-            new("KOMUT", "Yüksek Telafililer (≥3 dB)", "Mutlak ses telafisi 3 dB ve üzeri olan parçaları topla", () => { CreateSmartPlaylistFromMenu("high-gain"); return Task.CompletedTask; }),
-            new("KOMUT", "Konsol & Chiptune Seçkisi", "Tüm SPC/NSF/GBS/VGM/SID konsol müziklerini topla", () => { CreateSmartPlaylistFromMenu("console-chip"); return Task.CompletedTask; }),
-            new("KOMUT", "Aktif Playlist İstatistik Özetini Kopyala", "Parça, süre, GUID kapsamı, format dağılımı ve top-3 özetini panoya al", () => { if (ActivePlaylist is { } ap) CopyPlaylistStatsSummary(ap); return Task.CompletedTask; }),
-            new("KOMUT", "EQ Ayarını Panoya Kopyala", "10-band EQ, Preamp, Denge ve Genişliği MCP-EQ olarak kopyala", () => { CopyEqToClipboard(); return Task.CompletedTask; }),
-            new("KOMUT", "Panodan EQ Yapıştır", "Panodaki MCP-EQ:... ayarını canlı uygula", PasteEqFromClipboardAsync),
-            new("KOMUT", "EQ Otomatik Headroom (Clipping Önle)", "En yüksek EQ bandına göre Preamp'ı otomatik dengele", () => { ApplyEqAutoHeadroom(); return Task.CompletedTask; }),
-            new("KOMUT", "MIDI SoundFont Klasörünü Aç (.sf2)", "Özel .sf2 SoundFont eklemek için klasörü Explorer'da aç", () => { OpenSoundFontsFolder(); return Task.CompletedTask; }),
-            new("KOMUT", "Playlistleri Kısayol [1–9] Sırasına Diz", "1–9 kısayol atanmış listeleri en üste al", () => { PlaylistService.SortPlaylists("hotkey"); ShowToast("Playlistler kısayol sırasına dizildi"); return Task.CompletedTask; }),
-            new("KOMUT", "Kısayolları [1–9] Sırayla Otomatik Ata", "İlk 9 playliste mevcut sırasıyla [1]–[9] kısayol tuşlarını ata", () => { int n = PlaylistService.AutoAssignHotkeySlots(); ShowToast($"İlk {n} playliste [1–{n}] kısayolları atandı"); return Task.CompletedTask; }),
-            new("KOMUT", "Playlistleri A–Z Sırala", "Tüm playlistleri alfabetik sırala", () => { PlaylistService.SortPlaylists("name-asc"); ShowToast("Playlistler A–Z sıralandı"); return Task.CompletedTask; }),
-            new("KOMUT", "Playlistleri En Çok Dinlenene Göre Sırala", "Toplam çalma sayısına göre en aktif listeleri üste al", () => { PlaylistService.SortPlaylists("plays-desc"); ShowToast("En çok dinlenen playlistler üste alındı"); return Task.CompletedTask; }),
-            new("KOMUT", "Playlistleri Puan Sayısına Göre Sırala", "En çok yıldızlanmış playlistleri üste al", () => { PlaylistService.SortPlaylists("rated-desc"); ShowToast("En çok puanlı playlistler üste alındı"); return Task.CompletedTask; }),
-            new("KOMUT", "Parça Sonuna 10 sn Kala Atla (Outro)", "Çalan parçanın bitimine 10 saniye kala zıpla", () => { SeekToOutro(10); return Task.CompletedTask; }),
-            new("KOMUT", Strings.BatchStampGuidLabel, "Tüm playlistlerde ⧇ ADS + Comment damgala", BatchStampAllPlaylistsAsync),
-            new("KOMUT", "Aktif Playlist Süre & Sanatçı Tara", "Eksik süre ve sanatçı etiketlerini doldur", EnrichActivePlaylistMetadataAsync),
-            new("KOMUT", "Listedeki Klasörlerden Yeni Müzikleri Tara", "Aktif playlist klasörlerindeki yeni dosyaları listeye ekle", () => ActivePlaylist is { } ap ? ScanNewFilesInPlaylistFoldersAsync(ap) : Task.CompletedTask),
-            new("KOMUT", "Çalan Parçanın Klasörünü Aktif Listeye Ekle", "Çalan veya seçili parçanın klasöründeki tüm müzikleri aktif playliste ekle", () => { AddTrackFolderToActivePlaylist(AudioEngine.CurrentTrack ?? SelectedTrack); return Task.CompletedTask; }),
-            new("KOMUT", "Çalan Parçayı Listeden Kaldır & Sonrakine Geç", "Aktif playlistten çıkarıp hemen sonraki parçaya geç (Ctrl+Del / Ctrl+Z)", RemoveCurrentTrackAndPlayNextAsync),
-            new("KOMUT", Strings.BackupWorkspaceLabel, "Playlist + GUID + Düzen .zip yedeği", () => { CreateWorkspaceBackupZip(); return Task.CompletedTask; }),
-            new("KOMUT", "Keygen Tracker Penceresi", "Aç / Gizle", () => { ToggleWindow(LayoutService.PanelTracker); return Task.CompletedTask; }),
-            new("KOMUT", "10-Band Equalizer Penceresi", "Aç / Gizle", () => { ToggleWindow(LayoutService.PanelEq); return Task.CompletedTask; }),
-            new("KOMUT", Strings.PanelCultureTitle, $"{Strings.CultureHistoryTitle} · {Strings.CultureCompressionMiracleTitle} · {Strings.LoopPolicyLabel}", () => { ToggleWindow(LayoutService.PanelCulture); return Task.CompletedTask; }),
-            new("KOMUT", Strings.PanelChipLabTitle, $"{Strings.ChipLabHardwareTimeMachineTitle} · {Strings.ChipLabChannelMixerTitle} · {Strings.ChipLabTelemetryMatrixTitle}", () => { ToggleWindow(LayoutService.PanelChipLab); return Task.CompletedTask; }),
-            new("KOMUT", "Ayarlar Penceresi", "Tema, Dil, GUID, Profiller", () => { ToggleWindow(LayoutService.PanelSettings); return Task.CompletedTask; }),
-            new("KOMUT", "Özelleştirme Modu", "Butonları taşı / Alt+Sürükle kopyala", () => { ToggleCustomizeMode(); return Task.CompletedTask; })
+            new(cmdBadge, Strings.PaletteShadeTitle, Strings.PaletteShadeSub, () => { TogglePlayerShadeMode(); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.HideToTrayLabel, Strings.PaletteHideTraySub, () => { WindowHostBridge.HideToTray?.Invoke(); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.ArrangeWindows, Strings.PaletteArrangeSub, () => { ArrangeWindows(); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PaletteRepairAllTitle, Strings.PaletteRepairAllSub, RepairAllPlaylistsAsync),
+            new(cmdBadge, Strings.PaletteDedupAllTitle, Strings.PaletteDedupAllSub, () => { DeduplicateAllPlaylists(); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PaletteRemoveMissingAllTitle, Strings.PaletteRemoveMissingAllSub, () => { RemoveMissingAllPlaylists(); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.LibraryOverviewTitle, Strings.PaletteLibraryStatsSub, () => { OpenLibraryOverviewModal(); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PaletteMergeAllTitle, Strings.PaletteMergeAllSub, () => { MergeAllPlaylistsFromMenu(); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PaletteHistoryTitle, Strings.PaletteHistorySub, () => { OpenHistoryWindow(); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PaletteQueueTitle, string.Format(Strings.PaletteQueueSubFormat, AudioEngine.UpNextQueue.Count), () => { OpenQueueWindow(); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PaletteShuffleQueueTitle, Strings.PaletteShuffleQueueSub, () => { AudioEngine.ShuffleUpNext(); ShowToast(AudioEngine.UpNextQueue.Count >= 2 ? Strings.ToastQueueShuffled : Strings.ToastQueueNeed2Shuffle); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PaletteReverseQueueTitle, Strings.PaletteReverseQueueSub, () => { AudioEngine.ReverseUpNext(); ShowToast(AudioEngine.UpNextQueue.Count >= 2 ? Strings.ToastQueueReversed : Strings.ToastQueueNeed2Reverse); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PaletteOpenUserDataTitle, Strings.PaletteOpenUserDataSub, () => { OpenUserDataFolder(); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PalettePasteClipboardTitle, Strings.PalettePasteClipboardSub, PastePathsFromClipboardAsync),
+            new(cmdBadge, Strings.PaletteCopyMarkdownTitle, Strings.PaletteCopyMarkdownSub, () => { if (ActivePlaylist is { } ap) { WindowHostBridge.CopyTextToClipboard?.Invoke(PlaylistService.FormatPlaylistAsMarkdown(ap)); ShowToast(string.Format(Strings.ToastPlaylistCopiedMarkdownFormat, ap.Name)); } return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PaletteExportCsvTitle, Strings.PaletteExportCsvSub, () => ActivePlaylist is { } ap ? ExportPlaylistCsvAsync(ap) : Task.CompletedTask),
+            new(cmdBadge, Strings.PaletteExportHtmlTitle, Strings.PaletteExportHtmlSub, () => ActivePlaylist is { } ap ? ExportPlaylistHtmlAsync(ap) : Task.CompletedTask),
+            new(cmdBadge, Strings.PaletteReverseActiveTitle, Strings.PaletteReverseActiveSub, async () => { if (ActivePlaylist is { } ap) { await PlaylistService.SortTracksAsync(ap, "reverse"); SafeUiInvoke(() => ShowToast(string.Format(Strings.ToastPlaylistReversedFormat, ap.Name))); } }),
+            new(cmdBadge, Strings.PaletteSortRatingTitle, Strings.PaletteSortRatingSub, async () => { if (ActivePlaylist is { } ap) { await PlaylistService.SortTracksAsync(ap, "rating"); SafeUiInvoke(() => ShowToast(string.Format(Strings.ToastPlaylistSortedByRatingFormat, ap.Name))); } }),
+            new(cmdBadge, Strings.PaletteSortDurAscTitle, Strings.PaletteSortDurAscSub, async () => { if (ActivePlaylist is { } ap) { await PlaylistService.SortTracksAsync(ap, "duration-asc"); SafeUiInvoke(() => ShowToast(string.Format(Strings.ToastPlaylistSortedShortLongFormat, ap.Name))); } }),
+            new(cmdBadge, Strings.PaletteParseArtistTitle, Strings.PaletteParseArtistSub, () => { if (ActivePlaylist is { } ap) { int c = PlaylistService.ParseArtistsFromFilenames(ap); ShowToast(c > 0 ? string.Format(Strings.ToastParsedArtistCountFormat, c) : Strings.ToastParsedArtistNone); } return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PaletteSplitCategoryTitle, Strings.PaletteSplitCategorySub, () => { if (ActivePlaylist is { } ap) { var p = PlaylistService.SplitPlaylistByCategory(ap); ShowToast(p.Count > 0 ? string.Format(Strings.ToastCategorySublistsCreatedFormat, p.Count) : Strings.ToastNeed2CategoriesToSplit); } return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PaletteSplitChunksTitle, Strings.PaletteSplitChunksSub, () => { if (ActivePlaylist is { } ap) { var p = PlaylistService.SplitPlaylistIntoChunks(ap, 50); ShowToast(p.Count > 0 ? string.Format(Strings.ToastChunksCreatedFormat, p.Count) : Strings.ToastNeed51TracksToSplit); } return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PaletteNamedBookmarkTitle, Strings.PaletteNamedBookmarkSub, () => { OpenNamedBookmarkDialog(); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PaletteTrackInspectorTitle, Strings.PaletteTrackInspectorSub, () => { if ((SelectedTrack ?? AudioEngine.CurrentTrack) is { } ti) OpenTrackInspector(ti); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PaletteQuickAb5Title, Strings.PaletteQuickAb5Sub, () => { AudioEngine.SetQuickAbLoop(5); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PaletteQuickAb10Title, Strings.PaletteQuickAb10Sub, () => { AudioEngine.SetQuickAbLoop(10); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PaletteAnalyzeLoudnessTitle, Strings.PaletteAnalyzeLoudnessSub, () => AnalyzePlaylistLoudnessFromMenuAsync(ActivePlaylist)),
+            new(cmdBadge, Strings.PaletteImportFolderTitle, Strings.PaletteImportFolderSub, ImportPlaylistsFromFolderAsync),
+            new(cmdBadge, Strings.PaletteExportAllM3u8Title, Strings.PaletteExportAllM3u8Sub, ExportAllPlaylistsM3u8Async),
+            new(cmdBadge, Strings.PaletteExportAllMcpplTitle, Strings.PaletteExportAllMcpplSub, ExportAllPlaylistsMcpplAsync),
+            new(cmdBadge, Strings.PaletteDimTitle, AudioEngine.IsDimmed ? Strings.PaletteDimActiveSub : Strings.PaletteDimInactiveSub, () => { ToggleDim(); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PaletteNextEqTitle, string.Format(Strings.PaletteActiveValueSubFormat, AudioEngine.Equalizer.ActivePreset), () => { CycleEqPreset(1); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PaletteResetSpeedTitle, string.Format(Strings.PaletteActiveSpeedSubFormat, AudioEngine.PlaybackSpeed), () => { SetPlaybackSpeed(1.0f); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PaletteNextThemeTitle, string.Format(Strings.PaletteActiveThemeSubFormat, ThemeManager.Current.Name), () => CycleThemeAsync(1)),
+            new(cmdBadge, Strings.PaletteStopAfterTitle, AudioEngine.StopAfterCurrentTrack ? Strings.PaletteOnSelectToCancelSub : Strings.PaletteStopAfterOffSub, () => { ToggleStopAfterCurrentTrack(); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PaletteAlwaysOnTopTitle, IsAlwaysOnTop ? Strings.StatusOnWord : Strings.StatusOffWord, () => { ToggleAlwaysOnTop(); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PaletteFocusModeTitle, _focusHiddenPanels is { Count: > 0 } ? string.Format(Strings.PaletteFocusActiveSubFormat, _focusHiddenPanels.Count) : Strings.PaletteFocusInactiveSub, () => { ToggleFocusMode(); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PaletteSleepCycleTitle, AudioEngine.SleepTimerRemaining is { } srem ? string.Format(Strings.PaletteSleepActiveSubFormat, Math.Ceiling(srem.TotalMinutes)) : Strings.PaletteSleepInactiveSub, () => { CycleSleepTimer(); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PaletteWaveformToggleTitle, AppSettings.ShowSeekWaveform.Value ? Strings.StatusOnWord : Strings.StatusOffWord, () => { ToggleSeekWaveform(); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PalettePeakHoldToggleTitle, AppSettings.VisualizerPeakHold.Value ? Strings.StatusOnWord : Strings.StatusOffWord, ToggleVisualizerPeakHoldAsync),
+            new(cmdBadge, Strings.PaletteAutoRmsToggleTitle, AppSettings.AutoNormalizeLoudness.Value ? Strings.PaletteAutoRmsOnSub : Strings.StatusOffWord, () => { ToggleAutoNormalizeLoudness(); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PaletteExportJsonTitle, Strings.PaletteExportJsonSub, () => ActivePlaylist is { } ap ? ExportPlaylistJsonAsync(ap) : Task.CompletedTask),
+            new(cmdBadge, Strings.PaletteRandomDiscoveryTitle, Strings.PaletteRandomDiscoverySub, PlayRandomDiscoveryAsync),
+            new(cmdBadge, Strings.PaletteRandomSeekTitle, Strings.PaletteRandomSeekSub, () => { SeekRandomPosition(); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PaletteRandomMini15Title, Strings.PaletteRandomMini15Sub, () => { if (ActivePlaylist is { } ap && PlaylistService.CreateRandomSamplePlaylist(ap, 15) is { } s) { PlaylistService.SetActivePlaylist(s); ShowToast(string.Format(Strings.ToastPlaylistCreatedCountFormat, s.Name, s.TrackCount)); } return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PaletteSkipSilenceTitle, AppSettings.SkipSilenceEnabled.Value ? Strings.PaletteOnSelectToDisableSub : Strings.PaletteOffSelectToEnableSub, () => { ToggleSkipSilence(); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.FindUncategorizedLabel, Strings.PaletteUncategorizedSub, FindUncategorizedInFolderAsync),
+            new(cmdBadge, Strings.PaletteCrossDupTitle, Strings.PaletteCrossDupSub, () => { CreateCrossPlaylistDuplicatesFromMenu(); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PaletteRetroTitle, Strings.PaletteRetroSub, () => { CreateSmartPlaylistFromMenu("retro"); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.SmartUnplayedName, Strings.PaletteUnplayedSub, () => { CreateSmartPlaylistFromMenu("unplayed"); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PaletteBookmarkedTitle, Strings.PaletteBookmarkedSub, () => { CreateSmartPlaylistFromMenu("bookmarked"); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PaletteNotedTitle, Strings.PaletteNotedSub, () => { CreateSmartPlaylistFromMenu("noted"); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PaletteGainedTitle, Strings.PaletteGainedSub, () => { CreateSmartPlaylistFromMenu("gained"); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.SmartLongName, Strings.PaletteLongSub, () => { CreateSmartPlaylistFromMenu("long"); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.SmartShortName, Strings.PaletteShortSub, () => { CreateSmartPlaylistFromMenu("short"); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.SmartLosslessName, Strings.PaletteLosslessSub, () => { CreateSmartPlaylistFromMenu("lossless"); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.SmartRecentFilesName, Strings.PaletteRecentFilesSub, () => { CreateSmartPlaylistFromMenu("recent-files"); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.SmartNoArtistName, Strings.PaletteNoArtistSub, () => { CreateSmartPlaylistFromMenu("no-artist"); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.SmartUniqueOnlyName, Strings.PaletteUniqueOnlySub, () => { CreateSmartPlaylistFromMenu("unique-only"); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.SmartAllMissingName, Strings.PaletteAllMissingSub, () => { CreateSmartPlaylistFromMenu("all-missing"); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.SmartHighGainName, Strings.PaletteHighGainSub, () => { CreateSmartPlaylistFromMenu("high-gain"); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.SmartConsoleChipName, Strings.PaletteConsoleChipSub, () => { CreateSmartPlaylistFromMenu("console-chip"); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PaletteCopyStatsTitle, Strings.PaletteCopyStatsSub, () => { if (ActivePlaylist is { } ap) CopyPlaylistStatsSummary(ap); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PaletteCopyEqTitle, Strings.PaletteCopyEqSub, () => { CopyEqToClipboard(); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PalettePasteEqTitle, Strings.PalettePasteEqSub, PasteEqFromClipboardAsync),
+            new(cmdBadge, Strings.PaletteAutoHeadroomTitle, Strings.PaletteAutoHeadroomSub, () => { ApplyEqAutoHeadroom(); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PaletteOpenSoundFontsTitle, Strings.PaletteOpenSoundFontsSub, () => { OpenSoundFontsFolder(); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PaletteSortPlHotkeyTitle, Strings.PaletteSortPlHotkeySub, () => { PlaylistService.SortPlaylists("hotkey"); ShowToast(Strings.ToastPlaylistsSortedHotkey); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PaletteAutoAssignHotkeysTitle, Strings.PaletteAutoAssignHotkeysSub, () => { int n = PlaylistService.AutoAssignHotkeySlots(); ShowToast(string.Format(Strings.ToastHotkeysAutoAssignedFormat, n)); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PaletteSortPlAzTitle, Strings.PaletteSortPlAzSub, () => { PlaylistService.SortPlaylists("name-asc"); ShowToast(Strings.ToastPlaylistsSortedAz); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PaletteSortPlPlaysTitle, Strings.PaletteSortPlPlaysSub, () => { PlaylistService.SortPlaylists("plays-desc"); ShowToast(Strings.ToastPlaylistsSortedPlays); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PaletteSortPlRatedTitle, Strings.PaletteSortPlRatedSub, () => { PlaylistService.SortPlaylists("rated-desc"); ShowToast(Strings.ToastPlaylistsSortedRated); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PaletteJumpOutroTitle, Strings.PaletteJumpOutroSub, () => { SeekToOutro(10); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.BatchStampGuidLabel, Strings.PaletteBatchStampSub, BatchStampAllPlaylistsAsync),
+            new(cmdBadge, Strings.PaletteEnrichActiveTitle, Strings.PaletteEnrichActiveSub, EnrichActivePlaylistMetadataAsync),
+            new(cmdBadge, Strings.PaletteScanFoldersTitle, Strings.PaletteScanFoldersSub, () => ActivePlaylist is { } ap ? ScanNewFilesInPlaylistFoldersAsync(ap) : Task.CompletedTask),
+            new(cmdBadge, Strings.PaletteAddCurrentFolderTitle, Strings.PaletteAddCurrentFolderSub, () => { AddTrackFolderToActivePlaylist(AudioEngine.CurrentTrack ?? SelectedTrack); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PaletteRemoveAndNextTitle, Strings.PaletteRemoveAndNextSub, RemoveCurrentTrackAndPlayNextAsync),
+            new(cmdBadge, Strings.BackupWorkspaceLabel, Strings.PaletteBackupSub, () => { CreateWorkspaceBackupZip(); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PaletteTrackerWinTitle, Strings.PaletteToggleWinSub, () => { ToggleWindow(LayoutService.PanelTracker); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PaletteEqWinTitle, Strings.PaletteToggleWinSub, () => { ToggleWindow(LayoutService.PanelEq); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PanelCultureTitle, $"{Strings.CultureHistoryTitle} · {Strings.CultureCompressionMiracleTitle} · {Strings.LoopPolicyLabel}", () => { ToggleWindow(LayoutService.PanelCulture); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PanelChipLabTitle, $"{Strings.ChipLabHardwareTimeMachineTitle} · {Strings.ChipLabChannelMixerTitle} · {Strings.ChipLabTelemetryMatrixTitle}", () => { ToggleWindow(LayoutService.PanelChipLab); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PaletteSettingsWinTitle, Strings.PaletteSettingsWinSub, () => { ToggleWindow(LayoutService.PanelSettings); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PaletteCustomizeTitle, Strings.PaletteCustomizeSub, () => { ToggleCustomizeMode(); return Task.CompletedTask; })
         ];
         foreach (var th in AppThemes.All)
         {
             string tn = th.Name;
-            commands.Add(new("TEMA", tn, "Tema uygula", () => SelectTheme(tn)));
+            commands.Add(new(Strings.PaletteBadgeTheme, tn, Strings.PaletteApplyThemeSub, () => SelectTheme(tn)));
         }
         foreach (var pr in LayoutService.Config.SavedPresets)
         {
             string pn = pr.Name;
-            commands.Add(new("PROFİL", pn, "Düzen profilini yükle", () => { LoadLayoutPreset(pn); return Task.CompletedTask; }));
+            commands.Add(new(Strings.PaletteBadgeProfile, pn, Strings.PaletteLoadProfileSub, () => { LoadLayoutPreset(pn); return Task.CompletedTask; }));
         }
 
         // Playlists
@@ -192,7 +193,7 @@ public partial class Home
             if (Matches(pl.Name, "playlist"))
             {
                 var targetPl = pl;
-                results.Add(new("LİSTE", pl.Name, $"{pl.TrackCount} parça", () => { PlaylistService.SetActivePlaylist(targetPl); return Task.CompletedTask; }));
+                results.Add(new(Strings.PaletteBadgePlaylist, pl.Name, string.Format(Strings.TracksCount, pl.TrackCount), () => { PlaylistService.SetActivePlaylist(targetPl); return Task.CompletedTask; }));
             }
         }
 
@@ -202,7 +203,7 @@ public partial class Home
             if (Matches(tag, "etiket tag #"))
             {
                 string capTag = tag;
-                results.Add(new("ETİKET", capTag, $"{cnt} parça · tıkla: süz", () => { ClearTrackFilters(); SearchQuery = capTag; ShowToast($"Etiket süzgeci: {capTag}"); return Task.CompletedTask; }));
+                results.Add(new(Strings.PaletteBadgeTag, capTag, string.Format(Strings.PaletteTagSubFormat, cnt), () => { ClearTrackFilters(); SearchQuery = capTag; ShowToast(string.Format(Strings.ToastTagFilterFormat, capTag)); return Task.CompletedTask; }));
             }
         }
 
@@ -255,12 +256,12 @@ public partial class Home
         {
             Directory.CreateDirectory(AppPaths.SoundFontsDirectory);
             WindowHostBridge.OpenInExplorer?.Invoke(AppPaths.SoundFontsDirectory);
-            ShowToast("SoundFonts (.sf2) klasörü açıldı");
+            ShowToast(Strings.ToastSoundFontsFolderOpened);
         }
         catch (Exception ex)
         {
-            Log($"SoundFonts klasörü açılamadı: {ex.Message}", isRun: IsLogEnabled);
-            ShowToast("SoundFonts klasörü açılamadı");
+            Log($"Failed to open SoundFonts folder: {ex.Message}", isRun: IsLogEnabled);
+            ShowToast(Strings.ToastSoundFontsFolderFailed);
         }
     }
 
@@ -289,16 +290,16 @@ public partial class Home
         AppSettings.EnableGlobalMediaKeys.Value = enabled;
         ApplicationServices.SaveSettings();
         WindowHostBridge.SetGlobalMediaKeysEnabled?.Invoke(enabled);
-        ShowToast(enabled ? "Global medya tuşları etkin" : "Global medya tuşları kapalı");
+        ShowToast(enabled ? Strings.ToastGlobalMediaKeysOn : Strings.ToastGlobalMediaKeysOff);
     }
 
     void SaveCurrentLayoutPreset(string? explicitName = null)
     {
         string raw = !string.IsNullOrWhiteSpace(explicitName) ? explicitName : NewPresetName;
-        string name = string.IsNullOrWhiteSpace(raw) ? $"Profil {LayoutService.Config.SavedPresets.Count + 1}" : raw.Trim();
+        string name = string.IsNullOrWhiteSpace(raw) ? string.Format(Strings.DefaultProfileNameFormat, LayoutService.Config.SavedPresets.Count + 1) : raw.Trim();
         LayoutService.SaveLayoutPreset(name);
         NewPresetName = string.Empty;
-        ShowToast($"Düzen profili kaydedildi: {name}");
+        ShowToast(string.Format(Strings.ToastProfileSavedFormat, name));
     }
 
     void LoadLayoutPreset(string name)
@@ -306,14 +307,14 @@ public partial class Home
         if (LayoutService.ApplyLayoutPreset(name))
         {
             WindowHostBridge.ApplySavedLayoutToWindows?.Invoke();
-            ShowToast($"Düzen profili yüklendi: {name}");
+            ShowToast(string.Format(Strings.ToastProfileLoadedFormat, name));
         }
     }
 
     void DeleteLayoutPreset(string name)
     {
         if (LayoutService.DeleteLayoutPreset(name))
-            ShowToast($"Profil silindi: {name}");
+            ShowToast(string.Format(Strings.ToastProfileDeletedFormat, name));
     }
 
     #endregion
@@ -340,13 +341,13 @@ public partial class Home
         }
         int next = cur < 0 ? 0 : (cur + step % all.Count + all.Count) % all.Count;
         await SelectTheme(all[next].Name);
-        ShowToast($"Tema: {ThemeManager.Current.Name}");
+        ShowToast(string.Format(Strings.ToastThemeChangedFormat, ThemeManager.Current.Name));
     }
 
     void ToggleStopAfterCurrentTrack()
     {
         AudioEngine.StopAfterCurrentTrack = !AudioEngine.StopAfterCurrentTrack;
-        ShowToast(AudioEngine.StopAfterCurrentTrack ? "Bu parçadan sonra durdurulacak" : "Parça sonu durdurma iptal edildi");
+        ShowToast(AudioEngine.StopAfterCurrentTrack ? Strings.ToastStopAfterEnabled : Strings.ToastStopAfterCanceled);
     }
 
     void SelectLanguage(string lang)
@@ -397,7 +398,7 @@ public partial class Home
             if (FilteredTracks.Count > 0)
             {
                 PlaylistService.SelectAllTracks(FilteredTracks);
-                ShowToast($"{FilteredTracks.Count} parça seçildi");
+                ShowToast(string.Format(Strings.ToastTracksSelectedCountFormat, FilteredTracks.Count));
                 await InvokeAsync(StateHasChanged);
             }
             return;
@@ -440,7 +441,7 @@ public partial class Home
                 if (PlaylistService.SelectedTracks.Count > 1)
                 {
                     int n = PlaylistService.AddTracks(pl, PlaylistService.SelectedTracks.ToList());
-                    ShowToast(n > 0 ? $"{n} parça → {pl.Name}" : $"Seçili parçalar zaten '{pl.Name}' içinde");
+                    ShowToast(n > 0 ? string.Format(Strings.ToastTracksAddedToPlCountFormat, n, pl.Name) : string.Format(Strings.ToastSelectedAlreadyInPlFormat, pl.Name));
                 }
                 else
                 {
@@ -474,7 +475,7 @@ public partial class Home
                 else if (ActivePlaylist is not null && PlaylistService.SelectedTracks.Count > 0)
                 {
                     int n = PlaylistService.RemoveTracks(ActivePlaylist, PlaylistService.SelectedTracks.ToList());
-                    if (n > 0) ShowToast($"{n} parça kaldırıldı (Ctrl+Z)");
+                    if (n > 0) ShowToast(string.Format(Strings.ToastTracksRemovedUndoFormat, n));
                 }
                 break;
             case "ArrowRight":
@@ -494,7 +495,7 @@ public partial class Home
                 {
                     AudioEngine.Volume += 0.01f;
                     ApplicationServices.SaveSettings();
-                    ShowToast($"Ses: {(int)Math.Round(AudioEngine.Volume * 100)}%");
+                    ShowToast(string.Format(Strings.ToastVolumePctFormat, (int)Math.Round(AudioEngine.Volume * 100)));
                 }
                 else
                 {
@@ -511,7 +512,7 @@ public partial class Home
                 {
                     AudioEngine.Volume -= 0.01f;
                     ApplicationServices.SaveSettings();
-                    ShowToast($"Ses: {(int)Math.Round(AudioEngine.Volume * 100)}%");
+                    ShowToast(string.Format(Strings.ToastVolumePctFormat, (int)Math.Round(AudioEngine.Volume * 100)));
                 }
                 else
                 {
@@ -521,7 +522,7 @@ public partial class Home
                 break;
             case "Home":
                 if (shift) await SelectEdgeTrackAsync(top: true);
-                else if (AudioEngine.CanSeek) { AudioEngine.Seek(TimeSpan.Zero); ShowToast("Başa sarıldı (00:00)"); }
+                else if (AudioEngine.CanSeek) { AudioEngine.Seek(TimeSpan.Zero); ShowToast(Strings.ToastRewoundZero); }
                 break;
             case "End":
                 await SelectEdgeTrackAsync(top: false);
@@ -600,14 +601,14 @@ public partial class Home
                 {
                     AudioEngine.PlaybackSpeed = 1.0f;
                     ApplicationServices.SaveSettings();
-                    ShowToast("Oynatma hızı: 1.00x");
+                    ShowToast(Strings.ToastPlaybackSpeedReset100);
                 }
                 break;
             case "Escape":
                 HandleEscapeKey();
                 break;
             default:
-                if (key == "0" && !ctrl) { if (AudioEngine.CanSeek) { AudioEngine.Seek(TimeSpan.Zero); ShowToast("Başa sarıldı (00:00)"); } }
+                if (key == "0" && !ctrl) { if (AudioEngine.CanSeek) { AudioEngine.Seek(TimeSpan.Zero); ShowToast(Strings.ToastRewoundZero); } }
                 else if (key is "c" or "C")
                 {
                     if (AudioEngine.ActiveSidecarBundle is { HasAny: true } scb)
@@ -631,7 +632,7 @@ public partial class Home
                     int step = shift ? -1 : 1;
                     var next = VisualizerModes[(curIdx + step + VisualizerModes.Length) % VisualizerModes.Length];
                     await SelectVisualizerModeAsync(next.Id);
-                    ShowToast($"Görselleştirici: {next.Label()}");
+                    ShowToast(string.Format(Strings.ToastVisualizerModeFormat, next.Label()));
                 }
                 else if (key is "n" or "N") await NextTrackAsync();
                 else if (key is "p" or "P") await PreviousTrackAsync();
@@ -656,7 +657,7 @@ public partial class Home
                 else if (key is "s" or "S")
                 {
                     if (shift) TogglePlayerShadeMode();
-                    else { ToggleShuffle(); ShowToast(AudioEngine.Shuffle ? "Karıştır: Açık" : "Karıştır: Kapalı"); }
+                    else { ToggleShuffle(); ShowToast(AudioEngine.Shuffle ? Strings.ToastShuffleOn : Strings.ToastShuffleOff); }
                 }
                 else if (key is "t" or "T") ToggleWindow(LayoutService.PanelTracker);
                 else if (key is "x" or "X")
@@ -685,16 +686,16 @@ public partial class Home
                     if (shift)
                     {
                         AudioEngine.NudgeLoopB(delta);
-                        if (AudioEngine.LoopB is { } nb) ShowToast($"B Sınırı: {TrackItem.FormatTime(nb)}");
+                        if (AudioEngine.LoopB is { } nb) ShowToast(string.Format(Strings.ToastLoopEdgeBFormat, TrackItem.FormatTime(nb)));
                     }
                     else
                     {
                         AudioEngine.NudgeLoopA(delta);
-                        if (AudioEngine.LoopA is { } na) ShowToast($"A Sınırı: {TrackItem.FormatTime(na)}");
+                        if (AudioEngine.LoopA is { } na) ShowToast(string.Format(Strings.ToastLoopEdgeAFormat, TrackItem.FormatTime(na)));
                     }
                 }
-                else if (key == "[") { AudioEngine.SetLoopAHere(); ShowToast($"Döngü A: {TrackItem.FormatTime(AudioEngine.Position)}"); }
-                else if (key == "]") { AudioEngine.SetLoopBHere(); ShowToast($"Döngü B: {TrackItem.FormatTime(AudioEngine.Position)}"); }
+                else if (key == "[") { AudioEngine.SetLoopAHere(); ShowToast(string.Format(Strings.ToastLoopPointAFormat, TrackItem.FormatTime(AudioEngine.Position))); }
+                else if (key == "]") { AudioEngine.SetLoopBHere(); ShowToast(string.Format(Strings.ToastLoopPointBFormat, TrackItem.FormatTime(AudioEngine.Position))); }
                 else if (key == "{" || (code == "BracketLeft" && shift))
                 {
                     AudioEngine.ShiftAbLoop(-2.0);
@@ -705,7 +706,7 @@ public partial class Home
                     AudioEngine.ShiftAbLoop(+2.0);
                     if (AudioEngine.LoopA is { } sa && AudioEngine.LoopB is { } sb) ShowToast($"A-B: {TrackItem.FormatTime(sa)} – {TrackItem.FormatTime(sb)}");
                 }
-                else if (key == "\\") { AudioEngine.ClearAbLoop(); ShowToast("A-B döngüsü temizlendi"); }
+                else if (key == "\\") { AudioEngine.ClearAbLoop(); ShowToast(Strings.ToastAbLoopCleared); }
                 else if (key == "<")
                 {
                     if (AudioEngine.LoopA is not null && AudioEngine.LoopB is not null)

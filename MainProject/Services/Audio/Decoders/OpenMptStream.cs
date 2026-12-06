@@ -506,7 +506,7 @@ public sealed class OpenMptStream :
     /// <param name="filePath">Absolute path to the tracker module file.</param>
     public OpenMptStream(string filePath)
     {
-        byte[] data = File.ReadAllBytes(filePath);
+        byte[] data = AudioDecoderFactory.ReadTrackBytesResilient(filePath);
         _originalFileBytes = data.Length;
         string extKey = Path.GetExtension(filePath).TrimStart('.').ToLowerInvariant();
 

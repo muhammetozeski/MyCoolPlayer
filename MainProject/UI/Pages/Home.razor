@@ -125,13 +125,13 @@
                                      OnAbChipClick="@(ev => OnAbChipClickAsync(ev.Args, ev.LoopA))"
                                      OnAbChipAuxClick="OnAbChipAuxClick"
                                      OnAbChipWheel="OnAbChipWheel"
-                                     OnClearAbLoop="@(_ => { AudioEngine.ClearAbLoop(); ShowToast("A-B döngüsü temizlendi"); })"
+                                     OnClearAbLoop="@(_ => { AudioEngine.ClearAbLoop(); ShowToast(Strings.ToastAbLoopCleared); })"
                                      OnInfoBadgeClick="HandlePlayerInfoBadgeClick"
                                      OnInfoBadgeAuxClick="HandlePlayerInfoBadgeAuxClick"
                                      OnOpenSidecarBadge="@(tab => DialogWindowState.OpenSidecar(tab))"
                                      OnOpenTrackInspector="OpenTrackInspector"
                                      OnGuidChipAuxClick="@(ev => OnGuidChipAuxClick(ev.Args, ev.Track))"
-                                     OnCopyGuid="@(fullGuid => { WindowHostBridge.CopyTextToClipboard?.Invoke(fullGuid); ShowToast($"GUID kopyalandı: {fullGuid}"); })"
+                                     OnCopyGuid="@(fullGuid => { WindowHostBridge.CopyTextToClipboard?.Invoke(fullGuid); ShowToast(string.Format(Strings.ToastGuidCopiedFormat, fullGuid)); })"
                                      OnOpenCultureOverview="@(() => { MainEvents.RequestCultureTab("overview"); OpenPanel(LayoutService.PanelCulture); })"
                                      OnToggleCulture="@(() => ToggleWindow(LayoutService.PanelCulture))"
                                      OnOpenChipLab="@(() => OpenPanel(LayoutService.PanelChipLab))"
@@ -292,7 +292,7 @@
                                       OnSubsongSelected="HandleCultureSubsongSelected"
                                       OnMarkerSeek="HandleCultureMarkerSeek"
                                       OnLyricBookmarkRequested="HandleCultureLyricBookmark"
-                                      OnCopyText="@(txt => { WindowHostBridge.CopyTextToClipboard?.Invoke(txt); ShowToast(LocManager.Current == "tr" ? "Panoya kopyalandı" : "Copied"); })"
+                                      OnCopyText="@(txt => { WindowHostBridge.CopyTextToClipboard?.Invoke(txt); ShowToast(Strings.ToastCopiedToClipboard); })"
                                       OnRevealPath="@(p => WindowHostBridge.OpenInExplorer?.Invoke(p))"
                                       OnOpenChipLab="@(() => OpenPanel(LayoutService.PanelChipLab))">
                             <InspectorContent>
@@ -307,23 +307,23 @@
                                                   OnPlayTrack="PlayTrackFromActivePlaylistAsync"
                                                   OnQueueClick="@(ev => OnInspectorQueueClick(ev.Args, ev.Track))"
                                                   OnRatingWheel="@(ev => OnTrackRatingWheel(ev.Args, ev.Track))"
-                                                  OnSetRating="@(ev => { PlaylistService.SetTrackRating(ev.Track, ev.Rating); ShowToast(ev.Rating > 0 ? $"Puan: {new string('★', ev.Rating)}" : "Puan temizlendi"); })"
+                                                  OnSetRating="@(ev => { PlaylistService.SetTrackRating(ev.Track, ev.Rating); ShowToast(ev.Rating > 0 ? string.Format(Strings.ToastRatingSetFormat, new string('★', ev.Rating)) : Strings.ToastRatingCleared); })"
                                                   OnEditMetadata="StartEditTrackMetadata"
                                                   OnEditNote="StartEditTrackNote"
                                                   OnFormatBadgeClick="@(ev => OnFormatBadgeClick(ev.Args, ev.Track))"
-                                                  OnResetPlayCount="@(tr => { PlaylistService.ResetTrackPlayCount(tr); ShowToast("Çalma sayacı sıfırlandı"); })"
+                                                  OnResetPlayCount="@(tr => { PlaylistService.ResetTrackPlayCount(tr); ShowToast(Strings.ToastPlayCountReset); })"
                                                   OnFolderClick="@(ev => OnInspectorFolderClick(ev.Args, ev.Track))"
-                                                  OnCopyPath="@(p => { WindowHostBridge.CopyTextToClipboard?.Invoke(p); ShowToast("Dosya yolu kopyalandı"); })"
-                                                  OnCopyGuid="@(g => { WindowHostBridge.CopyTextToClipboard?.Invoke(g); ShowToast($"GUID kopyalandı: {g}"); })"
+                                                  OnCopyPath="@(p => { WindowHostBridge.CopyTextToClipboard?.Invoke(p); ShowToast(Strings.ToastFilePathCopied); })"
+                                                  OnCopyGuid="@(g => { WindowHostBridge.CopyTextToClipboard?.Invoke(g); ShowToast(string.Format(Strings.ToastGuidCopiedFormat, g)); })"
                                                   OnGainWheel="@(ev => OnInspectorGainWheel(ev.Args, ev.Track))"
                                                   OnSetGainDb="@(ev => SetTrackGainDb(ev.Track, ev.Db))"
                                                   OnMeasureLoudness="AnalyzeInspectedTrackLoudnessAsync"
                                                   OnNoteTagClick="@(ev => OnNoteTagClick(ev.Args, ev.Note))"
                                                   OnBookmarkClick="@(ev => OnInspectorBookmarkClickAsync(ev.Args, ev.Track, ev.Bookmark))"
                                                   OnBookmarkContextMenu="@(ev => OpenCueBookmarkContextMenu(ev.Args, ev.Track, ev.Bookmark))"
-                                                  OnRemoveBookmark="@(ev => { PlaylistService.RemoveTrackBookmark(ev.Track, ev.Seconds); ShowToast($"Yer imi silindi: {ev.Label}"); })"
+                                                  OnRemoveBookmark="@(ev => { PlaylistService.RemoveTrackBookmark(ev.Track, ev.Seconds); ShowToast(string.Format(Strings.ToastBookmarkRemovedFormat, ev.Label)); })"
                                                   OnCopyBookmarks="CopyTrackBookmarksToClipboard"
-                                                  OnClearBookmarks="@(tr => { int n = PlaylistService.ClearTrackBookmarks(tr); ShowToast($"{n} yer imi temizlendi"); })"
+                                                  OnClearBookmarks="@(tr => { int n = PlaylistService.ClearTrackBookmarks(tr); ShowToast(string.Format(Strings.ToastBookmarksClearedFormat, n)); })"
                                                   OnPlaylistChipClick="@(ev => OnInspectorPlaylistChipClick(ev.Args, ev.Playlist, ev.Track, ev.IsMember))"
                                                   OnExportWav="@(tr => ExportTrackToWavAsync(tr, null, null))"
                                                   OnRefreshTags="RefreshSpecificTrackMetadata"
@@ -378,8 +378,8 @@
                                        OnSetCrossfade="SetCrossfadeSeconds"
                                        OnOpenSoundFontsFolder="OpenSoundFontsFolder"
                                        OnSelectSoundFont="SelectSoundFont"
-                                       OnToggleAutoNormalize="@(v => { AppSettings.AutoNormalizeLoudness.Value = v; ApplicationServices.SaveSettings(); ShowToast(v ? "Otomatik ses dengeleme açık" : "Otomatik ses dengeleme kapalı"); })"
-                                       OnToggleSkipSilence="@(v => { AppSettings.SkipSilenceEnabled.Value = v; ApplicationServices.SaveSettings(); ShowToast(v ? "Sessizlik atlama: Açık" : "Sessizlik atlama: Kapalı"); })"
+                                       OnToggleAutoNormalize="@(v => { AppSettings.AutoNormalizeLoudness.Value = v; ApplicationServices.SaveSettings(); ShowToast(v ? Strings.ToastAutoNormalizeOn : Strings.ToastAutoNormalizeOff); })"
+                                       OnToggleSkipSilence="@(v => { AppSettings.SkipSilenceEnabled.Value = v; ApplicationServices.SaveSettings(); ShowToast(v ? Strings.ToastSkipSilenceOn : Strings.ToastSkipSilenceOff); })"
                                        OnToggleGlobalMediaKeys="ToggleGlobalMediaKeys"
                                        OnSaveLayoutPreset="SaveCurrentLayoutPreset"
                                        OnLoadLayoutPreset="LoadLayoutPreset"
@@ -411,7 +411,7 @@
                                            OnJumpCategory="JumpFromLibraryStatsCategory"
                                            OnJumpExtension="JumpFromLibraryStatsExtension"
                                            OnJumpFolder="JumpFromLibraryStatsFolder"
-                                           OnEnqueueTrack="@(tr => { AudioEngine.EnqueueUpNext(tr); ShowToast($"Kuyruğa eklendi: {tr.DisplayTitle}"); })"
+                                           OnEnqueueTrack="@(tr => { AudioEngine.EnqueueUpNext(tr); ShowToast(string.Format(Strings.ToastEnqueuedFormat, tr.DisplayTitle)); })"
                                            OnAddTrackToPlaylist="@(ev => AddSpecificTrackToPlaylist(ev.Track, ev.Playlist))"
                                            OnCopyMarkdown="CopyAllPlaylistsOverviewMarkdown"
                                            OnClose="@(() => ClosePanelWindow(LayoutService.PanelLibraryStats))" />
@@ -421,16 +421,16 @@
                         <PlaylistStatsPanel Playlist="@(DialogWindowState.StatsPlaylist ?? ActivePlaylist)"
                                             FormatBytes="FormatFileSize"
                                             FormatCategoryName="GetCategoryShortName"
-                                            OnFilterUnguided="@(spl => { PlaylistService.SetActivePlaylist(spl); ClearTrackFilters(); SearchQuery = "-has:guid"; ShowToast("Süzgeç: GUID damgasız parçalar"); })"
+                                            OnFilterUnguided="@(spl => { PlaylistService.SetActivePlaylist(spl); ClearTrackFilters(); SearchQuery = "-has:guid"; ShowToast(Strings.ToastFilterUnguided); })"
                                             OnFilterMissing="@(spl => { PlaylistService.SetActivePlaylist(spl); SetMissingOnlyFilter(true); })"
                                             OnJumpCategory="@(ev => { PlaylistService.SetActivePlaylist(ev.Playlist); SetCategoryFilter(ev.Category); })"
                                             OnJumpExtension="@(ev => { PlaylistService.SetActivePlaylist(ev.Playlist); ClearTrackFilters(); SearchQuery = "fmt:" + ev.Extension.ToLowerInvariant(); })"
                                             OnJumpFolder="@(ev => { PlaylistService.SetActivePlaylist(ev.Playlist); ClearTrackFilters(); SearchQuery = "folder:" + ev.Folder; })"
-                                            OnRepairPlaylist="@(async spl => { var rep = await PlaylistService.RepairPlaylistAsync(spl, BuildRepairSearchRoots()); ShowToast(rep.RepairedCount > 0 ? $"{rep.RepairedCount} parça onarıldı" : "Eşleşme bulunamadı"); })"
-                                            OnEnqueueAll="@(spl => { var snap = spl.GetTracksSnapshot(); AudioEngine.EnqueueUpNextRange(snap); ShowToast($"'{spl.Name}' ({snap.Length} parça) kuyruğa eklendi"); })"
+                                            OnRepairPlaylist="@(async spl => { var rep = await PlaylistService.RepairPlaylistAsync(spl, BuildRepairSearchRoots()); ShowToast(rep.RepairedCount > 0 ? string.Format(Strings.ToastRepairedCountFormat, rep.RepairedCount) : Strings.ToastNoMatchFound); })"
+                                            OnEnqueueAll="@(spl => { var snap = spl.GetTracksSnapshot(); AudioEngine.EnqueueUpNextRange(snap); ShowToast(string.Format(Strings.ToastPlaylistEnqueuedFormat, spl.Name, snap.Length)); })"
                                             OnCopyPaths="@(spl => CopyTrackPathsToClipboard([.. spl.GetTracksSnapshot()]))"
                                             OnCopySummary="CopyPlaylistStatsSummary"
-                                            OnCopyMarkdown="@(spl => { WindowHostBridge.CopyTextToClipboard?.Invoke(PlaylistService.FormatPlaylistAsMarkdown(spl)); ShowToast($"'{spl.Name}' Markdown olarak kopyalandı"); })"
+                                            OnCopyMarkdown="@(spl => { WindowHostBridge.CopyTextToClipboard?.Invoke(PlaylistService.FormatPlaylistAsMarkdown(spl)); ShowToast(string.Format(Strings.ToastPlaylistCopiedMarkdownFormat, spl.Name)); })"
                                             OnClose="@(() => ClosePanelWindow(LayoutService.PanelPlaylistStats))" />
                         break;
 
@@ -440,12 +440,12 @@
                                       SearchQuery="@HistorySearchQuery"
                                       SearchQueryChanged="@(v => HistorySearchQuery = v ?? string.Empty)"
                                       OnSearchKeyDown="OnHistorySearchKeyDown"
-                                      OnEnqueueTrack="@(tr => { AudioEngine.EnqueueUpNext(tr); ShowToast($"Kuyruğa eklendi: {tr.DisplayTitle}"); })"
+                                      OnEnqueueTrack="@(tr => { AudioEngine.EnqueueUpNext(tr); ShowToast(string.Format(Strings.ToastEnqueuedFormat, tr.DisplayTitle)); })"
                                       OnAddTrackToPlaylist="@(ev => AddSpecificTrackToPlaylist(ev.Track, ev.Playlist))"
                                       OnEnqueueAll="EnqueueFilteredHistory"
                                       OnAddAllToActive="AddFilteredHistoryToActivePlaylist"
                                       OnCreatePlaylist="CreatePlaylistFromHistory"
-                                      OnClearHistory="@(() => { AudioEngine.ClearHistory(); ShowToast("Oturum geçmişi temizlendi"); })"
+                                      OnClearHistory="@(() => { AudioEngine.ClearHistory(); ShowToast(Strings.ToastHistoryCleared); })"
                                       OnClose="@(() => ClosePanelWindow(LayoutService.PanelHistory))" />
                         break;
 
@@ -453,14 +453,14 @@
                         <QueuePanel ActivePlaylist="@ActivePlaylist"
                                     TotalDurationText="@FormatUpNextTotalDuration()"
                                     OnAddTrackToPlaylist="@(ev => AddSpecificTrackToPlaylist(ev.Track, ev.Playlist))"
-                                    OnShuffleQueue="@(() => { AudioEngine.ShuffleUpNext(); ShowToast("Sıradaki kuyruğu karıştırıldı"); })"
-                                    OnReverseQueue="@(() => { AudioEngine.ReverseUpNext(); ShowToast("Sıradaki kuyruğu tersine çevrildi"); })"
-                                    OnSortByRating="@(() => { AudioEngine.SortUpNext("rating"); ShowToast("Kuyruk puana göre sıralandı (★5→★1)"); })"
-                                    OnSortByDuration="@(() => { AudioEngine.SortUpNext("duration-asc"); ShowToast("Kuyruk kısadan uzuna sıralandı"); })"
-                                    OnDeduplicateQueue="@(() => { int rem = AudioEngine.DeduplicateUpNext(); ShowToast(rem > 0 ? $"{rem} yinelenen kuyruktan çıkarıldı" : "Kuyrukta yinelenen yok"); })"
+                                    OnShuffleQueue="@(() => { AudioEngine.ShuffleUpNext(); ShowToast(Strings.ToastQueueShuffled); })"
+                                    OnReverseQueue="@(() => { AudioEngine.ReverseUpNext(); ShowToast(Strings.ToastQueueReversed); })"
+                                    OnSortByRating="@(() => { AudioEngine.SortUpNext("rating"); ShowToast(Strings.ToastQueueSortedByRating); })"
+                                    OnSortByDuration="@(() => { AudioEngine.SortUpNext("duration-asc"); ShowToast(Strings.ToastQueueSortedByDuration); })"
+                                    OnDeduplicateQueue="@(() => { int rem = AudioEngine.DeduplicateUpNext(); ShowToast(rem > 0 ? string.Format(Strings.ToastQueueDeduplicatedFormat, rem) : Strings.ToastQueueNoDuplicates); })"
                                     OnCreatePlaylist="CreatePlaylistFromUpNextQueue"
                                     OnAddAllToActive="AddUpNextToActivePlaylist"
-                                    OnClearQueue="@(() => { AudioEngine.ClearUpNext(); ShowToast("Kuyruk temizlendi"); })"
+                                    OnClearQueue="@(() => { AudioEngine.ClearUpNext(); ShowToast(Strings.ToastQueueCleared); })"
                                     OnClose="@(() => ClosePanelWindow(LayoutService.PanelQueue))" />
                         break;
 
@@ -570,6 +570,7 @@
         if (string.Equals(panelId, LayoutService.PanelTracks, StringComparison.OrdinalIgnoreCase) && ActivePlaylist is { } ap)
         {
             var ingest = PlaylistService.CurrentIngestProgress;
+            var bulk = PlaylistService.CurrentBulkProgress;
             return @<text>
                 <CoreTooltip Text="@RenamePlaylistTooltip" Flat="true" ShowOnFocus="false">
                     <span class="@StudioWindowHeaderClasses.Subtitle"
@@ -588,7 +589,17 @@
                 </StudioButton>
                 @if (ingest.IsActive)
                 {
-                    <span class="@StudioWindowHeaderClasses.FilterChip" data-no-drag="1">@FormatStreamingBadgeText(ingest)</span>
+                    <StudioButton CustomClass="@StudioWindowHeaderClasses.FilterChip"
+                                  title="@CancelBulkTooltip"
+                                  StopPointerDownPropagation="true" StopClickPropagation="true" StopMouseUpPropagation="true" StopDoubleClickPropagation="true"
+                                  OnClick="@(_ => CancelActiveBulkOperationFromUi())">@FormatStreamingBadgeText(ingest) ×</StudioButton>
+                }
+                else if (bulk.IsActive)
+                {
+                    <StudioButton CustomClass="@StudioWindowHeaderClasses.FilterChip"
+                                  title="@CancelBulkTooltip"
+                                  StopPointerDownPropagation="true" StopClickPropagation="true" StopMouseUpPropagation="true" StopDoubleClickPropagation="true"
+                                  OnClick="@(_ => CancelActiveBulkOperationFromUi())">@FormatBulkBadgeText(bulk) ×</StudioButton>
                 }
                 @if (ap.MissingCount > 0 && !OnlyMissingFilter)
                 {
@@ -621,6 +632,7 @@
         {
             int totalTracks = PlaylistService.TotalTrackCount;
             var ingest = PlaylistService.CurrentIngestProgress;
+            var bulk = PlaylistService.CurrentBulkProgress;
             return @<text>
                 <StudioButton CustomClass="@($"{StudioWindowHeaderClasses.Pill} {StudioWindowHeaderClasses.PillClickable}")"
                               title="@Strings.LibraryOverviewTitle"
@@ -628,7 +640,17 @@
                               OnClick="@(_ => OpenLibraryOverviewModal())">@PlaylistService.Playlists.Count · @totalTracks</StudioButton>
                 @if (ingest.IsActive)
                 {
-                    <span class="@StudioWindowHeaderClasses.FilterChip" data-no-drag="1">@($"+{ingest.AddedCount}")</span>
+                    <StudioButton CustomClass="@StudioWindowHeaderClasses.FilterChip"
+                                  title="@CancelBulkTooltip"
+                                  StopPointerDownPropagation="true" StopClickPropagation="true" StopMouseUpPropagation="true" StopDoubleClickPropagation="true"
+                                  OnClick="@(_ => CancelActiveBulkOperationFromUi())">@($"+{ingest.AddedCount} ×")</StudioButton>
+                }
+                else if (bulk.IsActive)
+                {
+                    <StudioButton CustomClass="@StudioWindowHeaderClasses.FilterChip"
+                                  title="@CancelBulkTooltip"
+                                  StopPointerDownPropagation="true" StopClickPropagation="true" StopMouseUpPropagation="true" StopDoubleClickPropagation="true"
+                                  OnClick="@(_ => CancelActiveBulkOperationFromUi())">@FormatBulkBadgeCompactText(bulk)</StudioButton>
                 }
             </text>;
         }
@@ -636,5 +658,6 @@
         return null;
     }
 
-    string RenamePlaylistTooltip => LocManager.Current == "tr" ? "Çift Tık: Playlisti yeniden adlandır" : "Double Click: Rename playlist";
+    string RenamePlaylistTooltip => Strings.RenamePlaylistDoubleClickHint;
+    string CancelBulkTooltip => Strings.CancelActiveOperationHint;
 }

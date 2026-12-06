@@ -372,7 +372,7 @@ public sealed class V2ReduxStream :
     public V2ReduxStream(string filePath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
-        byte[] data = File.ReadAllBytes(filePath);
+        byte[] data = AudioDecoderFactory.ReadTrackBytesResilient(filePath);
         _originalFileBytes = data.Length;
 
         int rc = V2ReduxNative.mcp_v2_open_memory(

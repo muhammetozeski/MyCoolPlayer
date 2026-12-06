@@ -92,6 +92,8 @@ public static class WindowHostBridge
     public static Action? HideToTray { get; set; }
     public static Action? RestoreFromTray { get; set; }
     public static Func<bool>? IsHiddenToTray { get; set; }
+    /// <summary>Returns true when the desktop stage is visible on screen (neither minimized nor hidden to tray).</summary>
+    public static Func<bool>? IsStageVisible { get; set; }
     public static Func<bool>? IsTrayIconActive { get; set; }
     public static Func<bool>? IsSmtcActive { get; set; }
     public static Action<string, string, int>? UpdateMediaSessionMetadata { get; set; }

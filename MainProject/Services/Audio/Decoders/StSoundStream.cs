@@ -262,7 +262,7 @@ public sealed class StSoundStream :
             throw new FileNotFoundException("YM file not found.", filePath);
 
         _filePath = filePath;
-        byte[] data = File.ReadAllBytes(filePath);
+        byte[] data = AudioDecoderFactory.ReadTrackBytesResilient(filePath);
         _originalFileBytes = data.Length;
 
         _ctx = StSoundNative.mcp_ym_open_mem(data, (uint)data.Length, (uint)AppConstants.MasterSampleRate);

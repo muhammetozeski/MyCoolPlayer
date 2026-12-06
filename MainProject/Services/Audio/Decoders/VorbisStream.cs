@@ -90,6 +90,7 @@ public sealed class VorbisStream : IAudioTrackStream, IRichCultureMetadata
         _probedMetadata = ModernTrackMetadataProbe.TryGetCached(filePath);
         if (_probedMetadata is null)
             _ = BeginBackgroundProbeAsync(tagSnapshot);
+        Log($"Opened NVorbis stream for '{Path.GetFileName(filePath)}' ({_sourceSampleRate}Hz, {_sourceChannels}ch, {Duration.TotalSeconds:F1}s)", isRun: IsLogEnabled);
     }
 
     async Task BeginBackgroundProbeAsync(IReadOnlyDictionary<string, IReadOnlyList<string>>? vorbisTags)

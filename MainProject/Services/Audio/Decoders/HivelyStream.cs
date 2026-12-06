@@ -331,7 +331,7 @@ public sealed class HivelyStream :
             throw new FileNotFoundException("HivelyTracker / AHX file not found.", filePath);
 
         _filePath = filePath;
-        byte[] data = File.ReadAllBytes(filePath);
+        byte[] data = AudioDecoderFactory.ReadTrackBytesResilient(filePath);
         _originalFileBytes = data.Length;
 
         _ctx = HivelyNative.mcp_hvl_open_mem(data, (uint)data.Length, (uint)AppConstants.MasterSampleRate, DefaultStereoLevel, autoGain: 1);

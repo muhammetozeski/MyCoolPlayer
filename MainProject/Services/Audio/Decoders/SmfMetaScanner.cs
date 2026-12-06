@@ -58,6 +58,8 @@ public sealed record SmfScanResult(
 /// </summary>
 public static class SmfMetaScanner
 {
+    const bool IsLogEnabled = true;
+
     static readonly Encoding Latin1 = Encoding.Latin1;
 
     /// <summary>Scans raw .mid, .kar, or .rmi bytes and returns unwrapped SMF bytes alongside full metadata.</summary>
@@ -71,7 +73,16 @@ public static class SmfMetaScanner
         string riffCopyright = string.Empty;
         string riffComments = string.Empty;
 
-        byte[] smf = UnwrapRiffIfPresent(rawBytes, ref wasRiff, ref riffTitle, ref riffArtist, ref riffCopyright, ref riffComments);
+        byte[] smf;
+        try
+        {
+            smf = UnwrapRiffIfPresent(rawBytes, ref wasRiff, ref riffTitle, ref riffArtist, ref riffCopyright, ref riffComments);
+        }
+        catch (Exception riffEx)
+        {
+            Log($"SmfMetaScanner RIFF unwrap recovered via raw byte fallback: {riffEx.Message}", isRun: IsLogEnabled);
+            smf = rawBytes;
+        }
 
         int smfFormat = 0;
         int trackCount = 0;
@@ -103,36 +114,43 @@ public static class SmfMetaScanner
 
         if (smf.Length >= 14 && MatchAscii(smf, 0, "MThd"))
         {
-            int hdrLen = (int)BinaryPrimitives.ReadUInt32BigEndian(smf.AsSpan(4, 4));
+            long rawHdrLen = BinaryPrimitives.ReadUInt32BigEndian(smf.AsSpan(4, 4));
             smfFormat = BinaryPrimitives.ReadUInt16BigEndian(smf.AsSpan(8, 2));
             trackCount = BinaryPrimitives.ReadUInt16BigEndian(smf.AsSpan(10, 2));
             int rawDiv = BinaryPrimitives.ReadUInt16BigEndian(smf.AsSpan(12, 2));
             division = (rawDiv & 0x8000) == 0 && rawDiv > 0 ? rawDiv : 480;
 
-            int pos = 8 + hdrLen;
+            int pos = (int)Math.Min(smf.Length, 8L + Math.Max(6L, rawHdrLen));
             int trackIndex = 0;
 
             while (pos + 8 <= smf.Length)
             {
                 if (!MatchAscii(smf, pos, "MTrk"))
                 {
-                    int skipLen = (int)Math.Min((uint)(smf.Length - pos - 8), BinaryPrimitives.ReadUInt32BigEndian(smf.AsSpan(pos + 4, 4)));
-                    pos += 8 + Math.Max(0, skipLen);
+                    long skipLen = Math.Min((long)(smf.Length - pos - 8), BinaryPrimitives.ReadUInt32BigEndian(smf.AsSpan(pos + 4, 4)));
+                    pos += 8 + (int)Math.Max(0L, skipLen);
                     continue;
                 }
 
-                int trkLen = (int)BinaryPrimitives.ReadUInt32BigEndian(smf.AsSpan(pos + 4, 4));
+                long trkLen = BinaryPrimitives.ReadUInt32BigEndian(smf.AsSpan(pos + 4, 4));
                 int trkStart = pos + 8;
-                int trkEnd = Math.Min(smf.Length, trkStart + Math.Max(0, trkLen));
+                int trkEnd = (int)Math.Min((long)smf.Length, trkStart + Math.Max(0L, trkLen));
                 pos = trkEnd;
 
-                ScanTrack(
-                    smf, trkStart, trkEnd, trackIndex,
-                    ref seqTitle, ref karTitle, ref karArtist, ref karLang,
-                    ref copyright, ref keySignature, ref synthStandard, ref isKaraoke,
-                    ref hasCc111, ref hasCc116, ref hasCc117, ref loopStartTick,
-                    trackNames, instrumentNames, channelTrackNames, extraComments,
-                    rawTempos, rawTimeSigs, rawLyrics, rawMarkers);
+                try
+                {
+                    ScanTrack(
+                        smf, trkStart, trkEnd, trackIndex,
+                        ref seqTitle, ref karTitle, ref karArtist, ref karLang,
+                        ref copyright, ref keySignature, ref synthStandard, ref isKaraoke,
+                        ref hasCc111, ref hasCc116, ref hasCc117, ref loopStartTick,
+                        trackNames, instrumentNames, channelTrackNames, extraComments,
+                        rawTempos, rawTimeSigs, rawLyrics, rawMarkers);
+                }
+                catch (Exception trkEx)
+                {
+                    Log($"SmfMetaScanner skipped malformed MTrk #{trackIndex} at offset {trkStart}: {trkEx.Message}", isRun: IsLogEnabled);
+                }
 
                 trackIndex++;
             }
@@ -430,6 +448,17 @@ public static class SmfMetaScanner
                 ReadOnlySpan<byte> payload = smf.AsSpan(p, Math.Max(0, payloadEnd - p));
                 p = payloadEnd;
                 DetectSynthStandard(payload, ref synthStandard);
+            }
+            else if (status >= 0xF1) // System Common / Real-Time (0xF1..0xFE)
+            {
+                int sysBytes = status switch
+                {
+                    0xF1 or 0xF3 => 1,
+                    0xF2 => 2,
+                    _ => 0
+                };
+                if (p + sysBytes > end) break;
+                p += sysBytes;
             }
             else
             {

@@ -16,6 +16,7 @@
   - `Alpha >= MinimumClickableAlpha` (`255`, gerçek pencere yüzeyi) → `WS_EX_TRANSPARENT` kapalıdır; tıklama ve tekerlek olayları doğrudan ilgili HTML penceresine düşer.
   - `Alpha < MinimumClickableAlpha` (`0` boş sahne veya `1..254` yarı saydam dış gölge pikseli) → `WS_EX_LAYERED | WS_EX_TRANSPARENT` açılır; tıklama doğrudan arkadaki masaüstüne veya diğer uygulamalara geçer.
 - Aktif pencere sürükleme, 8-kenar boyutlandırma veya buton/parça sürükleme sırasında `_interactionLocked` devreye girer (`GetAsyncKeyState(VK_LBUTTON)` emniyet kilidiyle birlikte); hızlı fare hareketlerinde pencere takibi kopmaz.
+- Sahne penceresi görev çubuğuna küçültüldüğünde (`IsIconic`) veya sistem tepsisine gizlendiğinde (`WindowHostBridge.IsStageVisible == false`), `PixelHitTestEngine` `Direct3D11CaptureFramePool` / `GraphicsCaptureSession` kaynaklarını serbest bırakıp `120 ms` uyku döngüsüne geçer; sahne görünür olduğunda yakalama oturumunu otomatik yeniden kurar.
 
 ## Tek DOM Sahnesi, Manyetik Grup Sürükleme ve 8-Yönlü Boyutlandırma (`CoreSurfaceHost` & `StudioWindow`)
 
@@ -37,4 +38,4 @@
 ## Uygulama İçi Debug API (`DebugApiServer`)
 
 - Yalnız `--debug-api` argümanı veya `MCP_DEBUG_API=1` ile `http://127.0.0.1:47821/` üzerinde açılır.
-- Kullanıcının klavye/fare/hoparlörüne dokunmadan `/health`, `/windows`, `/load-paths`, `/play`, `/stop`, `/mute`, `/key`, `/click`, `/eval`, `/panel/open`, `/panel/toggle`, `/panel/move-delta`, `/panel/arrange`, `/drag/simulate`, `/curation/backup-zip` ve WebView2 içi `/screenshot` uç noktalarını sunar.
+- Kullanıcının klavye/fare/hoparlörüne dokunmadan `/health`, `/api/progress`, `/windows`, `/load-paths`, `/play`, `/stop`, `/mute`, `/language`, `/bulk/cancel`, `/key`, `/click`, `/eval`, `/panel/open`, `/panel/toggle`, `/panel/move-delta`, `/panel/arrange`, `/drag/simulate`, `/curation/stamp-all`, `/curation/enrich`, `/curation/backup-zip` ve WebView2 içi `/screenshot` uç noktalarını sunar.

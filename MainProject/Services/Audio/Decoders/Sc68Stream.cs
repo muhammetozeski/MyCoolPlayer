@@ -164,7 +164,20 @@ public sealed class Sc68Stream :
 
     readonly record struct ChannelBinding(ChannelKind Kind, int SubIndex, string Name, string Group, string Badge);
 
-    readonly object _sync = new();
+    static readonly object GlobalSc68Lock = new();
+    static Sc68Stream? _activeOwner;
+
+    /// <summary>True while the single-instance native 68000 emulator holds an active playback context.</summary>
+    internal static bool HasActiveNativeInstance
+    {
+        get
+        {
+            lock (GlobalSc68Lock)
+            {
+                return _activeOwner is { _disposed: false } owner && owner._ctx != IntPtr.Zero;
+            }
+        }
+    }
     readonly ChipChannelScopeMixer _channelMixer = new(0, AppConstants.MasterSampleRate, enableScope: false);
     readonly LoopPolicyController _loopController = new(AppConstants.MasterSampleRate, naturallyLoops: true);
     readonly long _originalFileBytes;
@@ -204,7 +217,7 @@ public sealed class Sc68Stream :
     {
         get
         {
-            lock (_sync)
+            lock (GlobalSc68Lock)
             {
                 string replay = Sc68Native.DecodeNullTerminated(_trackInfo.Replay);
                 string hw = Sc68Native.DecodeNullTerminated(_trackInfo.HwName);
@@ -226,7 +239,7 @@ public sealed class Sc68Stream :
     {
         get
         {
-            lock (_sync)
+            lock (GlobalSc68Lock)
             {
                 if (_disposed || _ctx == IntPtr.Zero) return TimeSpan.Zero;
                 return Sc68Native.mcp_sc68_get_state(_ctx, out Sc68Native.McpSc68State state) != 0
@@ -274,7 +287,7 @@ public sealed class Sc68Stream :
     {
         get
         {
-            lock (_sync)
+            lock (GlobalSc68Lock)
             {
                 return _channelMixer.AudibleChannelCount;
             }
@@ -300,41 +313,52 @@ public sealed class Sc68Stream :
             throw new FileNotFoundException("SC68 / SNDH file not found.", filePath);
 
         _filePath = filePath;
-        byte[] data = File.ReadAllBytes(filePath);
+        byte[] data = AudioDecoderFactory.ReadTrackBytesResilient(filePath);
         _originalFileBytes = data.Length;
 
-        _ctx = Sc68Native.mcp_sc68_open_mem(data, (uint)data.Length, (uint)AppConstants.MasterSampleRate, DefaultDurationMs);
-        if (_ctx == IntPtr.Zero)
+        lock (GlobalSc68Lock)
         {
-            string err = Marshal.PtrToStringAnsi(Sc68Native.mcp_sc68_get_last_error()) ?? "unknown error";
-            throw new InvalidDataException($"libsc68 failed to load '{Path.GetFileName(filePath)}': {err}");
-        }
+            if (_activeOwner is { _disposed: false } previousOwner && !ReferenceEquals(previousOwner, this))
+            {
+                Log($"Evicting prior single-instance libsc68 stream '{Path.GetFileName(previousOwner._filePath)}' before opening '{Path.GetFileName(filePath)}'.", isRun: IsLogEnabled);
+                previousOwner.EvictNativeHandleLocked();
+            }
 
-        try
-        {
-            _trackCount = Math.Max(1, Sc68Native.mcp_sc68_get_track_count(_ctx));
-            BuildSubsongDirectoryLocked();
+            _ctx = Sc68Native.mcp_sc68_open_mem(data, (uint)data.Length, (uint)AppConstants.MasterSampleRate, DefaultDurationMs);
+            if (_ctx == IntPtr.Zero)
+            {
+                string err = Marshal.PtrToStringAnsi(Sc68Native.mcp_sc68_get_last_error()) ?? "unknown error";
+                throw new InvalidDataException($"libsc68 failed to load '{Path.GetFileName(filePath)}': {err}");
+            }
 
-            if (Sc68Native.mcp_sc68_get_track_info(_ctx, 0, out _trackInfo) == 0)
-                throw new InvalidDataException($"libsc68 failed to read default track info for '{Path.GetFileName(filePath)}'.");
+            _activeOwner = this;
 
-            _currentSubsong = Math.Clamp(_trackInfo.TrackNumber - 1, 0, _trackCount - 1);
-            RebuildChannelBindingsLocked();
+            try
+            {
+                _trackCount = Math.Max(1, Sc68Native.mcp_sc68_get_track_count(_ctx));
+                BuildSubsongDirectoryLocked();
 
-            // Default opened stream to finite PlayOnce mode
-            _loopController.ConfigureTrack(naturallyLoops: true);
-            _loopController.ApplyPolicy(new LoopPolicyConfig(LoopPolicyMode.PlayOnce));
-            Sc68Native.mcp_sc68_set_loop_mode(_ctx, 0);
-            ApplyAmigaBlendLocked(_amigaBlendPercent);
+                if (Sc68Native.mcp_sc68_get_track_info(_ctx, 0, out _trackInfo) == 0)
+                    throw new InvalidDataException($"libsc68 failed to read default track info for '{Path.GetFileName(filePath)}'.");
 
-            string title = ResolveTrackTitle(_trackInfo);
-            Log($"Opened {DecoderName}: '{title}', subsongs={_trackCount}, replay={Sc68Native.DecodeNullTerminated(_trackInfo.Replay)}, irq={_trackInfo.IrqRateHz}Hz", isRun: IsLogEnabled);
-        }
-        catch (Exception ex)
-        {
-            Log($"Sc68Stream initialization failed for '{filePath}': {ex.Message}", isRun: IsLogEnabled);
-            ReleaseNativeHandle();
-            throw;
+                _currentSubsong = Math.Clamp(_trackInfo.TrackNumber - 1, 0, _trackCount - 1);
+                RebuildChannelBindingsLocked();
+
+                // Default opened stream to finite PlayOnce mode
+                _loopController.ConfigureTrack(naturallyLoops: true);
+                _loopController.ApplyPolicy(new LoopPolicyConfig(LoopPolicyMode.PlayOnce));
+                Sc68Native.mcp_sc68_set_loop_mode(_ctx, 0);
+                ApplyAmigaBlendLocked(_amigaBlendPercent);
+
+                string title = ResolveTrackTitle(_trackInfo);
+                Log($"Opened {DecoderName}: '{title}', subsongs={_trackCount}, replay={Sc68Native.DecodeNullTerminated(_trackInfo.Replay)}, irq={_trackInfo.IrqRateHz}Hz", isRun: IsLogEnabled);
+            }
+            catch (Exception ex)
+            {
+                Log($"Sc68Stream initialization failed for '{filePath}': {ex.Message}", isRun: IsLogEnabled);
+                ReleaseNativeHandle();
+                throw;
+            }
         }
     }
 
@@ -348,7 +372,7 @@ public sealed class Sc68Stream :
     /// <returns>Number of float samples written, or 0 at end-of-stream.</returns>
     public int Read(float[] buffer, int offset, int count)
     {
-        lock (_sync)
+        lock (GlobalSc68Lock)
         {
             if (_disposed || _ctx == IntPtr.Zero || _ended) return 0;
             int framesRequested = count / 2;
@@ -397,7 +421,7 @@ public sealed class Sc68Stream :
     /// <param name="position">Target playback timestamp.</param>
     public void Seek(TimeSpan position)
     {
-        lock (_sync)
+        lock (GlobalSc68Lock)
         {
             if (_disposed || _ctx == IntPtr.Zero) return;
             uint targetMs = (uint)Math.Clamp(position.TotalMilliseconds, 0.0, uint.MaxValue);
@@ -416,7 +440,7 @@ public sealed class Sc68Stream :
     /// <returns>True if the subsong switch succeeded.</returns>
     public bool SelectSubsong(int index)
     {
-        lock (_sync)
+        lock (GlobalSc68Lock)
         {
             if (_disposed || _ctx == IntPtr.Zero || index < 0 || index >= _trackCount) return false;
             int track1Based = index + 1;
@@ -440,7 +464,7 @@ public sealed class Sc68Stream :
     /// <param name="config">Loop policy parameters.</param>
     public void ApplyLoopPolicy(LoopPolicyConfig config)
     {
-        lock (_sync)
+        lock (GlobalSc68Lock)
         {
             if (_disposed || _ctx == IntPtr.Zero) return;
             _loopController.ApplyPolicy(config);
@@ -457,7 +481,7 @@ public sealed class Sc68Stream :
     /// <returns>Ordered list of channel descriptors.</returns>
     public IReadOnlyList<ChipChannelInfo> GetChipChannels()
     {
-        lock (_sync)
+        lock (GlobalSc68Lock)
         {
             int count = _channels.Length;
             if (_disposed || _ctx == IntPtr.Zero || count == 0) return [];
@@ -492,7 +516,7 @@ public sealed class Sc68Stream :
     /// <param name="muted">True to mute; false to unmute.</param>
     public void SetChipChannelMute(int channelIndex, bool muted)
     {
-        lock (_sync)
+        lock (GlobalSc68Lock)
         {
             if (_channelMixer.SetMute(channelIndex, muted))
                 SyncNativeMutesLocked();
@@ -503,7 +527,7 @@ public sealed class Sc68Stream :
     /// <param name="channelIndex">Zero-based channel index.</param>
     public void ToggleChipChannelSolo(int channelIndex)
     {
-        lock (_sync)
+        lock (GlobalSc68Lock)
         {
             if (_channelMixer.ToggleSolo(channelIndex))
                 SyncNativeMutesLocked();
@@ -513,7 +537,7 @@ public sealed class Sc68Stream :
     /// <summary>Inverts mute states across all active hardware channels.</summary>
     public void InvertChipChannelMute()
     {
-        lock (_sync)
+        lock (GlobalSc68Lock)
         {
             if (_channelMixer.InvertMutes())
                 SyncNativeMutesLocked();
@@ -523,7 +547,7 @@ public sealed class Sc68Stream :
     /// <summary>Unmutes all active hardware channels and clears solo isolation.</summary>
     public void ResetChipChannelMutes()
     {
-        lock (_sync)
+        lock (GlobalSc68Lock)
         {
             _channelMixer.ResetMutes();
             SyncNativeMutesLocked();
@@ -535,7 +559,7 @@ public sealed class Sc68Stream :
     /// <returns>True when changed.</returns>
     public bool ToggleChannelMute(int channel)
     {
-        lock (_sync)
+        lock (GlobalSc68Lock)
         {
             if (!_channelMixer.ToggleMute(channel)) return false;
             SyncNativeMutesLocked();
@@ -548,7 +572,7 @@ public sealed class Sc68Stream :
     /// <returns>True when changed.</returns>
     public bool SoloChannel(int channel)
     {
-        lock (_sync)
+        lock (GlobalSc68Lock)
         {
             if (!_channelMixer.ToggleSolo(channel)) return false;
             SyncNativeMutesLocked();
@@ -560,7 +584,7 @@ public sealed class Sc68Stream :
     /// <returns>True when inverted.</returns>
     public bool InvertChannelMutes()
     {
-        lock (_sync)
+        lock (GlobalSc68Lock)
         {
             if (!_channelMixer.InvertMutes()) return false;
             SyncNativeMutesLocked();
@@ -573,7 +597,7 @@ public sealed class Sc68Stream :
     /// <returns>True when applied.</returns>
     public bool SetChannelMuteMask(Func<int, int, bool> shouldMute)
     {
-        lock (_sync)
+        lock (GlobalSc68Lock)
         {
             if (!_channelMixer.SetMuteMask(shouldMute)) return false;
             SyncNativeMutesLocked();
@@ -628,7 +652,7 @@ public sealed class Sc68Stream :
     /// <returns>Ordered list of hardware options.</returns>
     public IReadOnlyList<HardwareOptionSpec> GetHardwareOptions()
     {
-        lock (_sync)
+        lock (GlobalSc68Lock)
         {
             if ((_trackInfo.HwFlags & Sc68Native.HwFlagAmiga) == 0)
                 return [];
@@ -656,7 +680,7 @@ public sealed class Sc68Stream :
     /// <returns>True if applied successfully.</returns>
     public bool ApplyHardwareOption(string optionId, string value)
     {
-        lock (_sync)
+        lock (GlobalSc68Lock)
         {
             if (_disposed || _ctx == IntPtr.Zero) return false;
             if (optionId != "amiga_blend") return false;
@@ -674,7 +698,7 @@ public sealed class Sc68Stream :
     /// <returns>Ordered list of hardware presets.</returns>
     public IReadOnlyList<HardwarePresetSpec> GetHardwarePresets()
     {
-        lock (_sync)
+        lock (GlobalSc68Lock)
         {
             if ((_trackInfo.HwFlags & Sc68Native.HwFlagAmiga) == 0)
                 return [];
@@ -716,7 +740,7 @@ public sealed class Sc68Stream :
     /// <returns>Immutable rich culture snapshot.</returns>
     public RichCultureSnapshot GetCultureMetadata()
     {
-        lock (_sync)
+        lock (GlobalSc68Lock)
         {
             string diskTitle = Sc68Native.DecodeNullTerminated(_trackInfo.DiskTitle);
             string trackTitle = ResolveTrackTitle(_trackInfo);
@@ -779,7 +803,7 @@ public sealed class Sc68Stream :
     /// <returns>Live telemetry snapshot or null if disposed.</returns>
     public MathWaveTelemetrySnapshot? GetMathWaveTelemetry()
     {
-        lock (_sync)
+        lock (GlobalSc68Lock)
         {
             if (_disposed || _ctx == IntPtr.Zero) return null;
             if (Sc68Native.mcp_sc68_get_state(_ctx, out Sc68Native.McpSc68State state) == 0) return null;
@@ -1010,17 +1034,25 @@ public sealed class Sc68Stream :
         return $"{NoteNames[semi]}{octave}";
     }
 
+    void EvictNativeHandleLocked()
+    {
+        _ended = true;
+        _disposed = true;
+        if (_ctx != IntPtr.Zero)
+        {
+            Sc68Native.mcp_sc68_close(_ctx);
+            _ctx = IntPtr.Zero;
+        }
+        if (ReferenceEquals(_activeOwner, this))
+            _activeOwner = null;
+    }
+
     void ReleaseNativeHandle()
     {
-        lock (_sync)
+        lock (GlobalSc68Lock)
         {
-            if (_disposed) return;
-            _disposed = true;
-            if (_ctx != IntPtr.Zero)
-            {
-                Sc68Native.mcp_sc68_close(_ctx);
-                _ctx = IntPtr.Zero;
-            }
+            if (_disposed && _ctx == IntPtr.Zero) return;
+            EvictNativeHandleLocked();
         }
     }
 

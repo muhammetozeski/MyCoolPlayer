@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using MyCoolPlayer.MainProject.Services.Audio.Capabilities;
 
 namespace MyCoolPlayer.MainProject.Services.Audio.Decoders;
 
@@ -145,6 +146,280 @@ public static class AudioDecoderFactory
 
         return list;
     }
+
+    #region Shared Resilient File Staging & Universal Metadata Probe
+
+    /// <summary>
+    /// Reads an audio file into memory using a 3-tier nested recovery chain
+    /// (shared read stream -&gt; short backoff sequential copy -&gt; isolated <c>AppCache\DecoderStage</c> shadow copy)
+    /// so external locks from Explorer, cloud sync, or taggers do not fail playback.
+    /// </summary>
+    /// <param name="filePath">Absolute path to the source audio file.</param>
+    /// <returns>Complete raw file byte array.</returns>
+    public static byte[] ReadTrackBytesResilient(string filePath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        if (!File.Exists(filePath))
+            throw new FileNotFoundException($"Audio file not found: {filePath}", filePath);
+
+        string fileName = Path.GetFileName(filePath);
+        Stopwatch sw = Stopwatch.StartNew();
+        try
+        {
+            using var fs = new FileStream(
+                filePath,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete,
+                bufferSize: 65536,
+                FileOptions.SequentialScan);
+            long len = fs.Length;
+            if (len <= 0)
+                return [];
+            if (len > 512L * 1024 * 1024)
+                throw new InvalidDataException($"Audio file '{fileName}' exceeds 512 MB in-memory decoder safety cap ({len} bytes).");
+
+            byte[] buffer = GC.AllocateUninitializedArray<byte>((int)len);
+            fs.ReadExactly(buffer);
+            return buffer;
+        }
+        catch (Exception tier1Ex) when (tier1Ex is IOException or UnauthorizedAccessException)
+        {
+            LogSafely($"ReadTrackBytesResilient Tier 1 hit lock on '{fileName}'; retrying Tier 2 backoff stream copy: {tier1Ex.Message}", isRun: IsLogEnabled);
+            try
+            {
+                Thread.Sleep(25);
+                using var fs = new FileStream(
+                    filePath,
+                    FileMode.Open,
+                    FileAccess.Read,
+                    FileShare.ReadWrite | FileShare.Delete);
+                using var ms = new MemoryStream(fs.CanSeek && fs.Length is > 0 and < 64 * 1024 * 1024 ? (int)fs.Length : 65536);
+                fs.CopyTo(ms);
+                byte[] recovered = ms.ToArray();
+                Log($"ReadTrackBytesResilient Tier 2 succeeded for '{fileName}' ({recovered.Length} bytes, {sw.Elapsed.TotalMilliseconds:F2} ms)", isRun: IsLogEnabled);
+                return recovered;
+            }
+            catch (Exception tier2Ex)
+            {
+                LogSafely($"ReadTrackBytesResilient Tier 2 failed for '{fileName}'; attempting Tier 3 shadow staging copy: {tier2Ex.Message}", isRun: IsLogEnabled);
+                string stageDir = Path.Combine(AppPaths.AppCache, "DecoderStage");
+                string stageFile = Path.Combine(stageDir, $"{Guid.NewGuid():N}{Path.GetExtension(filePath)}");
+                try
+                {
+                    Directory.CreateDirectory(stageDir);
+                    File.Copy(filePath, stageFile, overwrite: true);
+                    byte[] shadowBytes = File.ReadAllBytes(stageFile);
+                    Log($"ReadTrackBytesResilient Tier 3 shadow copy succeeded for '{fileName}' ({shadowBytes.Length} bytes, {sw.Elapsed.TotalMilliseconds:F2} ms)", isRun: IsLogEnabled);
+                    return shadowBytes;
+                }
+                catch (Exception tier3Ex)
+                {
+                    throw new AggregateException(
+                        $"All 3 file-read recovery tiers failed for '{fileName}'.",
+                        tier1Ex,
+                        tier2Ex,
+                        tier3Ex);
+                }
+                finally
+                {
+                    TryCleanStagePath(stageFile, isDirectory: false);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Copies <paramref name="filePath"/> and any small companion instrument/sample files in the same folder
+    /// (such as OPL <c>.bnk</c>/<c>.ins</c> or Amiga <c>smpl.*</c>) into an isolated ASCII staging directory under
+    /// <c>AppCache\DecoderStage</c> so native C <c>fopen</c> engines can recover from sharing locks or non-ANSI path failures.
+    /// </summary>
+    /// <param name="filePath">Original source audio path.</param>
+    /// <returns>Tuple of staged audio path and temporary directory to clean up on dispose.</returns>
+    internal static (string StagedFilePath, string StagingDirectory) StageFileWithCompanionsForNativeOpen(string filePath)
+    {
+        string stageDir = Path.Combine(AppPaths.AppCache, "DecoderStage", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(stageDir);
+        try
+        {
+            string ext = Path.GetExtension(filePath);
+            string safePrimaryName = "track" + (string.IsNullOrWhiteSpace(ext) ? ".bin" : ext.ToLowerInvariant());
+            string stagedPrimary = Path.Combine(stageDir, safePrimaryName);
+
+            byte[] primaryBytes = ReadTrackBytesResilient(filePath);
+            File.WriteAllBytes(stagedPrimary, primaryBytes);
+
+            string? srcDir = Path.GetDirectoryName(filePath);
+            string baseStem = Path.GetFileNameWithoutExtension(filePath);
+            if (!string.IsNullOrWhiteSpace(srcDir) && Directory.Exists(srcDir))
+            {
+                foreach (string sibling in Directory.EnumerateFiles(srcDir))
+                {
+                    if (string.Equals(sibling, filePath, StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    string sibName = Path.GetFileName(sibling);
+                    string sibExt = Path.GetExtension(sibName).ToLowerInvariant();
+                    bool isCompanion = sibExt is ".bnk" or ".ins" or ".ibk" or ".opli" or ".s3i" or ".nt" or ".as" or ".smp"
+                        || sibName.StartsWith("smpl.", StringComparison.OrdinalIgnoreCase)
+                        || sibName.StartsWith("smp.", StringComparison.OrdinalIgnoreCase)
+                        || (!string.IsNullOrEmpty(baseStem) && Path.GetFileNameWithoutExtension(sibName).Equals(baseStem, StringComparison.OrdinalIgnoreCase));
+
+                    if (!isCompanion)
+                        continue;
+
+                    try
+                    {
+                        var fi = new FileInfo(sibling);
+                        if (fi.Length is > 0 and <= 8 * 1024 * 1024)
+                        {
+                            byte[] compBytes = ReadTrackBytesResilient(sibling);
+                            string compDest = Path.Combine(stageDir, sibName);
+                            File.WriteAllBytes(compDest, compBytes);
+                        }
+                    }
+                    catch (Exception compEx)
+                    {
+                        LogSafely($"Companion staging skipped for '{sibName}': {compEx.Message}", isRun: IsLogEnabled);
+                    }
+                }
+            }
+
+            return (stagedPrimary, stageDir);
+        }
+        catch
+        {
+            TryCleanStagePath(stageDir, isDirectory: true);
+            throw;
+        }
+    }
+
+    /// <summary>Best-effort cleanup of a temporary decoder staging file or directory inside <c>AppCache</c>.</summary>
+    internal static void TryCleanStagePath(string? path, bool isDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return;
+        try
+        {
+            if (isDirectory)
+            {
+                if (Directory.Exists(path))
+                    Directory.Delete(path, recursive: true);
+            }
+            else if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch (Exception ex)
+        {
+            LogSafely($"DecoderStage cleanup deferred for '{Path.GetFileName(path)}': {ex.Message}", isRun: IsLogEnabled);
+        }
+    }
+
+    /// <summary>
+    /// Probes track duration, title, and artist across all 60+ formats using a 3-tier nested fallback:
+    /// Tier 1 TagLibSharp -&gt; Tier 2 <see cref="ModernTrackMetadataProbe"/> -&gt; Tier 3 lightweight native/retro header open
+    /// (skipping single-instance <c>libsc68</c> if currently active on the audio engine).
+    /// </summary>
+    /// <param name="filePath">Target audio file path.</param>
+    /// <param name="durationSeconds">Resolved duration in seconds when greater than zero.</param>
+    /// <param name="title">Resolved embedded title if non-empty.</param>
+    /// <param name="artist">Resolved embedded artist/composer if non-empty.</param>
+    /// <returns>True when at least one metadata field or positive duration was resolved.</returns>
+    public static bool TryProbeTrackMetadataResilient(
+        string filePath,
+        out double durationSeconds,
+        out string? title,
+        out string? artist)
+    {
+        durationSeconds = 0;
+        title = null;
+        artist = null;
+
+        if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+            return false;
+
+        string ext = Path.GetExtension(filePath).ToLowerInvariant();
+        bool isRetroOrSynth = FormatCatalog.Describe(filePath).Category is AudioFormatCategory.Keygen
+            or AudioFormatCategory.Console
+            or AudioFormatCategory.Exotic
+            or AudioFormatCategory.Midi
+            or AudioFormatCategory.Telecom;
+
+        // Tier 1: Fast TagLib container header probe for standard tagged formats
+        if (!isRetroOrSynth)
+        {
+            try
+            {
+                using var tf = TagLib.File.Create(filePath);
+                double dur = tf.Properties?.Duration.TotalSeconds ?? 0;
+                string? tTitle = tf.Tag?.Title?.Trim();
+                string? tArtist = tf.Tag?.FirstPerformer?.Trim();
+                if (dur > 0.1) durationSeconds = dur;
+                if (!string.IsNullOrWhiteSpace(tTitle)) title = tTitle;
+                if (!string.IsNullOrWhiteSpace(tArtist)) artist = tArtist;
+                if (durationSeconds > 0.1)
+                    return true;
+            }
+            catch (Exception tier1Ex)
+            {
+                LogSafely($"Metadata probe Tier 1 (TagLib) missed '{Path.GetFileName(filePath)}'; trying Tier 2: {tier1Ex.Message}", isRun: IsLogEnabled);
+            }
+
+            // Tier 2: ModernTrackMetadataProbe (NVorbis / ffprobe JSON) for .opus, .webm, .mkv, .ogg, etc.
+            try
+            {
+                var modern = ModernTrackMetadataProbe.ProbeAsync(filePath, 48000, 2, 0, TimeSpan.Zero).GetAwaiter().GetResult();
+                if (modern is not null)
+                {
+                    if (durationSeconds <= 0.1 && modern.Duration.TotalSeconds > 0.1)
+                        durationSeconds = modern.Duration.TotalSeconds;
+                    if (string.IsNullOrWhiteSpace(title) && !string.IsNullOrWhiteSpace(modern.Title))
+                        title = modern.Title.Trim();
+                    if (string.IsNullOrWhiteSpace(artist) && !string.IsNullOrWhiteSpace(modern.Artist))
+                        artist = modern.Artist.Trim();
+                    if (durationSeconds > 0.1 || !string.IsNullOrWhiteSpace(title) || !string.IsNullOrWhiteSpace(artist))
+                        return true;
+                }
+            }
+            catch (Exception tier2Ex)
+            {
+                LogSafely($"Metadata probe Tier 2 (ModernProbe) missed '{Path.GetFileName(filePath)}'; trying Tier 3: {tier2Ex.Message}", isRun: IsLogEnabled);
+            }
+        }
+
+        // Tier 3: Lightweight stream header open for tracker/chip/MIDI/Codec2 or fallback containers
+        if (ext is ".sc68" or ".sndh" && Sc68Stream.HasActiveNativeInstance)
+            return false;
+
+        try
+        {
+            using IAudioTrackStream stream = Open(filePath);
+            if (stream.Duration.TotalSeconds > 0.1)
+                durationSeconds = stream.Duration.TotalSeconds;
+            if (stream is IRichCultureMetadata rich)
+            {
+                var snap = rich.GetCultureMetadata();
+                string baseName = Path.GetFileNameWithoutExtension(filePath);
+                if (string.IsNullOrWhiteSpace(title) && !string.IsNullOrWhiteSpace(snap.Title) &&
+                    !string.Equals(snap.Title.Trim(), baseName, StringComparison.OrdinalIgnoreCase))
+                {
+                    title = snap.Title.Trim();
+                }
+                if (string.IsNullOrWhiteSpace(artist) && !string.IsNullOrWhiteSpace(snap.Artist))
+                    artist = snap.Artist.Trim();
+            }
+            return durationSeconds > 0.1 || !string.IsNullOrWhiteSpace(title) || !string.IsNullOrWhiteSpace(artist);
+        }
+        catch (Exception tier3Ex)
+        {
+            LogSafely($"Metadata probe Tier 3 (DecoderOpen) failed for '{Path.GetFileName(filePath)}': {tier3Ex.Message}", isRun: IsLogEnabled);
+            return durationSeconds > 0.1 || !string.IsNullOrWhiteSpace(title) || !string.IsNullOrWhiteSpace(artist);
+        }
+    }
+
+    #endregion
 
     static IAudioTrackStream OpenSidStream(string filePath)
     {

@@ -27,3 +27,20 @@ public readonly record struct StreamingIngestProgress(
     int AddedCount,
     int SkippedDuplicateCount,
     int ImportedPlaylistCount);
+
+/// <summary>Live progress and cancellation state for any multi-track background operation (loudness, metadata, GUID, export, copy, scan).</summary>
+/// <param name="IsActive">True while the background operation is running.</param>
+/// <param name="OperationKind">Machine identifier for the operation category.</param>
+/// <param name="Label">Localized short status label shown on the live header pill.</param>
+/// <param name="ProcessedCount">Number of tracks or files processed so far.</param>
+/// <param name="TotalCount">Total target count, or 0 when unbounded/discovering.</param>
+/// <param name="UpdatedCount">Number of items modified, repaired, or exported so far.</param>
+/// <param name="WasCanceled">True when stopped early by user cancellation.</param>
+public readonly record struct BulkOperationProgress(
+    bool IsActive,
+    string OperationKind,
+    string Label,
+    int ProcessedCount,
+    int TotalCount,
+    int UpdatedCount,
+    bool WasCanceled = false);

@@ -382,7 +382,7 @@
             if (idx >= 0)
             {
                 try { await ScrollContainer.ScrollToCenterAsync(idx * AppStyles.TrackRowHeightPx); }
-                catch { }
+                catch (Exception ex) { Log($"TracksPanel auto-scroll skipped: {ex.Message}", isRun: true); }
             }
             _forceNextRender = true;
             StateHasChanged();

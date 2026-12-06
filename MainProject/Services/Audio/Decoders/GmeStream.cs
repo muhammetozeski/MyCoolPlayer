@@ -316,7 +316,7 @@ public sealed class GmeStream :
     /// <param name="filePath">Absolute path to the console music file.</param>
     public GmeStream(string filePath)
     {
-        byte[] data = File.ReadAllBytes(filePath);
+        byte[] data = AudioDecoderFactory.ReadTrackBytesResilient(filePath);
         _originalFileBytes = data.Length;
         string ext = Path.GetExtension(filePath).ToLowerInvariant();
         _formatKey = ext.TrimStart('.');

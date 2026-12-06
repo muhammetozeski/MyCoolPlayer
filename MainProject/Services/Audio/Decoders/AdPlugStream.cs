@@ -213,6 +213,7 @@ public sealed class AdPlugStream :
     readonly long _originalFileBytes;
 
     IntPtr _ctx;
+    string? _stagedTempDir;
     bool _disposed;
     volatile bool _ended;
     long _renderedFrames;
@@ -396,7 +397,27 @@ public sealed class AdPlugStream :
 
         _ctx = AdPlugNative.mcp_adplug_open_file(filePath, AppConstants.MasterSampleRate, _hwMode);
         if (_ctx == IntPtr.Zero)
-            throw new InvalidDataException($"mcp_adplug could not open '{Path.GetFileName(filePath)}'.");
+        {
+            try
+            {
+                Log($"AdPlug direct open returned null for '{Path.GetFileName(filePath)}'; attempting Tier 2 staged companion copy.", isRun: IsLogEnabled);
+                var (stagedPath, stageDir) = AudioDecoderFactory.StageFileWithCompanionsForNativeOpen(filePath);
+                _stagedTempDir = stageDir;
+                _ctx = AdPlugNative.mcp_adplug_open_file(stagedPath, AppConstants.MasterSampleRate, _hwMode);
+                if (_ctx == IntPtr.Zero)
+                {
+                    AudioDecoderFactory.TryCleanStagePath(_stagedTempDir, isDirectory: true);
+                    _stagedTempDir = null;
+                }
+            }
+            catch (Exception stageEx)
+            {
+                Log($"AdPlug Tier 2 staging failed for '{Path.GetFileName(filePath)}': {stageEx.Message}", isRun: IsLogEnabled);
+            }
+
+            if (_ctx == IntPtr.Zero)
+                throw new InvalidDataException($"mcp_adplug could not open '{Path.GetFileName(filePath)}'.");
+        }
 
         try
         {
@@ -1256,6 +1277,11 @@ public sealed class AdPlugStream :
             {
                 AdPlugNative.mcp_adplug_close(_ctx);
                 _ctx = IntPtr.Zero;
+            }
+            if (_stagedTempDir is not null)
+            {
+                AudioDecoderFactory.TryCleanStagePath(_stagedTempDir, isDirectory: true);
+                _stagedTempDir = null;
             }
         }
     }

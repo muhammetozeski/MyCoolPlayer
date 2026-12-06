@@ -214,6 +214,7 @@ public static class DebugApiServer
             object result = path switch
             {
                 "" or "/health" => BuildHealth(),
+                "/api/progress" => BuildFastProgress(),
                 "/windows" => new { ok = true, windows = WindowHostBridge.GetOpenWindowsInfo?.Invoke() ?? [] },
                 "/api/culture" => BuildCultureSummary(),
                 "/api/chiplab" => BuildChipLabSummary(),
@@ -236,10 +237,13 @@ public static class DebugApiServer
                 "/button/clone" => HandleButtonClone(body),
                 "/curation/uncategorized" => await HandleUncategorizedScanAsync(body).ConfigureAwait(false),
                 "/curation/stamp-all" => await HandleBatchStampAsync().ConfigureAwait(false),
+                "/curation/enrich" => await HandleEnrichMetadataAsync().ConfigureAwait(false),
                 "/curation/backup-zip" => HandleBackupZip(),
+                "/bulk/cancel" => HandleBulkCancel(),
+                "/language" => HandleLanguage(ctx.Request.QueryString, body),
                 "/export/wav" => await HandleExportWavAsync(body).ConfigureAwait(false),
                 "/audio/analyze-loudness" => await HandleAnalyzeLoudnessAsync(body).ConfigureAwait(false),
-                "/tray" => HandleTray(body),
+                "/tray" => await HandleTrayAsync(body).ConfigureAwait(false),
                 "/screenshot" => await HandleScreenshotAsync(panel, ctx.Request.QueryString["out"]).ConfigureAwait(false),
                 _ => HandleUnknownEndpoint(path, out isUnknownEndpoint)
             };
@@ -298,6 +302,15 @@ public static class DebugApiServer
         Log($"Debug API received unknown endpoint '{path}'", LogLevel.Warning, isRun: IsLogEnabled);
         return new { error = $"Unknown endpoint: {path}" };
     }
+
+    static object BuildFastProgress() => new
+    {
+        ok = true,
+        totalTracks = PlaylistService.TotalTrackCount,
+        isStageVisible = WindowHostBridge.IsStageVisible?.Invoke() ?? true,
+        ingestProgress = PlaylistService.CurrentIngestProgress,
+        bulkProgress = PlaylistService.CurrentBulkProgress
+    };
 
     static object BuildHealth()
     {
@@ -398,6 +411,7 @@ public static class DebugApiServer
             vizFps = Settings.VisualizerFps.Value,
             minimumClickableAlpha = Settings.MinimumClickableAlpha.Value,
             minimizeToTray = Settings.MinimizeToTray.Value,
+            isStageVisible = WindowHostBridge.IsStageVisible?.Invoke() ?? true,
             isHiddenToTray = WindowHostBridge.IsHiddenToTray?.Invoke() ?? false,
             trayIconActive = WindowHostBridge.IsTrayIconActive?.Invoke() ?? false,
             smtcActive = WindowHostBridge.IsSmtcActive?.Invoke() ?? false,
@@ -409,9 +423,11 @@ public static class DebugApiServer
             trackerTempo = AudioEngine.GetTrackerSnapshot()?.TempoFactor,
             trackerPitch = AudioEngine.GetTrackerSnapshot()?.PitchFactor,
             customizeMode = LayoutService.CustomizeMode,
+            ingestProgress = PlaylistService.CurrentIngestProgress,
+            bulkProgress = PlaylistService.CurrentBulkProgress,
             windows = openWindows,
             activePlaylist = PlaylistService.ActivePlaylist?.Name,
-            playlists = PlaylistService.Playlists.Select(static p => new { p.Id, p.Name, p.HotkeySlot, count = p.Tracks.Count, missing = p.MissingCount }),
+            playlists = PlaylistService.Playlists.Select(static p => new { p.Id, p.Name, p.HotkeySlot, count = p.TrackCount, missing = p.MissingCount }),
             zones = LayoutService.Config.Zones.ToDictionary(static kv => kv.Key, static kv => kv.Value.Select(static b => new { b.InstanceId, b.ActionId }))
         };
     }
@@ -773,12 +789,13 @@ public static class DebugApiServer
 
             int idx = doc.RootElement.TryGetProperty("index", out var iEl) ? iEl.GetInt32() : 0;
             var pl = PlaylistService.ActivePlaylist ?? PlaylistService.Playlists.FirstOrDefault();
-            if (pl is null || idx < 0 || idx >= pl.Tracks.Count)
+            var tracks = pl?.GetTracksSnapshot() ?? [];
+            if (pl is null || idx < 0 || idx >= tracks.Length)
                 return new { ok = false, error = "Invalid track index" };
 
-            targetDescription = $"{pl.Name}[{idx}]={pl.Tracks[idx].FileName}";
-            await AudioEngine.PlayFromListAsync(pl.Tracks, pl.Tracks[idx]).ConfigureAwait(false);
-            return new { ok = AudioEngine.IsPlaying, track = pl.Tracks[idx].FileName, decoder = AudioEngine.ActiveDecoderName, loadMs = AudioEngine.LastLoadElapsedMs, error = AudioEngine.LastError };
+            targetDescription = $"{pl.Name}[{idx}]={tracks[idx].FileName}";
+            await AudioEngine.PlayFromListAsync(tracks, tracks[idx]).ConfigureAwait(false);
+            return new { ok = AudioEngine.IsPlaying, track = tracks[idx].FileName, decoder = AudioEngine.ActiveDecoderName, loadMs = AudioEngine.LastLoadElapsedMs, error = AudioEngine.LastError };
         }
         finally
         {
@@ -815,7 +832,7 @@ public static class DebugApiServer
         }
     }
 
-    static object HandleTray(string body)
+    static async Task<object> HandleTrayAsync(string body)
     {
         string action = "status";
         if (!string.IsNullOrWhiteSpace(body))
@@ -824,19 +841,27 @@ public static class DebugApiServer
             if (doc.RootElement.TryGetProperty("action", out var a)) action = a.GetString() ?? "status";
         }
         if (action.Equals("hide", StringComparison.OrdinalIgnoreCase))
+        {
             WindowHostBridge.HideToTray?.Invoke();
+            await Task.Delay(60).ConfigureAwait(false);
+        }
         else if (action.Equals("restore", StringComparison.OrdinalIgnoreCase))
+        {
             WindowHostBridge.RestoreFromTray?.Invoke();
+            await Task.Delay(60).ConfigureAwait(false);
+        }
 
         bool trayActive = WindowHostBridge.IsTrayIconActive?.Invoke() ?? false;
         bool hiddenToTray = WindowHostBridge.IsHiddenToTray?.Invoke() ?? false;
-        Log($"Debug API tray action executed; action={action}; trayActive={trayActive}; hiddenToTray={hiddenToTray}", isRun: IsLogEnabled);
+        bool stageVisible = WindowHostBridge.IsStageVisible?.Invoke() ?? true;
+        Log($"Debug API tray action executed; action={action}; trayActive={trayActive}; hiddenToTray={hiddenToTray}; stageVisible={stageVisible}", isRun: IsLogEnabled);
         return new
         {
             ok = true,
             action,
             trayIconActive = trayActive,
-            isHiddenToTray = hiddenToTray
+            isHiddenToTray = hiddenToTray,
+            isStageVisible = stageVisible
         };
     }
 
@@ -1006,6 +1031,61 @@ public static class DebugApiServer
             stopwatch.Stop();
             Log($"Debug API batch GUID stamp finished; totalChecked={totalChecked}; newlyStamped={newlyStamped}; elapsedMs={stopwatch.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
         }
+    }
+
+    static async Task<object> HandleEnrichMetadataAsync()
+    {
+        Stopwatch stopwatch = Stopwatch.StartNew();
+        int updated = 0;
+        try
+        {
+            var pl = PlaylistService.ActivePlaylist ?? PlaylistService.Playlists.FirstOrDefault();
+            if (pl is null)
+                return new { ok = false, error = "No active playlist" };
+
+            await PlaylistService.EnrichPlaylistMetadataAsync(pl).ConfigureAwait(false);
+            updated = PlaylistService.CurrentBulkProgress.UpdatedCount;
+            return new { ok = true, playlist = pl.Name, updated, wasCanceled = PlaylistService.CurrentBulkProgress.WasCanceled };
+        }
+        finally
+        {
+            stopwatch.Stop();
+            Log($"Debug API enrich metadata finished; updated={updated}; elapsedMs={stopwatch.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
+        }
+    }
+
+    static object HandleBulkCancel()
+    {
+        bool canceled = PlaylistService.CancelActiveBulkOperation();
+        Log($"Debug API bulk/ingest cancel requested; canceled={canceled}", isRun: IsLogEnabled);
+        return new { ok = true, canceled };
+    }
+
+    static object HandleLanguage(NameValueCollection query, string body)
+    {
+        string? lang = query["lang"] ?? query["code"];
+        if (string.IsNullOrWhiteSpace(lang) && !string.IsNullOrWhiteSpace(body))
+        {
+            using var doc = JsonDocument.Parse(body);
+            if (doc.RootElement.TryGetProperty("lang", out var lEl))
+                lang = lEl.GetString();
+            else if (doc.RootElement.TryGetProperty("code", out var cEl))
+                lang = cEl.GetString();
+        }
+
+        if (string.IsNullOrWhiteSpace(lang))
+            return new { ok = false, error = "Missing lang parameter", activeLanguage = LocManager.Current };
+
+        var res = ApplicationServices.ChangeLanguage(lang.Trim());
+        MainEvents.Trigger("OnAppStateSynced");
+        Log($"Debug API language change executed; requested={lang}; succeeded={res.Succeeded}; active={LocManager.Current}; error={res.Error?.Message}", isRun: IsLogEnabled);
+        return new
+        {
+            ok = res.Succeeded,
+            requested = lang,
+            activeLanguage = LocManager.Current,
+            error = res.Error?.Message
+        };
     }
 
     static object HandleBackupZip()

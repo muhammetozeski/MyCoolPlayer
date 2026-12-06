@@ -76,6 +76,7 @@ public sealed class NAudioDirectStream : IAudioTrackStream, IRichCultureMetadata
         _probedMetadata = ModernTrackMetadataProbe.TryGetCached(filePath);
         if (_probedMetadata is null)
             _ = BeginBackgroundProbeAsync();
+        Log($"Opened {DecoderName} for '{Path.GetFileName(filePath)}' ({_sourceSampleRate}Hz, {_sourceChannels}ch, {Duration.TotalSeconds:F1}s)", isRun: IsLogEnabled);
     }
 
     static (WaveStream Stream, string Label, Stream? OwnedFileStream) OpenWaveStreamWithNestedRecovery(string filePath, string ext, string extUpper)

@@ -1,5 +1,7 @@
 using System.Buffers.Binary;
+using System.Diagnostics;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
 
@@ -49,6 +51,25 @@ public static partial class SystemFontService
     static Dictionary<string, FontFamilyInfo>? _byName;
     static IReadOnlyList<FontFamilyInfo>? _featuredInfos;
     static IReadOnlyList<FontFamilyInfo>? _otherInfos;
+    static Task? _preloadTask;
+
+    static readonly IReadOnlyList<FontFamilyInfo> BuiltInFallbackFeatured =
+    [
+        new("Segoe UI", [300, 400, 600, 700], false, 300, 700),
+        new("Segoe UI Variable", [400], true, 300, 700),
+        new("Bahnschrift", [400], true, 300, 700),
+        new("Calibri", [300, 400, 700], false, 300, 700),
+        new("Consolas", [400, 700], false, 400, 700),
+        new("Arial", [400, 700, 900], false, 400, 900),
+        new("Verdana", [400, 700], false, 400, 700),
+        new("Tahoma", [400, 700], false, 400, 700),
+        new("Comic Sans MS", [400, 700], false, 400, 700)
+    ];
+
+    sealed record FontCacheEnvelope(long SysWriteTicks, long UserWriteTicks, FontFamilyInfo[] Families);
+
+    /// <summary>Raised when background font enumeration and SFNT weight inspection complete.</summary>
+    public static event Action? FontsLoaded;
 
     [GeneratedRegex(@"\s*\([^)]*\)\s*$", RegexOptions.Compiled)]
     private static partial Regex TrailingFormatTagRegex();
@@ -56,34 +77,68 @@ public static partial class SystemFontService
     [GeneratedRegex(@"\s+(Bold|Italic|Oblique|Light|Semilight|Semibold|DemiBold|ExtraLight|ExtraBold|UltraLight|UltraBold|Medium|Regular|Normal|Heavy|Thin)(\s+(Bold|Italic|Oblique|Light|Semilight|Semibold|Medium|Regular|Thin))*$", RegexOptions.Compiled | RegexOptions.IgnoreCase)]
     private static partial Regex TrailingStyleSuffixRegex();
 
-    /// <summary>Returns installed popular font families in pinned order with their parsed OS/2 and fvar weight metadata.</summary>
+    /// <summary>Starts or awaits background font loading off the UI thread.</summary>
+    public static Task EnsureLoadedAsync()
+    {
+        if (Volatile.Read(ref _byName) is not null)
+            return Task.CompletedTask;
+
+        lock (Sync)
+        {
+            if (Volatile.Read(ref _byName) is not null)
+                return Task.CompletedTask;
+            _preloadTask ??= Task.Run(() =>
+            {
+                EnsureLoadedBlocking();
+                try { FontsLoaded?.Invoke(); }
+                catch (Exception ex) { Log($"FontsLoaded subscriber failed: {ex.Message}", isRun: IsLogEnabled); }
+            });
+            return _preloadTask;
+        }
+    }
+
+    /// <summary>Returns installed popular font families in pinned order without blocking the UI thread.</summary>
     /// <returns>Read-only list of installed featured font family records.</returns>
     public static IReadOnlyList<FontFamilyInfo> GetFeaturedFonts()
     {
-        EnsureLoaded();
-        return _featuredInfos!;
+        if (Volatile.Read(ref _byName) is not null && _featuredInfos is not null)
+            return _featuredInfos;
+
+        _ = EnsureLoadedAsync();
+        return BuiltInFallbackFeatured;
     }
 
-    /// <summary>Returns all installed system font families outside the featured list, sorted alphabetically.</summary>
+    /// <summary>Returns all installed system font families outside the featured list without blocking the UI thread.</summary>
     /// <returns>Read-only list of non-featured installed font family records.</returns>
     public static IReadOnlyList<FontFamilyInfo> GetOtherSystemFonts()
     {
-        EnsureLoaded();
-        return _otherInfos!;
+        if (Volatile.Read(ref _byName) is not null && _otherInfos is not null)
+            return _otherInfos;
+
+        _ = EnsureLoadedAsync();
+        return [];
     }
 
-    /// <summary>Looks up parsed weight capabilities for a given font family name, falling back to single-weight 400 if uninstalled.</summary>
+    /// <summary>Looks up parsed weight capabilities for a given font family name without blocking the UI thread.</summary>
     /// <param name="familyName">CSS font family name; defaults to Segoe UI when null or blank.</param>
-    /// <returns>Matching <see cref="FontFamilyInfo"/> from installed font files or a 400-only fallback record.</returns>
+    /// <returns>Matching <see cref="FontFamilyInfo"/> from installed font files or a safe fallback record.</returns>
     public static FontFamilyInfo GetFamilyInfo(string? familyName)
     {
-        EnsureLoaded();
         string clean = string.IsNullOrWhiteSpace(familyName) ? "Segoe UI" : familyName.Trim();
-        if (Volatile.Read(ref _byName)!.TryGetValue(clean, out var info)) return info;
-        return new FontFamilyInfo(clean, [400], false, 400, 400);
+        var loaded = Volatile.Read(ref _byName);
+        if (loaded is not null)
+        {
+            if (loaded.TryGetValue(clean, out var info))
+                return info;
+            return new FontFamilyInfo(clean, [400], false, 400, 400);
+        }
+
+        _ = EnsureLoadedAsync();
+        var builtin = BuiltInFallbackFeatured.FirstOrDefault(f => string.Equals(f.Name, clean, StringComparison.OrdinalIgnoreCase));
+        return builtin ?? new FontFamilyInfo(clean, [400, 700], false, 400, 700);
     }
 
-    static void EnsureLoaded()
+    static void EnsureLoadedBlocking()
     {
         if (Volatile.Read(ref _byName) is not null) return;
         lock (Sync)
@@ -103,24 +158,55 @@ public static partial class SystemFontService
 
     static void LoadAllFonts()
     {
-        Dictionary<string, FamilyAccumulator> map = new(StringComparer.OrdinalIgnoreCase);
+        Stopwatch sw = Stopwatch.StartNew();
+        string sysFontsDir = OperatingSystem.IsWindows() ? Environment.GetFolderPath(Environment.SpecialFolder.Fonts) : string.Empty;
+        string userFontsDir = OperatingSystem.IsWindows()
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "Windows", "Fonts")
+            : string.Empty;
 
-        if (OperatingSystem.IsWindows())
-        {
-            string sysFontsDir = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
-            string userFontsDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "Windows", "Fonts");
-            ReadRegistryFonts(Registry.LocalMachine, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts", sysFontsDir, sysFontsDir, map);
-            ReadRegistryFonts(Registry.CurrentUser, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts", userFontsDir, sysFontsDir, map);
-        }
+        long sysTicks = TryGetDirTicks(sysFontsDir);
+        long userTicks = TryGetDirTicks(userFontsDir);
+        string cacheFile = Path.Combine(AppPaths.AppCache, "SystemFontsCache.json");
 
-        Dictionary<string, FontFamilyInfo> byName = new(StringComparer.OrdinalIgnoreCase);
-        foreach (var (name, acc) in map)
+        Dictionary<string, FontFamilyInfo>? byName = TryLoadCachedFonts(cacheFile, sysTicks, userTicks);
+        if (byName is null || byName.Count == 0)
         {
-            int[] weights = acc.Weights.Where(w => w is >= 100 and <= 1000).OrderBy(w => w).ToArray();
-            if (weights.Length == 0) weights = [400];
-            int minW = acc.IsVariable ? Math.Clamp(acc.VarMin, 100, 900) : weights[0];
-            int maxW = acc.IsVariable ? Math.Clamp(acc.VarMax, minW, 1000) : weights[^1];
-            byName[name] = new FontFamilyInfo(name, weights, acc.IsVariable, minW, maxW);
+            Dictionary<string, FamilyAccumulator> map = new(StringComparer.OrdinalIgnoreCase);
+            if (OperatingSystem.IsWindows())
+            {
+                // Tier 1: Registry + SFNT OS/2 & fvar table inspection
+                ReadRegistryFonts(Registry.LocalMachine, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts", sysFontsDir, sysFontsDir, map);
+                ReadRegistryFonts(Registry.CurrentUser, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts", userFontsDir, sysFontsDir, map);
+
+                // Tier 2: Direct Fonts directory enumeration fallback when Registry yields nothing
+                if (map.Count == 0 && Directory.Exists(sysFontsDir))
+                {
+                    Log("SystemFontService Tier 1 (Registry) returned 0 families; falling back to Tier 2 direct Fonts directory scan.", isRun: IsLogEnabled);
+                    ScanFontsDirectoryDirect(sysFontsDir, map);
+                }
+            }
+
+            byName = new Dictionary<string, FontFamilyInfo>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (name, acc) in map)
+            {
+                int[] weights = acc.Weights.Where(static w => w is >= 100 and <= 1000).OrderBy(static w => w).ToArray();
+                if (weights.Length == 0) weights = [400];
+                int minW = acc.IsVariable ? Math.Clamp(acc.VarMin, 100, 900) : weights[0];
+                int maxW = acc.IsVariable ? Math.Clamp(acc.VarMax, minW, 1000) : weights[^1];
+                byName[name] = new FontFamilyInfo(name, weights, acc.IsVariable, minW, maxW);
+            }
+
+            // Tier 3: Built-in curated fallback table if both Registry and directory scan failed
+            if (byName.Count == 0)
+            {
+                Log("SystemFontService Tier 2 returned 0 families; activating Tier 3 built-in fallback font catalog.", isRun: IsLogEnabled);
+                foreach (var fb in BuiltInFallbackFeatured)
+                    byName[fb.Name] = fb;
+            }
+            else
+            {
+                TrySaveCachedFonts(cacheFile, sysTicks, userTicks, byName.Values);
+            }
         }
 
         List<FontFamilyInfo> featured = [];
@@ -141,14 +227,105 @@ public static partial class SystemFontService
 
         List<FontFamilyInfo> others = byName.Values
             .Where(f => !featuredSet.Contains(f.Name))
-            .OrderBy(f => f.Name, StringComparer.CurrentCultureIgnoreCase)
+            .OrderBy(static f => f.Name, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
 
         // Publish lists before the volatile _byName sentinel so concurrent readers never observe null lists
         _featuredInfos = featured;
         _otherInfos = others;
         Volatile.Write(ref _byName, byName);
-        Log($"Parsed {byName.Count} installed font families ({featured.Count} featured, {others.Count} system).", isRun: IsLogEnabled);
+        sw.Stop();
+        Log($"SystemFontService ready: {byName.Count} font families ({featured.Count} featured, {others.Count} system) in {sw.Elapsed.TotalMilliseconds:F1}ms.", isRun: IsLogEnabled);
+    }
+
+    static long TryGetDirTicks(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return 0;
+        try { return Directory.Exists(path) ? Directory.GetLastWriteTimeUtc(path).Ticks : 0; }
+        catch { return 0; }
+    }
+
+    static Dictionary<string, FontFamilyInfo>? TryLoadCachedFonts(string cacheFile, long sysTicks, long userTicks)
+    {
+        try
+        {
+            if (!File.Exists(cacheFile)) return null;
+            using var fs = new FileStream(cacheFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            var env = JsonSerializer.Deserialize<FontCacheEnvelope>(fs);
+            if (env is null || env.SysWriteTicks != sysTicks || env.UserWriteTicks != userTicks || env.Families is not { Length: > 5 })
+                return null;
+
+            Dictionary<string, FontFamilyInfo> dict = new(env.Families.Length, StringComparer.OrdinalIgnoreCase);
+            foreach (var f in env.Families)
+            {
+                if (!string.IsNullOrWhiteSpace(f.Name))
+                    dict[f.Name] = f;
+            }
+            Log($"Loaded {dict.Count} font families from AppCache '{Path.GetFileName(cacheFile)}'.", isRun: IsLogEnabled);
+            return dict;
+        }
+        catch (Exception ex)
+        {
+            Log($"Font cache read skipped, rebuilding from OS: {ex.Message}", isRun: IsLogEnabled);
+            return null;
+        }
+    }
+
+    static void TrySaveCachedFonts(string cacheFile, long sysTicks, long userTicks, IEnumerable<FontFamilyInfo> families)
+    {
+        try
+        {
+            Directory.CreateDirectory(AppPaths.AppCache);
+            string tmp = cacheFile + ".tmp";
+            var env = new FontCacheEnvelope(sysTicks, userTicks, families.ToArray());
+            File.WriteAllText(tmp, JsonSerializer.Serialize(env), Encoding.UTF8);
+            File.Move(tmp, cacheFile, overwrite: true);
+        }
+        catch (Exception ex)
+        {
+            Log($"Font cache save skipped: {ex.Message}", isRun: IsLogEnabled);
+        }
+    }
+
+    static void ScanFontsDirectoryDirect(string fontsDir, Dictionary<string, FamilyAccumulator> target)
+    {
+        try
+        {
+            foreach (string fullPath in Directory.EnumerateFiles(fontsDir))
+            {
+                string ext = Path.GetExtension(fullPath).ToLowerInvariant();
+                if (ext is not (".ttf" or ".otf" or ".ttc" or ".otc")) continue;
+                string rawStem = Path.GetFileNameWithoutExtension(fullPath);
+                string family = NormalizeSingleFamily(rawStem);
+                if (family.Length < 2) continue;
+
+                var fileAcc = new FamilyAccumulator();
+                bool parsed = TryInspectFontFile(fullPath, fileAcc);
+                if (!target.TryGetValue(family, out var acc))
+                {
+                    acc = new FamilyAccumulator();
+                    target[family] = acc;
+                }
+                if (parsed)
+                {
+                    foreach (int w in fileAcc.Weights) acc.Weights.Add(w);
+                    if (fileAcc.IsVariable)
+                    {
+                        acc.IsVariable = true;
+                        acc.VarMin = Math.Min(acc.VarMin, fileAcc.VarMin);
+                        acc.VarMax = Math.Max(acc.VarMax, fileAcc.VarMax);
+                    }
+                }
+                else
+                {
+                    acc.Weights.Add(InferWeightFromRegistryName(rawStem));
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Log($"Direct Fonts directory fallback scan failed: {ex.Message}", isRun: IsLogEnabled);
+        }
     }
 
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]

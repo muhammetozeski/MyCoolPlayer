@@ -1246,7 +1246,7 @@ public static class AudioEngine
                         CurrentTrack = track;
                         IsPlaying = false;
                         IsLoading = false;
-                        LastError = $"Dosya bulunamadı: {filePath}";
+                        LastError = string.Format(Strings.FileNotFoundFormat, filePath);
                         MasterPipe.SetPlaying(false);
                         Spectrum.Clear();
                         NotifyStateChanged();

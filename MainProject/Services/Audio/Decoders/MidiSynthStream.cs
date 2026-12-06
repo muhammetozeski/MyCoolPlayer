@@ -206,7 +206,7 @@ public sealed class MidiSynthStream :
     /// <param name="filePath">Absolute path to the MIDI file.</param>
     public MidiSynthStream(string filePath)
     {
-        byte[] rawBytes = File.ReadAllBytes(filePath);
+        byte[] rawBytes = AudioDecoderFactory.ReadTrackBytesResilient(filePath);
         _originalFileBytes = rawBytes.Length;
         _formatKey = Path.GetExtension(filePath).TrimStart('.').ToLowerInvariant();
         if (_formatKey == "midi") _formatKey = "mid";
@@ -241,6 +241,7 @@ public sealed class MidiSynthStream :
         _soundFontPath = string.Empty;
         _soundFontName = string.Empty;
         InitializeSynthesizerWithSoundFontCascadeLocked(preferredOverridePath: null, preservePosition: false);
+        Log($"Opened MidiSynthStream '{Path.GetFileName(filePath)}' (format=SMF-{_scan.SmfFormat}, soundFont='{_soundFontName}', duration={Duration.TotalSeconds:F1}s, karaoke={_scan.IsKaraoke})", isRun: IsLogEnabled);
     }
 
     /// <summary>Lists all available SoundFont (.sf2) filenames inside the application SoundFonts directory.</summary>
