@@ -14,33 +14,94 @@ public static class WaveformPeakService
 {
     const bool IsLogEnabled = true;
     public const int BinCount = 120;
+    static readonly int[] SaveRetryDelaysMs = [30, 80];
     static readonly ConcurrentDictionary<string, byte[]> MemoryCache = new(StringComparer.OrdinalIgnoreCase);
 
     static string CacheDir => Path.Combine(AppPaths.AppCache, "Waveforms");
 
+    /// <summary>Returns cached 120-bin waveform amplitudes from memory or disk (with <c>.bak</c> recovery when primary cache is locked or corrupt).</summary>
+    /// <param name="filePath">Absolute path to the audio track.</param>
+    /// <returns>120-byte amplitude array or null on cache miss.</returns>
     public static byte[]? TryGetCached(string filePath)
     {
-        if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath)) return null;
+        if (string.IsNullOrWhiteSpace(filePath)) return null;
         if (MemoryCache.TryGetValue(filePath, out var mem)) return mem;
+        if (!File.Exists(filePath)) return null;
+
+        string disk = GetCacheFilePath(filePath);
+        string bak = disk + ".bak";
+        if (!File.Exists(disk) && !File.Exists(bak)) return null;
+
         try
         {
-            string disk = GetCacheFilePath(filePath);
-            if (File.Exists(disk))
+            if (!File.Exists(disk))
+                throw new FileNotFoundException("Primary waveform cache file missing while backup exists.", disk);
+
+            byte[] bytes = ReadExactWaveformBytes(disk);
+            CacheInMemory(filePath, bytes);
+            return bytes;
+        }
+        catch (Exception primaryEx)
+        {
+            LogSafely($"Waveform cache primary read failed for '{Path.GetFileName(filePath)}'; attempting .bak recovery: {primaryEx.Message}", isRun: IsLogEnabled);
+            if (File.Exists(bak))
             {
-                byte[] bytes = File.ReadAllBytes(disk);
-                if (bytes.Length == BinCount)
+                try
                 {
-                    if (MemoryCache.Count >= 512) MemoryCache.Clear();
-                    MemoryCache[filePath] = bytes;
-                    return bytes;
+                    byte[] recovered = ReadExactWaveformBytes(bak);
+                    CacheInMemory(filePath, recovered);
+                    try
+                    {
+                        Directory.CreateDirectory(CacheDir);
+                        File.Copy(bak, disk, overwrite: true);
+                    }
+                    catch (Exception restoreEx)
+                    {
+                        LogSafely($"Waveform cache restored in memory from '{bak}', primary copy skipped: {restoreEx.Message}", isRun: IsLogEnabled);
+                    }
+                    return recovered;
+                }
+                catch (Exception bakEx)
+                {
+                    LogSafely($"Waveform cache .bak read also failed for '{Path.GetFileName(filePath)}': {bakEx.Message}", isRun: IsLogEnabled);
                 }
             }
         }
-        catch (Exception ex)
-        {
-            Log($"Waveform cache read failed for '{Path.GetFileName(filePath)}': {ex.Message}", isRun: IsLogEnabled);
-        }
         return null;
+    }
+
+    static byte[] ReadExactWaveformBytes(string path)
+    {
+        byte[] bytes;
+        try
+        {
+            bytes = File.ReadAllBytes(path);
+        }
+        catch (IOException)
+        {
+            Thread.Sleep(20);
+            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            bytes = new byte[fs.Length];
+            int offset = 0;
+            while (offset < bytes.Length)
+            {
+                int r = fs.Read(bytes, offset, bytes.Length - offset);
+                if (r <= 0) break;
+                offset += r;
+            }
+            if (offset != bytes.Length)
+                Array.Resize(ref bytes, offset);
+        }
+
+        if (bytes.Length != BinCount)
+            throw new InvalidDataException($"Expected {BinCount} waveform bytes in '{path}', found {bytes.Length}.");
+        return bytes;
+    }
+
+    static void CacheInMemory(string filePath, byte[] bytes)
+    {
+        if (MemoryCache.Count >= 512) MemoryCache.Clear();
+        MemoryCache[filePath] = bytes;
     }
 
     /// <summary>Computes or loads cached 120-bin waveform peak amplitudes for <paramref name="filePath"/>.</summary>
@@ -139,20 +200,8 @@ public static class WaveformPeakService
                 result[i] = (byte)Math.Clamp((int)MathF.Round(norm * 255f), 12, 255);
             }
 
-            if (MemoryCache.Count >= 512) MemoryCache.Clear();
-            MemoryCache[filePath] = result;
-            try
-            {
-                Directory.CreateDirectory(CacheDir);
-                string dst = GetCacheFilePath(filePath);
-                string tmp = $"{dst}.{Guid.NewGuid():N}.tmp";
-                File.WriteAllBytes(tmp, result);
-                File.Move(tmp, dst, overwrite: true);
-            }
-            catch (Exception ex)
-            {
-                Log($"Waveform cache write failed for '{Path.GetFileName(filePath)}': {ex.Message}", isRun: IsLogEnabled);
-            }
+            CacheInMemory(filePath, result);
+            PersistWaveformAtomic(filePath, result);
 
             return result;
         }
@@ -160,6 +209,86 @@ public static class WaveformPeakService
         {
             Log($"Waveform peak compute failed for '{Path.GetFileName(filePath)}': {ex.Message}", isRun: IsLogEnabled);
             return null;
+        }
+    }
+
+    static void PersistWaveformAtomic(string sourceTrackPath, byte[] bins)
+    {
+        string dst = GetCacheFilePath(sourceTrackPath);
+        string tmp = $"{dst}.{Environment.CurrentManagedThreadId:X}.tmp";
+        string bak = dst + ".bak";
+
+        try
+        {
+            Directory.CreateDirectory(CacheDir);
+            using (var tmpFs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                tmpFs.Write(bins, 0, bins.Length);
+                tmpFs.Flush(flushToDisk: true);
+            }
+            TryBackupWaveform(dst, bak);
+            File.Move(tmp, dst, overwrite: true);
+        }
+        catch (Exception primaryEx)
+        {
+            LogSafely($"Waveform cache atomic save attempt 1 failed for '{Path.GetFileName(sourceTrackPath)}'; retrying after backoff: {primaryEx.Message}", isRun: IsLogEnabled);
+            try
+            {
+                Directory.CreateDirectory(CacheDir);
+                Exception? lastMoveEx = null;
+                bool moved = false;
+                for (int i = 0; i < SaveRetryDelaysMs.Length; i++)
+                {
+                    Thread.Sleep(SaveRetryDelaysMs[i]);
+                    try
+                    {
+                        if (!File.Exists(tmp) || new FileInfo(tmp).Length != bins.Length)
+                            File.WriteAllBytes(tmp, bins);
+
+                        TryBackupWaveform(dst, bak);
+                        File.Move(tmp, dst, overwrite: true);
+                        moved = true;
+                        break;
+                    }
+                    catch (Exception stepEx)
+                    {
+                        lastMoveEx = stepEx;
+                    }
+                }
+
+                if (!moved)
+                    throw lastMoveEx ?? primaryEx;
+            }
+            catch (Exception retryEx)
+            {
+                LogSafely($"Waveform cache backoff move failed for '{Path.GetFileName(sourceTrackPath)}'; attempting direct FileStream write: {retryEx.Message}", isRun: IsLogEnabled);
+                try
+                {
+                    Directory.CreateDirectory(CacheDir);
+                    TryBackupWaveform(dst, bak);
+                    using var directFs = new FileStream(dst, FileMode.Create, FileAccess.Write, FileShare.Read);
+                    directFs.Write(bins, 0, bins.Length);
+                    directFs.Flush(flushToDisk: true);
+                }
+                catch (Exception directEx)
+                {
+                    LogSafely($"All waveform cache write recovery paths failed for '{Path.GetFileName(sourceTrackPath)}': {new AggregateException(primaryEx, retryEx, directEx)}", isRun: IsLogEnabled);
+                }
+            }
+        }
+    }
+
+    static void TryBackupWaveform(string dst, string bak)
+    {
+        if (!File.Exists(dst)) return;
+        try
+        {
+            if (new FileInfo(dst).Length == BinCount)
+                File.Copy(dst, bak, overwrite: true);
+        }
+        catch
+        {
+            // Non-fatal if another reader holds the previous .wf cache entry
         }
     }
 

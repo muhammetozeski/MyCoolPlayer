@@ -549,56 +549,67 @@ public sealed class OpenMptStream :
             if (errMsg != IntPtr.Zero) OpenMptNative.openmpt_free_string(errMsg);
         }
 
-        // Apply verified render parameters: param 3 = INTERPOLATIONFILTER_LENGTH, param 2 = STEREOSEPARATION_PERCENT, param 4 = VOLUMERAMPING_STRENGTH
-        _interpolationTaps = Settings.TrackerInterpolation.Value is 1 or 2 or 4 or 8 ? Settings.TrackerInterpolation.Value : 8;
-        OpenMptNative.openmpt_module_set_render_param(_module, OpenMptNative.RenderInterpolationFilterLength, _interpolationTaps);
-        OpenMptNative.openmpt_module_set_render_param(_module, OpenMptNative.RenderStereoSeparationPercent, _stereoSeparation);
-        OpenMptNative.openmpt_module_set_render_param(_module, OpenMptNative.RenderVolumeRampingStrength, _volumeRamping);
-        _emulateAmiga = OpenMptNative.openmpt_module_ctl_get_boolean(_module, "render.resampler.emulate_amiga") != 0;
-        string amigaType = OpenMptNative.ConsumeUtf8String(OpenMptNative.openmpt_module_ctl_get_text(_module, "render.resampler.emulate_amiga_type"));
-        _emulateAmigaType = string.IsNullOrWhiteSpace(amigaType) ? "auto" : amigaType;
-        double oplVol = OpenMptNative.openmpt_module_ctl_get_floatingpoint(_module, "render.opl.volume_factor");
-        _oplVolumeFactor = double.IsFinite(oplVol) && oplVol >= 0 ? oplVol : 1.0;
+        try
+        {
+            // Apply verified render parameters: param 3 = INTERPOLATIONFILTER_LENGTH, param 2 = STEREOSEPARATION_PERCENT, param 4 = VOLUMERAMPING_STRENGTH
+            _interpolationTaps = Settings.TrackerInterpolation.Value is 1 or 2 or 4 or 8 ? Settings.TrackerInterpolation.Value : 8;
+            OpenMptNative.openmpt_module_set_render_param(_module, OpenMptNative.RenderInterpolationFilterLength, _interpolationTaps);
+            OpenMptNative.openmpt_module_set_render_param(_module, OpenMptNative.RenderStereoSeparationPercent, _stereoSeparation);
+            OpenMptNative.openmpt_module_set_render_param(_module, OpenMptNative.RenderVolumeRampingStrength, _volumeRamping);
+            _emulateAmiga = OpenMptNative.openmpt_module_ctl_get_boolean(_module, "render.resampler.emulate_amiga") != 0;
+            string amigaType = OpenMptNative.ConsumeUtf8String(OpenMptNative.openmpt_module_ctl_get_text(_module, "render.resampler.emulate_amiga_type"));
+            _emulateAmigaType = string.IsNullOrWhiteSpace(amigaType) ? "auto" : amigaType;
+            double oplVol = OpenMptNative.openmpt_module_ctl_get_floatingpoint(_module, "render.opl.volume_factor");
+            _oplVolumeFactor = double.IsFinite(oplVol) && oplVol >= 0 ? oplVol : 1.0;
 
-        // Read all 13 verified metadata keys
-        _trackerShortType = OpenMptNative.GetMetadataString(_module, "type");
-        _trackerType = OpenMptNative.GetMetadataString(_module, "type_long");
-        if (string.IsNullOrWhiteSpace(_trackerType))
-            _trackerType = _trackerShortType.ToUpperInvariant();
-        _formatKey = !string.IsNullOrWhiteSpace(extKey) ? extKey : _trackerShortType.ToLowerInvariant();
-        _originalTypeLong = OpenMptNative.GetMetadataString(_module, "originaltype_long");
-        if (string.IsNullOrWhiteSpace(_originalTypeLong))
-            _originalTypeLong = OpenMptNative.GetMetadataString(_module, "originaltype");
-        _containerLong = OpenMptNative.GetMetadataString(_module, "container_long");
-        if (string.IsNullOrWhiteSpace(_containerLong))
-            _containerLong = OpenMptNative.GetMetadataString(_module, "container");
-        _authoringTracker = OpenMptNative.GetMetadataString(_module, "tracker");
-        _artist = OpenMptNative.GetMetadataString(_module, "artist");
-        _songTitle = OpenMptNative.GetMetadataString(_module, "title");
-        _date = OpenMptNative.GetMetadataString(_module, "date");
-        _comments = OpenMptNative.GetMetadataString(_module, "message_raw");
-        if (string.IsNullOrWhiteSpace(_comments))
-            _comments = OpenMptNative.GetMetadataString(_module, "message");
-        string rawWarnings = OpenMptNative.GetMetadataString(_module, "warnings");
-        _warnings = string.IsNullOrWhiteSpace(rawWarnings)
-            ? []
-            : rawWarnings.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            // Read all 13 verified metadata keys
+            _trackerShortType = OpenMptNative.GetMetadataString(_module, "type");
+            _trackerType = OpenMptNative.GetMetadataString(_module, "type_long");
+            if (string.IsNullOrWhiteSpace(_trackerType))
+                _trackerType = _trackerShortType.ToUpperInvariant();
+            _formatKey = !string.IsNullOrWhiteSpace(extKey) ? extKey : _trackerShortType.ToLowerInvariant();
+            _originalTypeLong = OpenMptNative.GetMetadataString(_module, "originaltype_long");
+            if (string.IsNullOrWhiteSpace(_originalTypeLong))
+                _originalTypeLong = OpenMptNative.GetMetadataString(_module, "originaltype");
+            _containerLong = OpenMptNative.GetMetadataString(_module, "container_long");
+            if (string.IsNullOrWhiteSpace(_containerLong))
+                _containerLong = OpenMptNative.GetMetadataString(_module, "container");
+            _authoringTracker = OpenMptNative.GetMetadataString(_module, "tracker");
+            _artist = OpenMptNative.GetMetadataString(_module, "artist");
+            _songTitle = OpenMptNative.GetMetadataString(_module, "title");
+            _date = OpenMptNative.GetMetadataString(_module, "date");
+            _comments = OpenMptNative.GetMetadataString(_module, "message_raw");
+            if (string.IsNullOrWhiteSpace(_comments))
+                _comments = OpenMptNative.GetMetadataString(_module, "message");
+            string rawWarnings = OpenMptNative.GetMetadataString(_module, "warnings");
+            _warnings = string.IsNullOrWhiteSpace(rawWarnings)
+                ? []
+                : rawWarnings.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
-        _channelCount = Math.Max(1, OpenMptNative.openmpt_module_get_num_channels(_module));
-        _patternCount = Math.Max(0, OpenMptNative.openmpt_module_get_num_patterns(_module));
-        _subsongCount = Math.Max(1, OpenMptNative.openmpt_module_get_num_subsongs(_module));
-        _currentSubsong = 0;
+            _channelCount = Math.Max(1, OpenMptNative.openmpt_module_get_num_channels(_module));
+            _patternCount = Math.Max(0, OpenMptNative.openmpt_module_get_num_patterns(_module));
+            _subsongCount = Math.Max(1, OpenMptNative.openmpt_module_get_num_subsongs(_module));
+            _currentSubsong = 0;
 
-        _channelNames = ReadChannelNames(_module, _channelCount);
-        _instrumentNames = ReadIndexedNames(_module, OpenMptNative.openmpt_module_get_num_instruments(_module), isInstrument: true);
-        _sampleNamesOnly = ReadIndexedNames(_module, OpenMptNative.openmpt_module_get_num_samples(_module), isInstrument: false);
-        _legacySampleNames = BuildLegacySampleNameList(_instrumentNames, _sampleNamesOnly);
+            _channelNames = ReadChannelNames(_module, _channelCount);
+            _instrumentNames = ReadIndexedNames(_module, OpenMptNative.openmpt_module_get_num_instruments(_module), isInstrument: true);
+            _sampleNamesOnly = ReadIndexedNames(_module, OpenMptNative.openmpt_module_get_num_samples(_module), isInstrument: false);
+            _legacySampleNames = BuildLegacySampleNameList(_instrumentNames, _sampleNamesOnly);
 
-        RefreshSubsongMetadataLocked();
+            RefreshSubsongMetadataLocked();
 
-        // Default to PlayOnce so offline scans (waveform/loudness/export) always terminate cleanly
-        ApplyLoopPolicyLocked(new LoopPolicyConfig(LoopPolicyMode.PlayOnce));
+            // Default to PlayOnce so offline scans (waveform/loudness/export) always terminate cleanly
+            ApplyLoopPolicyLocked(new LoopPolicyConfig(LoopPolicyMode.PlayOnce));
+        }
+        catch
+        {
+            ReleaseNativeHandles();
+            throw;
+        }
     }
+
+    /// <summary>Finalizer ensuring unmanaged libopenmpt handles are freed if <see cref="Dispose"/> was not called.</summary>
+    ~OpenMptStream() => ReleaseNativeHandles();
 
     void BindInteractiveInterfaces(IntPtr extMod)
     {
@@ -1849,8 +1860,7 @@ public sealed class OpenMptStream :
         return 440f * MathF.Pow(2f, (midiNote - 69) / 12f);
     }
 
-    /// <summary>Releases unmanaged libopenmpt module handles.</summary>
-    public void Dispose()
+    void ReleaseNativeHandles()
     {
         lock (_sync)
         {
@@ -1868,5 +1878,12 @@ public sealed class OpenMptStream :
                 _module = IntPtr.Zero;
             }
         }
+    }
+
+    /// <summary>Releases unmanaged libopenmpt module handles.</summary>
+    public void Dispose()
+    {
+        ReleaseNativeHandles();
+        GC.SuppressFinalize(this);
     }
 }

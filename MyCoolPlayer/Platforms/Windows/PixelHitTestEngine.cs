@@ -27,6 +27,17 @@ internal sealed unsafe class PixelHitTestEngine : IDisposable
     const int VkMButton = 0x04;
     const uint D3D11MapRead = 1;
     const uint D3D11MapFlagDoNotWait = 0x100000;
+    const int D3DDriverTypeHardware = 1;
+    const int D3DDriverTypeWarp = 5;
+    const int DxgiErrorWasStillDrawing = unchecked((int)0x887A000A);
+    const int DxgiErrorInvalidCall = unchecked((int)0x887A0001);
+    const int DxgiErrorDeviceRemoved = unchecked((int)0x887A0005);
+    const int DxgiErrorDeviceHung = unchecked((int)0x887A0006);
+    const int DxgiErrorDeviceReset = unchecked((int)0x887A0007);
+    const int DxgiErrorDriverInternalError = unchecked((int)0x887A0020);
+    const int RoEClosed = unchecked((int)0x80000013);
+    const long MinGpuRecoveryIntervalMs = 500;
+    const long FailedGpuRecoveryBackoffMs = 1500;
 
     readonly IntPtr _hwnd;
     int _winLeft;
@@ -54,7 +65,9 @@ internal sealed unsafe class PixelHitTestEngine : IDisposable
     bool _isClickThrough;
     bool _wasAnyMouseButtonDown;
     bool _mouseDownStartedInsideWindow;
+    bool _d3dHealthy;
     bool _disposed;
+    long _nextRecoveryAllowedTick64;
 
     int _lastCursorX;
     int _lastCursorY;
@@ -146,10 +159,31 @@ internal sealed unsafe class PixelHitTestEngine : IDisposable
             }
         }
 
+        if (!_d3dHealthy || _d3dDevice == IntPtr.Zero || _d3dContext == IntPtr.Zero)
+        {
+            ForceClickableFailSafe();
+            if (Environment.TickCount64 >= _nextRecoveryAllowedTick64)
+                RecoverGpuPipeline("TickUnhealthyDevice", DxgiErrorDeviceRemoved, null);
+            return;
+        }
+
+        int removedReason = DeviceGetDeviceRemovedReason(_d3dDevice);
+        if (removedReason != 0)
+        {
+            ForceClickableFailSafe();
+            RecoverGpuPipeline("GetDeviceRemovedReason", removedReason, null);
+            return;
+        }
+
         if (!_wgcRunning)
             EnsureCaptureStarted();
 
         bool gotNewFrame = DrainLatestGpuFrame();
+        if (!_d3dHealthy || _d3dContext == IntPtr.Zero)
+        {
+            ForceClickableFailSafe();
+            return;
+        }
 
         if (!hasCursor) return;
         bool cursorMoved = lx != _lastCursorX || ly != _lastCursorY;
@@ -162,44 +196,60 @@ internal sealed unsafe class PixelHitTestEngine : IDisposable
             bool hasPendingRead = _slotPending[0] || _slotPending[1];
             if (needCopy || hasPendingRead)
             {
-                int readSlot = 1 - _writeSlot;
-                if (needCopy)
+                try
                 {
-                    D3D11_BOX box = new()
+                    int readSlot = 1 - _writeSlot;
+                    if (needCopy)
                     {
-                        Left = (uint)lx,
-                        Top = (uint)ly,
-                        Front = 0,
-                        Right = (uint)(lx + 1),
-                        Bottom = (uint)(ly + 1),
-                        Back = 1
-                    };
-                    ContextCopySubresourceRegion(_d3dContext, _staging1x1[_writeSlot], 0, 0, 0, 0, _gpuCacheTex, 0, in box);
-                    _slotPending[_writeSlot] = true;
-                    _stagingPrimed = true;
-                    _writeSlot = readSlot;
-                    readSlot = _writeSlot;
-                }
-                else
-                {
-                    readSlot = _slotPending[1 - _writeSlot] ? (1 - _writeSlot) : _writeSlot;
-                }
+                        D3D11_BOX box = new()
+                        {
+                            Left = (uint)lx,
+                            Top = (uint)ly,
+                            Front = 0,
+                            Right = (uint)(lx + 1),
+                            Bottom = (uint)(ly + 1),
+                            Back = 1
+                        };
+                        ContextCopySubresourceRegion(_d3dContext, _staging1x1[_writeSlot], 0, 0, 0, 0, _gpuCacheTex, 0, in box);
+                        _slotPending[_writeSlot] = true;
+                        _stagingPrimed = true;
+                        _writeSlot = readSlot;
+                        readSlot = _writeSlot;
+                    }
+                    else
+                    {
+                        readSlot = _slotPending[1 - _writeSlot] ? (1 - _writeSlot) : _writeSlot;
+                    }
 
-                if (_slotPending[readSlot])
-                {
-                    int hr = ContextMap(_d3dContext, _staging1x1[readSlot], 0, D3D11MapRead, D3D11MapFlagDoNotWait, out D3D11_MAPPED_SUBRESOURCE mapped);
-                    if (hr == 0 && mapped.pData != IntPtr.Zero)
+                    if (_slotPending[readSlot])
                     {
-                        try
+                        int hr = ContextMap(_d3dContext, _staging1x1[readSlot], 0, D3D11MapRead, D3D11MapFlagDoNotWait, out D3D11_MAPPED_SUBRESOURCE mapped);
+                        if (hr == 0 && mapped.pData != IntPtr.Zero)
                         {
-                            _lastAlpha = ((byte*)mapped.pData)[3];
-                            _slotPending[readSlot] = false;
+                            try
+                            {
+                                _lastAlpha = ((byte*)mapped.pData)[3];
+                                _slotPending[readSlot] = false;
+                            }
+                            finally
+                            {
+                                ContextUnmap(_d3dContext, _staging1x1[readSlot], 0);
+                            }
                         }
-                        finally
+                        else if (hr < 0 && hr != DxgiErrorWasStillDrawing)
                         {
-                            ContextUnmap(_d3dContext, _staging1x1[readSlot], 0);
+                            ForceClickableFailSafe();
+                            RecoverGpuPipeline("ContextMap", hr, null);
+                            return;
                         }
                     }
+                }
+                catch (Exception gpuReadEx)
+                {
+                    ForceClickableFailSafe();
+                    int hr = gpuReadEx is COMException comEx ? comEx.HResult : DxgiErrorDeviceRemoved;
+                    RecoverGpuPipeline("StagingCopyOrMap", hr, gpuReadEx);
+                    return;
                 }
             }
         }
@@ -253,7 +303,10 @@ internal sealed unsafe class PixelHitTestEngine : IDisposable
         }
         catch (Exception ex)
         {
-            Log($"WGC frame error: {ex.Message}", isRun: IsLogEnabled);
+            ForceClickableFailSafe();
+            int hr = ex is COMException comEx ? comEx.HResult : RoEClosed;
+            LogSafely($"WGC frame drain faulted (hr=0x{hr:X8}); unlocking clickability and recovering GPU capture: {ex.Message}", isRun: IsLogEnabled);
+            RecoverGpuPipeline("DrainLatestGpuFrame", hr, ex);
             return false;
         }
         finally
@@ -264,9 +317,38 @@ internal sealed unsafe class PixelHitTestEngine : IDisposable
 
     void InitD3D()
     {
+        try
+        {
+            InitD3DWithDriverType(D3DDriverTypeHardware);
+            _d3dHealthy = true;
+        }
+        catch (Exception hwEx)
+        {
+            ForceClickableFailSafe();
+            LogSafely($"D3D11 Hardware device init failed; attempting WARP software rasterizer fallback: {hwEx}", isRun: IsLogEnabled);
+            ReleaseAllGpuResources();
+            try
+            {
+                InitD3DWithDriverType(D3DDriverTypeWarp);
+                _d3dHealthy = true;
+                LogSafely("D3D11 WARP software device fallback succeeded.", isRun: IsLogEnabled);
+            }
+            catch (Exception warpEx)
+            {
+                ReleaseAllGpuResources();
+                _d3dHealthy = false;
+                _nextRecoveryAllowedTick64 = Environment.TickCount64 + FailedGpuRecoveryBackoffMs;
+                ForceClickableFailSafe();
+                LogSafely($"D3D11 Hardware + WARP init both failed; window forced clickable in fail-safe mode: {new AggregateException(hwEx, warpEx)}", isRun: IsLogEnabled);
+            }
+        }
+    }
+
+    void InitD3DWithDriverType(int driverType)
+    {
         const uint bgraSupportFlag = 0x20;
         Marshal.ThrowExceptionForHR(D3D11CreateDevice(
-            IntPtr.Zero, 1, IntPtr.Zero, bgraSupportFlag, IntPtr.Zero, 0, 7,
+            IntPtr.Zero, driverType, IntPtr.Zero, bgraSupportFlag, IntPtr.Zero, 0, 7,
             out _d3dDevice, out int featureLevel, out _d3dContext));
 
         D3D11_TEXTURE2D_DESC desc1x1 = new()
@@ -288,7 +370,139 @@ internal sealed unsafe class PixelHitTestEngine : IDisposable
         }
         finally { Marshal.Release(dxgiDev); }
 
-        Log($"PixelHitTestEngine D3D11 initialized; featureLevel=0x{featureLevel:X}; minAlpha={_minimumClickableAlpha}", isRun: IsLogEnabled);
+        string modeLabel = driverType == D3DDriverTypeWarp ? "WARP" : "Hardware";
+        Log($"PixelHitTestEngine D3D11 ({modeLabel}) initialized; featureLevel=0x{featureLevel:X}; minAlpha={_minimumClickableAlpha}", isRun: IsLogEnabled);
+    }
+
+    void RecoverGpuPipeline(string trigger, int hresult, Exception? triggerEx)
+    {
+        ForceClickableFailSafe();
+        if (_disposed) return;
+
+        long now = Environment.TickCount64;
+        if (now < _nextRecoveryAllowedTick64) return;
+        _nextRecoveryAllowedTick64 = now + MinGpuRecoveryIntervalMs;
+
+        int devReason = _d3dDevice != IntPtr.Zero ? DeviceGetDeviceRemovedReason(_d3dDevice) : DxgiErrorDeviceRemoved;
+        bool deviceLost = IsDeviceLostHResult(hresult) || devReason != 0 || _d3dDevice == IntPtr.Zero || _winrtDevice is null;
+
+        LogSafely(
+            $"GPU hit-test recovery triggered by {trigger} (hr=0x{hresult:X8}, deviceRemovedReason=0x{devReason:X8}, deviceLost={deviceLost}); error={triggerEx?.Message ?? "n/a"}",
+            isRun: IsLogEnabled);
+
+        try
+        {
+            if (deviceLost)
+                throw new COMException("D3D11 device requires full recreation.", devReason != 0 ? devReason : hresult);
+
+            ReleaseCaptureObjectsOnly();
+            EnsureCaptureStarted();
+            if (!_wgcRunning)
+                throw new InvalidOperationException("WGC capture session did not restart on existing D3D11 device.");
+
+            _d3dHealthy = true;
+            LogSafely($"GPU hit-test Tier 1 recovery succeeded (rebuilt WGC frame pool on existing D3D11 device).", isRun: IsLogEnabled);
+        }
+        catch (Exception tier1Ex)
+        {
+            LogSafely($"GPU hit-test Tier 1 recovery escalated to full Hardware D3D11 rebuild: {tier1Ex.Message}", isRun: IsLogEnabled);
+            try
+            {
+                ReleaseAllGpuResources();
+                InitD3DWithDriverType(D3DDriverTypeHardware);
+                _d3dHealthy = true;
+                EnsureCaptureStarted();
+                LogSafely("GPU hit-test Tier 2 recovery succeeded (recreated Hardware D3D11 device, staging textures, and WGC pool).", isRun: IsLogEnabled);
+            }
+            catch (Exception tier2Ex)
+            {
+                LogSafely($"GPU hit-test Tier 2 (Hardware D3D11) failed; attempting Tier 3 WARP D3D11 recreation: {tier2Ex.Message}", isRun: IsLogEnabled);
+                try
+                {
+                    ReleaseAllGpuResources();
+                    InitD3DWithDriverType(D3DDriverTypeWarp);
+                    _d3dHealthy = true;
+                    EnsureCaptureStarted();
+                    LogSafely("GPU hit-test Tier 3 recovery succeeded via WARP software D3D11 device.", isRun: IsLogEnabled);
+                }
+                catch (Exception tier3Ex)
+                {
+                    ReleaseAllGpuResources();
+                    _d3dHealthy = false;
+                    _nextRecoveryAllowedTick64 = Environment.TickCount64 + FailedGpuRecoveryBackoffMs;
+                    ForceClickableFailSafe();
+                    LogSafely(
+                        $"All 3 GPU hit-test recovery tiers failed; window remains clickable in fail-safe mode: {new AggregateException(tier1Ex, tier2Ex, tier3Ex)}",
+                        isRun: IsLogEnabled);
+                }
+            }
+        }
+    }
+
+    static bool IsDeviceLostHResult(int hr) =>
+        hr is DxgiErrorDeviceRemoved
+            or DxgiErrorDeviceHung
+            or DxgiErrorDeviceReset
+            or DxgiErrorDriverInternalError
+            or DxgiErrorInvalidCall;
+
+    void ForceClickableFailSafe()
+    {
+        _lastAlpha = 255;
+        try
+        {
+            SetClickThrough(false);
+        }
+        catch (Exception ex)
+        {
+            LogSafely($"ForceClickableFailSafe SetClickThrough(false) error: {ex.Message}", isRun: IsLogEnabled);
+        }
+    }
+
+    void ReleaseCaptureObjectsOnly()
+    {
+        _wgcRunning = false;
+        _stagingPrimed = false;
+        _slotPending[0] = false;
+        _slotPending[1] = false;
+        _texW = 0;
+        _texH = 0;
+
+        try { _captureSession?.Dispose(); } catch { }
+        _captureSession = null;
+        try { _framePool?.Dispose(); } catch { }
+        _framePool = null;
+        _captureItem = null;
+
+        if (_gpuCacheTex != IntPtr.Zero)
+        {
+            Marshal.Release(_gpuCacheTex);
+            _gpuCacheTex = IntPtr.Zero;
+        }
+    }
+
+    void ReleaseAllGpuResources()
+    {
+        ReleaseCaptureObjectsOnly();
+        _winrtDevice = null;
+        for (int i = 0; i < _staging1x1.Length; i++)
+        {
+            if (_staging1x1[i] != IntPtr.Zero)
+            {
+                Marshal.Release(_staging1x1[i]);
+                _staging1x1[i] = IntPtr.Zero;
+            }
+        }
+        if (_d3dContext != IntPtr.Zero)
+        {
+            Marshal.Release(_d3dContext);
+            _d3dContext = IntPtr.Zero;
+        }
+        if (_d3dDevice != IntPtr.Zero)
+        {
+            Marshal.Release(_d3dDevice);
+            _d3dDevice = IntPtr.Zero;
+        }
     }
 
     void EnsureCaptureStarted()
@@ -297,9 +511,19 @@ internal sealed unsafe class PixelHitTestEngine : IDisposable
         try
         {
             _captureItem = CreateCaptureItemForWindow(_hwnd);
-            if (_captureItem is null) return;
+            if (_captureItem is null)
+            {
+                ForceClickableFailSafe();
+                return;
+            }
 
             SizeInt32 size = _captureItem.Size;
+            if (size.Width <= 0 || size.Height <= 0)
+            {
+                ForceClickableFailSafe();
+                return;
+            }
+
             _framePool = Direct3D11CaptureFramePool.CreateFreeThreaded(
                 _winrtDevice, DirectXPixelFormat.B8G8R8A8UIntNormalized, 2, size);
             _captureSession = _framePool.CreateCaptureSession(_captureItem);
@@ -314,7 +538,12 @@ internal sealed unsafe class PixelHitTestEngine : IDisposable
         }
         catch (Exception ex)
         {
-            Log($"EnsureCaptureStarted error: {ex.Message}", isRun: IsLogEnabled);
+            ForceClickableFailSafe();
+            ReleaseCaptureObjectsOnly();
+            int hr = ex is COMException comEx ? comEx.HResult : 0;
+            LogSafely($"EnsureCaptureStarted error (hr=0x{hr:X8}): {ex.Message}", isRun: IsLogEnabled);
+            if (IsDeviceLostHResult(hr))
+                RecoverGpuPipeline("EnsureCaptureStarted", hr, ex);
         }
     }
 
@@ -403,6 +632,14 @@ internal sealed unsafe class PixelHitTestEngine : IDisposable
         return fn(device, in desc, initData, out tex);
     }
 
+    static int DeviceGetDeviceRemovedReason(IntPtr device)
+    {
+        if (device == IntPtr.Zero) return DxgiErrorDeviceRemoved;
+        void** vtbl = *(void***)device;
+        var fn = (delegate* unmanaged[Stdcall]<IntPtr, int>)vtbl[39];
+        return fn(device);
+    }
+
     static void ContextCopySubresourceRegion(IntPtr ctx, IntPtr dst, uint dstSub, uint dstX, uint dstY, uint dstZ, IntPtr src, uint srcSub, in D3D11_BOX box)
     {
         void** vtbl = *(void***)ctx;
@@ -436,15 +673,9 @@ internal sealed unsafe class PixelHitTestEngine : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
-        _wgcRunning = false;
-        try { SetClickThrough(false); } catch { }
-        try { _captureSession?.Dispose(); } catch { }
-        try { _framePool?.Dispose(); } catch { }
-        if (_gpuCacheTex != IntPtr.Zero) { Marshal.Release(_gpuCacheTex); _gpuCacheTex = IntPtr.Zero; }
-        for (int i = 0; i < _staging1x1.Length; i++)
-            if (_staging1x1[i] != IntPtr.Zero) { Marshal.Release(_staging1x1[i]); _staging1x1[i] = IntPtr.Zero; }
-        if (_d3dContext != IntPtr.Zero) { Marshal.Release(_d3dContext); _d3dContext = IntPtr.Zero; }
-        if (_d3dDevice != IntPtr.Zero) { Marshal.Release(_d3dDevice); _d3dDevice = IntPtr.Zero; }
+        _d3dHealthy = false;
+        ForceClickableFailSafe();
+        ReleaseAllGpuResources();
     }
 
     #region Native COM & Win32 Interop

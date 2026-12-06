@@ -1,4 +1,5 @@
 #if WINDOWS
+using System.Runtime.InteropServices;
 using MyCoolPlayer.MainProject.Services.Audio;
 using Windows.Media;
 using Windows.Media.Playback;
@@ -14,6 +15,7 @@ namespace MyCoolPlayer.Platforms.Windows;
 internal static class WindowsSmtcService
 {
     const bool IsLogEnabled = true;
+    static IntPtr _hwnd;
     static MediaPlayer? _hostPlayer;
     static SystemMediaTransportControls? _smtc;
     static InMemoryRandomAccessStream? _thumbnailStream;
@@ -26,10 +28,18 @@ internal static class WindowsSmtcService
 
     public static void Initialize(IntPtr hwnd)
     {
-        if (hwnd == IntPtr.Zero || _smtc is not null) return;
+        if (hwnd == IntPtr.Zero) return;
+        _hwnd = hwnd;
+        if (_smtc is not null) return;
+        TryCreateSmtcSession();
+    }
+
+    static bool TryCreateSmtcSession()
+    {
+        MediaPlayer? player = null;
         try
         {
-            var player = new MediaPlayer
+            player = new MediaPlayer
             {
                 IsMuted = true,
                 Volume = 0.0,
@@ -49,16 +59,31 @@ internal static class WindowsSmtcService
 
             _hostPlayer = player;
             _smtc = smtc;
+            player = null;
+            return true;
         }
         catch (Exception ex)
         {
-            Log($"WindowsSmtcService init skipped: {ex.Message}", isRun: IsLogEnabled);
+            try { player?.Dispose(); } catch { }
+            LogSafely($"WindowsSmtcService init skipped: {ex.Message}", isRun: IsLogEnabled);
+            return false;
         }
+    }
+
+    static bool TryRecoverSessionAfterFault()
+    {
+        if (_hwnd == IntPtr.Zero) return false;
+        IntPtr savedHwnd = _hwnd;
+        Dispose();
+        _hwnd = savedHwnd;
+        return TryCreateSmtcSession();
     }
 
     public static void UpdateMetadata(string title, string artist, int state)
     {
-        if (_smtc is null) return;
+        if (_smtc is null && (_hwnd == IntPtr.Zero || !TryCreateSmtcSession()))
+            return;
+
         string cleanTitle = title ?? string.Empty;
         string cleanArtist = artist ?? string.Empty;
         if (state == _lastState &&
@@ -68,29 +93,52 @@ internal static class WindowsSmtcService
             return;
         }
 
-        _lastState = state;
-        _lastTitle = cleanTitle;
-        _lastArtist = cleanArtist;
-
         try
         {
-            _smtc.PlaybackStatus = state switch
+            ApplyMetadataToCurrentSession(cleanTitle, cleanArtist, state);
+            _lastState = state;
+            _lastTitle = cleanTitle;
+            _lastArtist = cleanArtist;
+        }
+        catch (Exception ex) when (ex is COMException or ObjectDisposedException)
+        {
+            LogSafely($"SMTC session invalidated during metadata update; recreating MediaPlayer session: {ex.Message}", isRun: IsLogEnabled);
+            try
             {
-                1 => MediaPlaybackStatus.Playing,
-                2 => MediaPlaybackStatus.Paused,
-                _ => MediaPlaybackStatus.Stopped
-            };
-
-            var updater = _smtc.DisplayUpdater;
-            updater.Type = MediaPlaybackType.Music;
-            updater.MusicProperties.Title = string.IsNullOrWhiteSpace(cleanTitle) ? "MyCoolPlayer" : cleanTitle;
-            updater.MusicProperties.Artist = cleanArtist;
-            updater.Update();
+                if (TryRecoverSessionAfterFault())
+                {
+                    ApplyMetadataToCurrentSession(cleanTitle, cleanArtist, state);
+                    _lastState = state;
+                    _lastTitle = cleanTitle;
+                    _lastArtist = cleanArtist;
+                }
+            }
+            catch (Exception retryEx)
+            {
+                LogSafely($"SMTC metadata recovery attempt failed: {retryEx.Message}", isRun: IsLogEnabled);
+            }
         }
         catch (Exception ex)
         {
-            Log($"SMTC metadata update failed: {ex.Message}", isRun: IsLogEnabled);
+            LogSafely($"SMTC metadata update failed: {ex.Message}", isRun: IsLogEnabled);
         }
+    }
+
+    static void ApplyMetadataToCurrentSession(string cleanTitle, string cleanArtist, int state)
+    {
+        var smtc = _smtc ?? throw new InvalidOperationException("SMTC session is null.");
+        smtc.PlaybackStatus = state switch
+        {
+            1 => MediaPlaybackStatus.Playing,
+            2 => MediaPlaybackStatus.Paused,
+            _ => MediaPlaybackStatus.Stopped
+        };
+
+        var updater = smtc.DisplayUpdater;
+        updater.Type = MediaPlaybackType.Music;
+        updater.MusicProperties.Title = string.IsNullOrWhiteSpace(cleanTitle) ? "MyCoolPlayer" : cleanTitle;
+        updater.MusicProperties.Artist = cleanArtist;
+        updater.Update();
     }
 
     public static async Task UpdateThumbnailAsync(byte[]? imageBytes)
@@ -187,6 +235,7 @@ internal static class WindowsSmtcService
             catch (Exception ex) { Log($"SMTC host player dispose failed: {ex.Message}", isRun: IsLogEnabled); }
             _hostPlayer = null;
         }
+        _hwnd = IntPtr.Zero;
         _lastState = -1;
         _lastTitle = string.Empty;
         _lastArtist = string.Empty;

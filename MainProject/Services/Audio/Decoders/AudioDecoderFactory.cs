@@ -1,42 +1,149 @@
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 
 namespace MyCoolPlayer.MainProject.Services.Audio.Decoders;
 
 /// <summary>
-/// Selects the fastest native decoder for any audio file and cascades through automatic fallback decoders
-/// if the primary engine fails.
+/// Selects the fastest native decoder for any audio file and executes an explicit nested recovery cascade
+/// (primary native engine -&gt; secondary engine -&gt; <see cref="FfmpegPipeStream"/> -&gt; <see cref="NAudioDirectStream"/>)
+/// if earlier engines fail.
 /// </summary>
 public static class AudioDecoderFactory
 {
     const bool IsLogEnabled = true;
 
-    /// <summary>Opens the best live in-process audio decoder for <paramref name="filePath"/> with automatic fallback cascading.</summary>
+    readonly record struct DecoderCandidate(string Name, Func<string, IAudioTrackStream> Opener);
+
+    /// <summary>Opens the best live in-process audio decoder for <paramref name="filePath"/> with explicit nested fallback cascading.</summary>
     /// <param name="filePath">Absolute path to the audio file.</param>
     /// <returns>An initialized <see cref="IAudioTrackStream"/> ready for playback.</returns>
     public static IAudioTrackStream Open(string filePath)
     {
-        if (!File.Exists(filePath))
+        if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
             throw new FileNotFoundException($"Audio file not found: {filePath}", filePath);
 
         string ext = Path.GetExtension(filePath).ToLowerInvariant();
-        List<Exception> failures = [];
+        string fileName = Path.GetFileName(filePath);
+        List<DecoderCandidate> chain = BuildFullCandidateChain(ext);
+        List<Exception> failures = new(chain.Count);
 
-        foreach (var (name, opener) in GetDecoderChain(ext))
+        try
         {
-            try
+            return OpenSingleCandidate(filePath, fileName, chain[0], attemptIndex: 1, totalCandidates: chain.Count);
+        }
+        catch (Exception primaryEx)
+        {
+            failures.Add(WrapEngineFailure(chain[0].Name, primaryEx));
+            if (chain.Count > 1)
             {
-                var stream = opener(filePath);
-                Log($"Opened '{Path.GetFileName(filePath)}' with decoder '{stream.DecoderName}'", isRun: IsLogEnabled);
-                return stream;
-            }
-            catch (Exception ex)
-            {
-                failures.Add(ex);
-                Log($"Decoder '{name}' failed for '{Path.GetFileName(filePath)}': {ex.Message}", isRun: IsLogEnabled);
+                try
+                {
+                    return OpenSingleCandidate(filePath, fileName, chain[1], attemptIndex: 2, totalCandidates: chain.Count);
+                }
+                catch (Exception secondaryEx)
+                {
+                    failures.Add(WrapEngineFailure(chain[1].Name, secondaryEx));
+                    if (chain.Count > 2)
+                    {
+                        try
+                        {
+                            return OpenSingleCandidate(filePath, fileName, chain[2], attemptIndex: 3, totalCandidates: chain.Count);
+                        }
+                        catch (Exception tertiaryEx)
+                        {
+                            failures.Add(WrapEngineFailure(chain[2].Name, tertiaryEx));
+                            for (int idx = 3; idx < chain.Count; idx++)
+                            {
+                                try
+                                {
+                                    return OpenSingleCandidate(filePath, fileName, chain[idx], attemptIndex: idx + 1, totalCandidates: chain.Count);
+                                }
+                                catch (Exception extraEx)
+                                {
+                                    failures.Add(WrapEngineFailure(chain[idx].Name, extraEx));
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
 
-        throw new AggregateException($"No decoder could open '{Path.GetFileName(filePath)}'.", failures);
+        var aggregate = new AggregateException(
+            $"No decoder could open '{fileName}' after exhausting {failures.Count} candidate engine(s): {string.Join(" -> ", chain.Select(static c => c.Name))}.",
+            failures);
+        LogSafely($"Decoder cascade exhausted for '{fileName}': {aggregate}", isRun: IsLogEnabled);
+        throw aggregate;
+    }
+
+    static IAudioTrackStream OpenSingleCandidate(
+        string filePath,
+        string fileName,
+        DecoderCandidate candidate,
+        int attemptIndex,
+        int totalCandidates)
+    {
+        Stopwatch sw = Stopwatch.StartNew();
+        IAudioTrackStream? halfOpened = null;
+        try
+        {
+            halfOpened = candidate.Opener(filePath);
+            if (halfOpened.WaveFormat is null || halfOpened.WaveFormat.SampleRate <= 0 || halfOpened.WaveFormat.Channels <= 0)
+                throw new InvalidDataException($"Decoder '{candidate.Name}' initialized an invalid WaveFormat.");
+
+            sw.Stop();
+            IAudioTrackStream ready = halfOpened;
+            halfOpened = null;
+            Log(
+                $"Decoder cascade opened '{fileName}'; engine={ready.DecoderName}; candidate={candidate.Name}; attempt={attemptIndex}/{totalCandidates}; elapsedMs={sw.Elapsed.TotalMilliseconds:F3}",
+                isRun: IsLogEnabled);
+            return ready;
+        }
+        catch (Exception ex)
+        {
+            sw.Stop();
+            LogSafely(
+                $"Decoder attempt failed for '{fileName}'; engine={candidate.Name}; attempt={attemptIndex}/{totalCandidates}; elapsedMs={sw.Elapsed.TotalMilliseconds:F3}; reason={ex.Message}",
+                isRun: IsLogEnabled);
+            throw;
+        }
+        finally
+        {
+            if (halfOpened is not null)
+            {
+                try
+                {
+                    halfOpened.Dispose();
+                }
+                catch (Exception disposeEx)
+                {
+                    LogSafely($"Half-opened decoder '{candidate.Name}' cleanup failed for '{fileName}': {disposeEx.Message}", isRun: IsLogEnabled);
+                }
+            }
+        }
+    }
+
+    static Exception WrapEngineFailure(string engineName, Exception inner) =>
+        new InvalidOperationException($"[{engineName}] {inner.Message}", inner);
+
+    static List<DecoderCandidate> BuildFullCandidateChain(string ext)
+    {
+        List<DecoderCandidate> list = [];
+        HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var (name, opener) in GetDecoderChain(ext))
+        {
+            if (seen.Add(name))
+                list.Add(new DecoderCandidate(name, opener));
+        }
+
+        // Guarantee universal FFmpeg -> NAudioDirect tail so misnamed containers or missing external binaries still recover
+        if (seen.Add("FFmpeg"))
+            list.Add(new DecoderCandidate("FFmpeg", static p => new FfmpegPipeStream(p)));
+        if (seen.Add("NAudioDirect"))
+            list.Add(new DecoderCandidate("NAudioDirect", static p => new NAudioDirectStream(p)));
+
+        return list;
     }
 
     static IAudioTrackStream OpenSidStream(string filePath)

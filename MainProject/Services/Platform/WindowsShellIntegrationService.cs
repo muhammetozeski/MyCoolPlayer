@@ -49,7 +49,11 @@ public static class WindowsShellIntegrationService
             }
             return !string.IsNullOrWhiteSpace(exePath) && File.Exists(exePath);
         }
-        catch { return false; }
+        catch (Exception ex)
+        {
+            LogSafely($"WindowsShellIntegrationService.IsRegistered check failed: {ex.Message}", isRun: IsLogEnabled);
+            return false;
+        }
     }
 
     public static bool Register()
@@ -57,36 +61,52 @@ public static class WindowsShellIntegrationService
         if (!OperatingSystem.IsWindows()) return false;
         try
         {
-            string exe = ResolveLauncherExePath();
-            string cmd = $"\"{exe}\" \"%1\"";
-
-            using (var ext = Registry.CurrentUser.CreateSubKey(ExtKey))
-                ext.SetValue(null, ProgId);
-
-            using (var prog = Registry.CurrentUser.CreateSubKey(ProgKey))
-                prog.SetValue(null, "MyCoolPlayer Playlist (.mcppl)");
-            using (var icon = Registry.CurrentUser.CreateSubKey(ProgKey + @"\DefaultIcon"))
-                icon.SetValue(null, $"\"{exe}\",0");
-            using (var open = Registry.CurrentUser.CreateSubKey(ProgKey + @"\shell\open\command"))
-                open.SetValue(null, cmd);
-
-            string menuLabel = LocManager.Current == "tr" ? "MyCoolPlayer ile Çal" : "Play with MyCoolPlayer";
-            foreach (string shellKey in new[] { AudioShellKey, DirShellKey })
-            {
-                using var sk = Registry.CurrentUser.CreateSubKey(shellKey);
-                sk.SetValue(null, menuLabel);
-                sk.SetValue("Icon", $"\"{exe}\",0");
-                using var skCmd = Registry.CurrentUser.CreateSubKey(shellKey + @"\command");
-                skCmd.SetValue(null, cmd);
-            }
-
+            WriteRegistrationKeys();
             NotifyShellChanged();
             return true;
         }
-        catch (Exception ex)
+        catch (Exception primaryEx)
         {
-            Log($"WindowsShellIntegrationService.Register failed: {ex.Message}", isRun: IsLogEnabled);
-            return false;
+            LogSafely($"WindowsShellIntegrationService.Register attempt 1 failed; retrying after cleanup: {primaryEx.Message}", isRun: IsLogEnabled);
+            try
+            {
+                Thread.Sleep(35);
+                WriteRegistrationKeys();
+                NotifyShellChanged();
+                return true;
+            }
+            catch (Exception retryEx)
+            {
+                LogSafely($"WindowsShellIntegrationService.Register failed: {new AggregateException(primaryEx, retryEx)}", isRun: IsLogEnabled);
+                return false;
+            }
+        }
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    static void WriteRegistrationKeys()
+    {
+        string exe = ResolveLauncherExePath();
+        string cmd = $"\"{exe}\" \"%1\"";
+
+        using (var ext = Registry.CurrentUser.CreateSubKey(ExtKey))
+            ext.SetValue(null, ProgId);
+
+        using (var prog = Registry.CurrentUser.CreateSubKey(ProgKey))
+            prog.SetValue(null, "MyCoolPlayer Playlist (.mcppl)");
+        using (var icon = Registry.CurrentUser.CreateSubKey(ProgKey + @"\DefaultIcon"))
+            icon.SetValue(null, $"\"{exe}\",0");
+        using (var open = Registry.CurrentUser.CreateSubKey(ProgKey + @"\shell\open\command"))
+            open.SetValue(null, cmd);
+
+        string menuLabel = LocManager.Current == "tr" ? "MyCoolPlayer ile Çal" : "Play with MyCoolPlayer";
+        foreach (string shellKey in new[] { AudioShellKey, DirShellKey })
+        {
+            using var sk = Registry.CurrentUser.CreateSubKey(shellKey);
+            sk.SetValue(null, menuLabel);
+            sk.SetValue("Icon", $"\"{exe}\",0");
+            using var skCmd = Registry.CurrentUser.CreateSubKey(shellKey + @"\command");
+            skCmd.SetValue(null, cmd);
         }
     }
 

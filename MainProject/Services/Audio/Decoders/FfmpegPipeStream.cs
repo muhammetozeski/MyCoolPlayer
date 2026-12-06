@@ -15,11 +15,14 @@ public sealed class FfmpegPipeStream : IAudioTrackStream, IRichCultureMetadata
 {
     const bool IsLogEnabled = true;
     const int RingFloatCapacity = AppConstants.MasterSampleRate * AppConstants.MasterChannels * 4;
+    const int PrimaryStartupTimeoutMs = 2400;
+    const int TolerantStartupTimeoutMs = 3600;
 
     readonly string _filePath;
     readonly string _ffmpegPath;
     readonly object _ringLock = new();
     readonly object _pipeLock = new();
+    readonly ManualResetEventSlim _startupSignal = new(false);
     readonly float[] _ring = new float[RingFloatCapacity];
     int _readPos;
     int _writePos;
@@ -32,13 +35,15 @@ public sealed class FfmpegPipeStream : IAudioTrackStream, IRichCultureMetadata
     volatile bool _ended;
     volatile bool _disposed;
     volatile bool _receivedAnySample;
+    volatile bool _useTolerantDemux;
+    string _lastStderr = string.Empty;
     long _samplesPlayed;
     double _seekOffsetSeconds;
     long _durationTicks;
     ModernTrackMetadata? _probedMetadata;
 
     public WaveFormat WaveFormat { get; } = WaveFormat.CreateIeeeFloatWaveFormat(AppConstants.MasterSampleRate, AppConstants.MasterChannels);
-    public string DecoderName { get; }
+    public string DecoderName { get; private set; }
     public TimeSpan Duration => TimeSpan.FromTicks(Interlocked.Read(ref _durationTicks));
     public bool CanSeek => true;
     public bool IsEnded => _ended;
@@ -64,12 +69,81 @@ public sealed class FfmpegPipeStream : IAudioTrackStream, IRichCultureMetadata
                 EmbeddedComment = cached.CleanComment;
         }
 
-        // Start audio pipe FIRST for instant jet-speed playback
-        StartPipe(0);
+        // Start audio pipe with nested hung-process & tolerant-demux recovery
+        InitializeVerifiedPipe(ext);
 
         // Probe exact duration + full tags asynchronously without delaying the first audio frame
         if (_probedMetadata is null)
             _ = ProbeMetadataAsync(filePath);
+    }
+
+    void InitializeVerifiedPipe(string extLabel)
+    {
+        Stopwatch sw = Stopwatch.StartNew();
+        try
+        {
+            StartPipe(seekSeconds: 0, tolerantDemux: false);
+            WaitForFirstSamplesOrFault(PrimaryStartupTimeoutMs, "standard");
+        }
+        catch (Exception primaryEx)
+        {
+            sw.Stop();
+            LogSafely(
+                $"FFmpeg primary pipe failed for '{Path.GetFileName(_filePath)}' after {sw.Elapsed.TotalMilliseconds:F1}ms; killing hung process tree and retrying with tolerant demux flags: {primaryEx.Message}",
+                isRun: IsLogEnabled);
+
+            Stopwatch fallbackSw = Stopwatch.StartNew();
+            try
+            {
+                lock (_pipeLock) StopPipeLocked();
+                _useTolerantDemux = true;
+                DecoderName = $"FFmpeg Tolerant ({extLabel})";
+                StartPipe(seekSeconds: 0, tolerantDemux: true);
+                WaitForFirstSamplesOrFault(TolerantStartupTimeoutMs, "tolerant");
+                fallbackSw.Stop();
+                LogSafely(
+                    $"FFmpeg tolerant demux recovery succeeded for '{Path.GetFileName(_filePath)}' in {fallbackSw.Elapsed.TotalMilliseconds:F1}ms.",
+                    isRun: IsLogEnabled);
+            }
+            catch (Exception fallbackEx)
+            {
+                fallbackSw.Stop();
+                Dispose();
+                throw new AggregateException(
+                    $"FFmpeg failed to decode '{Path.GetFileName(_filePath)}' in both standard and tolerant demux modes.",
+                    primaryEx,
+                    fallbackEx);
+            }
+        }
+    }
+
+    void WaitForFirstSamplesOrFault(int timeoutMs, string modeLabel)
+    {
+        bool signaled = _startupSignal.Wait(timeoutMs);
+        if (_receivedAnySample)
+            return;
+
+        Process? proc;
+        lock (_pipeLock) proc = _process;
+
+        if (!signaled)
+        {
+            lock (_pipeLock) StopPipeLocked();
+            throw new TimeoutException($"FFmpeg ({modeLabel}) timed out after {timeoutMs}ms without producing audio samples.");
+        }
+
+        int exitCode = -1;
+        try
+        {
+            if (proc is { HasExited: true })
+                exitCode = proc.ExitCode;
+            else if (proc is not null && proc.WaitForExit(120))
+                exitCode = proc.ExitCode;
+        }
+        catch { }
+
+        string errDetail = string.IsNullOrWhiteSpace(_lastStderr) ? $"exitCode={exitCode}" : _lastStderr;
+        throw new InvalidDataException($"FFmpeg ({modeLabel}) produced 0 audio samples ({errDetail}).");
     }
 
     async Task ProbeMetadataAsync(string filePath)
@@ -110,13 +184,15 @@ public sealed class FfmpegPipeStream : IAudioTrackStream, IRichCultureMetadata
             DecodedPcmBytesPerSecond: AppConstants.MasterSampleRate * AppConstants.MasterChannels * 2);
     }
 
-    void StartPipe(double seekSeconds)
+    void StartPipe(double seekSeconds, bool tolerantDemux)
     {
         lock (_pipeLock)
         {
             if (_disposed) return;
             int generation = Interlocked.Increment(ref _pipeGeneration);
             StopPipeLocked();
+            _startupSignal.Reset();
+            _lastStderr = string.Empty;
             lock (_ringLock)
             {
                 _readPos = 0;
@@ -140,6 +216,18 @@ public sealed class FfmpegPipeStream : IAudioTrackStream, IRichCultureMetadata
             psi.ArgumentList.Add("-hide_banner");
             psi.ArgumentList.Add("-loglevel");
             psi.ArgumentList.Add("error");
+            psi.ArgumentList.Add("-nostdin");
+            if (tolerantDemux)
+            {
+                psi.ArgumentList.Add("-fflags");
+                psi.ArgumentList.Add("+genpts+igndts+discardcorrupt");
+                psi.ArgumentList.Add("-err_detect");
+                psi.ArgumentList.Add("ignore_err");
+                psi.ArgumentList.Add("-probesize");
+                psi.ArgumentList.Add("8000000");
+                psi.ArgumentList.Add("-analyzeduration");
+                psi.ArgumentList.Add("8000000");
+            }
             if (seekSeconds > 0.01)
             {
                 psi.ArgumentList.Add("-ss");
@@ -148,6 +236,8 @@ public sealed class FfmpegPipeStream : IAudioTrackStream, IRichCultureMetadata
             psi.ArgumentList.Add("-i");
             psi.ArgumentList.Add(_filePath);
             psi.ArgumentList.Add("-vn");
+            psi.ArgumentList.Add("-sn");
+            psi.ArgumentList.Add("-dn");
             psi.ArgumentList.Add("-f");
             psi.ArgumentList.Add("f32le");
             psi.ArgumentList.Add("-acodec");
@@ -167,13 +257,19 @@ public sealed class FfmpegPipeStream : IAudioTrackStream, IRichCultureMetadata
                 try
                 {
                     string err = proc.StandardError.ReadToEnd();
-                    if (!string.IsNullOrWhiteSpace(err) && !_disposed)
-                        Log($"FFmpeg stderr for '{Path.GetFileName(_filePath)}': {err.Trim()}", isRun: IsLogEnabled);
+                    if (!string.IsNullOrWhiteSpace(err))
+                    {
+                        string trimmed = err.Trim();
+                        if (generation == Volatile.Read(ref _pipeGeneration))
+                            _lastStderr = trimmed;
+                        if (!_disposed)
+                            Log($"FFmpeg stderr for '{Path.GetFileName(_filePath)}': {trimmed}", isRun: IsLogEnabled);
+                    }
                 }
                 catch (Exception ex)
                 {
                     if (!_disposed && generation == Volatile.Read(ref _pipeGeneration))
-                        Log($"FFmpeg stderr reader stopped for '{Path.GetFileName(_filePath)}': {ex.Message}", isRun: IsLogEnabled);
+                        LogSafely($"FFmpeg stderr reader stopped for '{Path.GetFileName(_filePath)}': {ex.Message}", isRun: IsLogEnabled);
                 }
             });
 
@@ -224,8 +320,13 @@ public sealed class FfmpegPipeStream : IAudioTrackStream, IRichCultureMetadata
                                     floats.Slice(srcOffset + firstPart, secondPart).CopyTo(_ring.AsSpan(0, secondPart));
                                 _writePos = (_writePos + toWrite) % RingFloatCapacity;
                                 _available += toWrite;
+                                bool firstArrival = !_receivedAnySample;
                                 _receivedAnySample = true;
                                 written = toWrite;
+                                if (firstArrival)
+                                {
+                                    try { _startupSignal.Set(); } catch (ObjectDisposedException) { }
+                                }
                             }
                         }
                     }
@@ -248,7 +349,10 @@ public sealed class FfmpegPipeStream : IAudioTrackStream, IRichCultureMetadata
         finally
         {
             if (generation == Volatile.Read(ref _pipeGeneration))
+            {
                 _eof = true;
+                try { _startupSignal.Set(); } catch (ObjectDisposedException) { }
+            }
         }
     }
 
@@ -315,24 +419,36 @@ public sealed class FfmpegPipeStream : IAudioTrackStream, IRichCultureMetadata
         TimeSpan dur = Duration;
         if (dur > TimeSpan.Zero)
             target = Math.Min(target, dur.TotalSeconds);
-        StartPipe(target);
+
+        try
+        {
+            StartPipe(target, _useTolerantDemux);
+        }
+        catch (Exception seekEx) when (!_useTolerantDemux && !_disposed)
+        {
+            LogSafely($"FFmpeg seek pipe restart failed in standard mode at {target:F2}s; retrying in tolerant mode: {seekEx.Message}", isRun: IsLogEnabled);
+            _useTolerantDemux = true;
+            StartPipe(target, tolerantDemux: true);
+        }
     }
 
     void StopPipeLocked()
     {
         try { _pumpCts?.Cancel(); }
-        catch (Exception ex) { Log($"FFmpeg pump cancel failed: {ex.Message}", isRun: IsLogEnabled); }
+        catch (ObjectDisposedException) { }
+        catch (Exception ex) { LogSafely($"FFmpeg pump cancel failed: {ex.Message}", isRun: IsLogEnabled); }
         try
         {
             if (_process is { HasExited: false })
                 _process.Kill(entireProcessTree: true);
         }
-        catch (Exception ex) { Log($"FFmpeg process kill failed: {ex.Message}", isRun: IsLogEnabled); }
+        catch (Exception ex) { LogSafely($"FFmpeg process kill failed: {ex.Message}", isRun: IsLogEnabled); }
         try { _process?.Dispose(); }
-        catch (Exception ex) { Log($"FFmpeg process dispose failed: {ex.Message}", isRun: IsLogEnabled); }
+        catch (Exception ex) { LogSafely($"FFmpeg process dispose failed: {ex.Message}", isRun: IsLogEnabled); }
         _process = null;
         try { _pumpCts?.Dispose(); }
-        catch (Exception ex) { Log($"FFmpeg pump CTS dispose failed: {ex.Message}", isRun: IsLogEnabled); }
+        catch (ObjectDisposedException) { }
+        catch (Exception ex) { LogSafely($"FFmpeg pump CTS dispose failed: {ex.Message}", isRun: IsLogEnabled); }
         _pumpCts = null;
     }
 
@@ -344,6 +460,8 @@ public sealed class FfmpegPipeStream : IAudioTrackStream, IRichCultureMetadata
             _disposed = true;
             Interlocked.Increment(ref _pipeGeneration);
             StopPipeLocked();
+            try { _startupSignal.Set(); } catch (ObjectDisposedException) { }
+            try { _startupSignal.Dispose(); } catch (ObjectDisposedException) { }
         }
     }
 }

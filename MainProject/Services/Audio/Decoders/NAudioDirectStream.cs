@@ -7,9 +7,12 @@ namespace MyCoolPlayer.MainProject.Services.Audio.Decoders;
 /// <summary>Instant direct NAudio / Windows Media Foundation streaming decoder for WAV, MP3, AIFF, M4A, AAC, WMA, MP4.</summary>
 public sealed class NAudioDirectStream : IAudioTrackStream, IRichCultureMetadata
 {
+    const bool IsLogEnabled = true;
+
     readonly string _filePath;
     readonly object _sync = new();
     readonly WaveStream _waveStream;
+    readonly Stream? _ownedSharedFileStream;
     readonly ISampleProvider _outputProvider;
     readonly int _sourceSampleRate;
     readonly int _sourceChannels;
@@ -40,16 +43,10 @@ public sealed class NAudioDirectStream : IAudioTrackStream, IRichCultureMetadata
     {
         _filePath = filePath;
         string ext = Path.GetExtension(filePath).ToLowerInvariant();
-        if (ext is ".wav" or ".aiff" or ".aif" or ".mp3")
-        {
-            _waveStream = new AudioFileReader(filePath);
-            DecoderName = $"NAudio ({ext.TrimStart('.').ToUpperInvariant()})";
-        }
-        else
-        {
-            _waveStream = new MediaFoundationReader(filePath);
-            DecoderName = $"MediaFoundation ({ext.TrimStart('.').ToUpperInvariant()})";
-        }
+        string extUpper = ext.TrimStart('.').ToUpperInvariant();
+        if (string.IsNullOrEmpty(extUpper)) extUpper = "RAW";
+
+        (_waveStream, DecoderName, _ownedSharedFileStream) = OpenWaveStreamWithNestedRecovery(filePath, ext, extUpper);
 
         try
         {
@@ -71,7 +68,8 @@ public sealed class NAudioDirectStream : IAudioTrackStream, IRichCultureMetadata
         }
         catch
         {
-            _waveStream.Dispose();
+            try { _waveStream.Dispose(); } catch { }
+            try { _ownedSharedFileStream?.Dispose(); } catch { }
             throw;
         }
 
@@ -80,18 +78,79 @@ public sealed class NAudioDirectStream : IAudioTrackStream, IRichCultureMetadata
             _ = BeginBackgroundProbeAsync();
     }
 
+    static (WaveStream Stream, string Label, Stream? OwnedFileStream) OpenWaveStreamWithNestedRecovery(string filePath, string ext, string extUpper)
+    {
+        bool preferDirectReader = ext is ".wav" or ".aiff" or ".aif" or ".mp3";
+        try
+        {
+            if (preferDirectReader)
+                return (new AudioFileReader(filePath), $"NAudio ({extUpper})", null);
+
+            return (new MediaFoundationReader(filePath), $"MediaFoundation ({extUpper})", null);
+        }
+        catch (Exception primaryEx)
+        {
+            LogSafely(
+                $"NAudioDirectStream Tier 1 ({(preferDirectReader ? "AudioFileReader" : "MediaFoundationReader")}) failed for '{Path.GetFileName(filePath)}'; attempting Tier 2 cross-reader fallback: {primaryEx.Message}",
+                isRun: IsLogEnabled);
+            try
+            {
+                if (preferDirectReader)
+                    return (new MediaFoundationReader(filePath), $"MediaFoundation ({extUpper})", null);
+
+                return (new AudioFileReader(filePath), $"NAudio ({extUpper})", null);
+            }
+            catch (Exception secondaryEx)
+            {
+                LogSafely(
+                    $"NAudioDirectStream Tier 2 failed for '{Path.GetFileName(filePath)}'; attempting Tier 3 shared FileStream reader: {secondaryEx.Message}",
+                    isRun: IsLogEnabled);
+                FileStream? sharedFs = null;
+                try
+                {
+                    sharedFs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                    WaveStream sharedReader = ext switch
+                    {
+                        ".mp3" => new Mp3FileReader(sharedFs),
+                        ".aiff" or ".aif" => new AiffFileReader(sharedFs),
+                        _ => new WaveFileReader(sharedFs)
+                    };
+                    FileStream owned = sharedFs;
+                    sharedFs = null;
+                    return (sharedReader, $"NAudio Shared ({extUpper})", owned);
+                }
+                catch (Exception tertiaryEx)
+                {
+                    sharedFs?.Dispose();
+                    throw new AggregateException(
+                        $"All 3 NAudioDirectStream reader tiers failed for '{Path.GetFileName(filePath)}'.",
+                        primaryEx,
+                        secondaryEx,
+                        tertiaryEx);
+                }
+            }
+        }
+    }
+
     async Task BeginBackgroundProbeAsync()
     {
-        var meta = await ModernTrackMetadataProbe.ProbeAsync(
-            _filePath,
-            _sourceSampleRate,
-            _sourceChannels,
-            _sourceBitsPerSample,
-            Duration).ConfigureAwait(false);
-        if (_disposed) return;
-        _probedMetadata = meta;
-        AudioEngine.RefreshActiveStreamMetadata(this, meta);
-        Events.MainEvents.NotifyTrackMetadataUpdated(_filePath);
+        try
+        {
+            var meta = await ModernTrackMetadataProbe.ProbeAsync(
+                _filePath,
+                _sourceSampleRate,
+                _sourceChannels,
+                _sourceBitsPerSample,
+                Duration).ConfigureAwait(false);
+            if (_disposed) return;
+            _probedMetadata = meta;
+            AudioEngine.RefreshActiveStreamMetadata(this, meta);
+            Events.MainEvents.NotifyTrackMetadataUpdated(_filePath);
+        }
+        catch (Exception ex)
+        {
+            LogSafely($"NAudioDirectStream background metadata probe failed for '{Path.GetFileName(_filePath)}': {ex.Message}", isRun: IsLogEnabled);
+        }
     }
 
     /// <inheritdoc />
@@ -138,7 +197,10 @@ public sealed class NAudioDirectStream : IAudioTrackStream, IRichCultureMetadata
         {
             if (_disposed) return;
             _disposed = true;
-            _waveStream.Dispose();
+            try { _waveStream.Dispose(); }
+            catch (Exception ex) { LogSafely($"NAudioDirectStream waveStream dispose failed: {ex.Message}", isRun: IsLogEnabled); }
+            try { _ownedSharedFileStream?.Dispose(); }
+            catch (Exception ex) { LogSafely($"NAudioDirectStream shared stream dispose failed: {ex.Message}", isRun: IsLogEnabled); }
         }
     }
 }

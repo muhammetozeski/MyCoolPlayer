@@ -18,6 +18,9 @@ using MyCoolPlayer.MainProject.Services.Layout;
 using MyCoolPlayer.MainProject.Services.Platform;
 using MyCoolPlayer.MainProject.Services.Playlists;
 using Windows.ApplicationModel.DataTransfer;
+using WinClipboard = global::Windows.ApplicationModel.DataTransfer.Clipboard;
+using WinDataPackage = global::Windows.ApplicationModel.DataTransfer.DataPackage;
+using WinDataPackageView = global::Windows.ApplicationModel.DataTransfer.DataPackageView;
 using Windows.Graphics;
 using Windows.Storage.Pickers;
 using Windows.Storage.Streams;
@@ -118,6 +121,10 @@ internal static class WindowsHostService
 
     const int ShadePlayerHeight = 44;
     const int GroupAttachThreshold = 16;
+    const uint CfUnicodeText = 13;
+    const uint CfHDrop = 15;
+    const uint GmemMoveable = 0x0002;
+    const int ClipboardRetryAttempts = 3;
     #endregion
 
     static Microsoft.UI.Xaml.Window? _nativeWindow;
@@ -267,14 +274,21 @@ internal static class WindowsHostService
         CancellationToken ct = _scanCts.Token;
         _ = Task.Run(async () =>
         {
-            using PeriodicTimer timer = new(TimeSpan.FromMilliseconds(10));
+            PeriodicTimer? timer = null;
             try
             {
+                timer = new PeriodicTimer(TimeSpan.FromMilliseconds(10));
                 while (!ct.IsCancellationRequested && await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
                     _hitTestEngine?.Tick();
             }
             catch (OperationCanceledException) { }
-            catch (Exception ex) { Log($"PixelHitTestEngine loop error: {ex.Message}", isRun: IsLogEnabled); }
+            catch (ObjectDisposedException) { }
+            catch (Exception ex) { LogSafely($"PixelHitTestEngine loop error: {ex}", isRun: IsLogEnabled); }
+            finally
+            {
+                try { timer?.Dispose(); }
+                catch (ObjectDisposedException) { }
+            }
         }, ct);
 
         nativeWindow.Closed += (_, _) => Shutdown();
@@ -300,7 +314,12 @@ internal static class WindowsHostService
     {
         if (_closingAll) return;
         _closingAll = true;
-        _scanCts?.Cancel();
+        var scanCts = Interlocked.Exchange(ref _scanCts, null);
+        if (scanCts is not null)
+        {
+            try { scanCts.Cancel(); } catch (ObjectDisposedException) { }
+            try { scanCts.Dispose(); } catch (ObjectDisposedException) { }
+        }
         _hitTestEngine?.Dispose();
         _hitTestEngine = null;
         WindowsSmtcService.Dispose();
@@ -585,16 +604,37 @@ internal static class WindowsHostService
                 }
                 EnsureTaskbarList();
                 if (_taskbarList is null) return;
+                int tbp = state == 1 ? 0x2 : (state == 2 ? 0x8 : 0x0);
+                ulong completedVal = (ulong)Math.Clamp(ratio * 1000.0, 0, 1000);
                 try
                 {
-                    int tbp = state == 1 ? 0x2 : (state == 2 ? 0x8 : 0x0);
                     _taskbarList.SetProgressState(_hwnd, tbp);
                     if (state is 1 or 2)
-                        _taskbarList.SetProgressValue(_hwnd, (ulong)Math.Clamp(ratio * 1000.0, 0, 1000), 1000);
+                        _taskbarList.SetProgressValue(_hwnd, completedVal, 1000);
+                }
+                catch (COMException comEx)
+                {
+                    LogSafely($"Taskbar progress COM proxy invalidated (0x{comEx.HResult:X8}); recreating ITaskbarList3: {comEx.Message}", isRun: IsLogEnabled);
+                    try { Marshal.ReleaseComObject(_taskbarList); } catch { }
+                    _taskbarList = null;
+                    try
+                    {
+                        EnsureTaskbarList();
+                        if (_taskbarList is not null)
+                        {
+                            _taskbarList.SetProgressState(_hwnd, tbp);
+                            if (state is 1 or 2)
+                                _taskbarList.SetProgressValue(_hwnd, completedVal, 1000);
+                        }
+                    }
+                    catch (Exception retryEx)
+                    {
+                        LogSafely($"Taskbar progress recovery attempt failed: {retryEx.Message}", isRun: IsLogEnabled);
+                    }
                 }
                 catch (Exception ex)
                 {
-                    Log($"Taskbar progress update failed: {ex.Message}", isRun: IsLogEnabled);
+                    LogSafely($"Taskbar progress update failed: {ex.Message}", isRun: IsLogEnabled);
                 }
             });
 
@@ -617,18 +657,9 @@ internal static class WindowsHostService
         };
 
         WindowHostBridge.CopyTextToClipboard = text =>
-            mainNative.DispatcherQueue.TryEnqueue(() =>
+            mainNative.DispatcherQueue.TryEnqueue(async () =>
             {
-                try
-                {
-                    var dp = new global::Windows.ApplicationModel.DataTransfer.DataPackage();
-                    dp.SetText(text ?? string.Empty);
-                    global::Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(dp);
-                }
-                catch (Exception ex)
-                {
-                    Log($"Clipboard write failed: {ex.Message}", isRun: IsLogEnabled);
-                }
+                await WriteClipboardTextResilientAsync(text ?? string.Empty);
             });
 
         WindowHostBridge.ReadClipboardTextAsync = () =>
@@ -636,15 +667,8 @@ internal static class WindowsHostService
             var tcs = new TaskCompletionSource<string>();
             bool queued = mainNative.DispatcherQueue.TryEnqueue(async () =>
             {
-                try
-                {
-                    var content = global::Windows.ApplicationModel.DataTransfer.Clipboard.GetContent();
-                    if (content.Contains(StandardDataFormats.Text))
-                        tcs.TrySetResult(await content.GetTextAsync());
-                    else
-                        tcs.TrySetResult(string.Empty);
-                }
-                catch { tcs.TrySetResult(string.Empty); }
+                string resolved = await ReadClipboardTextResilientAsync();
+                tcs.TrySetResult(resolved);
             });
             if (!queued) tcs.TrySetResult(string.Empty);
             return tcs.Task;
@@ -655,38 +679,8 @@ internal static class WindowsHostService
             var tcs = new TaskCompletionSource<string[]>();
             bool queued = mainNative.DispatcherQueue.TryEnqueue(async () =>
             {
-                try
-                {
-                    var content = global::Windows.ApplicationModel.DataTransfer.Clipboard.GetContent();
-                    List<string> paths = [];
-                    if (content.Contains(StandardDataFormats.StorageItems))
-                    {
-                        var items = await content.GetStorageItemsAsync();
-                        foreach (var item in items)
-                        {
-                            if (!string.IsNullOrWhiteSpace(item.Path))
-                                paths.Add(item.Path);
-                        }
-                    }
-                    else if (content.Contains(StandardDataFormats.Text))
-                    {
-                        string raw = await content.GetTextAsync();
-                        foreach (string line in raw.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
-                        {
-                            string cleaned = line.Trim();
-                            if (cleaned.Length == 0 || cleaned.StartsWith('#')) continue;
-                            int dplIdx = cleaned.IndexOf("*file*", StringComparison.OrdinalIgnoreCase);
-                            if (dplIdx >= 0) cleaned = cleaned[(dplIdx + 6)..].Trim();
-                            cleaned = cleaned.Trim('"', '\'');
-                            if (cleaned.StartsWith("file://", StringComparison.OrdinalIgnoreCase) && Uri.TryCreate(cleaned, UriKind.Absolute, out var uri) && uri.IsFile)
-                                cleaned = uri.LocalPath;
-                            if (cleaned.Length >= 3 && (File.Exists(cleaned) || Directory.Exists(cleaned)))
-                                paths.Add(cleaned);
-                        }
-                    }
-                    tcs.TrySetResult(paths.ToArray());
-                }
-                catch { tcs.TrySetResult([]); }
+                string[] resolved = await ReadClipboardPathsResilientAsync();
+                tcs.TrySetResult(resolved);
             });
             if (!queued) tcs.TrySetResult([]);
             return tcs.Task;
@@ -1004,6 +998,292 @@ internal static class WindowsHostService
         }
     }
 
+    static async Task WriteClipboardTextResilientAsync(string text)
+    {
+        Exception? lastWinRtEx = null;
+        try
+        {
+            for (int attempt = 1; attempt <= ClipboardRetryAttempts; attempt++)
+            {
+                try
+                {
+                    var dp = new WinDataPackage();
+                    dp.SetText(text);
+                    WinClipboard.SetContent(dp);
+                    WinClipboard.Flush();
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    lastWinRtEx = ex;
+                    if (attempt < ClipboardRetryAttempts)
+                        await Task.Delay(attempt * 30);
+                }
+            }
+            throw lastWinRtEx ?? new InvalidOperationException("WinRT Clipboard.SetContent failed.");
+        }
+        catch (Exception winRtEx)
+        {
+            LogSafely(
+                $"WinRT Clipboard.SetContent failed after {ClipboardRetryAttempts} attempts; attempting Win32 OpenClipboard fallback: {winRtEx.Message}",
+                isRun: IsLogEnabled);
+            try
+            {
+                if (!TryWriteWin32UnicodeClipboard(text))
+                    throw new InvalidOperationException($"Win32 OpenClipboard/SetClipboardData failed (Win32Error={Marshal.GetLastWin32Error()}).");
+                LogSafely("Clipboard write recovered via Win32 OpenClipboard(CF_UNICODETEXT) fallback.", isRun: IsLogEnabled);
+            }
+            catch (Exception win32Ex)
+            {
+                LogSafely($"All clipboard write recovery paths failed: {new AggregateException(winRtEx, win32Ex)}", isRun: IsLogEnabled);
+            }
+        }
+    }
+
+    static async Task<string> ReadClipboardTextResilientAsync()
+    {
+        Exception? lastWinRtEx = null;
+        try
+        {
+            for (int attempt = 1; attempt <= ClipboardRetryAttempts; attempt++)
+            {
+                try
+                {
+                    WinDataPackageView content = WinClipboard.GetContent();
+                    if (!content.Contains(StandardDataFormats.Text))
+                        return string.Empty;
+                    return await content.GetTextAsync() ?? string.Empty;
+                }
+                catch (Exception ex)
+                {
+                    lastWinRtEx = ex;
+                    if (attempt < ClipboardRetryAttempts)
+                        await Task.Delay(attempt * 30);
+                }
+            }
+            throw lastWinRtEx ?? new InvalidOperationException("WinRT Clipboard.GetContent failed.");
+        }
+        catch (Exception winRtEx)
+        {
+            LogSafely(
+                $"WinRT Clipboard.GetContent(Text) failed after {ClipboardRetryAttempts} attempts; attempting Win32 OpenClipboard fallback: {winRtEx.Message}",
+                isRun: IsLogEnabled);
+            try
+            {
+                if (TryReadWin32UnicodeClipboard(out string win32Text))
+                {
+                    LogSafely("Clipboard text read recovered via Win32 OpenClipboard(CF_UNICODETEXT) fallback.", isRun: IsLogEnabled);
+                    return win32Text;
+                }
+            }
+            catch (Exception win32Ex)
+            {
+                LogSafely($"Win32 clipboard text fallback failed: {new AggregateException(winRtEx, win32Ex)}", isRun: IsLogEnabled);
+            }
+            return string.Empty;
+        }
+    }
+
+    static async Task<string[]> ReadClipboardPathsResilientAsync()
+    {
+        Exception? lastWinRtEx = null;
+        try
+        {
+            for (int attempt = 1; attempt <= ClipboardRetryAttempts; attempt++)
+            {
+                try
+                {
+                    WinDataPackageView content = WinClipboard.GetContent();
+                    List<string> paths = [];
+                    if (content.Contains(StandardDataFormats.StorageItems))
+                    {
+                        var items = await content.GetStorageItemsAsync();
+                        foreach (var item in items)
+                        {
+                            if (!string.IsNullOrWhiteSpace(item.Path))
+                                paths.Add(item.Path);
+                        }
+                        return paths.ToArray();
+                    }
+                    if (content.Contains(StandardDataFormats.Text))
+                    {
+                        string raw = await content.GetTextAsync();
+                        return ParseCandidatePathsFromText(raw);
+                    }
+                    return [];
+                }
+                catch (Exception ex)
+                {
+                    lastWinRtEx = ex;
+                    if (attempt < ClipboardRetryAttempts)
+                        await Task.Delay(attempt * 30);
+                }
+            }
+            throw lastWinRtEx ?? new InvalidOperationException("WinRT Clipboard.GetContent(StorageItems) failed.");
+        }
+        catch (Exception winRtEx)
+        {
+            LogSafely(
+                $"WinRT Clipboard.GetContent(Paths) failed after {ClipboardRetryAttempts} attempts; attempting Win32 CF_HDROP / CF_UNICODETEXT fallback: {winRtEx.Message}",
+                isRun: IsLogEnabled);
+            try
+            {
+                if (TryReadWin32HDropPaths(out string[] dropPaths) && dropPaths.Length > 0)
+                {
+                    LogSafely($"Clipboard paths recovered via Win32 CF_HDROP ({dropPaths.Length} item(s)).", isRun: IsLogEnabled);
+                    return dropPaths;
+                }
+                if (TryReadWin32UnicodeClipboard(out string rawText) && !string.IsNullOrWhiteSpace(rawText))
+                    return ParseCandidatePathsFromText(rawText);
+            }
+            catch (Exception win32Ex)
+            {
+                LogSafely($"Win32 clipboard paths fallback failed: {new AggregateException(winRtEx, win32Ex)}", isRun: IsLogEnabled);
+            }
+            return [];
+        }
+    }
+
+    static string[] ParseCandidatePathsFromText(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return [];
+        List<string> paths = [];
+        foreach (string line in raw.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            string cleaned = line.Trim();
+            if (cleaned.Length == 0 || cleaned.StartsWith('#')) continue;
+            int dplIdx = cleaned.IndexOf("*file*", StringComparison.OrdinalIgnoreCase);
+            if (dplIdx >= 0) cleaned = cleaned[(dplIdx + 6)..].Trim();
+            cleaned = cleaned.Trim('"', '\'');
+            if (cleaned.StartsWith("file://", StringComparison.OrdinalIgnoreCase) && Uri.TryCreate(cleaned, UriKind.Absolute, out var uri) && uri.IsFile)
+                cleaned = uri.LocalPath;
+            if (cleaned.Length >= 3 && (File.Exists(cleaned) || Directory.Exists(cleaned)))
+                paths.Add(cleaned);
+        }
+        return paths.ToArray();
+    }
+
+    static bool TryOpenWin32ClipboardWithRetry()
+    {
+        for (int attempt = 0; attempt < ClipboardRetryAttempts; attempt++)
+        {
+            if (_hwnd != IntPtr.Zero && OpenClipboard(_hwnd))
+                return true;
+            if (OpenClipboard(IntPtr.Zero))
+                return true;
+            Thread.Sleep(20 * (attempt + 1));
+        }
+        return false;
+    }
+
+    static bool TryWriteWin32UnicodeClipboard(string text)
+    {
+        if (!TryOpenWin32ClipboardWithRetry())
+            return false;
+
+        IntPtr hGlobal = IntPtr.Zero;
+        try
+        {
+            EmptyClipboard();
+            int charCount = text.Length + 1;
+            nuint byteCount = (nuint)(charCount * sizeof(char));
+            hGlobal = GlobalAlloc(GmemMoveable, byteCount);
+            if (hGlobal == IntPtr.Zero) return false;
+
+            IntPtr locked = GlobalLock(hGlobal);
+            if (locked == IntPtr.Zero) return false;
+            try
+            {
+                Marshal.Copy(text.ToCharArray(), 0, locked, text.Length);
+                Marshal.WriteInt16(locked, text.Length * sizeof(char), 0);
+            }
+            finally
+            {
+                GlobalUnlock(hGlobal);
+            }
+
+            IntPtr result = SetClipboardData(CfUnicodeText, hGlobal);
+            if (result != IntPtr.Zero)
+            {
+                hGlobal = IntPtr.Zero; // System now owns the HGLOBAL memory block
+                return true;
+            }
+            return false;
+        }
+        finally
+        {
+            if (hGlobal != IntPtr.Zero)
+                GlobalFree(hGlobal);
+            CloseClipboard();
+        }
+    }
+
+    static bool TryReadWin32UnicodeClipboard(out string text)
+    {
+        text = string.Empty;
+        if (!IsClipboardFormatAvailable(CfUnicodeText) || !TryOpenWin32ClipboardWithRetry())
+            return false;
+
+        try
+        {
+            IntPtr handle = GetClipboardData(CfUnicodeText);
+            if (handle == IntPtr.Zero) return false;
+            IntPtr locked = GlobalLock(handle);
+            if (locked == IntPtr.Zero) return false;
+            try
+            {
+                text = Marshal.PtrToStringUni(locked) ?? string.Empty;
+                return true;
+            }
+            finally
+            {
+                GlobalUnlock(handle);
+            }
+        }
+        finally
+        {
+            CloseClipboard();
+        }
+    }
+
+    static bool TryReadWin32HDropPaths(out string[] paths)
+    {
+        paths = [];
+        if (!IsClipboardFormatAvailable(CfHDrop) || !TryOpenWin32ClipboardWithRetry())
+            return false;
+
+        try
+        {
+            IntPtr hDrop = GetClipboardData(CfHDrop);
+            if (hDrop == IntPtr.Zero) return false;
+            uint count = DragQueryFileW(hDrop, 0xFFFFFFFF, null, 0);
+            if (count == 0) return false;
+
+            List<string> list = new((int)Math.Min(count, 20000));
+            char[] buffer = new char[1024];
+            for (uint i = 0; i < count; i++)
+            {
+                uint needed = DragQueryFileW(hDrop, i, null, 0);
+                if (needed == 0) continue;
+                if (buffer.Length <= needed)
+                    buffer = new char[needed + 4];
+                uint copied = DragQueryFileW(hDrop, i, buffer, (uint)buffer.Length);
+                if (copied > 0)
+                {
+                    string p = new(buffer, 0, (int)copied);
+                    if (!string.IsNullOrWhiteSpace(p))
+                        list.Add(p);
+                }
+            }
+            paths = list.ToArray();
+            return paths.Length > 0;
+        }
+        finally
+        {
+            CloseClipboard();
+        }
+    }
+
     static Task<T> RunOnUiAsync<T>(Microsoft.UI.Xaml.Window win, Func<Task<T>> action)
     {
         var tcs = new TaskCompletionSource<T>();
@@ -1053,6 +1333,17 @@ internal static class WindowsHostService
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool SetWindowTextW(IntPtr hWnd, string lpString);
     [DllImport("user32.dll", SetLastError = true)] static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
     [DllImport("user32.dll", SetLastError = true)] static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+    [DllImport("user32.dll", SetLastError = true)] static extern bool OpenClipboard(IntPtr hWndNewOwner);
+    [DllImport("user32.dll", SetLastError = true)] static extern bool CloseClipboard();
+    [DllImport("user32.dll", SetLastError = true)] static extern bool EmptyClipboard();
+    [DllImport("user32.dll", SetLastError = true)] static extern bool IsClipboardFormatAvailable(uint format);
+    [DllImport("user32.dll", SetLastError = true)] static extern IntPtr GetClipboardData(uint uFormat);
+    [DllImport("user32.dll", SetLastError = true)] static extern IntPtr SetClipboardData(uint uFormat, IntPtr hMem);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr GlobalAlloc(uint uFlags, nuint dwBytes);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr GlobalLock(IntPtr hMem);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool GlobalUnlock(IntPtr hMem);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr GlobalFree(IntPtr hMem);
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern uint DragQueryFileW(IntPtr hDrop, uint iFile, [Out] char[]? lpszFile, uint cch);
     [DllImport("gdi32.dll")] static extern IntPtr CreateRectRgn(int l, int t, int r, int b);
     [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr ho);
     [DllImport("gdi32.dll")] static extern bool PatBlt(IntPtr hdc, int x, int y, int w, int h, uint rop);

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using MyCoolPlayer.MainProject.Services.Audio.Decoders;
 
 namespace MyCoolPlayer.MainProject.Services.Audio;
@@ -19,6 +20,7 @@ public static class TrackLoudnessService
         Task.Run(() =>
         {
             if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath)) return null;
+            Stopwatch sw = Stopwatch.StartNew();
             IAudioTrackStream? stream = null;
             try
             {
@@ -33,7 +35,21 @@ public static class TrackLoudnessService
 
                 while (totalFloats < maxFloats && !ct.IsCancellationRequested)
                 {
-                    int read = stream.Read(buf, 0, buf.Length);
+                    int read;
+                    try
+                    {
+                        read = stream.Read(buf, 0, buf.Length);
+                    }
+                    catch (Exception readEx)
+                    {
+                        long minSalvageFloats = (long)AppConstants.MasterSampleRate * AppConstants.MasterChannels * 3;
+                        if (totalFloats >= minSalvageFloats)
+                        {
+                            LogSafely($"Loudness scan salvaged partial decode ({totalFloats} floats) after mid-stream error on '{Path.GetFileName(filePath)}': {readEx.Message}", isRun: IsLogEnabled);
+                            break;
+                        }
+                        throw;
+                    }
                     if (read <= 0) break;
 
                     double blockSq = 0;
@@ -75,21 +91,28 @@ public static class TrackLoudnessService
                 finalGain = MathF.Round(finalGain * 2f) / 2f;
 
                 double sec = (double)totalFloats / (AppConstants.MasterSampleRate * AppConstants.MasterChannels);
+                sw.Stop();
+                Log($"Loudness analyzed '{Path.GetFileName(filePath)}' via {stream.DecoderName}: rms={rmsDbfs:F1}dBFS, peak={peakDbfs:F1}dBFS, gain={finalGain:+0.0;-0.0;0.0}dB, elapsedMs={sw.Elapsed.TotalMilliseconds:F1}", isRun: IsLogEnabled);
                 return new TrackLoudnessAnalysis(
                     MathF.Round(rmsDbfs, 1),
                     MathF.Round(peakDbfs, 1),
                     finalGain,
                     Math.Round(sec, 1));
             }
+            catch (OperationCanceledException)
+            {
+                return null;
+            }
             catch (Exception ex)
             {
-                Log($"Loudness analysis failed for '{Path.GetFileName(filePath)}': {ex.Message}", isRun: IsLogEnabled);
+                LogSafely($"Loudness analysis failed for '{Path.GetFileName(filePath)}': {ex}", isRun: IsLogEnabled);
                 return null;
             }
             finally
             {
+                sw.Stop();
                 try { stream?.Dispose(); }
-                catch (Exception ex) { Log($"Loudness stream dispose failed: {ex.Message}", isRun: IsLogEnabled); }
+                catch (Exception ex) { LogSafely($"Loudness stream dispose failed: {ex.Message}", isRun: IsLogEnabled); }
             }
         }, ct);
 }

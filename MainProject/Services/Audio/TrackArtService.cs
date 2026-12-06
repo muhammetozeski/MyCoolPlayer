@@ -110,32 +110,13 @@ public static class TrackArtService
         // 1. TagLibSharp Pictures (FrontCover prioritized) + explicit Xiph METADATA_BLOCK_PICTURE for .opus/.ogg
         try
         {
-            using var tf = TagLib.File.Create(filePath);
-            var pics = tf.Tag?.Pictures;
-            if (pics is { Length: > 0 })
-            {
-                TagLib.IPicture? front = pics.FirstOrDefault(static p =>
-                    p is not null &&
-                    p.Type == TagLib.PictureType.FrontCover &&
-                    p.Data is { Count: >= 64 and <= MaxArtBytes });
-
-                TagLib.IPicture? chosen = front ?? pics.FirstOrDefault(static p =>
-                    p?.Data is { Count: >= 64 and <= MaxArtBytes });
-
-                if (chosen is not null)
-                    return BuildArt(chosen.Data.Data, chosen.MimeType, "Embedded");
-            }
-
-            if (tf.GetTag(TagLib.TagTypes.Xiph, false) is TagLib.Ogg.XiphComment xiph)
-            {
-                string[] blocks = xiph.GetField("METADATA_BLOCK_PICTURE");
-                if (TryExtractBestFlacPictureBlock(blocks, out byte[]? imgBytes, out string? mime) && imgBytes is not null)
-                    return BuildArt(imgBytes, mime, "OpusBlock");
-            }
+            using TagLib.File tf = OpenTagLibForArtWithRecovery(filePath);
+            if (TryExtractFromTagLibInstance(tf, out TrackCoverArt? tagArt) && tagArt is not null)
+                return tagArt;
         }
         catch (Exception ex)
         {
-            Log($"Embedded art read skipped for '{Path.GetFileName(filePath)}': {ex.Message}", isRun: IsLogEnabled);
+            LogSafely($"Embedded art read skipped for '{Path.GetFileName(filePath)}': {ex.Message}", isRun: IsLogEnabled);
         }
 
         if (ct.IsCancellationRequested) return null;
@@ -144,7 +125,7 @@ public static class TrackArtService
         string ext = Path.GetExtension(filePath).ToLowerInvariant();
         if (ext is ".opus" or ".ogg" or ".oga")
         {
-            if (TryScanOggMetadataPictureBlock(filePath, out byte[]? oggBytes, out string? oggMime) && oggBytes is not null)
+            if (TryScanOggMetadataPictureBlock(filePath, ct, out byte[]? oggBytes, out string? oggMime) && oggBytes is not null)
                 return BuildArt(oggBytes, oggMime, "OpusBlock");
         }
 
@@ -170,11 +151,71 @@ public static class TrackArtService
         // 4. FFmpeg attached-picture / video frame fallback for containers with attached streams (.opus, .m4a, .mp4, .mkv, .webm)
         if (ext is ".opus" or ".m4a" or ".mp4" or ".mkv" or ".mka" or ".webm" or ".wma")
         {
-            if (TryExtractAttachedFrameViaFfmpeg(filePath, out byte[]? frameBytes) && frameBytes is not null)
+            if (TryExtractAttachedFrameViaFfmpeg(filePath, ct, out byte[]? frameBytes) && frameBytes is not null)
                 return BuildArt(frameBytes, "image/jpeg", "Stream");
         }
 
         return null;
+    }
+
+    static TagLib.File OpenTagLibForArtWithRecovery(string filePath)
+    {
+        try
+        {
+            return TagLib.File.Create(filePath);
+        }
+        catch (IOException ioEx)
+        {
+            LogSafely($"TagLib art open hit sharing lock on '{Path.GetFileName(filePath)}'; retrying with shared FileStream: {ioEx.Message}", isRun: IsLogEnabled);
+            return TagLib.File.Create(new ReadOnlySharedTagAbstraction(filePath), TagLib.ReadStyle.Average);
+        }
+        catch (TagLib.CorruptFileException corruptEx)
+        {
+            LogSafely($"TagLib art open hit corrupt audio header on '{Path.GetFileName(filePath)}'; retrying with ReadStyle.None: {corruptEx.Message}", isRun: IsLogEnabled);
+            return TagLib.File.Create(new ReadOnlySharedTagAbstraction(filePath), TagLib.ReadStyle.None);
+        }
+    }
+
+    static bool TryExtractFromTagLibInstance(TagLib.File tf, out TrackCoverArt? art)
+    {
+        art = null;
+        var pics = tf.Tag?.Pictures;
+        if (pics is { Length: > 0 })
+        {
+            TagLib.IPicture? front = pics.FirstOrDefault(static p =>
+                p is not null &&
+                p.Type == TagLib.PictureType.FrontCover &&
+                p.Data is { Count: >= 64 and <= MaxArtBytes });
+
+            TagLib.IPicture? chosen = front ?? pics.FirstOrDefault(static p =>
+                p?.Data is { Count: >= 64 and <= MaxArtBytes });
+
+            if (chosen is not null)
+            {
+                art = BuildArt(chosen.Data.Data, chosen.MimeType, "Embedded");
+                return true;
+            }
+        }
+
+        if (tf.GetTag(TagLib.TagTypes.Xiph, false) is TagLib.Ogg.XiphComment xiph)
+        {
+            string[] blocks = xiph.GetField("METADATA_BLOCK_PICTURE");
+            if (TryExtractBestFlacPictureBlock(blocks, out byte[]? imgBytes, out string? mime) && imgBytes is not null)
+            {
+                art = BuildArt(imgBytes, mime, "OpusBlock");
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    sealed class ReadOnlySharedTagAbstraction(string filePath) : TagLib.File.IFileAbstraction
+    {
+        public string Name => filePath;
+        public Stream ReadStream => new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        public Stream WriteStream => throw new NotSupportedException();
+        public void CloseStream(Stream stream) => stream.Dispose();
     }
 
     /// <summary>Parses base64-encoded RFC 4648 FLAC picture blocks (<c>METADATA_BLOCK_PICTURE</c>), prioritizing <c>type == 3</c> (FrontCover).</summary>
@@ -253,72 +294,78 @@ public static class TrackArtService
         return true;
     }
 
-    static bool TryScanOggMetadataPictureBlock(string filePath, out byte[]? bytes, out string? mime)
+    static bool TryScanOggMetadataPictureBlock(string filePath, CancellationToken ct, out byte[]? bytes, out string? mime)
     {
         bytes = null;
         mime = null;
+        string? ffprobe = NativeLibraryLoader.ResolveToolExecutable("ffprobe.exe");
+        if (ffprobe is null || ct.IsCancellationRequested) return false;
+
+        using var proc = new Process
+        {
+            StartInfo = new ProcessStartInfo
+            {
+                FileName = ffprobe,
+                ArgumentList = { "-v", "quiet", "-fflags", "+genpts+igndts+discardcorrupt", "-err_detect", "ignore_err", "-show_entries", "stream_tags=METADATA_BLOCK_PICTURE:format_tags=METADATA_BLOCK_PICTURE", "-of", "default=noprint_wrappers=1:nokey=1", filePath },
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            }
+        };
+
         try
         {
-            string? ffprobe = NativeLibraryLoader.ResolveToolExecutable("ffprobe.exe");
-            if (ffprobe is null) return false;
-
-            using var proc = new Process
-            {
-                StartInfo = new ProcessStartInfo
-                {
-                    FileName = ffprobe,
-                    ArgumentList = { "-v", "quiet", "-show_entries", "stream_tags=METADATA_BLOCK_PICTURE:format_tags=METADATA_BLOCK_PICTURE", "-of", "default=noprint_wrappers=1:nokey=1", filePath },
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                    UseShellExecute = false,
-                    CreateNoWindow = true
-                }
-            };
             proc.Start();
-            string output = proc.StandardOutput.ReadToEnd();
-            if (!proc.WaitForExit(1500))
-            {
-                try { proc.Kill(entireProcessTree: true); } catch { }
-            }
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(1500);
+            _ = proc.StandardError.ReadToEndAsync(timeoutCts.Token);
+            string output = proc.StandardOutput.ReadToEndAsync(timeoutCts.Token)
+                .WaitAsync(timeoutCts.Token).GetAwaiter().GetResult();
+            proc.WaitForExitAsync(timeoutCts.Token).WaitAsync(timeoutCts.Token).GetAwaiter().GetResult();
             if (string.IsNullOrWhiteSpace(output)) return false;
 
             string[] lines = output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             return TryExtractBestFlacPictureBlock(lines, out bytes, out mime);
         }
-        catch
+        catch (Exception ex)
         {
+            KillProcessTreeSafe(proc);
+            if (ex is not OperationCanceledException)
+                LogSafely($"Ogg picture block ffprobe scan skipped for '{Path.GetFileName(filePath)}': {ex.Message}", isRun: IsLogEnabled);
             return false;
         }
     }
 
-    static bool TryExtractAttachedFrameViaFfmpeg(string filePath, out byte[]? bytes)
+    static bool TryExtractAttachedFrameViaFfmpeg(string filePath, CancellationToken ct, out byte[]? bytes)
     {
         bytes = null;
+        string? ffmpeg = NativeLibraryLoader.ResolveToolExecutable("ffmpeg.exe");
+        if (ffmpeg is null || ct.IsCancellationRequested) return false;
+
+        using var proc = new Process
+        {
+            StartInfo = new ProcessStartInfo
+            {
+                FileName = ffmpeg,
+                ArgumentList = { "-hide_banner", "-loglevel", "error", "-fflags", "+genpts+igndts+discardcorrupt", "-err_detect", "ignore_err", "-i", filePath, "-an", "-sn", "-dn", "-vcodec", "mjpeg", "-frames:v", "1", "-f", "image2pipe", "pipe:1" },
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            }
+        };
+
         try
         {
-            string? ffmpeg = NativeLibraryLoader.ResolveToolExecutable("ffmpeg.exe");
-            if (ffmpeg is null) return false;
-
-            using var proc = new Process
-            {
-                StartInfo = new ProcessStartInfo
-                {
-                    FileName = ffmpeg,
-                    ArgumentList = { "-hide_banner", "-loglevel", "error", "-i", filePath, "-an", "-vcodec", "mjpeg", "-frames:v", "1", "-f", "image2pipe", "pipe:1" },
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                    UseShellExecute = false,
-                    CreateNoWindow = true
-                }
-            };
             proc.Start();
-            _ = proc.StandardError.ReadToEndAsync();
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(FfmpegArtTimeoutMs);
+            _ = proc.StandardError.ReadToEndAsync(timeoutCts.Token);
             using MemoryStream ms = new();
-            proc.StandardOutput.BaseStream.CopyTo(ms);
-            if (!proc.WaitForExit(FfmpegArtTimeoutMs))
-            {
-                try { proc.Kill(entireProcessTree: true); } catch { }
-            }
+            proc.StandardOutput.BaseStream.CopyToAsync(ms, 16384, timeoutCts.Token)
+                .WaitAsync(timeoutCts.Token).GetAwaiter().GetResult();
+            proc.WaitForExitAsync(timeoutCts.Token).WaitAsync(timeoutCts.Token).GetAwaiter().GetResult();
             if (ms.Length is >= 128 and <= MaxArtBytes)
             {
                 bytes = ms.ToArray();
@@ -327,9 +374,24 @@ public static class TrackArtService
         }
         catch (Exception ex)
         {
-            Log($"FFmpeg attached cover frame skipped for '{Path.GetFileName(filePath)}': {ex.Message}", isRun: IsLogEnabled);
+            KillProcessTreeSafe(proc);
+            if (ex is not OperationCanceledException)
+                LogSafely($"FFmpeg attached cover frame skipped for '{Path.GetFileName(filePath)}': {ex.Message}", isRun: IsLogEnabled);
         }
         return false;
+    }
+
+    static void KillProcessTreeSafe(Process proc)
+    {
+        try
+        {
+            if (!proc.HasExited)
+                proc.Kill(entireProcessTree: true);
+        }
+        catch
+        {
+            // Process already exited or had not started
+        }
     }
 
     static TrackCoverArt BuildArt(byte[] bytes, string? rawMime, string sourceKind)
@@ -369,7 +431,17 @@ public static class TrackArtService
             if (!File.Exists(path)) return false;
             var fi = new FileInfo(path);
             if (fi.Length < 64 || fi.Length > MaxArtBytes) return false;
-            byte[] bytes = File.ReadAllBytes(path);
+            byte[] bytes;
+            try
+            {
+                bytes = File.ReadAllBytes(path);
+            }
+            catch (IOException)
+            {
+                using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                bytes = new byte[fs.Length];
+                _ = fs.Read(bytes, 0, bytes.Length);
+            }
             result = (bytes, DetectMimeFromMagicOrFallback(bytes, null));
             return true;
         }

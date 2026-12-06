@@ -213,21 +213,34 @@ public sealed class MidiSynthStream :
 
         _scan = SmfMetaScanner.Scan(rawBytes);
 
-        using var ms = new MemoryStream(_scan.SmfBytes, writable: false);
-        _midiFile = _scan.LoopStartTick is { } loopTick
-            ? new MidiFile(ms, loopTick)
-            : (_scan.DetectedLoopType != MidiFileLoopType.None
-                ? new MidiFile(ms, _scan.DetectedLoopType)
-                : new MidiFile(ms));
+        using (var ms = new MemoryStream(_scan.SmfBytes, writable: false))
+        {
+            try
+            {
+                _midiFile = _scan.LoopStartTick is { } loopTick
+                    ? new MidiFile(ms, loopTick)
+                    : (_scan.DetectedLoopType != MidiFileLoopType.None
+                        ? new MidiFile(ms, _scan.DetectedLoopType)
+                        : new MidiFile(ms));
+            }
+            catch (Exception loopParseEx) when (_scan.LoopStartTick.HasValue || _scan.DetectedLoopType != MidiFileLoopType.None)
+            {
+                LogSafely(
+                    $"MeltySynth loop-aware SMF parse failed for '{Path.GetFileName(filePath)}'; retrying plain SMF parse: {loopParseEx.Message}",
+                    isRun: IsLogEnabled);
+                ms.Position = 0;
+                _midiFile = new MidiFile(ms);
+            }
+        }
 
         Duration = _midiFile.Length > TimeSpan.Zero ? _midiFile.Length : TimeSpan.FromSeconds(1);
         _loopController.ConfigureTrack(NaturallyLoops);
 
         ResetChannelStatesLocked(preserveMutes: false);
 
-        _soundFontPath = ResolveSoundFont();
-        _soundFontName = Path.GetFileName(_soundFontPath);
-        RebuildSynthesizerLocked(preservePosition: false);
+        _soundFontPath = string.Empty;
+        _soundFontName = string.Empty;
+        InitializeSynthesizerWithSoundFontCascadeLocked(preferredOverridePath: null, preservePosition: false);
     }
 
     /// <summary>Lists all available SoundFont (.sf2) filenames inside the application SoundFonts directory.</summary>
@@ -276,14 +289,147 @@ public sealed class MidiSynthStream :
 
     static SoundFont LoadCachedSoundFont(string path)
     {
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            throw new FileNotFoundException($"SoundFont (.sf2) file not found: '{path}'.", path);
+
         string full = Path.GetFullPath(path);
-        DateTime mtime = File.GetLastWriteTimeUtc(full);
+        FileInfo fi = new(full);
+        if (fi.Length <= 1024)
+            throw new InvalidDataException($"SoundFont (.sf2) '{Path.GetFileName(full)}' is too small ({fi.Length} bytes).");
+
+        DateTime mtime = fi.LastWriteTimeUtc;
         if (SoundFontCache.TryGetValue(full, out var entry) && entry.LastWriteUtc == mtime)
             return entry.Font;
 
-        var loaded = new SoundFont(full);
-        SoundFontCache[full] = (mtime, loaded);
-        return loaded;
+        try
+        {
+            var loaded = new SoundFont(full);
+            if (loaded.Presets.Count == 0)
+                throw new InvalidDataException($"SoundFont '{Path.GetFileName(full)}' contains zero MIDI presets.");
+            SoundFontCache[full] = (mtime, loaded);
+            return loaded;
+        }
+        catch
+        {
+            SoundFontCache.TryRemove(full, out _);
+            throw;
+        }
+    }
+
+    static string? ResolveConfiguredPrimarySoundFontPath(string? preferredOverridePath)
+    {
+        if (!string.IsNullOrWhiteSpace(preferredOverridePath))
+        {
+            string explicitCandidate = Path.IsPathRooted(preferredOverridePath)
+                ? preferredOverridePath
+                : Path.Combine(AppPaths.SoundFontsDirectory, preferredOverridePath);
+            if (File.Exists(explicitCandidate))
+                return Path.GetFullPath(explicitCandidate);
+        }
+
+        string preferred = Settings.SelectedSoundFont.Value;
+        if (!string.IsNullOrWhiteSpace(preferred))
+        {
+            if (Path.IsPathRooted(preferred) && File.Exists(preferred))
+                return Path.GetFullPath(preferred);
+
+            string inSoundFonts = Path.Combine(AppPaths.SoundFontsDirectory, preferred);
+            if (File.Exists(inSoundFonts))
+                return Path.GetFullPath(inSoundFonts);
+        }
+
+        return null;
+    }
+
+    void InitializeSynthesizerWithSoundFontCascadeLocked(string? preferredOverridePath, bool preservePosition)
+    {
+        string bundledPath = Path.GetFullPath(Path.Combine(AppPaths.SoundFontsDirectory, "TimGM6mb.sf2"));
+        string? primaryCandidate = ResolveConfiguredPrimarySoundFontPath(preferredOverridePath);
+        HashSet<string> attempted = new(StringComparer.OrdinalIgnoreCase);
+        List<Exception> failures = [];
+
+        try
+        {
+            string tier1Path = primaryCandidate ?? bundledPath;
+            attempted.Add(tier1Path);
+            ActivateSoundFontAndRebuildLocked(tier1Path, preservePosition);
+            return;
+        }
+        catch (Exception tier1Ex)
+        {
+            failures.Add(tier1Ex);
+            LogSafely(
+                $"MIDI SoundFont Tier 1 failed ('{primaryCandidate ?? bundledPath}'); falling back to bundled TimGM6mb.sf2: {tier1Ex.Message}",
+                isRun: IsLogEnabled);
+
+            try
+            {
+                if (!attempted.Add(bundledPath))
+                    throw new InvalidOperationException("Bundled TimGM6mb.sf2 was already attempted in Tier 1 and failed.", tier1Ex);
+
+                ActivateSoundFontAndRebuildLocked(bundledPath, preservePosition);
+                LogSafely($"MIDI SoundFont Tier 2 recovery succeeded with bundled '{Path.GetFileName(bundledPath)}'.", isRun: IsLogEnabled);
+                return;
+            }
+            catch (Exception tier2Ex)
+            {
+                if (!ReferenceEquals(tier2Ex.InnerException, tier1Ex))
+                    failures.Add(tier2Ex);
+
+                LogSafely(
+                    $"MIDI SoundFont Tier 2 ('TimGM6mb.sf2') unavailable; scanning '{AppPaths.SoundFontsDirectory}' for any valid .sf2: {tier2Ex.Message}",
+                    isRun: IsLogEnabled);
+
+                try
+                {
+                    if (!Directory.Exists(AppPaths.SoundFontsDirectory))
+                        throw new DirectoryNotFoundException($"SoundFonts directory does not exist: '{AppPaths.SoundFontsDirectory}'.");
+
+                    string[] allSf2Files = Directory.GetFiles(AppPaths.SoundFontsDirectory, "*.sf2")
+                        .OrderBy(static p => Path.GetFileName(p), StringComparer.OrdinalIgnoreCase)
+                        .ToArray();
+
+                    foreach (string sfCandidate in allSf2Files)
+                    {
+                        string fullCandidate = Path.GetFullPath(sfCandidate);
+                        if (!attempted.Add(fullCandidate))
+                            continue;
+
+                        try
+                        {
+                            ActivateSoundFontAndRebuildLocked(fullCandidate, preservePosition);
+                            LogSafely(
+                                $"MIDI SoundFont Tier 3 directory scan recovered using '{Path.GetFileName(fullCandidate)}'.",
+                                isRun: IsLogEnabled);
+                            return;
+                        }
+                        catch (Exception scanEx)
+                        {
+                            failures.Add(scanEx);
+                            LogSafely(
+                                $"MIDI SoundFont directory candidate '{Path.GetFileName(fullCandidate)}' rejected: {scanEx.Message}",
+                                isRun: IsLogEnabled);
+                        }
+                    }
+
+                    throw new FileNotFoundException($"No valid SoundFont (.sf2) could be loaded from '{AppPaths.SoundFontsDirectory}'.");
+                }
+                catch (Exception tier3Ex)
+                {
+                    failures.Add(tier3Ex);
+                    throw new AggregateException(
+                        "All 3 SoundFont (.sf2) recovery tiers failed (Configured .sf2 -> TimGM6mb.sf2 -> SoundFonts directory scan).",
+                        failures);
+                }
+            }
+        }
+    }
+
+    void ActivateSoundFontAndRebuildLocked(string sfPath, bool preservePosition)
+    {
+        _soundFontPath = sfPath;
+        _soundFontName = Path.GetFileName(sfPath);
+        RebuildSynthesizerLocked(preservePosition);
     }
 
     void ResetChannelStatesLocked(bool preserveMutes)
@@ -815,11 +961,36 @@ public sealed class MidiSynthStream :
                 {
                     string candidate = Path.IsPathRooted(value) ? value : Path.Combine(AppPaths.SoundFontsDirectory, value);
                     if (!File.Exists(candidate)) return false;
-                    _soundFontPath = candidate;
-                    _soundFontName = Path.GetFileName(candidate);
-                    Settings.SelectedSoundFont.Value = _soundFontName;
-                    RebuildSynthesizerLocked(preservePosition: true);
-                    return true;
+                    string previousPath = _soundFontPath;
+                    string previousName = _soundFontName;
+                    try
+                    {
+                        ActivateSoundFontAndRebuildLocked(Path.GetFullPath(candidate), preservePosition: true);
+                        Settings.SelectedSoundFont.Value = _soundFontName;
+                        return true;
+                    }
+                    catch (Exception sfSwapEx)
+                    {
+                        LogSafely(
+                            $"Hot-swap to SoundFont '{value}' failed; restoring previous or fallback SoundFont: {sfSwapEx.Message}",
+                            isRun: IsLogEnabled);
+                        try
+                        {
+                            if (!string.IsNullOrWhiteSpace(previousPath) && File.Exists(previousPath))
+                            {
+                                ActivateSoundFontAndRebuildLocked(previousPath, preservePosition: true);
+                            }
+                            else
+                            {
+                                InitializeSynthesizerWithSoundFontCascadeLocked(preferredOverridePath: null, preservePosition: true);
+                            }
+                        }
+                        catch (Exception restoreEx)
+                        {
+                            LogSafely($"SoundFont fallback recovery after failed hot-swap also failed: {restoreEx}", isRun: IsLogEnabled);
+                        }
+                        return false;
+                    }
                 }
 
                 case "reverb_chorus":

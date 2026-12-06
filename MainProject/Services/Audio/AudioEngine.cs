@@ -1,10 +1,12 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using MyCoolPlayer.MainProject.DataModels;
 using MyCoolPlayer.MainProject.Services.Audio.Capabilities;
 using MyCoolPlayer.MainProject.Services.Audio.Decoders;
 using MyCoolPlayer.MainProject.Services.Identity;
+using MyCoolPlayer.MainProject.Services.Layout;
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
 
@@ -26,13 +28,22 @@ public enum RepeatMode
 public static class AudioEngine
 {
     const bool IsLogEnabled = true;
+    const int AudclntEDeviceInvalidated = unchecked((int)0x88890004);
+    const int AudclntEDeviceInUse = unchecked((int)0x8889000A);
+    const int AudclntECpuUsageExceeded = unchecked((int)0x88890017);
+    const int AudclntEResourcesInvalidated = unchecked((int)0x88890026);
 
     static readonly object DeviceLock = new();
+    static readonly SemaphoreSlim DeviceInitGate = new(1, 1);
+    static readonly object HistoryLock = new();
     static readonly MasterMixerPipe MasterPipe = new();
     static IWavePlayer? _outputDevice;
     static IAudioTrackStream? _activeStream;
     static CancellationTokenSource? _loadCts;
+    static CancellationTokenSource? _deviceRecoveryCts;
     static long _loadGeneration;
+    static int _shuttingDown;
+    static int _deviceRecoveryInFlight;
 
     public sealed record PlaybackHistoryEntry(TrackItem Track, DateTimeOffset PlayedAt);
 
@@ -639,20 +650,46 @@ public static class AudioEngine
         if (!OperatingSystem.IsWindows()) return list;
         try
         {
-            using var enumerator = new MMDeviceEnumerator();
-            foreach (var dev in enumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active))
+            EnumerateEndpointsInto(list);
+        }
+        catch (COMException comEx)
+        {
+            LogSafely($"EnumerateAudioEndPoints hit transient COMException (0x{comEx.HResult:X8}); retrying once: {comEx.Message}", isRun: IsLogEnabled);
+            try
             {
-                using (dev)
-                {
-                    list.Add(new(dev.ID, dev.FriendlyName));
-                }
+                Thread.Sleep(30);
+                list.RemoveRange(1, list.Count - 1);
+                EnumerateEndpointsInto(list);
+            }
+            catch (Exception retryEx)
+            {
+                LogSafely($"EnumerateAudioEndPoints retry failed: {retryEx}", isRun: IsLogEnabled);
             }
         }
         catch (Exception ex)
         {
-            Log($"EnumerateAudioEndPoints failed: {ex.Message}", isRun: IsLogEnabled);
+            LogSafely($"EnumerateAudioEndPoints failed: {ex}", isRun: IsLogEnabled);
         }
         return list;
+    }
+
+    static void EnumerateEndpointsInto(List<AudioDeviceOption> list)
+    {
+        using var enumerator = new MMDeviceEnumerator();
+        foreach (var dev in enumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active))
+        {
+            using (dev)
+            {
+                try
+                {
+                    list.Add(new(dev.ID, dev.FriendlyName));
+                }
+                catch (Exception devEx)
+                {
+                    LogSafely($"Skipped transiently unavailable audio endpoint during enumeration: {devEx.Message}", isRun: IsLogEnabled);
+                }
+            }
+        }
     }
 
     public static bool SetOutputDevice(string? deviceId)
@@ -661,20 +698,10 @@ public static class AudioEngine
         Settings.AudioOutputDeviceId.Value = normalized;
         ApplicationServices.SaveSettings();
 
-        lock (DeviceLock)
-        {
-            if (_outputDevice is not null)
-            {
-                try { _outputDevice.Stop(); }
-                catch (Exception ex) { Log($"Audio output stop failed: {ex.Message}", isRun: IsLogEnabled); }
-                try { _outputDevice.Dispose(); }
-                catch (Exception ex) { Log($"Audio output dispose failed: {ex.Message}", isRun: IsLogEnabled); }
-                _outputDevice = null;
-            }
-        }
+        DetachAndDisposeCurrentOutputDevice();
 
         if (IsPlaying || _activeStream is not null)
-            EnsureOutputDeviceRunning();
+            _ = EnsureOutputDeviceFromActionAsync();
 
         NotifyStateChanged();
         return true;
@@ -702,6 +729,7 @@ public static class AudioEngine
 
     public static void Initialize()
     {
+        Interlocked.Exchange(ref _shuttingDown, 0);
         ReloadHardwareOptionsCache();
         MasterPipe.Volume = Math.Clamp(Settings.Volume.Value, 0f, 1.5f);
         MasterPipe.IsMuted = Settings.IsMuted.Value;
@@ -727,41 +755,45 @@ public static class AudioEngine
         var cts = new CancellationTokenSource();
         if (Interlocked.CompareExchange(ref _automationCts, cts, null) is not null)
         {
-            cts.Dispose();
+            SafeDisposeCts(cts, nameof(_automationCts));
             return;
         }
         CancellationToken token = cts.Token;
         _ = Task.Run(async () =>
         {
-            using PeriodicTimer timer = new(TimeSpan.FromMilliseconds(25));
+            PeriodicTimer? timer = null;
             try
             {
+                timer = new PeriodicTimer(TimeSpan.FromMilliseconds(25));
                 while (!token.IsCancellationRequested && await timer.WaitForNextTickAsync(token).ConfigureAwait(false))
                     CheckAbLoopTick();
             }
             catch (OperationCanceledException) { }
-            catch (Exception ex) { Log($"AudioEngine automation loop error: {ex.Message}", isRun: IsLogEnabled); }
+            catch (ObjectDisposedException) { }
+            catch (Exception ex) { LogSafely($"AudioEngine automation loop error: {ex}", isRun: IsLogEnabled); }
+            finally
+            {
+                try { timer?.Dispose(); }
+                catch (ObjectDisposedException) { }
+                catch (Exception ex) { LogSafely($"AudioEngine PeriodicTimer dispose failed: {ex.Message}", isRun: IsLogEnabled); }
+            }
         }, token);
     }
 
     public static void Shutdown()
     {
-        var autoCts = Interlocked.Exchange(ref _automationCts, null);
-        try { autoCts?.Cancel(); }
-        catch (Exception ex) { Log($"AudioEngine.Shutdown automationCts cancel failed: {ex.Message}", isRun: IsLogEnabled); }
-        try { autoCts?.Dispose(); }
-        catch (Exception ex) { Log($"AudioEngine.Shutdown automationCts dispose failed: {ex.Message}", isRun: IsLogEnabled); }
-        var loadCts = Interlocked.Exchange(ref _loadCts, null);
-        try { loadCts?.Cancel(); }
-        catch (Exception ex) { Log($"AudioEngine.Shutdown loadCts cancel failed: {ex.Message}", isRun: IsLogEnabled); }
-        try { loadCts?.Dispose(); }
-        catch (Exception ex) { Log($"AudioEngine.Shutdown loadCts dispose failed: {ex.Message}", isRun: IsLogEnabled); }
+        Interlocked.Exchange(ref _shuttingDown, 1);
 
-        var waveCts = Interlocked.Exchange(ref _waveCts, null);
-        try { waveCts?.Cancel(); }
-        catch (Exception ex) { Log($"AudioEngine.Shutdown waveCts cancel failed: {ex.Message}", isRun: IsLogEnabled); }
-        try { waveCts?.Dispose(); }
-        catch (Exception ex) { Log($"AudioEngine.Shutdown waveCts dispose failed: {ex.Message}", isRun: IsLogEnabled); }
+        try { Equalizer.FlushPendingPersistence(); }
+        catch (Exception ex) { LogSafely($"AudioEngine.Shutdown Equalizer flush failed: {ex}", isRun: IsLogEnabled); }
+
+        try { LayoutService.FlushPendingSaves(); }
+        catch (Exception ex) { LogSafely($"AudioEngine.Shutdown LayoutService flush failed: {ex}", isRun: IsLogEnabled); }
+
+        SafeCancelAndDispose(ref _automationCts, nameof(_automationCts));
+        SafeCancelAndDispose(ref _deviceRecoveryCts, nameof(_deviceRecoveryCts));
+        SafeCancelAndDispose(ref _loadCts, nameof(_loadCts));
+        SafeCancelAndDispose(ref _waveCts, nameof(_waveCts));
 
         IsPlaying = false;
         IsLoading = false;
@@ -770,91 +802,359 @@ public static class AudioEngine
 
         var stream = Interlocked.Exchange(ref _activeStream, null);
         try { stream?.Dispose(); }
-        catch (Exception ex) { Log($"AudioEngine.Shutdown stream dispose failed: {ex.Message}", isRun: IsLogEnabled); }
+        catch (ObjectDisposedException) { }
+        catch (Exception ex) { LogSafely($"AudioEngine.Shutdown stream dispose failed: {ex.Message}", isRun: IsLogEnabled); }
 
+        DetachAndDisposeCurrentOutputDevice();
+    }
+
+    static void SafeCancelAndDispose(ref CancellationTokenSource? ctsField, string name)
+    {
+        var cts = Interlocked.Exchange(ref ctsField, null);
+        if (cts is null) return;
+        try { cts.Cancel(); }
+        catch (ObjectDisposedException) { }
+        catch (Exception ex) { LogSafely($"AudioEngine {name} cancel failed: {ex.Message}", isRun: IsLogEnabled); }
+        SafeDisposeCts(cts, name);
+    }
+
+    static void SafeDisposeCts(CancellationTokenSource? cts, string name)
+    {
+        if (cts is null) return;
+        try { cts.Dispose(); }
+        catch (ObjectDisposedException) { }
+        catch (Exception ex) { LogSafely($"AudioEngine {name} dispose failed: {ex.Message}", isRun: IsLogEnabled); }
+    }
+
+    static async Task EnsureOutputDeviceFromActionAsync()
+    {
+        var res = await RunSafelyAsync(
+            ct => EnsureOutputDeviceRunningAsync(ct),
+            CancellationToken.None,
+            operationName: nameof(EnsureOutputDeviceRunningAsync)).ConfigureAwait(false);
+
+        if (!res.Succeeded && Volatile.Read(ref _shuttingDown) == 0)
+        {
+            IsPlaying = false;
+            MasterPipe.SetPlaying(false);
+            LastError = res.Error?.GetBaseException().Message ?? "Audio output initialization failed.";
+            NotifyStateChanged();
+        }
+    }
+
+    /// <summary>
+    /// Ensures an active audio output player is running using a 3-tier nested recovery chain:
+    /// Tier 1: Selected WASAPI endpoint with Polly transient device-busy retries.
+    /// Tier 2: Default system shared <see cref="WasapiOut"/> (<c>Shared, false, 65ms</c>).
+    /// Tier 3: <see cref="WaveOutEvent"/> (<c>DesiredLatency = 90ms</c>) fallback.
+    /// </summary>
+    static async Task EnsureOutputDeviceRunningAsync(CancellationToken ct = default)
+    {
+        if (Volatile.Read(ref _shuttingDown) != 0) return;
+
+        // Fast lock check when device is already healthy and actively rendering
         lock (DeviceLock)
         {
-            if (_outputDevice is not null)
+            if (_outputDevice is { PlaybackState: PlaybackState.Playing })
+                return;
+        }
+
+        await DeviceInitGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (Volatile.Read(ref _shuttingDown) != 0) return;
+
+            IWavePlayer? existing;
+            lock (DeviceLock) existing = _outputDevice;
+            if (existing is not null)
             {
-                try { _outputDevice.Stop(); }
-                catch (Exception ex) { Log($"AudioEngine.Shutdown output stop failed: {ex.Message}", isRun: IsLogEnabled); }
-                try { _outputDevice.Dispose(); }
-                catch (Exception ex) { Log($"AudioEngine.Shutdown output dispose failed: {ex.Message}", isRun: IsLogEnabled); }
-                _outputDevice = null;
+                if (existing.PlaybackState == PlaybackState.Playing)
+                    return;
+
+                try
+                {
+                    existing.Play();
+                    return;
+                }
+                catch (Exception resumeEx)
+                {
+                    LogSafely($"Existing audio output device failed to resume; tearing down for nested endpoint recovery: {resumeEx}", isRun: IsLogEnabled);
+                    DetachAndDisposeSpecificOutputDevice(existing);
+                }
+            }
+
+            string preferredId = Settings.AudioOutputDeviceId.Value?.Trim() ?? string.Empty;
+            bool hasPreferred = !string.IsNullOrWhiteSpace(preferredId) && OperatingSystem.IsWindows();
+
+            try
+            {
+                IWavePlayer attempt1Player = hasPreferred
+                    ? await Resilience.ExecuteResilientlyAsync(
+                        token =>
+                        {
+                            token.ThrowIfCancellationRequested();
+                            return Task.FromResult<IWavePlayer>(CreateAndStartSelectedWasapi(preferredId));
+                        },
+                        IsTransientAudioDeviceException,
+                        ct,
+                        retryCount: 2,
+                        attemptTimeout: TimeSpan.FromSeconds(3),
+                        totalTimeout: TimeSpan.FromSeconds(8),
+                        retryDelay: TimeSpan.FromMilliseconds(90),
+                        operationName: "InitSelectedWasapiOutput").ConfigureAwait(false)
+                    : await Resilience.ExecuteResilientlyAsync(
+                        token =>
+                        {
+                            token.ThrowIfCancellationRequested();
+                            return Task.FromResult<IWavePlayer>(CreateAndStartDefaultSharedWasapi());
+                        },
+                        IsTransientAudioDeviceException,
+                        ct,
+                        retryCount: 2,
+                        attemptTimeout: TimeSpan.FromSeconds(3),
+                        totalTimeout: TimeSpan.FromSeconds(8),
+                        retryDelay: TimeSpan.FromMilliseconds(90),
+                        operationName: "InitDefaultWasapiOutput").ConfigureAwait(false);
+
+                AttachOutputDevice(attempt1Player);
+                return;
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception attempt1Ex)
+            {
+                LogSafely($"Audio output Tier 1 failed (preferredId='{preferredId}'); attempting Tier 2 default shared WasapiOut(Shared, false, 65): {attempt1Ex}", isRun: IsLogEnabled);
+                try
+                {
+                    ct.ThrowIfCancellationRequested();
+                    WasapiOut defaultSharedWasapi = CreateAndStartDefaultSharedWasapi();
+                    AttachOutputDevice(defaultSharedWasapi);
+                    LogSafely("Audio output Tier 2 recovery succeeded via default shared WasapiOut(Shared, false, 65).", isRun: IsLogEnabled);
+                    return;
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception attempt2Ex)
+                {
+                    LogSafely($"Audio output Tier 2 (default shared WasapiOut) failed; attempting Tier 3 WaveOutEvent {{ DesiredLatency = 90 }}: {attempt2Ex}", isRun: IsLogEnabled);
+                    WaveOutEvent? waveOut = null;
+                    try
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        waveOut = new WaveOutEvent { DesiredLatency = 90, NumberOfBuffers = 3 };
+                        waveOut.Init(MasterPipe);
+                        waveOut.Play();
+                        AttachOutputDevice(waveOut);
+                        waveOut = null;
+                        LogSafely("Audio output Tier 3 recovery succeeded via WaveOutEvent (DesiredLatency=90ms).", isRun: IsLogEnabled);
+                        return;
+                    }
+                    catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                    {
+                        SafeDisposePlayer(waveOut);
+                        throw;
+                    }
+                    catch (Exception attempt3Ex)
+                    {
+                        SafeDisposePlayer(waveOut);
+                        var aggregate = new AggregateException(
+                            "All 3 audio output initialization tiers failed (Selected WASAPI -> Default Shared WasapiOut -> WaveOutEvent).",
+                            attempt1Ex,
+                            attempt2Ex,
+                            attempt3Ex);
+                        LogSafely($"Audio output initialization exhausted all 3 recovery tiers: {aggregate}", isRun: IsLogEnabled);
+                        throw aggregate;
+                    }
+                }
+            }
+        }
+        finally
+        {
+            DeviceInitGate.Release();
+        }
+    }
+
+    static WasapiOut CreateAndStartSelectedWasapi(string deviceId)
+    {
+        MMDevice? selected = null;
+        WasapiOut? wasapi = null;
+        bool committed = false;
+        try
+        {
+            using var enumerator = new MMDeviceEnumerator();
+            selected = enumerator.GetDevice(deviceId);
+            if (selected is null || selected.State != DeviceState.Active)
+                throw new InvalidOperationException($"Selected WASAPI audio endpoint '{deviceId}' is not currently active.");
+
+            wasapi = new WasapiOut(selected, AudioClientShareMode.Shared, useEventSync: false, latency: 65);
+            wasapi.Init(MasterPipe);
+            wasapi.Play();
+            Log($"Initialized selected WASAPI shared output: id={deviceId}; pipe={MasterPipe.WaveFormat}; device={wasapi.OutputWaveFormat}", isRun: IsLogEnabled);
+            committed = true;
+            return wasapi;
+        }
+        finally
+        {
+            if (!committed)
+            {
+                SafeDisposePlayer(wasapi);
+                if (selected is not null)
+                {
+                    try { selected.Dispose(); } catch { }
+                }
             }
         }
     }
 
-    static void EnsureOutputDeviceRunning()
+    static WasapiOut CreateAndStartDefaultSharedWasapi()
     {
+        WasapiOut? wasapi = null;
+        try
+        {
+            wasapi = new WasapiOut(AudioClientShareMode.Shared, useEventSync: false, latency: 65);
+            wasapi.Init(MasterPipe);
+            wasapi.Play();
+            Log($"Initialized default shared WASAPI output: pipe={MasterPipe.WaveFormat}; device={wasapi.OutputWaveFormat}", isRun: IsLogEnabled);
+            WasapiOut ready = wasapi;
+            wasapi = null;
+            return ready;
+        }
+        finally
+        {
+            SafeDisposePlayer(wasapi);
+        }
+    }
+
+    static bool IsTransientAudioDeviceException(Exception ex) =>
+        ex is TimeoutException ||
+        (ex is COMException comEx && comEx.HResult is
+            AudclntEDeviceInUse or
+            AudclntEDeviceInvalidated or
+            AudclntECpuUsageExceeded or
+            AudclntEResourcesInvalidated);
+
+    static void AttachOutputDevice(IWavePlayer newDevice)
+    {
+        IWavePlayer? stale;
         lock (DeviceLock)
         {
-            if (_outputDevice is not null)
-            {
-                if (_outputDevice.PlaybackState != PlaybackState.Playing)
-                    _outputDevice.Play();
-                return;
-            }
+            stale = _outputDevice;
+            newDevice.PlaybackStopped += OnOutputDevicePlaybackStopped;
+            _outputDevice = newDevice;
+        }
+        if (stale is not null && !ReferenceEquals(stale, newDevice))
+        {
+            stale.PlaybackStopped -= OnOutputDevicePlaybackStopped;
+            SafeDisposePlayer(stale);
+        }
+    }
 
-            WasapiOut? wasapi = null;
-            MMDevice? selected = null;
-            try
-            {
-                string preferredId = Settings.AudioOutputDeviceId.Value;
-                if (!string.IsNullOrWhiteSpace(preferredId) && OperatingSystem.IsWindows())
-                {
-                    try
-                    {
-                        using var enumerator = new MMDeviceEnumerator();
-                        selected = enumerator.GetDevice(preferredId);
-                        if (selected.State != DeviceState.Active)
-                        {
-                            selected.Dispose();
-                            selected = null;
-                        }
-                    }
-                    catch (Exception devEx)
-                    {
-                        Log($"Preferred audio device '{preferredId}' unavailable: {devEx.Message}", isRun: IsLogEnabled);
-                        selected?.Dispose();
-                        selected = null;
-                    }
+    static void DetachAndDisposeCurrentOutputDevice()
+    {
+        IWavePlayer? old;
+        lock (DeviceLock)
+        {
+            old = _outputDevice;
+            _outputDevice = null;
+            if (old is not null)
+                old.PlaybackStopped -= OnOutputDevicePlaybackStopped;
+        }
+        SafeDisposePlayer(old);
+    }
 
-                    wasapi = selected is not null
-                        ? new WasapiOut(selected, AudioClientShareMode.Shared, useEventSync: false, latency: 65)
-                        : new WasapiOut(AudioClientShareMode.Shared, useEventSync: false, latency: 65);
-                }
-                else
-                {
-                    wasapi = new WasapiOut(AudioClientShareMode.Shared, useEventSync: false, latency: 65);
-                }
-                wasapi.Init(MasterPipe);
-                wasapi.Play();
-                _outputDevice = wasapi;
-                Log($"Initialized WASAPI shared output: pipe={MasterPipe.WaveFormat}, device={wasapi.OutputWaveFormat}", isRun: IsLogEnabled);
-            }
-            catch (Exception ex)
+    static void DetachAndDisposeSpecificOutputDevice(IWavePlayer target)
+    {
+        bool matched = false;
+        lock (DeviceLock)
+        {
+            if (ReferenceEquals(_outputDevice, target))
             {
-                try { wasapi?.Dispose(); }
-                catch (Exception dispEx) { Log($"WASAPI fallback cleanup dispose failed: {dispEx.Message}", isRun: IsLogEnabled); }
-                try { selected?.Dispose(); }
-                catch (Exception dispEx) { Log($"Preferred MMDevice cleanup dispose failed: {dispEx.Message}", isRun: IsLogEnabled); }
-                Log($"WASAPI init failed ({ex.Message}); falling back to WaveOutEvent.", isRun: IsLogEnabled);
-                WaveOutEvent? waveOut = null;
-                try
+                _outputDevice = null;
+                matched = true;
+            }
+            target.PlaybackStopped -= OnOutputDevicePlaybackStopped;
+        }
+        if (matched)
+            SafeDisposePlayer(target);
+    }
+
+    static void SafeDisposePlayer(IWavePlayer? player)
+    {
+        if (player is null) return;
+        try { player.PlaybackStopped -= OnOutputDevicePlaybackStopped; } catch { }
+        try { player.Stop(); }
+        catch (ObjectDisposedException) { }
+        catch (Exception ex) { LogSafely($"Audio player stop cleanup failed: {ex.Message}", isRun: IsLogEnabled); }
+        try { player.Dispose(); }
+        catch (ObjectDisposedException) { }
+        catch (Exception ex) { LogSafely($"Audio player dispose cleanup failed: {ex.Message}", isRun: IsLogEnabled); }
+    }
+
+    static void OnOutputDevicePlaybackStopped(object? sender, StoppedEventArgs e)
+    {
+        if (e.Exception is null || Volatile.Read(ref _shuttingDown) != 0)
+            return;
+
+        if (sender is IWavePlayer faultedPlayer)
+        {
+            bool wasActive;
+            lock (DeviceLock)
+            {
+                wasActive = ReferenceEquals(_outputDevice, faultedPlayer);
+                if (wasActive)
                 {
-                    waveOut = new WaveOutEvent { DesiredLatency = 70, NumberOfBuffers = 3 };
-                    waveOut.Init(MasterPipe);
-                    waveOut.Play();
-                    _outputDevice = waveOut;
-                }
-                catch
-                {
-                    try { waveOut?.Dispose(); }
-                    catch (Exception dispEx) { Log($"WaveOutEvent cleanup dispose failed: {dispEx.Message}", isRun: IsLogEnabled); }
-                    throw;
+                    faultedPlayer.PlaybackStopped -= OnOutputDevicePlaybackStopped;
+                    _outputDevice = null;
                 }
             }
+            if (!wasActive) return;
+            _ = Task.Run(() => SafeDisposePlayer(faultedPlayer));
+        }
+
+        if (Interlocked.CompareExchange(ref _deviceRecoveryInFlight, 1, 0) != 0)
+            return;
+
+        var recoveryCts = new CancellationTokenSource();
+        var prevRecoveryCts = Interlocked.Exchange(ref _deviceRecoveryCts, recoveryCts);
+        SafeDisposeCts(prevRecoveryCts, nameof(_deviceRecoveryCts));
+
+        _ = RecoverFaultedOutputDeviceAsync(e.Exception, recoveryCts.Token);
+    }
+
+    static async Task RecoverFaultedOutputDeviceAsync(Exception faultException, CancellationToken ct)
+    {
+        try
+        {
+            LogSafely($"Audio output device PlaybackStopped with hardware/driver fault; starting automatic endpoint recovery: {faultException}", isRun: IsLogEnabled);
+            var recoveryResult = await RunSafelyAsync(async token =>
+            {
+                // Brief settle window so Windows Audio Endpoint Routing finishes switching default endpoint after unplug
+                await Task.Delay(75, token).ConfigureAwait(false);
+                if (Volatile.Read(ref _shuttingDown) != 0 || (!IsPlaying && _activeStream is null))
+                    return;
+
+                await EnsureOutputDeviceRunningAsync(token).ConfigureAwait(false);
+                MasterPipe.TriggerAntiPopFade();
+                LastError = null;
+                NotifyStateChanged();
+            }, ct, operationName: nameof(RecoverFaultedOutputDeviceAsync)).ConfigureAwait(false);
+
+            if (!recoveryResult.Succeeded && recoveryResult.Status != OperationStatus.Canceled && Volatile.Read(ref _shuttingDown) == 0)
+            {
+                IsPlaying = false;
+                MasterPipe.SetPlaying(false);
+                Spectrum.Clear();
+                LastError = recoveryResult.Error?.GetBaseException().Message ?? faultException.Message;
+                NotifyStateChanged();
+            }
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _deviceRecoveryInFlight, 0);
         }
     }
 
@@ -871,30 +1171,24 @@ public static class AudioEngine
         return PlayTrackAsync(track);
     }
 
-    /// <summary>Opens and begins streaming a track without blocking the UI thread.</summary>
+    /// <summary>Opens and begins streaming a track completely off the UI thread with generation cancellation and leak-proof stream cleanup.</summary>
     public static async Task PlayTrackAsync(TrackItem track)
     {
-        if (!File.Exists(track.FilePath))
-        {
-            track.IsMissing = true;
-            CurrentTrack = track;
-            IsPlaying = false;
-            IsLoading = false;
-            LastError = $"Dosya bulunamadı: {track.FilePath}";
-            MasterPipe.SetPlaying(false);
-            Spectrum.Clear();
-            NotifyStateChanged();
-            MissingTrackEncountered?.Invoke(track);
+        if (track is null || string.IsNullOrWhiteSpace(track.FilePath) || Volatile.Read(ref _shuttingDown) != 0)
             return;
+
+        long gen = Interlocked.Increment(ref _loadGeneration);
+        var cts = new CancellationTokenSource();
+        var prevLoadCts = Interlocked.Exchange(ref _loadCts, cts);
+        if (prevLoadCts is not null)
+        {
+            try { prevLoadCts.Cancel(); }
+            catch (ObjectDisposedException) { }
+            catch (Exception ex) { LogSafely($"Previous load CTS cancel failed: {ex.Message}", isRun: IsLogEnabled); }
+            SafeDisposeCts(prevLoadCts, nameof(_loadCts));
         }
 
-        track.IsMissing = false;
-        long gen = Interlocked.Increment(ref _loadGeneration);
-        var prevLoadCts = Interlocked.Exchange(ref _loadCts, new CancellationTokenSource());
-        try { prevLoadCts?.Cancel(); }
-        catch (ObjectDisposedException ex) { Log($"Previous load cancellation token already disposed: {ex.Message}", isRun: IsLogEnabled); }
-        prevLoadCts?.Dispose();
-        var cts = _loadCts!;
+        SafeCancelAndDispose(ref _waveCts, nameof(_waveCts));
 
         TrackItem? previousTrack = CurrentTrack;
         float crossfadeSec = CrossfadeSeconds;
@@ -910,7 +1204,7 @@ public static class AudioEngine
                 _ = Task.Run(() =>
                 {
                     try { detached.Dispose(); }
-                    catch (Exception ex) { Log($"Detached stream dispose failed: {ex.Message}", isRun: IsLogEnabled); }
+                    catch (Exception ex) { LogSafely($"Detached stream dispose failed: {ex.Message}", isRun: IsLogEnabled); }
                     // Now that the previous file handle is closed, safely stamp its Comment tag if still needed
                     if (previousTrack is not null && Settings.AutoStampGuid.Value)
                         TrackIdentityService.EnsureTrackGuid(previousTrack, writeCommentTag: true);
@@ -924,131 +1218,224 @@ public static class AudioEngine
         LastError = null;
         NotifyStateChanged();
 
-        var sw = Stopwatch.StartNew();
+        Stopwatch sw = Stopwatch.StartNew();
+        bool missingHandled = false;
 
         var result = await RunSafelyAsync(async ct =>
         {
-            EnsureOutputDeviceRunning();
-            var newStream = await Task.Run(() => AudioDecoderFactory.Open(track.FilePath), ct).ConfigureAwait(false);
-
-            if (ct.IsCancellationRequested || gen != Interlocked.Read(ref _loadGeneration))
+            return await Task.Run(async () =>
             {
-                newStream.Dispose();
-                return false;
-            }
+                ct.ThrowIfCancellationRequested();
+                if (gen != Interlocked.Read(ref _loadGeneration) || Volatile.Read(ref _shuttingDown) != 0)
+                    return false;
 
-            // Restore persisted hardware emulation preferences and apply live smart loop policy for active playback
-            ApplySavedHardwareOptions(newStream);
-            if (newStream is ILoopPolicyStream loopStream)
-                loopStream.ApplyLoopPolicy(BuildLoopPolicyFromSettings());
-
-            _activeStream = newStream;
-            IAudioTrackStream? previous = MasterPipe.SwapStream(newStream, playing: true, crossfadeSeconds: useCrossfade ? crossfadeSec : 0f);
-            if (previous is not null)
-            {
-                _ = Task.Run(() =>
+                string filePath = track.FilePath;
+                bool exists = File.Exists(filePath);
+                if (!exists)
                 {
-                    try { previous.Dispose(); }
-                    catch (Exception ex) { Log($"Previous stream dispose failed: {ex.Message}", isRun: IsLogEnabled); }
-                    if (previousTrack is not null && Settings.AutoStampGuid.Value)
-                        TrackIdentityService.EnsureTrackGuid(previousTrack, writeCommentTag: true);
-                });
-            }
+                    await Task.Delay(40, ct).ConfigureAwait(false);
+                    exists = File.Exists(filePath);
+                }
 
-            if (newStream.Duration > TimeSpan.Zero)
-                track.DurationSeconds = newStream.Duration.TotalSeconds;
-
-            ActiveDecoderName = newStream.DecoderName;
-            ActiveComment = newStream.EmbeddedComment;
-            ActiveSidecarBundle = TrackSidecarService.LoadBundleForTrack(track.FilePath);
-            ActiveSidecar = ActiveSidecarBundle.LyricsDocument ?? (ActiveSidecarBundle.AllDocuments.Count > 0 ? ActiveSidecarBundle.AllDocuments[0] : null);
-            ActiveArt = TrackArtService.TryGetCached(track.FilePath, out bool artWasCached);
-            ActiveWaveformBins = WaveformPeakService.TryGetCached(track.FilePath);
-            var prevWaveCts = Interlocked.Exchange(ref _waveCts, null);
-            try { prevWaveCts?.Cancel(); }
-            catch (ObjectDisposedException ex) { Log($"Previous waveform cancellation token already disposed: {ex.Message}", isRun: IsLogEnabled); }
-            prevWaveCts?.Dispose();
-            if (ActiveWaveformBins is null || !artWasCached)
-            {
-                var wCts = new CancellationTokenSource();
-                _waveCts = wCts;
-                string wavePath = track.FilePath;
-                if (!artWasCached)
+                if (!exists)
                 {
-                    _ = Task.Run(async () =>
+                    if (gen == Interlocked.Read(ref _loadGeneration))
+                    {
+                        missingHandled = true;
+                        track.IsMissing = true;
+                        CurrentTrack = track;
+                        IsPlaying = false;
+                        IsLoading = false;
+                        LastError = $"Dosya bulunamadı: {filePath}";
+                        MasterPipe.SetPlaying(false);
+                        Spectrum.Clear();
+                        NotifyStateChanged();
+                        try { MissingTrackEncountered?.Invoke(track); }
+                        catch (Exception missEx) { LogSafely($"MissingTrackEncountered handler failed: {missEx}", isRun: IsLogEnabled); }
+                    }
+                    return false;
+                }
+
+                track.IsMissing = false;
+                IAudioTrackStream? candidateStream = null;
+                try
+                {
+                    candidateStream = AudioDecoderFactory.Open(filePath);
+                    if (ct.IsCancellationRequested || gen != Interlocked.Read(ref _loadGeneration) || Volatile.Read(ref _shuttingDown) != 0)
+                        return false;
+
+                    await EnsureOutputDeviceRunningAsync(ct).ConfigureAwait(false);
+                    if (ct.IsCancellationRequested || gen != Interlocked.Read(ref _loadGeneration) || Volatile.Read(ref _shuttingDown) != 0)
+                        return false;
+
+                    try
+                    {
+                        ApplySavedHardwareOptions(candidateStream);
+                    }
+                    catch (Exception hwEx)
+                    {
+                        LogSafely($"Saved hardware options skipped on '{track.FileName}': {hwEx.Message}", isRun: IsLogEnabled);
+                    }
+
+                    if (candidateStream is ILoopPolicyStream loopStream)
                     {
                         try
                         {
-                            var art = await TrackArtService.LoadArtAsync(wavePath, wCts.Token).ConfigureAwait(false);
-                            if (!wCts.IsCancellationRequested &&
-                                string.Equals(CurrentTrack?.FilePath, wavePath, StringComparison.OrdinalIgnoreCase))
-                            {
-                                ActiveArt = art;
-                                Platform.WindowHostBridge.UpdateMediaSessionThumbnail?.Invoke(art?.Bytes);
-                                Events.MainEvents.NotifyTrackMediaEnriched(wavePath);
-                                NotifyStateChanged();
-                            }
+                            loopStream.ApplyLoopPolicy(BuildLoopPolicyFromSettings());
                         }
-                        catch (OperationCanceledException) { }
-                        catch (Exception ex) { Log($"Cover art background task failed: {ex.Message}", isRun: IsLogEnabled); }
-                    });
-                }
-                else
-                {
-                    Platform.WindowHostBridge.UpdateMediaSessionThumbnail?.Invoke(ActiveArt?.Bytes);
-                }
+                        catch (Exception lpEx)
+                        {
+                            LogSafely($"Loop policy init skipped on '{track.FileName}': {lpEx.Message}", isRun: IsLogEnabled);
+                        }
+                    }
 
-                if (ActiveWaveformBins is null)
+                    TrackSidecarBundle sidecarBundle = TrackSidecarService.LoadBundleForTrack(filePath);
+                    TrackSidecarDocument? primarySidecar = sidecarBundle.LyricsDocument
+                        ?? (sidecarBundle.AllDocuments.Count > 0 ? sidecarBundle.AllDocuments[0] : null);
+                    TrackCoverArt? cachedArt = TrackArtService.TryGetCached(filePath, out bool artWasCached);
+                    byte[]? cachedWaveform = WaveformPeakService.TryGetCached(filePath);
+
+                    if (ct.IsCancellationRequested || gen != Interlocked.Read(ref _loadGeneration) || Volatile.Read(ref _shuttingDown) != 0)
+                        return false;
+
+                    // Commit ownership of candidateStream to active engine
+                    IAudioTrackStream committedStream = candidateStream;
+                    candidateStream = null;
+
+                    _activeStream = committedStream;
+                    IAudioTrackStream? previous = MasterPipe.SwapStream(
+                        committedStream,
+                        playing: true,
+                        crossfadeSeconds: useCrossfade ? crossfadeSec : 0f);
+
+                    if (previous is not null)
+                    {
+                        _ = Task.Run(() =>
+                        {
+                            try { previous.Dispose(); }
+                            catch (Exception ex) { LogSafely($"Previous stream dispose failed: {ex.Message}", isRun: IsLogEnabled); }
+                            if (previousTrack is not null && Settings.AutoStampGuid.Value)
+                                TrackIdentityService.EnsureTrackGuid(previousTrack, writeCommentTag: true);
+                        });
+                    }
+
+                    if (committedStream.Duration > TimeSpan.Zero)
+                        track.DurationSeconds = committedStream.Duration.TotalSeconds;
+
+                    ActiveDecoderName = committedStream.DecoderName;
+                    ActiveComment = committedStream.EmbeddedComment;
+                    ActiveSidecarBundle = sidecarBundle;
+                    ActiveSidecar = primarySidecar;
+                    ActiveArt = cachedArt;
+                    ActiveWaveformBins = cachedWaveform;
+
+                    if (cachedWaveform is null || !artWasCached)
+                    {
+                        var wCts = new CancellationTokenSource();
+                        var displacedWaveCts = Interlocked.Exchange(ref _waveCts, wCts);
+                        SafeDisposeCts(displacedWaveCts, nameof(_waveCts));
+                        CancellationToken wToken = wCts.Token;
+
+                        if (!artWasCached)
+                        {
+                            _ = Task.Run(async () =>
+                            {
+                                try
+                                {
+                                    var art = await TrackArtService.LoadArtAsync(filePath, wToken).ConfigureAwait(false);
+                                    if (!wToken.IsCancellationRequested &&
+                                        gen == Interlocked.Read(ref _loadGeneration) &&
+                                        string.Equals(CurrentTrack?.FilePath, filePath, StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        ActiveArt = art;
+                                        Platform.WindowHostBridge.UpdateMediaSessionThumbnail?.Invoke(art?.Bytes);
+                                        Events.MainEvents.NotifyTrackMediaEnriched(filePath);
+                                        NotifyStateChanged();
+                                    }
+                                }
+                                catch (OperationCanceledException) { }
+                                catch (ObjectDisposedException) { }
+                                catch (Exception ex) { LogSafely($"Cover art background task failed: {ex.Message}", isRun: IsLogEnabled); }
+                            }, wToken);
+                        }
+                        else
+                        {
+                            Platform.WindowHostBridge.UpdateMediaSessionThumbnail?.Invoke(ActiveArt?.Bytes);
+                        }
+
+                        if (cachedWaveform is null)
+                        {
+                            _ = Task.Run(async () =>
+                            {
+                                try
+                                {
+                                    var bins = await WaveformPeakService.ComputeAsync(filePath, wToken).ConfigureAwait(false);
+                                    if (bins is not null && !wToken.IsCancellationRequested &&
+                                        gen == Interlocked.Read(ref _loadGeneration) &&
+                                        string.Equals(CurrentTrack?.FilePath, filePath, StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        ActiveWaveformBins = bins;
+                                        NotifyStateChanged();
+                                    }
+                                }
+                                catch (OperationCanceledException)
+                                {
+                                    Log($"Waveform background compute cancelled for '{Path.GetFileName(filePath)}'.", isRun: IsLogEnabled);
+                                }
+                                catch (ObjectDisposedException) { }
+                                catch (Exception ex) { LogSafely($"Waveform background task failed: {ex.Message}", isRun: IsLogEnabled); }
+                            }, wToken);
+                        }
+                    }
+                    else
+                    {
+                        Platform.WindowHostBridge.UpdateMediaSessionThumbnail?.Invoke(ActiveArt?.Bytes);
+                    }
+
+                    LoopA = null;
+                    LoopB = null;
+                    IsPlaying = true;
+                    IsLoading = false;
+                    sw.Stop();
+                    LastLoadElapsedMs = sw.Elapsed.TotalMilliseconds;
+
+                    Log($"Playback started in {LastLoadElapsedMs:F1}ms: '{track.FileName}' via {ActiveDecoderName}", isRun: IsLogEnabled);
+                    RecordHistory(track);
+                    PersistLastTrack(filePath, 0);
+                    try { TrackStarted?.Invoke(track); }
+                    catch (Exception tsEx) { LogSafely($"TrackStarted listener failed: {tsEx}", isRun: IsLogEnabled); }
+                    Events.MainEvents.NotifyTrackStarted(track);
+                    NotifyStateChanged();
+
+                    // Background NTFS ADS + index GUID stamping on play (never locks open file handle; Comment tag stamps safely on release/playlist-add)
+                    if (Settings.AutoStampGuid.Value)
+                        _ = Task.Run(() => TrackIdentityService.EnsureTrackGuidAsync(track, writeCommentTag: false));
+
+                    return true;
+                }
+                finally
                 {
-                    _ = Task.Run(async () =>
+                    if (candidateStream is not null)
                     {
                         try
                         {
-                            var bins = await WaveformPeakService.ComputeAsync(wavePath, wCts.Token).ConfigureAwait(false);
-                            if (bins is not null && !wCts.IsCancellationRequested &&
-                                string.Equals(CurrentTrack?.FilePath, wavePath, StringComparison.OrdinalIgnoreCase))
-                            {
-                                ActiveWaveformBins = bins;
-                                NotifyStateChanged();
-                            }
+                            candidateStream.Dispose();
+                            Log($"Disposed abandoned candidate decoder stream for '{track.FileName}' (gen={gen}).", isRun: IsLogEnabled);
                         }
-                        catch (OperationCanceledException)
+                        catch (Exception dispEx)
                         {
-                            Log($"Waveform background compute cancelled for '{Path.GetFileName(wavePath)}'.", isRun: IsLogEnabled);
+                            LogSafely($"Abandoned candidate decoder stream dispose failed for '{track.FileName}': {dispEx.Message}", isRun: IsLogEnabled);
                         }
-                        catch (Exception ex) { Log($"Waveform background task failed: {ex.Message}", isRun: IsLogEnabled); }
-                    });
+                    }
                 }
-            }
-            else
-            {
-                Platform.WindowHostBridge.UpdateMediaSessionThumbnail?.Invoke(ActiveArt?.Bytes);
-            }
-            LoopA = null;
-            LoopB = null;
-            IsPlaying = true;
-            IsLoading = false;
-            sw.Stop();
-            LastLoadElapsedMs = sw.Elapsed.TotalMilliseconds;
+            }, ct).ConfigureAwait(false);
+        }, cts.Token, operationName: nameof(PlayTrackAsync)).ConfigureAwait(false);
 
-            Log($"Playback started in {LastLoadElapsedMs:F1}ms: '{track.FileName}' via {ActiveDecoderName}", isRun: IsLogEnabled);
-            RecordHistory(track);
-            PersistLastTrack(track.FilePath, 0);
-            TrackStarted?.Invoke(track);
-            Events.MainEvents.NotifyTrackStarted(track);
-            NotifyStateChanged();
-
-            // Background NTFS ADS + index GUID stamping on play (never locks open file handle; Comment tag stamps safely on release/playlist-add)
-            if (Settings.AutoStampGuid.Value)
-                _ = Task.Run(() => TrackIdentityService.EnsureTrackGuidAsync(track, writeCommentTag: false));
-
-            return true;
-        }, cts.Token);
-
-        if (!result.Succeeded && gen == Interlocked.Read(ref _loadGeneration))
+        if (!result.Succeeded && !missingHandled && gen == Interlocked.Read(ref _loadGeneration) && result.Status != OperationStatus.Canceled)
         {
             IsLoading = false;
             IsPlaying = false;
+            MasterPipe.SetPlaying(false);
             LastError = result.Error?.GetBaseException().Message ?? "Unknown error";
             NotifyStateChanged();
         }
@@ -1063,10 +1450,23 @@ public static class AudioEngine
             return;
         }
 
-        EnsureOutputDeviceRunning();
-        IsPlaying = !IsPlaying;
-        MasterPipe.SetPlaying(IsPlaying);
-        if (!IsPlaying) Spectrum.Clear();
+        bool nextPlaying = !IsPlaying;
+        IsPlaying = nextPlaying;
+        MasterPipe.SetPlaying(nextPlaying);
+        if (nextPlaying)
+        {
+            bool deviceReady;
+            lock (DeviceLock)
+            {
+                deviceReady = _outputDevice is { PlaybackState: PlaybackState.Playing };
+            }
+            if (!deviceReady)
+                _ = EnsureOutputDeviceFromActionAsync();
+        }
+        else
+        {
+            Spectrum.Clear();
+        }
         NotifyStateChanged();
     }
 
@@ -1537,13 +1937,16 @@ public static class AudioEngine
 
     static void RecordHistory(TrackItem track)
     {
-        _history.RemoveAll(t => string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase));
-        _history.Insert(0, track);
-        if (_history.Count > 60) _history.RemoveRange(60, _history.Count - 60);
+        lock (HistoryLock)
+        {
+            _history.RemoveAll(t => string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase));
+            _history.Insert(0, track);
+            if (_history.Count > 60) _history.RemoveRange(60, _history.Count - 60);
 
-        _historyEntries.RemoveAll(e => string.Equals(e.Track.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase));
-        _historyEntries.Insert(0, new PlaybackHistoryEntry(track, DateTimeOffset.Now));
-        if (_historyEntries.Count > 60) _historyEntries.RemoveRange(60, _historyEntries.Count - 60);
+            _historyEntries.RemoveAll(e => string.Equals(e.Track.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase));
+            _historyEntries.Insert(0, new PlaybackHistoryEntry(track, DateTimeOffset.Now));
+            if (_historyEntries.Count > 60) _historyEntries.RemoveRange(60, _historyEntries.Count - 60);
+        }
     }
 
     static int _consecutiveSilentTicks;
