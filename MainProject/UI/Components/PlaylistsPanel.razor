@@ -6,6 +6,13 @@
 @using MyCoolPlayer.MainProject.Services.Playlists
 @using MyCoolPlayer.MainProject.UI.Elements.Core
 @using MyCoolPlayer.MainProject.UI.Elements.Studio
+@using AppSettings = MyCoolPlayer.MainProject.Infrastructure.Settings
+
+@{
+    var playlists = PlaylistService.Playlists;
+    var candidateTrack = AudioEngine.CurrentTrack ?? SelectedTrack;
+    int multiCnt = PlaylistService.SelectedTracks.Count;
+}
 
 <PlaylistsPanelCss />
 
@@ -34,7 +41,7 @@
         </div>
     }
 
-    @if (PlaylistService.Playlists.Count >= 4)
+    @if (playlists.Count >= 4)
     {
         <div class="@PlaylistsPanelClasses.InlineBar">
             <StudioSearchBox Placeholder="@SearchPlaceholderText"
@@ -49,15 +56,14 @@
     <div class="@PlaylistsPanelClasses.Scroll"
          @oncontextmenu:preventDefault="true"
          @oncontextmenu="OnEmptyContextMenu">
-        @for (int i = 0; i < PlaylistService.Playlists.Count; i++)
+        @for (int i = 0; i < playlists.Count; i++)
         {
             int plIdx = i;
-            var pl = PlaylistService.Playlists[plIdx];
+            var pl = playlists[plIdx];
             if (!string.IsNullOrWhiteSpace(PlaylistSearchQuery) && !pl.Name.Contains(PlaylistSearchQuery.Trim(), StringComparison.OrdinalIgnoreCase))
                 continue;
             bool active = ActivePlaylist == pl;
-            int multiCnt = PlaylistService.SelectedTracks.Count;
-            bool isMember = multiCnt <= 1 && PlaylistService.ContainsTrack(pl, AudioEngine.CurrentTrack ?? SelectedTrack);
+            bool isMember = multiCnt <= 1 && PlaylistService.ContainsTrack(pl, candidateTrack);
 
             <div @key="pl.Id"
                  class="@($"{PlaylistsPanelClasses.Row} {(active ? PlaylistsPanelClasses.RowActive : string.Empty)}")"
@@ -87,7 +93,7 @@
                 </CoreTooltip>
 
                 <span class="@PlaylistsPanelClasses.Count">
-                    @pl.Tracks.Count
+                    @pl.TrackCount
                     @if (pl.MissingCount > 0)
                     {
                         <span class="@PlaylistsPanelClasses.MissingBadge">!@pl.MissingCount</span>
@@ -134,6 +140,71 @@
     [Parameter] public EventCallback<(WheelEventArgs Args, PlaylistDocument Playlist)> OnSlotWheel { get; set; }
     [Parameter] public EventCallback<(MouseEventArgs Args, PlaylistDocument Playlist)> OnSlotContextMenu { get; set; }
     [Parameter] public EventCallback<PlaylistDocument> OnToggleTrackInPlaylist { get; set; }
+
+    readonly record struct PlaylistsRenderKey(
+        long PlaylistsRevision,
+        string? ActivePlaylistId,
+        string? CandidatePath,
+        string? CandidateGuid,
+        long SelectionRevision,
+        bool ShowNewInput,
+        string NewPlaylistName,
+        string SearchQuery,
+        int ToolbarStateHash,
+        string ThemeName,
+        string Language,
+        string FontFamily,
+        int FontScaleMilli,
+        int FontWeightOffset);
+
+    PlaylistsRenderKey _lastRenderKey;
+    bool _hasRenderedOnce;
+
+    /// <summary>Skips 5.5 Hz playback timer re-renders when playlist revisions, membership target, selection, and theme/language are unchanged.</summary>
+    protected override bool ShouldRender()
+    {
+        var candidate = AudioEngine.CurrentTrack ?? SelectedTrack;
+        var key = new PlaylistsRenderKey(
+            PlaylistService.PlaylistsRevision,
+            ActivePlaylist?.Id,
+            candidate?.FilePath,
+            candidate?.TrackGuid,
+            PlaylistService.SelectionRevision,
+            ShowNewPlaylistInput,
+            NewPlaylistName,
+            PlaylistSearchQuery,
+            ComputeToolbarStateHash(),
+            ThemeManager.Current.Name,
+            LocManager.Current,
+            AppSettings.UiFontFamily.Value,
+            (int)Math.Round(AppSettings.UiFontSizePx.Value * 100.0f),
+            AppSettings.UiFontWeightOffset.Value);
+
+        if (_hasRenderedOnce && _lastRenderKey == key)
+            return false;
+
+        _hasRenderedOnce = true;
+        _lastRenderKey = key;
+        return true;
+    }
+
+    int ComputeToolbarStateHash()
+    {
+        var hash = new HashCode();
+        hash.Add(LayoutService.CustomizeMode);
+        hash.Add(LayoutService.CloneDragMode);
+        if (LayoutService.Config.Zones.TryGetValue(LayoutService.ZonePlaylistBar, out var buttons))
+        {
+            for (int i = 0; i < buttons.Count; i++)
+            {
+                var btn = buttons[i];
+                hash.Add(btn.InstanceId, StringComparer.Ordinal);
+                hash.Add(btn.ActionId, StringComparer.OrdinalIgnoreCase);
+                hash.Add(IsActionActive?.Invoke(btn.ActionId) ?? false);
+            }
+        }
+        return hash.ToHashCode();
+    }
 
     bool IsTr => LocManager.Current == "tr";
 

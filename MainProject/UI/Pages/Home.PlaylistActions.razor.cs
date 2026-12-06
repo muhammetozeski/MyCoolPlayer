@@ -441,32 +441,14 @@ public partial class Home
     {
         if (track is null || ActivePlaylist is not { } pl) { ShowToast("Aktif playlist veya parça yok"); return; }
         string? dir = Path.GetDirectoryName(track.FilePath);
-        if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir)) { ShowToast("Parça klasörü bulunamadı"); return; }
-        List<TrackItem> found = [];
-        try
-        {
-            foreach (string f in Directory.EnumerateFiles(dir))
-            {
-                if (FormatCatalog.IsSupportedAudioFile(f))
-                    found.Add(TrackItem.FromFilePath(f));
-            }
-        }
-        catch (Exception ex)
-        {
-            Log($"AddTrackFolder enumeration failed for '{dir}': {ex.Message}", isRun: IsLogEnabled);
-        }
-        int added = found.Count > 0 ? PlaylistService.AddTracks(pl, found, preventDuplicates: true) : 0;
-        ShowToast(added > 0 ? $"'{Path.GetFileName(dir)}' klasöründen {added} yeni parça eklendi" : $"'{Path.GetFileName(dir)}' klasöründeki tüm parçalar zaten listede");
+        if (string.IsNullOrWhiteSpace(dir)) { ShowToast("Parça klasörü bulunamadı"); return; }
+        _ = IngestDroppedOrPickedPathsAsync([dir], playFirstAudio: false, explicitTarget: pl);
     }
 
     void AddUpNextToActivePlaylist()
     {
         if (ActivePlaylist is not { } pl || AudioEngine.UpNextQueue.Count == 0) return;
-        int added = 0;
-        foreach (var t in AudioEngine.UpNextQueue)
-        {
-            if (PlaylistService.AddTrack(pl, t)) added++;
-        }
+        int added = PlaylistService.AddTracks(pl, AudioEngine.UpNextQueue, preventDuplicates: true);
         ShowToast(added > 0 ? $"{added} kuyruk parçası '{pl.Name}' içine eklendi" : $"Kuyruktaki tüm parçalar zaten '{pl.Name}' içinde");
     }
 
@@ -525,7 +507,7 @@ public partial class Home
         string baseName = ActivePlaylist is { } ap ? $"{ap.Name} Seçki" : "Seçili Parçalar";
         var created = PlaylistService.CreatePlaylistFromTracks(baseName, tracks);
         PlaylistService.SetActivePlaylist(created);
-        ShowToast($"'{created.Name}' oluşturuldu ({created.Tracks.Count} parça)");
+        ShowToast($"'{created.Name}' oluşturuldu ({created.TrackCount} parça)");
     }
 
     void ToggleSkipSilence()
@@ -583,7 +565,7 @@ public partial class Home
         PlaylistService.AddTracks(target, tracks, preventDuplicates: true);
         if (tracks.Count > 1)
             PlaylistService.RemoveTracks(ActivePlaylist, tracks);
-        else if (fallbackIndex >= 0 && fallbackIndex < ActivePlaylist.Tracks.Count)
+        else if (fallbackIndex >= 0 && fallbackIndex < ActivePlaylist.TrackCount)
             PlaylistService.RemoveTrackAt(ActivePlaylist, fallbackIndex);
         ShowToast(tracks.Count > 1 ? $"{tracks.Count} parça → {target.Name} taşındı" : $"'{tracks[0].DisplayTitle}' → {target.Name} taşındı");
     }
@@ -715,14 +697,15 @@ public partial class Home
     void OnPlaylistRowAuxClick(MouseEventArgs e, PlaylistDocument pl)
     {
         if (e.Button != 1) return;
+        var snap = pl.GetTracksSnapshot();
         if (e.ShiftKey)
         {
-            if (pl.Tracks.Count == 0) { ShowToast($"'{pl.Name}' boş"); return; }
-            AudioEngine.EnqueueUpNextRange(pl.Tracks);
-            ShowToast($"'{pl.Name}' ({pl.Tracks.Count} parça) kuyruğa eklendi");
+            if (snap.Length == 0) { ShowToast($"'{pl.Name}' boş"); return; }
+            AudioEngine.EnqueueUpNextRange(snap);
+            ShowToast($"'{pl.Name}' ({snap.Length} parça) kuyruğa eklendi");
             return;
         }
-        if (AudioEngine.CurrentTrack is null && SelectedTrack is null && pl.Tracks.Count > 0)
+        if (AudioEngine.CurrentTrack is null && SelectedTrack is null && snap.Length > 0)
         {
             _ = PlayPlaylistFromStartAsync(pl);
             return;
@@ -773,24 +756,35 @@ public partial class Home
     {
         string clean = artist.Trim();
         if (clean.Length == 0) return;
-        HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
-        List<TrackItem> matches = [];
-        foreach (var pl in PlaylistService.Playlists)
+        _ = RunUiBoundaryAsync("CreateArtistPlaylist", async () =>
         {
-            foreach (var t in pl.Tracks)
+            var created = await Task.Run(() =>
             {
-                if (!string.IsNullOrWhiteSpace(t.Artist) &&
-                    t.Artist.Equals(clean, StringComparison.OrdinalIgnoreCase) &&
-                    seen.Add(t.FilePath))
+                HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+                List<TrackItem> matches = [];
+                foreach (var pl in PlaylistService.Playlists)
                 {
-                    matches.Add(t);
+                    foreach (var t in pl.GetTracksSnapshot())
+                    {
+                        if (!string.IsNullOrWhiteSpace(t.Artist) &&
+                            t.Artist.Equals(clean, StringComparison.OrdinalIgnoreCase) &&
+                            seen.Add(t.FilePath))
+                        {
+                            matches.Add(t);
+                        }
+                    }
                 }
-            }
-        }
-        if (matches.Count == 0) { ShowToast($"'{clean}' için parça bulunamadı"); return; }
-        var created = PlaylistService.CreatePlaylistFromTracks(clean, matches);
-        PlaylistService.SetActivePlaylist(created);
-        ShowToast($"'{created.Name}' oluşturuldu ({created.Tracks.Count} parça)");
+                return matches.Count > 0 ? PlaylistService.CreatePlaylistFromTracks(clean, matches) : null;
+            });
+
+            SafeUiInvoke(() =>
+            {
+                if (created is null) { ShowToast($"'{clean}' için parça bulunamadı"); return; }
+                PlaylistService.SetActivePlaylist(created);
+                ShowToast($"'{created.Name}' oluşturuldu ({created.TrackCount} parça)");
+                StateHasChanged();
+            });
+        });
     }
 
     void ToggleArtistFilter(string artist)
@@ -822,11 +816,11 @@ public partial class Home
 
     void JumpFromLibraryStatsHighRated()
     {
-        if (ActivePlaylist is null || !ActivePlaylist.Tracks.Any(t => t.Rating >= 4))
+        if (ActivePlaylist is null || !ActivePlaylist.GetTracksSnapshot().Any(static t => t.Rating >= 4))
         {
             var bestPl = PlaylistService.Playlists
-                .OrderByDescending(p => p.Tracks.Count(t => t.Rating >= 4))
-                .FirstOrDefault(p => p.Tracks.Any(t => t.Rating >= 4));
+                .OrderByDescending(static p => p.GetTracksSnapshot().Count(static t => t.Rating >= 4))
+                .FirstOrDefault(static p => p.GetTracksSnapshot().Any(static t => t.Rating >= 4));
             if (bestPl is not null) PlaylistService.SetActivePlaylist(bestPl);
         }
         SetHighRatedOnlyFilter(true);
@@ -834,11 +828,11 @@ public partial class Home
 
     void JumpFromLibraryStatsMostPlayed()
     {
-        if (ActivePlaylist is null || !ActivePlaylist.Tracks.Any(t => t.PlayCount > 0))
+        if (ActivePlaylist is null || !ActivePlaylist.GetTracksSnapshot().Any(static t => t.PlayCount > 0))
         {
             var bestPl = PlaylistService.Playlists
-                .OrderByDescending(p => p.Tracks.Sum(t => t.PlayCount))
-                .FirstOrDefault(p => p.Tracks.Any(t => t.PlayCount > 0));
+                .OrderByDescending(static p => p.GetTracksSnapshot().Sum(static t => t.PlayCount))
+                .FirstOrDefault(static p => p.GetTracksSnapshot().Any(static t => t.PlayCount > 0));
             if (bestPl is not null) PlaylistService.SetActivePlaylist(bestPl);
         }
         SortActiveByColumn("plays");
@@ -888,7 +882,7 @@ public partial class Home
         if (tracks.Count == 0) return;
         var created = PlaylistService.CreatePlaylistFromTracks($"Oturum Geçmişi ({DateTime.Now:HH:mm})", tracks);
         PlaylistService.SetActivePlaylist(created);
-        ShowToast($"'{created.Name}' oluşturuldu ({created.Tracks.Count} parça)");
+        ShowToast($"'{created.Name}' oluşturuldu ({created.TrackCount} parça)");
     }
 
     IEnumerable<AudioEngine.PlaybackHistoryEntry> GetFilteredHistoryEntries()
@@ -970,15 +964,17 @@ public partial class Home
         int nextIdx = (curIdx + delta + list.Count) % list.Count;
         var next = list[nextIdx];
         PlaylistService.SetActivePlaylist(next);
-        ShowToast($"Playlist: {next.Name} ({next.Tracks.Count})");
+        ShowToast($"Playlist: {next.Name} ({next.TrackCount})");
     }
 
     void MoveSelectedTrackBy(int delta)
     {
-        if (ActivePlaylist is null || SelectedTrack is null || ActivePlaylist.Tracks.Count < 2) return;
-        int idx = ActivePlaylist.Tracks.IndexOf(SelectedTrack);
+        if (ActivePlaylist is null || SelectedTrack is null) return;
+        var snap = ActivePlaylist.GetTracksSnapshot();
+        if (snap.Length < 2) return;
+        int idx = Array.IndexOf(snap, SelectedTrack);
         if (idx < 0) return;
-        int target = Math.Clamp(idx + delta, 0, ActivePlaylist.Tracks.Count - 1);
+        int target = Math.Clamp(idx + delta, 0, snap.Length - 1);
         if (target == idx) return;
         PlaylistService.MoveTrack(ActivePlaylist, idx, target);
         ShowToast(delta < 0 ? $"Yukarı taşındı (#{target + 1})" : $"Aşağı taşındı (#{target + 1})");
@@ -986,7 +982,7 @@ public partial class Home
 
     void MoveSelectedTracksToEdge(bool toTop)
     {
-        if (ActivePlaylist is null || ActivePlaylist.Tracks.Count < 2) return;
+        if (ActivePlaylist is null || ActivePlaylist.TrackCount < 2) return;
         var targets = PlaylistService.SelectedTracks.Count > 0
             ? PlaylistService.SelectedTracks.ToList()
             : (SelectedTrack is { } sel ? [sel] : []);
@@ -1010,7 +1006,7 @@ public partial class Home
     {
         var pool = FilteredTracks.Where(t => !t.IsMissing).ToList();
         if (pool.Count == 0 && ActivePlaylist is not null)
-            pool = ActivePlaylist.Tracks.Where(t => !t.IsMissing).ToList();
+            pool = ActivePlaylist.GetTracksSnapshot().Where(static t => !t.IsMissing).ToList();
         if (pool.Count == 0) { ShowToast("Aktif listede çalınabilir parça yok"); return; }
         if (pool.Count > 1 && AudioEngine.CurrentTrack is { } cur)
             pool.RemoveAll(t => string.Equals(t.FilePath, cur.FilePath, StringComparison.OrdinalIgnoreCase));
@@ -1081,20 +1077,31 @@ public partial class Home
     {
         string clean = extension.Trim().TrimStart('.').ToLowerInvariant();
         if (clean.Length == 0) return;
-        HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
-        List<TrackItem> matches = [];
-        foreach (var pl in PlaylistService.Playlists)
+        _ = RunUiBoundaryAsync("CreateExtensionPlaylist", async () =>
         {
-            foreach (var t in pl.Tracks)
+            var created = await Task.Run(() =>
             {
-                if (t.Extension.TrimStart('.').Equals(clean, StringComparison.OrdinalIgnoreCase) && seen.Add(t.FilePath))
-                    matches.Add(t);
-            }
-        }
-        if (matches.Count == 0) { ShowToast($".{clean.ToUpperInvariant()} uzantılı parça bulunamadı"); return; }
-        var created = PlaylistService.CreatePlaylistFromTracks($".{clean.ToUpperInvariant()} Koleksiyonu", matches);
-        PlaylistService.SetActivePlaylist(created);
-        ShowToast($"'{created.Name}' ({created.Tracks.Count} parça) oluşturuldu");
+                HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+                List<TrackItem> matches = [];
+                foreach (var pl in PlaylistService.Playlists)
+                {
+                    foreach (var t in pl.GetTracksSnapshot())
+                    {
+                        if (t.Extension.TrimStart('.').Equals(clean, StringComparison.OrdinalIgnoreCase) && seen.Add(t.FilePath))
+                            matches.Add(t);
+                    }
+                }
+                return matches.Count > 0 ? PlaylistService.CreatePlaylistFromTracks($".{clean.ToUpperInvariant()} Koleksiyonu", matches) : null;
+            });
+
+            SafeUiInvoke(() =>
+            {
+                if (created is null) { ShowToast($".{clean.ToUpperInvariant()} uzantılı parça bulunamadı"); return; }
+                PlaylistService.SetActivePlaylist(created);
+                ShowToast($"'{created.Name}' ({created.TrackCount} parça) oluşturuldu");
+                StateHasChanged();
+            });
+        });
     }
 
     static string BuildButtonTooltip(string actionId, string label)
@@ -1123,44 +1130,65 @@ public partial class Home
     void CreatePlaylistFromHashTag(string note)
     {
         string token = note.Split([' ', ',', ';'], StringSplitOptions.RemoveEmptyEntries)
-            .FirstOrDefault(w => w.StartsWith('#') && w.Length > 1) ?? note.Trim();
+            .FirstOrDefault(static w => w.StartsWith('#') && w.Length > 1) ?? note.Trim();
         if (token.Length == 0) return;
 
-        HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
-        List<TrackItem> matches = [];
-        foreach (var pl in PlaylistService.Playlists)
+        _ = RunUiBoundaryAsync("CreateHashTagPlaylist", async () =>
         {
-            foreach (var t in pl.Tracks)
+            var created = await Task.Run(() =>
             {
-                if (!string.IsNullOrWhiteSpace(t.Note) &&
-                    t.Note.Contains(token, StringComparison.OrdinalIgnoreCase) &&
-                    seen.Add(t.FilePath))
+                HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+                List<TrackItem> matches = [];
+                foreach (var pl in PlaylistService.Playlists)
                 {
-                    matches.Add(t);
+                    foreach (var t in pl.GetTracksSnapshot())
+                    {
+                        if (!string.IsNullOrWhiteSpace(t.Note) &&
+                            t.Note.Contains(token, StringComparison.OrdinalIgnoreCase) &&
+                            seen.Add(t.FilePath))
+                        {
+                            matches.Add(t);
+                        }
+                    }
                 }
-            }
-        }
-        if (matches.Count == 0) { ShowToast($"'{token}' etiketli parça bulunamadı"); return; }
-        var created = PlaylistService.CreatePlaylistFromTracks(token, matches);
-        PlaylistService.SetActivePlaylist(created);
-        ShowToast($"'{created.Name}' ({created.Tracks.Count} parça) oluşturuldu");
+                return matches.Count > 0 ? PlaylistService.CreatePlaylistFromTracks(token, matches) : null;
+            });
+
+            SafeUiInvoke(() =>
+            {
+                if (created is null) { ShowToast($"'{token}' etiketli parça bulunamadı"); return; }
+                PlaylistService.SetActivePlaylist(created);
+                ShowToast($"'{created.Name}' ({created.TrackCount} parça) oluşturuldu");
+                StateHasChanged();
+            });
+        });
     }
+
+    static long _cachedLibraryHashTagsRevision = -1;
+    static List<(string Tag, int Count)> _cachedLibraryHashTags = [];
 
     static List<(string Tag, int Count)> ExtractAllLibraryHashTags()
     {
+        long rev = PlaylistService.PlaylistsRevision;
+        if (_cachedLibraryHashTagsRevision == rev)
+            return _cachedLibraryHashTags;
+
         Dictionary<string, int> counts = new(StringComparer.OrdinalIgnoreCase);
         HashSet<string> seenTracks = new(StringComparer.OrdinalIgnoreCase);
         foreach (var pl in PlaylistService.Playlists)
         {
-            foreach (var t in pl.Tracks)
+            foreach (var t in pl.GetTracksSnapshot())
             {
                 if (!seenTracks.Add(t.FilePath)) continue;
                 foreach (string word in TrackSearchService.ExtractHashTags(t.Note))
                     counts[word] = counts.TryGetValue(word, out int c) ? c + 1 : 1;
             }
         }
-        return counts.OrderByDescending(kv => kv.Value).ThenBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
-            .Take(8).Select(kv => (kv.Key, kv.Value)).ToList();
+        var computed = counts.OrderByDescending(static kv => kv.Value).ThenBy(static kv => kv.Key, StringComparer.OrdinalIgnoreCase)
+            .Take(8).Select(static kv => (kv.Key, kv.Value)).ToList();
+        _cachedLibraryHashTags = computed;
+        _cachedLibraryHashTagsRevision = rev;
+        return computed;
     }
 
     void OpenDecoderMetaContextMenu(MouseEventArgs e, TrackItem cur)
@@ -1199,24 +1227,24 @@ public partial class Home
 
     static List<(string Tag, int Count)> ExtractTopHashTags(PlaylistDocument? pl)
     {
-        if (pl is null || pl.Tracks.Count == 0) return [];
+        if (pl is null || pl.TrackCount == 0) return [];
         Dictionary<string, int> counts = new(StringComparer.OrdinalIgnoreCase);
-        foreach (var t in pl.Tracks)
+        foreach (var t in pl.GetTracksSnapshot())
         {
             foreach (string word in TrackSearchService.ExtractHashTags(t.Note))
                 counts[word] = counts.TryGetValue(word, out int c) ? c + 1 : 1;
         }
-        return counts.OrderByDescending(kv => kv.Value).ThenBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
-            .Take(8).Select(kv => (kv.Key, kv.Value)).ToList();
+        return counts.OrderByDescending(static kv => kv.Value).ThenBy(static kv => kv.Key, StringComparer.OrdinalIgnoreCase)
+            .Take(8).Select(static kv => (kv.Key, kv.Value)).ToList();
     }
 
     async Task EnrichActivePlaylistMetadataAsync()
     {
         if (ActivePlaylist is null) return;
-        int beforeKnown = ActivePlaylist.Tracks.Count(t => t.DurationSeconds > 0);
+        int beforeKnown = ActivePlaylist.GetTracksSnapshot().Count(static t => t.DurationSeconds > 0);
         ShowToast("Süre & sanatçı etiketleri taranıyor...");
         await PlaylistService.EnrichPlaylistMetadataAsync(ActivePlaylist);
-        int afterKnown = ActivePlaylist.Tracks.Count(t => t.DurationSeconds > 0);
+        int afterKnown = ActivePlaylist.GetTracksSnapshot().Count(static t => t.DurationSeconds > 0);
         int updated = Math.Max(0, afterKnown - beforeKnown);
         ShowToast(updated > 0 ? $"{updated} parçanın süre/etiket bilgisi güncellendi" : "Tüm desteklenen parçaların süresi güncel");
         StateHasChanged();
@@ -1252,7 +1280,7 @@ public partial class Home
 
     void SortActiveByColumn(string col)
     {
-        if (ActivePlaylist is null) return;
+        if (ActivePlaylist is not { } pl) return;
         string key = col switch
         {
             "title" => ActiveTrackSortKey == "title-asc" ? "title-desc" : "title-asc",
@@ -1268,8 +1296,30 @@ public partial class Home
             _ => col
         };
         ActiveTrackSortKey = key;
-        PlaylistService.SortTracks(ActivePlaylist, key);
+        if (key is "size-desc" or "size-asc" or "date-desc" or "date-asc" || pl.TrackCount >= 500)
+        {
+            _ = RunUiBoundaryAsync("SortTracks", async () =>
+            {
+                await PlaylistService.SortTracksAsync(pl, key);
+                SafeUiInvoke(() =>
+                {
+                    RefreshFilteredTracks();
+                    StateHasChanged();
+                });
+            });
+            return;
+        }
+        PlaylistService.SortTracks(pl, key);
     }
+
+    Task ReverseActivePlaylistAsync() =>
+        ActivePlaylist is { } ap
+            ? RunUiBoundaryAsync("ReversePlaylist", async () =>
+            {
+                await PlaylistService.SortTracksAsync(ap, "reverse");
+                SafeUiInvoke(() => ShowToast($"'{ap.Name}' sırası tersine çevrildi (Ctrl+Z)"));
+            })
+            : Task.CompletedTask;
 
     void OpenColumnsContextMenu(MouseEventArgs e)
     {
@@ -1384,7 +1434,7 @@ public partial class Home
             int n = PlaylistService.RemoveTracks(ActivePlaylist, PlaylistService.SelectedTracks.ToList());
             ShowToast($"{n} parça kaldırıldı (Ctrl+Z ile geri al)");
         }
-        else if (fallbackIndex >= 0 && fallbackIndex < ActivePlaylist.Tracks.Count)
+        else if (fallbackIndex >= 0 && fallbackIndex < ActivePlaylist.TrackCount)
         {
             PlaylistService.RemoveTrackAt(ActivePlaylist, fallbackIndex);
         }
@@ -1396,24 +1446,33 @@ public partial class Home
         PlaylistService.RemoveTrackAt(ActivePlaylist, index);
     }
 
-    void DeduplicateActivePlaylist()
+    void DeduplicateActivePlaylist() => _ = DeduplicateActivePlaylistAsync();
+
+    Task DeduplicateActivePlaylistAsync()
     {
-        if (ActivePlaylist is null) return;
-        int removed = PlaylistService.RemoveDuplicates(ActivePlaylist);
-        ShowToast(removed > 0 ? $"{removed} yinelenen kaldırıldı" : "Yinelenen parça yok");
+        if (ActivePlaylist is not { } pl) return Task.CompletedTask;
+        return RunUiBoundaryAsync("DeduplicateActivePlaylist", async () =>
+        {
+            int removed = await PlaylistService.RemoveDuplicatesAsync(pl);
+            SafeUiInvoke(() => ShowToast(removed > 0 ? $"{removed} yinelenen kaldırıldı" : "Yinelenen parça yok"));
+        });
     }
 
-    void DeduplicateAllPlaylists()
-    {
-        var (lists, total) = PlaylistService.RemoveDuplicatesAllPlaylists();
-        ShowToast(total > 0 ? $"{lists} listeden {total} yinelenen kaldırıldı (Ctrl+Z)" : "Hiçbir playlistte yinelenen yok");
-    }
+    void DeduplicateAllPlaylists() => _ = DeduplicateAllPlaylistsAsync();
 
-    void RemoveMissingAllPlaylists()
+    Task DeduplicateAllPlaylistsAsync() => RunUiBoundaryAsync("DeduplicateAllPlaylists", async () =>
     {
-        var (lists, total) = PlaylistService.RemoveMissingAllPlaylists();
-        ShowToast(total > 0 ? $"{lists} listeden {total} eksik parça temizlendi (Ctrl+Z)" : "Hiçbir playlistte eksik parça yok");
-    }
+        var (lists, total) = await PlaylistService.RemoveDuplicatesAllPlaylistsAsync();
+        SafeUiInvoke(() => ShowToast(total > 0 ? $"{lists} listeden {total} yinelenen kaldırıldı (Ctrl+Z)" : "Hiçbir playlistte yinelenen yok"));
+    });
+
+    void RemoveMissingAllPlaylists() => _ = RemoveMissingAllPlaylistsAsync();
+
+    Task RemoveMissingAllPlaylistsAsync() => RunUiBoundaryAsync("RemoveMissingAllPlaylists", async () =>
+    {
+        var (lists, total) = await PlaylistService.RemoveMissingAllPlaylistsAsync();
+        SafeUiInvoke(() => ShowToast(total > 0 ? $"{lists} listeden {total} eksik parça temizlendi (Ctrl+Z)" : "Hiçbir playlistte eksik parça yok"));
+    });
 
     void OnStereoWidthWheel(WheelEventArgs e)
     {
@@ -1433,14 +1492,14 @@ public partial class Home
     {
         if (WindowHostBridge.PickAudioFilesAsync is null) return;
         string[] paths = await WindowHostBridge.PickAudioFilesAsync();
-        if (paths.Length > 0) IngestDroppedOrPickedPaths(paths);
+        if (paths.Length > 0) await IngestDroppedOrPickedPathsAsync(paths);
     }
 
     async Task AddFolderFilesAsync()
     {
         if (WindowHostBridge.PickFolderAsync is null) return;
         string? folder = await WindowHostBridge.PickFolderAsync();
-        if (!string.IsNullOrWhiteSpace(folder)) IngestDroppedOrPickedPaths([folder]);
+        if (!string.IsNullOrWhiteSpace(folder)) await IngestDroppedOrPickedPathsAsync([folder]);
     }
 
     Task ImportExternalPlaylistAsync() => RunUiBoundaryAsync("ImportPlaylist", async () =>
@@ -1448,9 +1507,13 @@ public partial class Home
         if (WindowHostBridge.PickPlaylistFileAsync is null) return;
         string? file = await WindowHostBridge.PickPlaylistFileAsync();
         if (string.IsNullOrWhiteSpace(file)) return;
-        var imported = PlaylistService.ImportExternalPlaylist(file);
-        PlaylistService.SetActivePlaylist(imported);
-        ShowToast($"'{imported.Name}' açıldı ({imported.Tracks.Count} parça)");
+        var imported = await PlaylistService.ImportExternalPlaylistAsync(file);
+        SafeUiInvoke(() =>
+        {
+            PlaylistService.SetActivePlaylist(imported);
+            ShowToast($"'{imported.Name}' açıldı ({imported.TrackCount} parça)");
+            StateHasChanged();
+        });
     });
 
     Task ExportPlaylistM3u8Async(PlaylistDocument? pl) => RunUiBoundaryAsync("ExportM3u8", async () =>
@@ -1458,8 +1521,8 @@ public partial class Home
         if (pl is null || WindowHostBridge.PickSaveFileAsync is null) return;
         string? target = await WindowHostBridge.PickSaveFileAsync(pl.Name, ".m3u8");
         if (string.IsNullOrWhiteSpace(target)) return;
-        PlaylistService.ExportM3u8(pl, target);
-        ShowToast($"Dışa aktarıldı: {Path.GetFileName(target)}");
+        await Task.Run(() => PlaylistService.ExportM3u8(pl, target));
+        SafeUiInvoke(() => ShowToast($"Dışa aktarıldı: {Path.GetFileName(target)}"));
     });
 
     Task ExportPlaylistMcpplAsync(PlaylistDocument? pl) => RunUiBoundaryAsync("ExportMcppl", async () =>
@@ -1467,8 +1530,8 @@ public partial class Home
         if (pl is null || WindowHostBridge.PickSaveFileAsync is null) return;
         string? target = await WindowHostBridge.PickSaveFileAsync(pl.Name, AppConstants.CustomPlaylistExtension);
         if (string.IsNullOrWhiteSpace(target)) return;
-        PlaylistService.ExportMcppl(pl, target);
-        ShowToast($"Dışa aktarıldı: {Path.GetFileName(target)}");
+        await Task.Run(() => PlaylistService.ExportMcppl(pl, target));
+        SafeUiInvoke(() => ShowToast($"Dışa aktarıldı: {Path.GetFileName(target)}"));
     });
 
     Task ExportPlaylistPlsAsync(PlaylistDocument? pl) => RunUiBoundaryAsync("ExportPls", async () =>
@@ -1476,8 +1539,8 @@ public partial class Home
         if (pl is null || WindowHostBridge.PickSaveFileAsync is null) return;
         string? target = await WindowHostBridge.PickSaveFileAsync(pl.Name, ".pls");
         if (string.IsNullOrWhiteSpace(target)) return;
-        PlaylistService.ExportPls(pl, target);
-        ShowToast($"Dışa aktarıldı: {Path.GetFileName(target)}");
+        await Task.Run(() => PlaylistService.ExportPls(pl, target));
+        SafeUiInvoke(() => ShowToast($"Dışa aktarıldı: {Path.GetFileName(target)}"));
     });
 
     Task ImportPlaylistsFromFolderAsync() => RunUiBoundaryAsync("ImportPlaylistsFolder", async () =>
@@ -1485,8 +1548,8 @@ public partial class Home
         if (WindowHostBridge.PickFolderAsync is null) return;
         string? folder = await WindowHostBridge.PickFolderAsync();
         if (string.IsNullOrWhiteSpace(folder)) return;
-        var (imported, tracks) = PlaylistService.ImportPlaylistsFromFolder(folder);
-        ShowToast(imported > 0 ? $"{imported} playlist ({tracks} parça) içe aktarıldı" : "Klasörde desteklenen playlist dosyası bulunamadı");
+        var (imported, tracks) = await PlaylistService.ImportPlaylistsFromFolderAsync(folder);
+        SafeUiInvoke(() => ShowToast(imported > 0 ? $"{imported} playlist ({tracks} parça) içe aktarıldı" : "Klasörde desteklenen playlist dosyası bulunamadı"));
     });
 
     Task ExportAllPlaylistsM3u8Async() => RunUiBoundaryAsync("ExportAllM3u8", async () =>
@@ -1494,8 +1557,8 @@ public partial class Home
         if (WindowHostBridge.PickFolderAsync is null) return;
         string? folder = await WindowHostBridge.PickFolderAsync();
         if (string.IsNullOrWhiteSpace(folder)) return;
-        var (exported, tracks) = PlaylistService.ExportAllPlaylistsAsM3u8(folder);
-        ShowToast($"{exported} playlist ({tracks} parça) .m3u8 olarak aktarıldı");
+        var (exported, tracks) = await Task.Run(() => PlaylistService.ExportAllPlaylistsAsM3u8(folder));
+        SafeUiInvoke(() => ShowToast($"{exported} playlist ({tracks} parça) .m3u8 olarak aktarıldı"));
         WindowHostBridge.OpenInExplorer?.Invoke(folder);
     });
 
@@ -1504,8 +1567,8 @@ public partial class Home
         if (WindowHostBridge.PickFolderAsync is null) return;
         string? folder = await WindowHostBridge.PickFolderAsync();
         if (string.IsNullOrWhiteSpace(folder)) return;
-        var (exported, tracks) = PlaylistService.ExportAllPlaylistsAsMcppl(folder);
-        ShowToast($"{exported} playlist ({tracks} parça) .mcppl olarak yedeklendi");
+        var (exported, tracks) = await Task.Run(() => PlaylistService.ExportAllPlaylistsAsMcppl(folder));
+        SafeUiInvoke(() => ShowToast($"{exported} playlist ({tracks} parça) .mcppl olarak yedeklendi"));
         WindowHostBridge.OpenInExplorer?.Invoke(folder);
     });
 
@@ -1514,8 +1577,8 @@ public partial class Home
         if (WindowHostBridge.PickSaveFileAsync is null) return;
         string? target = await WindowHostBridge.PickSaveFileAsync(pl.Name, ".html");
         if (string.IsNullOrWhiteSpace(target)) return;
-        int n = PlaylistService.ExportAsHtml(pl, target);
-        ShowToast($"'{pl.Name}' ({n} parça) HTML raporu olarak aktarıldı");
+        int n = await Task.Run(() => PlaylistService.ExportAsHtml(pl, target));
+        SafeUiInvoke(() => ShowToast($"'{pl.Name}' ({n} parça) HTML raporu olarak aktarıldı"));
         WindowHostBridge.OpenInExplorer?.Invoke(target);
     });
 
@@ -1524,8 +1587,8 @@ public partial class Home
         if (WindowHostBridge.PickSaveFileAsync is null) return;
         string? target = await WindowHostBridge.PickSaveFileAsync(pl.Name, ".json");
         if (string.IsNullOrWhiteSpace(target)) return;
-        int n = PlaylistService.ExportAsJson(pl, target);
-        ShowToast($"'{pl.Name}' ({n} parça) JSON olarak aktarıldı");
+        int n = await Task.Run(() => PlaylistService.ExportAsJson(pl, target));
+        SafeUiInvoke(() => ShowToast($"'{pl.Name}' ({n} parça) JSON olarak aktarıldı"));
         WindowHostBridge.OpenInExplorer?.Invoke(target);
     });
 
@@ -1551,8 +1614,8 @@ public partial class Home
         if (WindowHostBridge.PickSaveFileAsync is null) return;
         string? target = await WindowHostBridge.PickSaveFileAsync(pl.Name, ".csv");
         if (string.IsNullOrWhiteSpace(target)) return;
-        int count = PlaylistService.ExportAsCsv(pl, target);
-        ShowToast($"{count} parça CSV olarak dışa aktarıldı: {Path.GetFileName(target)}");
+        int count = await Task.Run(() => PlaylistService.ExportAsCsv(pl, target));
+        SafeUiInvoke(() => ShowToast($"{count} parça CSV olarak dışa aktarıldı: {Path.GetFileName(target)}"));
         WindowHostBridge.OpenInExplorer?.Invoke(target);
     });
 
@@ -1587,8 +1650,8 @@ public partial class Home
         if (pl is null || WindowHostBridge.PickSaveFileAsync is null) return;
         string? target = await WindowHostBridge.PickSaveFileAsync(pl.Name, ".dpl");
         if (string.IsNullOrWhiteSpace(target)) return;
-        PlaylistService.ExportDpl(pl, target);
-        ShowToast($"PotPlayer .dpl aktarıldı: {Path.GetFileName(target)}");
+        await Task.Run(() => PlaylistService.ExportDpl(pl, target));
+        SafeUiInvoke(() => ShowToast($"PotPlayer .dpl aktarıldı: {Path.GetFileName(target)}"));
     });
 
     Task ExportMissingReportAsync(PlaylistDocument pl) => RunUiBoundaryAsync("ExportMissingReport", async () =>
@@ -1596,8 +1659,8 @@ public partial class Home
         if (WindowHostBridge.PickSaveFileAsync is null) return;
         string? target = await WindowHostBridge.PickSaveFileAsync($"{pl.Name}_eksikler", ".txt");
         if (string.IsNullOrWhiteSpace(target)) return;
-        int count = PlaylistService.ExportMissingReport(pl, target);
-        ShowToast(count > 0 ? $"{count} eksik parça raporlandı: {Path.GetFileName(target)}" : "Eksik parça yok");
+        int count = await Task.Run(() => PlaylistService.ExportMissingReport(pl, target));
+        SafeUiInvoke(() => ShowToast(count > 0 ? $"{count} eksik parça raporlandı: {Path.GetFileName(target)}" : "Eksik parça yok"));
         if (count > 0) WindowHostBridge.OpenInExplorer?.Invoke(target);
     });
 
@@ -1638,12 +1701,12 @@ public partial class Home
 
     async Task PlayRandomDiscoveryAsync()
     {
-        var pool = FilteredTracks.Where(t => !t.IsMissing).ToList();
+        var pool = FilteredTracks.Where(static t => !t.IsMissing).ToList();
         if (pool.Count == 0)
-            pool = PlaylistService.Playlists.SelectMany(p => p.Tracks).Where(t => !t.IsMissing).DistinctBy(t => t.FilePath, StringComparer.OrdinalIgnoreCase).ToList();
+            pool = PlaylistService.Playlists.SelectMany(static p => p.GetTracksSnapshot()).Where(static t => !t.IsMissing).DistinctBy(static t => t.FilePath, StringComparer.OrdinalIgnoreCase).ToList();
         if (pool.Count == 0) { ShowToast("Keşfedilecek parça yok"); return; }
 
-        var recent = AudioEngine.History.Take(5).Select(t => t.FilePath).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var recent = AudioEngine.History.Take(5).Select(static t => t.FilePath).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var fresh = pool.Where(t => !recent.Contains(t.FilePath)).ToList();
         var pickFrom = fresh.Count > 0 ? fresh : pool;
         var chosen = pickFrom[Random.Shared.Next(pickFrom.Count)];
@@ -1652,7 +1715,7 @@ public partial class Home
     }
 
     void HandleNativeFilesDropped(string[] paths) =>
-        _ = InvokeAsync(() => { IngestDroppedOrPickedPaths(paths); StateHasChanged(); });
+        _ = IngestDroppedOrPickedPathsAsync(paths);
 
     async Task PastePathsFromClipboardAsync()
     {
@@ -1663,40 +1726,37 @@ public partial class Home
             ShowToast("Panoda geçerli müzik dosyası veya klasör yolu yok");
             return;
         }
-        IngestDroppedOrPickedPaths(paths);
+        await IngestDroppedOrPickedPathsAsync(paths);
     }
 
     async Task PlaySelectedTracksNowAsync(List<TrackItem> selected)
     {
-        var playable = selected.Where(t => !t.IsMissing).ToList();
+        var playable = selected.Where(static t => !t.IsMissing).ToList();
         if (playable.Count == 0) playable = selected;
         if (playable.Count == 0) return;
         await AudioEngine.PlayFromListAsync(playable, playable[0]);
         ShowToast($"Seçili {playable.Count} parça oynatılıyor");
     }
 
-    void HandleExternalOpenPaths(string[] paths) =>
-        _ = InvokeAsync(() =>
+    void HandleExternalOpenPaths(string[] paths)
+    {
+        if (paths.Length == 0) return;
+        _ = IngestDroppedOrPickedPathsAsync(paths, playFirstAudio: true);
+    }
+
+    void MergeAllPlaylistsFromMenu() => _ = MergeAllPlaylistsFromMenuAsync();
+
+    Task MergeAllPlaylistsFromMenuAsync() => RunUiBoundaryAsync("MergeAllPlaylists", async () =>
+    {
+        var merged = await PlaylistService.MergeAllPlaylistsIntoMasterAsync();
+        SafeUiInvoke(() =>
         {
-            if (paths.Length == 0) return;
-            IngestDroppedOrPickedPaths(paths);
-            string? firstAudio = paths.FirstOrDefault(p => File.Exists(p) && FormatCatalog.IsSupportedAudioFile(p));
-            if (firstAudio is not null)
-            {
-                var item = ActivePlaylist?.Tracks.FirstOrDefault(t => string.Equals(t.FilePath, firstAudio, StringComparison.OrdinalIgnoreCase))
-                    ?? TrackItem.FromFilePath(firstAudio);
-                _ = AudioEngine.PlayTrackAsync(item);
-            }
+            if (merged is null) { ShowToast("Birleştirilecek parça bulunamadı"); return; }
+            PlaylistService.SetActivePlaylist(merged);
+            ShowToast($"'{merged.Name}' oluşturuldu ({merged.TrackCount} tekil parça)");
             StateHasChanged();
         });
-
-    void MergeAllPlaylistsFromMenu()
-    {
-        var merged = PlaylistService.MergeAllPlaylistsIntoMaster();
-        if (merged is null) { ShowToast("Birleştirilecek parça bulunamadı"); return; }
-        PlaylistService.SetActivePlaylist(merged);
-        ShowToast($"'{merged.Name}' oluşturuldu ({merged.Tracks.Count} tekil parça)");
-    }
+    });
 
     void CopyTrackBookmarksToClipboard(TrackItem track)
     {
@@ -1723,13 +1783,19 @@ public partial class Home
         JumpToAdjacentBookmark(delta);
     }
 
-    void CreateSmartPlaylistFromMenu(string kind)
+    void CreateSmartPlaylistFromMenu(string kind) => _ = CreateSmartPlaylistFromMenuAsync(kind);
+
+    Task CreateSmartPlaylistFromMenuAsync(string kind) => RunUiBoundaryAsync("CreateSmartPlaylist", async () =>
     {
-        var created = PlaylistService.CreateSmartPlaylist(kind);
-        if (created is null) { ShowToast("Bu ölçüte uyan parça bulunamadı"); return; }
-        PlaylistService.SetActivePlaylist(created);
-        ShowToast($"'{created.Name}' ({created.Tracks.Count} parça) oluşturuldu");
-    }
+        var created = await PlaylistService.CreateSmartPlaylistAsync(kind);
+        SafeUiInvoke(() =>
+        {
+            if (created is null) { ShowToast("Bu ölçüte uyan parça bulunamadı"); return; }
+            PlaylistService.SetActivePlaylist(created);
+            ShowToast($"'{created.Name}' ({created.TrackCount} parça) oluşturuldu");
+            StateHasChanged();
+        });
+    });
 
     void OnNowMetaClick(TrackItem cur)
     {
@@ -1739,44 +1805,48 @@ public partial class Home
             ToggleWindow(LayoutService.PanelEq);
     }
 
-    void CreateCrossPlaylistDuplicatesFromMenu()
-    {
-        var created = PlaylistService.CreateCrossPlaylistDuplicatesPlaylist();
-        if (created is null) { ShowToast("Birden fazla playlistte tekrarlayan parça yok"); return; }
-        PlaylistService.SetActivePlaylist(created);
-        ShowToast($"'{created.Name}' ({created.Tracks.Count} ortak parça) oluşturuldu");
-    }
+    void CreateCrossPlaylistDuplicatesFromMenu() => _ = CreateCrossPlaylistDuplicatesFromMenuAsync();
 
-    async Task CopyTracksToFolderAsync(List<TrackItem> tracks)
+    Task CreateCrossPlaylistDuplicatesFromMenuAsync() => RunUiBoundaryAsync("CreateCrossPlaylistDuplicates", async () =>
     {
-        var existing = tracks.Where(t => File.Exists(t.FilePath)).ToList();
-        if (existing.Count == 0 || WindowHostBridge.PickFolderAsync is null) return;
+        var created = await PlaylistService.CreateCrossPlaylistDuplicatesPlaylistAsync();
+        SafeUiInvoke(() =>
+        {
+            if (created is null) { ShowToast("Birden fazla playlistte tekrarlayan parça yok"); return; }
+            PlaylistService.SetActivePlaylist(created);
+            ShowToast($"'{created.Name}' ({created.TrackCount} ortak parça) oluşturuldu");
+            StateHasChanged();
+        });
+    });
+
+    Task CopyTracksToFolderAsync(List<TrackItem> tracks) => RunUiBoundaryAsync("CopyTracksToFolder", async () =>
+    {
+        if (tracks.Count == 0 || WindowHostBridge.PickFolderAsync is null) return;
         string? folder = await WindowHostBridge.PickFolderAsync();
         if (string.IsNullOrWhiteSpace(folder)) return;
-        try
+
+        var (copied, lastDst) = await Task.Run(() =>
         {
-            int copied = 0;
-            string? lastDst = null;
-            foreach (var track in existing)
+            int count = 0;
+            string? last = null;
+            foreach (var track in tracks)
             {
+                if (!File.Exists(track.FilePath)) continue;
                 string fileName = Path.GetFileName(track.FilePath);
                 string dst = Path.Combine(folder, fileName);
                 int n = 2;
                 while (File.Exists(dst))
                     dst = Path.Combine(folder, $"{Path.GetFileNameWithoutExtension(fileName)} ({n++}){Path.GetExtension(fileName)}");
                 File.Copy(track.FilePath, dst, overwrite: false);
-                lastDst = dst;
-                copied++;
+                last = dst;
+                count++;
             }
-            ShowToast(copied == 1 ? $"Kopyalandı: {Path.GetFileName(lastDst)}" : $"{copied} dosya kopyalandı");
-            if (lastDst is not null) WindowHostBridge.OpenInExplorer?.Invoke(lastDst);
-        }
-        catch (Exception ex)
-        {
-            Log($"CopyTracksToFolderAsync failed: {ex.Message}", isRun: IsLogEnabled);
-            ShowToast($"Kopyalama hatası: {ex.Message}");
-        }
-    }
+            return (count, last);
+        });
+
+        SafeUiInvoke(() => ShowToast(copied == 1 ? $"Kopyalandı: {Path.GetFileName(lastDst)}" : $"{copied} dosya kopyalandı"));
+        if (lastDst is not null) WindowHostBridge.OpenInExplorer?.Invoke(lastDst);
+    });
 
     async Task FindUncategorizedInFolderAsync()
     {
@@ -1810,81 +1880,63 @@ public partial class Home
         finally { IsRepairing = false; }
     }
 
-    void CreateWorkspaceBackupZip()
+    void CreateWorkspaceBackupZip() => _ = CreateWorkspaceBackupZipAsync();
+
+    Task CreateWorkspaceBackupZipAsync() => RunUiBoundaryAsync("CreateWorkspaceBackup", async () =>
     {
-        try
-        {
-            var (zipPath, count) = PlaylistService.CreateWorkspaceBackupZip();
-            ShowToast($"Yedek alındı ({count} dosya): {Path.GetFileName(zipPath)}");
-            WindowHostBridge.OpenInExplorer?.Invoke(zipPath);
-        }
-        catch (Exception ex)
-        {
-            Log($"CreateWorkspaceBackupZip failed: {ex.Message}", isRun: IsLogEnabled);
-            ShowToast($"Yedekleme hatası: {ex.Message}");
-        }
-    }
+        var (zipPath, count) = await Task.Run(PlaylistService.CreateWorkspaceBackupZip);
+        SafeUiInvoke(() => ShowToast($"Yedek alındı ({count} dosya): {Path.GetFileName(zipPath)}"));
+        WindowHostBridge.OpenInExplorer?.Invoke(zipPath);
+    });
 
     void ToggleWindowsShellIntegration()
     {
-        bool ok = IsShellIntegrated
-            ? WindowsShellIntegrationService.Unregister()
-            : WindowsShellIntegrationService.Register();
-        IsShellIntegrated = WindowsShellIntegrationService.IsRegistered();
-        if (ok)
-            ShowToast(IsShellIntegrated ? "Explorer sağ-tık ve .mcppl kaydedildi" : "Explorer entegrasyonu kaldırıldı");
-        else
-            ShowToast("Explorer entegrasyonu güncellenemedi");
+        _ = RunUiBoundaryAsync("ToggleShellIntegration", async () =>
+        {
+            var (ok, reg) = await Task.Run(() =>
+            {
+                bool succeeded = IsShellIntegrated
+                    ? WindowsShellIntegrationService.Unregister()
+                    : WindowsShellIntegrationService.Register();
+                return (succeeded, WindowsShellIntegrationService.IsRegistered());
+            });
+            SafeUiInvoke(() =>
+            {
+                IsShellIntegrated = reg;
+                ShowToast(ok
+                    ? (IsShellIntegrated ? "Explorer sağ-tık ve .mcppl kaydedildi" : "Explorer entegrasyonu kaldırıldı")
+                    : "Explorer entegrasyonu güncellenemedi");
+                StateHasChanged();
+            });
+        });
     }
 
-    void IngestDroppedOrPickedPaths(string[] paths)
-    {
-        PlaylistDocument target = ActivePlaylist ?? PlaylistService.Playlists.FirstOrDefault() ?? PlaylistService.CreatePlaylist("Favoriler", 1);
-        int addedTracks = 0;
-        int importedLists = 0;
-        List<TrackItem> batch = [];
+    void IngestDroppedOrPickedPaths(string[] paths) =>
+        _ = IngestDroppedOrPickedPathsAsync(paths);
 
-        foreach (string p in paths)
+    Task IngestDroppedOrPickedPathsAsync(string[] paths, bool playFirstAudio = false, PlaylistDocument? explicitTarget = null) =>
+        RunUiBoundaryAsync("IngestPathsStreaming", async () =>
         {
-            if (Directory.Exists(p))
-            {
-                var opts = new EnumerationOptions { IgnoreInaccessible = true, RecurseSubdirectories = true };
-                foreach (string f in Directory.EnumerateFiles(p, "*", opts))
-                {
-                    if (FormatCatalog.IsSupportedAudioFile(f)) batch.Add(TrackItem.FromFilePath(f));
-                }
-            }
-            else if (File.Exists(p))
-            {
-                string ext = Path.GetExtension(p).ToLowerInvariant();
-                if (ext is ".mcppl" or ".dpl" or ".m3u8" or ".m3u" or ".pls")
-                {
-                    try
-                    {
-                        var pl = PlaylistService.ImportExternalPlaylist(p);
-                        PlaylistService.SetActivePlaylist(pl);
-                        importedLists++;
-                    }
-                    catch (Exception ex)
-                    {
-                        Log($"Dropped playlist import failed for '{Path.GetFileName(p)}': {ex.Message}", isRun: IsLogEnabled);
-                    }
-                }
-                else if (FormatCatalog.IsSupportedAudioFile(p))
-                {
-                    batch.Add(TrackItem.FromFilePath(p));
-                }
-            }
-        }
+            if (paths.Length == 0)
+                return;
 
-        if (batch.Count > 0)
-        {
-            addedTracks = PlaylistService.AddTracks(target, batch);
-            _ = PlaylistService.EnrichPlaylistMetadataAsync(target);
-        }
-        if (addedTracks > 0) ShowToast($"{addedTracks} parça '{target.Name}' listesine eklendi");
-        else if (importedLists > 0) ShowToast($"{importedLists} playlist açıldı");
-    }
+            Action<TrackItem>? firstHandler = playFirstAudio
+                ? track => _ = AudioEngine.PlayTrackAsync(track)
+                : null;
+
+            var summary = await PlaylistService.IngestPathsStreamingAsync(paths, explicitTarget, firstHandler);
+            SafeUiInvoke(() =>
+            {
+                RefreshFilteredTracks();
+                if (summary.AddedCount > 0)
+                    ShowToast($"{summary.AddedCount} parça '{summary.TargetPlaylistName}' listesine eklendi");
+                else if (summary.ImportedPlaylistCount > 0)
+                    ShowToast($"{summary.ImportedPlaylistCount} playlist açıldı");
+                else if (summary.SkippedDuplicateCount > 0)
+                    ShowToast($"Tüm parçalar zaten '{summary.TargetPlaylistName}' içinde ({summary.SkippedDuplicateCount} yinelenen atlandı)");
+                StateHasChanged();
+            });
+        });
     #endregion
 
     #region GUID Missing Track Repair
@@ -1899,19 +1951,20 @@ public partial class Home
         HashSet<string> roots = new(StringComparer.OrdinalIgnoreCase);
         foreach (var pl in PlaylistService.Playlists)
         {
-            foreach (var t in pl.Tracks)
+            var tracks = pl.GetTracksSnapshot();
+            for (int i = 0; i < tracks.Length; i++)
             {
-                string? dir = Path.GetDirectoryName(t.FilePath);
-                if (!string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir))
+                string? dir = Path.GetDirectoryName(tracks[i].FilePath);
+                if (!string.IsNullOrWhiteSpace(dir))
                 {
                     roots.Add(dir);
                     string? parent = Path.GetDirectoryName(dir);
-                    if (!string.IsNullOrWhiteSpace(parent) && Directory.Exists(parent))
+                    if (!string.IsNullOrWhiteSpace(parent))
                         roots.Add(parent);
                 }
             }
         }
-        if (!string.IsNullOrWhiteSpace(AppSettings.LastOpenedFolder.Value) && Directory.Exists(AppSettings.LastOpenedFolder.Value))
+        if (!string.IsNullOrWhiteSpace(AppSettings.LastOpenedFolder.Value))
             roots.Add(AppSettings.LastOpenedFolder.Value);
         return roots;
     }
@@ -1920,7 +1973,7 @@ public partial class Home
     {
         var track = DialogWindowState.MissingTrack;
         DialogWindowState.CloseCompactDialog();
-        if (track is null || ActivePlaylist is null) return;
+        if (track is null || ActivePlaylist is not { } activePl) return;
 
         IsRepairing = true;
         ShowToast("GUID ile parça aranıyor...");
@@ -1929,9 +1982,9 @@ public partial class Home
             string? found = await TrackIdentityService.LocateMovedTrackAsync(track.TrackGuid, track.FilePath, BuildRepairSearchRoots());
             if (found is not null)
             {
-                track.ApplyRelocatedPath(found);
+                activePl.NotifyTrackRelocated(track, found);
                 Events.MainEvents.NotifyTrackIdentityUpdated(found);
-                PlaylistService.SavePlaylist(ActivePlaylist);
+                PlaylistService.SavePlaylist(activePl);
                 ShowToast($"Onarıldı: {Path.GetFileName(found)}");
                 await PlayTrackFromActivePlaylistAsync(track);
             }
@@ -1974,7 +2027,7 @@ public partial class Home
     async Task BrowseAndRepairMissingTrackAsync()
     {
         var track = DialogWindowState.MissingTrack;
-        if (track is null || ActivePlaylist is null || WindowHostBridge.PickFolderAsync is null) return;
+        if (track is null || ActivePlaylist is not { } activePl || WindowHostBridge.PickFolderAsync is null) return;
         string? folder = await WindowHostBridge.PickFolderAsync();
         if (string.IsNullOrWhiteSpace(folder)) return;
         DialogWindowState.CloseCompactDialog();
@@ -1985,9 +2038,9 @@ public partial class Home
             string? found = await TrackIdentityService.LocateMovedTrackAsync(track.TrackGuid, track.FilePath, [folder]);
             if (found is not null)
             {
-                track.ApplyRelocatedPath(found);
+                activePl.NotifyTrackRelocated(track, found);
                 Events.MainEvents.NotifyTrackIdentityUpdated(found);
-                PlaylistService.SavePlaylist(ActivePlaylist);
+                PlaylistService.SavePlaylist(activePl);
                 ShowToast($"Onarıldı: {Path.GetFileName(found)}");
                 await PlayTrackFromActivePlaylistAsync(track);
             }

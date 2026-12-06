@@ -8,6 +8,7 @@
 @using MyCoolPlayer.MainProject.Services.Playlists
 @using MyCoolPlayer.MainProject.UI.Elements.Core
 @using MyCoolPlayer.MainProject.UI.Elements.Studio
+@using AppSettings = MyCoolPlayer.MainProject.Infrastructure.Settings
 
 <TracksPanelCss />
 
@@ -74,10 +75,10 @@
                          OnContextMenu="OnEmptyContextMenu">
         @if (ActivePlaylist is null || Items.Count == 0)
         {
-            bool filteredEmpty = ActivePlaylist is { Tracks.Count: > 0 } && (HasActiveTrackFilter || !string.IsNullOrWhiteSpace(SearchQuery));
+            bool filteredEmpty = ActivePlaylist is { TrackCount: > 0 } && (HasActiveTrackFilter || !string.IsNullOrWhiteSpace(SearchQuery));
             <div class="@TracksPanelClasses.Empty">
                 <div class="@TracksPanelClasses.EmptyIcon">@(filteredEmpty ? AppIcons.Search(24) : AppIcons.Music(24))</div>
-                <div>@(filteredEmpty ? FilteredEmptyMessage(ActivePlaylist!.Tracks.Count) : Strings.EmptyPlaylistHint)</div>
+                <div>@(filteredEmpty ? FilteredEmptyMessage(ActivePlaylist!.TrackCount) : Strings.EmptyPlaylistHint)</div>
                 <div class="@TracksPanelClasses.EmptyActions">
                     @if (filteredEmpty)
                     {
@@ -294,7 +295,76 @@
     [Parameter] public EventCallback<(int FromIndex, int ToIndex)> OnMoveTrack { get; set; }
     [Parameter] public EventCallback<int> OnRemoveTrack { get; set; }
 
+    readonly record struct TracksRenderKey(
+        string? PlaylistId,
+        long PlaylistRevision,
+        object? ItemsRef,
+        int ItemsCount,
+        string SearchQuery,
+        string ActiveSortKey,
+        bool HasActiveFilter,
+        string? CurrentTrackPath,
+        bool IsPlaying,
+        long SelectionRevision,
+        int ToolbarStateHash,
+        string ThemeName,
+        string Language,
+        string FontFamily,
+        int FontScaleMilli,
+        int FontWeightOffset);
+
+    TracksRenderKey _lastRenderKey;
+    bool _hasRenderedOnce;
+    bool _forceNextRender;
     bool _disposed;
+
+    /// <summary>Skips 5.5 Hz playback position re-renders when playlist revision, filter/sort, playback identity, selection, theme, and language are unchanged.</summary>
+    protected override bool ShouldRender()
+    {
+        var key = new TracksRenderKey(
+            ActivePlaylist?.Id,
+            ActivePlaylist?.Revision ?? 0,
+            Items,
+            Items.Count,
+            SearchQuery,
+            ActiveSortKey,
+            HasActiveTrackFilter,
+            AudioEngine.CurrentTrack?.FilePath,
+            AudioEngine.IsPlaying,
+            PlaylistService.SelectionRevision,
+            ComputeToolbarStateHash(),
+            ThemeManager.Current.Name,
+            LocManager.Current,
+            AppSettings.UiFontFamily.Value,
+            (int)Math.Round(AppSettings.UiFontSizePx.Value * 100.0f),
+            AppSettings.UiFontWeightOffset.Value);
+
+        if (!_forceNextRender && _hasRenderedOnce && _lastRenderKey == key)
+            return false;
+
+        _forceNextRender = false;
+        _hasRenderedOnce = true;
+        _lastRenderKey = key;
+        return true;
+    }
+
+    int ComputeToolbarStateHash()
+    {
+        var hash = new HashCode();
+        hash.Add(LayoutService.CustomizeMode);
+        hash.Add(LayoutService.CloneDragMode);
+        if (LayoutService.Config.Zones.TryGetValue(LayoutService.ZoneTracksBar, out var buttons))
+        {
+            for (int i = 0; i < buttons.Count; i++)
+            {
+                var btn = buttons[i];
+                hash.Add(btn.InstanceId, StringComparer.Ordinal);
+                hash.Add(btn.ActionId, StringComparer.OrdinalIgnoreCase);
+                hash.Add(IsActionActive?.Invoke(btn.ActionId) ?? false);
+            }
+        }
+        return hash.ToHashCode();
+    }
 
     protected override void OnInitialized()
     {
@@ -314,6 +384,7 @@
                 try { await ScrollContainer.ScrollToCenterAsync(idx * AppStyles.TrackRowHeightPx); }
                 catch { }
             }
+            _forceNextRender = true;
             StateHasChanged();
         });
     }

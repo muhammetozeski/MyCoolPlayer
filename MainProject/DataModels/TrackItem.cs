@@ -23,6 +23,10 @@ public sealed class TrackItem
     public string? Note { get; set; } // User note or #tags
     public List<TrackCueBookmark> Bookmarks { get; set; } = [];
 
+    /// <summary>Optional relative path from the owning <c>.mcppl</c> directory for deferred portable path verification.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? PortableRelativePath { get; set; }
+
     /// <summary>Precomputed lowercase search blob for instant zero-allocation filtering across 20,000+ tracks.</summary>
     public string SearchKey { get; set; } = string.Empty;
 
@@ -90,6 +94,7 @@ public sealed class TrackItem
         Extension = ext;
         Category = desc.Category;
         FormatBadge = desc.ShortTag;
+        PortableRelativePath = null;
         IsMissing = false;
         FileSizeBytes = 0;
         _ = EnsureFileSizeCached();

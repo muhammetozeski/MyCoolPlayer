@@ -1,7 +1,12 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.RegularExpressions;
+using System.Threading.Channels;
 using MyCoolPlayer.MainProject.DataModels;
 using MyCoolPlayer.MainProject.Services.Audio;
 using MyCoolPlayer.MainProject.Services.Identity;
@@ -9,23 +14,101 @@ using MyCoolPlayer.MainProject.Services.Identity;
 namespace MyCoolPlayer.MainProject.Services.Playlists;
 
 /// <summary>
-/// Manages portable parse-proof .mcppl playlists plus .dpl, .m3u8, .m3u, .pls import/export,
-/// single-click &amp; hotkey (1-9) track assignment, duplicate cleanup, and GUID-based repair.
+/// Manages portable parse-proof <c>.mcppl</c> playlists plus <c>.dpl</c>, <c>.m3u8</c>, <c>.m3u</c>, and <c>.pls</c> import/export,
+/// live non-blocking streaming ingestion, bounded background GUID stamping, coalesced atomic persistence, and move-proof repair.
 /// </summary>
-public static class PlaylistService
+public static partial class PlaylistService
 {
     const bool IsLogEnabled = true;
     const string HeaderPrefix = "#MCPPL/1 ";
+    const int MaxUndoEntries = 25;
+    const int SaveDebounceMs = 350;
+    const long MaxSaveCoalesceWindowMs = 3500;
+    const int IdentityUiCoalesceMs = 120;
+    const int GuidStampConcurrency = 2;
+    const int GuidChannelCapacity = 65536;
+    const int StreamingFlushIntervalMs = 28;
+    const int StreamingMaxBatchSize = 256;
+    const int MissingVerifyBatchSize = 300;
+
+    static readonly int[] IoRetryDelaysMs = [40, 100, 220];
+    static readonly JsonSerializerOptions CompactJson = new() { WriteIndented = false };
+    static readonly JsonSerializerOptions IndentedExportJson = new()
+    {
+        WriteIndented = true,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
+    static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
+    static readonly UTF8Encoding Utf8WithBom = new(encoderShouldEmitUTF8Identifier: true);
+    static readonly HashSet<string> SupportedPlaylistExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".mcppl", ".dpl", ".m3u8", ".m3u", ".pls"
+    };
+    static readonly HashSet<string> WindowsReservedNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "CON", "PRN", "AUX", "NUL",
+        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
+    };
+
+    static readonly Lock PlaylistsLock = new();
+    static readonly Lock SelectionLock = new();
+    static readonly Lock UndoLock = new();
+    static readonly Lock SaveLock = new();
+    static readonly Lock SaveTimerLock = new();
+    static readonly Lock IdentityUiTimerLock = new();
 
     static readonly List<PlaylistDocument> _playlists = [];
-    static readonly JsonSerializerOptions CompactJson = new() { WriteIndented = false };
+    static PlaylistDocument[] _playlistsSnapshot = [];
     static readonly HashSet<TrackItem> _selectedTracks = [];
+    static TrackItem[] _selectedTracksSnapshot = [];
     static readonly Stack<PlaylistUndoEntry> _undoStack = new();
-    const int MaxUndoEntries = 25;
-    static TrackItem? _selectionAnchor;
-    static bool _initialized;
+    static readonly List<string> _recentSearches = [];
+    static string[] _recentSearchesSnapshot = [];
 
+    static readonly ConcurrentDictionary<string, PlaylistSaveTicket> PendingPlaylistSaves = new(StringComparer.OrdinalIgnoreCase);
+    static readonly Channel<(PlaylistDocument Playlist, TrackItem Track)> GuidStampChannel =
+        Channel.CreateBounded<(PlaylistDocument, TrackItem)>(new BoundedChannelOptions(GuidChannelCapacity)
+        {
+            FullMode = BoundedChannelFullMode.DropWrite,
+            SingleReader = false,
+            SingleWriter = false
+        });
+
+    static Timer? _playlistSaveTimer;
+    static Timer? _identityUiNotifyTimer;
+    static string? _pendingIdentityUiPath;
+    static long _firstDirtyPlaylistTickMs;
+    static long _playlistsRevision = 1;
+    static long _selectionRevision = 1;
+    static int _guidWorkersStarted;
+    static int _activeStreamingJobs;
+    static TrackItem? _selectionAnchor;
+    static Task? _initTask;
+    static volatile bool _initialized;
+
+    static PlaylistService()
+    {
+        AppDomain.CurrentDomain.ProcessExit += static (_, _) =>
+        {
+            FlushPendingSaves();
+            TrackIdentityService.FlushPendingSaves();
+        };
+    }
+
+    [GeneratedRegex(@"^\d{1,3}\s*[\.\-_)]\s*", RegexOptions.Compiled)]
+    private static partial Regex LeadingTrackNumberRegex();
+
+    sealed class PlaylistSaveTicket(PlaylistDocument playlist, long version)
+    {
+        public PlaylistDocument Playlist { get; } = playlist;
+        public long Version { get; set; } = version;
+    }
+
+    /// <summary>Snapshot of playlist tracks stored on the bounded Undo stack.</summary>
     public sealed record PlaylistUndoEntry(string PlaylistId, string Label, List<TrackItem> TracksSnapshot);
+
+    /// <summary>Aggregate statistics computed for a single playlist.</summary>
     public sealed record PlaylistStats(
         int TotalTracks,
         int MissingTracks,
@@ -36,8 +119,13 @@ public static class PlaylistService
         Dictionary<string, int> ExtensionCounts,
         Dictionary<string, int> FolderCounts);
 
+    /// <summary>Summary returned after batch GUID stamping across all playlists.</summary>
     public sealed record BatchGuidAuditResult(int TotalChecked, int NewlyStamped, int AlreadyStamped, int Missing);
+
+    /// <summary>Summary returned after scanning a folder for tracks absent from all playlists.</summary>
     public sealed record UncategorizedScanResult(int ScannedFiles, int UncategorizedCount, PlaylistDocument? CreatedPlaylist);
+
+    /// <summary>Aggregate statistics computed across the entire playlist collection.</summary>
     public sealed record LibraryOverviewStats(
         int PlaylistCount,
         int UniqueTrackCount,
@@ -51,30 +139,100 @@ public static class PlaylistService
         Dictionary<string, int> FolderCounts,
         List<TrackItem> TopPlayed);
 
-    public static IReadOnlyList<PlaylistDocument> Playlists => _playlists;
-    public static PlaylistDocument? ActivePlaylist { get; private set; }
-    public static TrackItem? SelectedTrack { get; private set; }
-    public static IReadOnlyCollection<TrackItem> SelectedTracks => _selectedTracks;
-    public static AudioFormatCategory? ActiveCategoryFilter { get; private set; }
-    public static bool OnlyMissingFilter { get; private set; }
-    public static bool OnlyHighRatedFilter { get; private set; }
-    public static string TrackSearchQuery { get; private set; } = string.Empty;
-    static readonly List<string> _recentSearches = [];
-    public static IReadOnlyList<string> RecentSearches => _recentSearches;
+    /// <summary>Gets an immutable thread-safe snapshot of all loaded playlists.</summary>
+    public static IReadOnlyList<PlaylistDocument> Playlists => Volatile.Read(ref _playlistsSnapshot);
 
+    /// <summary>Gets the monotonic revision incremented whenever playlist membership, order, or track metadata changes.</summary>
+    public static long PlaylistsRevision => Interlocked.Read(ref _playlistsRevision);
+
+    /// <summary>Gets the monotonic revision incremented whenever active playlist, selected tracks, or filter state changes.</summary>
+    public static long SelectionRevision => Interlocked.Read(ref _selectionRevision);
+
+    /// <summary>Gets the fast sum of track counts across all loaded playlists.</summary>
+    public static int TotalTrackCount
+    {
+        get
+        {
+            var snapshot = Volatile.Read(ref _playlistsSnapshot);
+            int total = 0;
+            for (int i = 0; i < snapshot.Length; i++)
+                total += snapshot[i].TrackCount;
+            return total;
+        }
+    }
+
+    /// <summary>Gets whether initial startup playlist loading has finished.</summary>
+    public static bool IsInitialized => _initialized;
+
+    /// <summary>Gets the currently active playlist.</summary>
+    public static PlaylistDocument? ActivePlaylist { get; private set; }
+
+    /// <summary>Gets the primary selected track in the active playlist.</summary>
+    public static TrackItem? SelectedTrack { get; private set; }
+
+    /// <summary>Gets an immutable thread-safe snapshot of all currently selected tracks.</summary>
+    public static IReadOnlyCollection<TrackItem> SelectedTracks => Volatile.Read(ref _selectedTracksSnapshot);
+
+    /// <summary>Gets the active audio format category filter, if any.</summary>
+    public static AudioFormatCategory? ActiveCategoryFilter { get; private set; }
+
+    /// <summary>Gets whether only missing tracks are shown.</summary>
+    public static bool OnlyMissingFilter { get; private set; }
+
+    /// <summary>Gets whether only 4+ star tracks are shown.</summary>
+    public static bool OnlyHighRatedFilter { get; private set; }
+
+    /// <summary>Gets the current track search query text.</summary>
+    public static string TrackSearchQuery { get; private set; } = string.Empty;
+
+    /// <summary>Gets the recent search queries recorded during this session.</summary>
+    public static IReadOnlyList<string> RecentSearches => Volatile.Read(ref _recentSearchesSnapshot);
+
+    /// <summary>Gets whether at least one playlist undo snapshot is available.</summary>
+    public static bool CanUndo
+    {
+        get { lock (UndoLock) return _undoStack.Count > 0; }
+    }
+
+    /// <summary>Gets the human-readable label of the top undo action, if any.</summary>
+    public static string? LastUndoLabel
+    {
+        get { lock (UndoLock) return _undoStack.Count > 0 ? _undoStack.Peek().Label : null; }
+    }
+
+    /// <summary>Gets the live progress state of any active streaming file/folder ingestion.</summary>
+    public static StreamingIngestProgress CurrentIngestProgress { get; private set; }
+
+    /// <summary>Raised when playlists or their tracks change.</summary>
+    public static event Action? PlaylistsChanged;
+
+    /// <summary>Raised when active playlist, track selection, or filter state changes.</summary>
+    public static event Action? ActiveSelectionChanged;
+
+    /// <summary>Raised when live streaming ingestion starts, flushes a batch, or completes.</summary>
+    public static event Action<StreamingIngestProgress>? IngestProgressChanged;
+
+    #region Selection & Filter State
+    /// <summary>Records a search query in the MRU session history list.</summary>
+    /// <param name="query">Raw search text.</param>
     public static void RecordRecentSearch(string? query)
     {
         string clean = (query ?? string.Empty).Trim();
-        if (clean.Length < 2) return;
-        _recentSearches.RemoveAll(s => string.Equals(s, clean, StringComparison.OrdinalIgnoreCase));
-        _recentSearches.Insert(0, clean);
-        if (_recentSearches.Count > 6) _recentSearches.RemoveAt(_recentSearches.Count - 1);
-    }
-    public static bool CanUndo => _undoStack.Count > 0;
-    public static string? LastUndoLabel => _undoStack.Count > 0 ? _undoStack.Peek().Label : null;
-    public static event Action? PlaylistsChanged;
-    public static event Action? ActiveSelectionChanged;
+        if (clean.Length < 2)
+            return;
 
+        lock (SelectionLock)
+        {
+            _recentSearches.RemoveAll(s => string.Equals(s, clean, StringComparison.OrdinalIgnoreCase));
+            _recentSearches.Insert(0, clean);
+            if (_recentSearches.Count > 6)
+                _recentSearches.RemoveAt(_recentSearches.Count - 1);
+            Volatile.Write(ref _recentSearchesSnapshot, [.. _recentSearches]);
+        }
+    }
+
+    /// <summary>Filters the track view by <paramref name="category"/> and clears mutually exclusive quick filters.</summary>
+    /// <param name="category">Category to filter, or <see langword="null"/> to clear.</param>
     public static void SetTrackCategoryFilter(AudioFormatCategory? category)
     {
         ActiveCategoryFilter = category;
@@ -83,28 +241,44 @@ public static class PlaylistService
         NotifySelectionChanged();
     }
 
+    /// <summary>Toggles the missing-tracks-only quick filter.</summary>
+    /// <param name="on">Whether the filter is active.</param>
     public static void SetTrackMissingOnlyFilter(bool on)
     {
         OnlyMissingFilter = on;
-        if (on) { ActiveCategoryFilter = null; OnlyHighRatedFilter = false; }
+        if (on)
+        {
+            ActiveCategoryFilter = null;
+            OnlyHighRatedFilter = false;
+        }
         NotifySelectionChanged();
     }
 
+    /// <summary>Toggles the 4+ star favorites quick filter.</summary>
+    /// <param name="on">Whether the filter is active.</param>
     public static void SetTrackHighRatedOnlyFilter(bool on)
     {
         OnlyHighRatedFilter = on;
-        if (on) { ActiveCategoryFilter = null; OnlyMissingFilter = false; }
+        if (on)
+        {
+            ActiveCategoryFilter = null;
+            OnlyMissingFilter = false;
+        }
         NotifySelectionChanged();
     }
 
+    /// <summary>Updates the global track search query and notifies subscribed views when changed.</summary>
+    /// <param name="query">Updated search text.</param>
     public static void SetTrackSearchQuery(string? query)
     {
         string normalized = query ?? string.Empty;
-        if (string.Equals(TrackSearchQuery, normalized, StringComparison.Ordinal)) return;
+        if (string.Equals(TrackSearchQuery, normalized, StringComparison.Ordinal))
+            return;
         TrackSearchQuery = normalized;
         NotifySelectionChanged();
     }
 
+    /// <summary>Clears category, missing-only, and high-rated quick filters.</summary>
     public static void ClearTrackFilters()
     {
         ActiveCategoryFilter = null;
@@ -113,13 +287,22 @@ public static class PlaylistService
         NotifySelectionChanged();
     }
 
+    /// <summary>Switches the active playlist, resets multi-selection, and persists <c>LastActivePlaylistId</c>.</summary>
+    /// <param name="playlist">Target playlist to activate.</param>
     public static void SetActivePlaylist(PlaylistDocument? playlist)
     {
-        if (ReferenceEquals(ActivePlaylist, playlist)) return;
+        if (ReferenceEquals(ActivePlaylist, playlist))
+            return;
+
         ActivePlaylist = playlist;
-        _selectedTracks.Clear();
-        _selectionAnchor = null;
-        SelectedTrack = null;
+        lock (SelectionLock)
+        {
+            _selectedTracks.Clear();
+            Volatile.Write(ref _selectedTracksSnapshot, []);
+            _selectionAnchor = null;
+            SelectedTrack = null;
+        }
+
         string targetId = playlist?.Id ?? string.Empty;
         if (!string.Equals(Settings.LastActivePlaylistId.Value, targetId, StringComparison.Ordinal))
         {
@@ -129,197 +312,552 @@ public static class PlaylistService
         NotifySelectionChanged();
     }
 
+    /// <summary>Selects a single track and sets it as the range-selection anchor.</summary>
+    /// <param name="track">Track to select, or <see langword="null"/> to clear.</param>
     public static void SetSelectedTrack(TrackItem? track)
     {
-        _selectedTracks.Clear();
-        if (track is not null) _selectedTracks.Add(track);
-        _selectionAnchor = track;
-        SelectedTrack = track;
+        lock (SelectionLock)
+        {
+            _selectedTracks.Clear();
+            if (track is not null)
+                _selectedTracks.Add(track);
+            Volatile.Write(ref _selectedTracksSnapshot, track is not null ? [track] : []);
+            _selectionAnchor = track;
+            SelectedTrack = track;
+        }
         NotifySelectionChanged();
     }
 
+    /// <summary>Toggles membership of <paramref name="track"/> inside the active multi-selection set.</summary>
+    /// <param name="track">Target track item.</param>
     public static void ToggleTrackSelection(TrackItem track)
     {
-        if (!_selectedTracks.Remove(track))
+        lock (SelectionLock)
         {
-            _selectedTracks.Add(track);
-            SelectedTrack = track;
-            _selectionAnchor = track;
-        }
-        else if (ReferenceEquals(SelectedTrack, track))
-        {
-            SelectedTrack = _selectedTracks.FirstOrDefault();
+            if (!_selectedTracks.Remove(track))
+            {
+                _selectedTracks.Add(track);
+                SelectedTrack = track;
+                _selectionAnchor = track;
+            }
+            else if (ReferenceEquals(SelectedTrack, track))
+            {
+                SelectedTrack = _selectedTracks.FirstOrDefault();
+            }
+            Volatile.Write(ref _selectedTracksSnapshot, [.. _selectedTracks]);
         }
         NotifySelectionChanged();
     }
 
+    /// <summary>Selects the contiguous visible range from the current anchor to <paramref name="toTrack"/>.</summary>
+    /// <param name="orderedVisible">Ordered visible tracks in the current filtered list.</param>
+    /// <param name="toTrack">Range endpoint track.</param>
     public static void SelectTrackRange(IReadOnlyList<TrackItem> orderedVisible, TrackItem toTrack)
     {
-        if (orderedVisible.Count == 0) return;
+        if (orderedVisible.Count == 0)
+            return;
+
         int toIdx = -1;
         int fromIdx = -1;
+        var anchor = _selectionAnchor;
         for (int i = 0; i < orderedVisible.Count; i++)
         {
-            if (ReferenceEquals(orderedVisible[i], toTrack)) toIdx = i;
-            if (_selectionAnchor is not null && ReferenceEquals(orderedVisible[i], _selectionAnchor)) fromIdx = i;
+            if (ReferenceEquals(orderedVisible[i], toTrack))
+                toIdx = i;
+            if (anchor is not null && ReferenceEquals(orderedVisible[i], anchor))
+                fromIdx = i;
         }
-        if (toIdx < 0) { SetSelectedTrack(toTrack); return; }
-        if (fromIdx < 0) fromIdx = toIdx;
+        if (toIdx < 0)
+        {
+            SetSelectedTrack(toTrack);
+            return;
+        }
+        if (fromIdx < 0)
+            fromIdx = toIdx;
 
-        _selectedTracks.Clear();
-        int lo = Math.Min(fromIdx, toIdx);
-        int hi = Math.Max(fromIdx, toIdx);
-        for (int i = lo; i <= hi; i++) _selectedTracks.Add(orderedVisible[i]);
-        SelectedTrack = toTrack;
+        lock (SelectionLock)
+        {
+            _selectedTracks.Clear();
+            int lo = Math.Min(fromIdx, toIdx);
+            int hi = Math.Max(fromIdx, toIdx);
+            for (int i = lo; i <= hi; i++)
+                _selectedTracks.Add(orderedVisible[i]);
+            Volatile.Write(ref _selectedTracksSnapshot, [.. _selectedTracks]);
+            SelectedTrack = toTrack;
+        }
         NotifySelectionChanged();
     }
 
+    /// <summary>Selects all tracks in <paramref name="visibleTracks"/>.</summary>
+    /// <param name="visibleTracks">Visible track sequence.</param>
     public static void SelectAllTracks(IEnumerable<TrackItem> visibleTracks)
     {
-        _selectedTracks.Clear();
-        foreach (var t in visibleTracks) _selectedTracks.Add(t);
-        SelectedTrack = _selectedTracks.FirstOrDefault();
-        _selectionAnchor = SelectedTrack;
+        lock (SelectionLock)
+        {
+            _selectedTracks.Clear();
+            foreach (var t in visibleTracks)
+                _selectedTracks.Add(t);
+            Volatile.Write(ref _selectedTracksSnapshot, [.. _selectedTracks]);
+            SelectedTrack = _selectedTracks.FirstOrDefault();
+            _selectionAnchor = SelectedTrack;
+        }
         NotifySelectionChanged();
     }
 
+    /// <summary>Inverts the current selection across <paramref name="visibleTracks"/>.</summary>
+    /// <param name="visibleTracks">Visible track list.</param>
+    /// <returns>Count of tracks selected after inversion.</returns>
     public static int InvertTrackSelection(IReadOnlyList<TrackItem> visibleTracks)
     {
-        HashSet<TrackItem> next = [];
-        foreach (var t in visibleTracks)
+        int count;
+        lock (SelectionLock)
         {
-            if (!_selectedTracks.Contains(t)) next.Add(t);
+            HashSet<TrackItem> next = [];
+            for (int i = 0; i < visibleTracks.Count; i++)
+            {
+                var t = visibleTracks[i];
+                if (!_selectedTracks.Contains(t))
+                    next.Add(t);
+            }
+            _selectedTracks.Clear();
+            foreach (var t in next)
+                _selectedTracks.Add(t);
+            Volatile.Write(ref _selectedTracksSnapshot, [.. _selectedTracks]);
+            SelectedTrack = _selectedTracks.FirstOrDefault();
+            _selectionAnchor = SelectedTrack;
+            count = _selectedTracks.Count;
         }
-        _selectedTracks.Clear();
-        foreach (var t in next) _selectedTracks.Add(t);
-        SelectedTrack = _selectedTracks.FirstOrDefault();
-        _selectionAnchor = SelectedTrack;
         NotifySelectionChanged();
-        return _selectedTracks.Count;
+        return count;
     }
 
+    /// <summary>Clears all selected tracks when a selection exists.</summary>
     public static void ClearTrackSelection()
     {
-        if (_selectedTracks.Count == 0 && SelectedTrack is null) return;
-        _selectedTracks.Clear();
-        SelectedTrack = null;
-        _selectionAnchor = null;
+        lock (SelectionLock)
+        {
+            if (_selectedTracks.Count == 0 && SelectedTrack is null)
+                return;
+            _selectedTracks.Clear();
+            Volatile.Write(ref _selectedTracksSnapshot, []);
+            SelectedTrack = null;
+            _selectionAnchor = null;
+        }
         NotifySelectionChanged();
     }
 
-    public static bool IsTrackSelected(TrackItem track) => _selectedTracks.Contains(track);
+    /// <summary>Checks in <c>O(1)</c> time whether <paramref name="track"/> is selected.</summary>
+    /// <param name="track">Candidate track item.</param>
+    /// <returns><see langword="true"/> if selected; otherwise <see langword="false"/>.</returns>
+    public static bool IsTrackSelected(TrackItem track)
+    {
+        lock (SelectionLock)
+        {
+            return _selectedTracks.Contains(track);
+        }
+    }
+    #endregion
 
+    #region Undo & Lifecycle Initialization
     static TrackItem CloneTrackItem(TrackItem t, bool? forceMissing = null)
     {
-        var cloned = TrackItem.FromFilePath(t.FilePath);
-        cloned.Title = t.Title;
-        cloned.Artist = t.Artist;
-        cloned.DurationSeconds = t.DurationSeconds;
-        cloned.TrackGuid = t.TrackGuid;
-        cloned.FileSizeBytes = t.FileSizeBytes;
-        cloned.Rating = t.Rating;
-        cloned.GainDb = t.GainDb;
-        cloned.Note = t.Note;
-        cloned.PlayCount = t.PlayCount;
-        cloned.Bookmarks = [.. t.Bookmarks.Select(b => new TrackCueBookmark { Seconds = b.Seconds, Label = b.Label })];
-        cloned.IsMissing = forceMissing ?? t.IsMissing;
+        var cloned = new TrackItem
+        {
+            FilePath = t.FilePath,
+            FileName = t.FileName,
+            Title = t.Title,
+            Artist = t.Artist,
+            FolderName = t.FolderName,
+            Extension = t.Extension,
+            Category = t.Category,
+            FormatBadge = t.FormatBadge,
+            FileSizeBytes = t.FileSizeBytes,
+            DurationSeconds = t.DurationSeconds,
+            TrackGuid = t.TrackGuid,
+            PortableRelativePath = t.PortableRelativePath,
+            IsMissing = forceMissing ?? t.IsMissing,
+            PlayCount = t.PlayCount,
+            Rating = t.Rating,
+            GainDb = t.GainDb,
+            Note = t.Note,
+            SearchKey = t.SearchKey,
+            Bookmarks = t.Bookmarks.Count > 0
+                ? [.. t.Bookmarks.Select(static b => new TrackCueBookmark { Seconds = b.Seconds, Label = b.Label })]
+                : []
+        };
+        if (string.IsNullOrEmpty(cloned.SearchKey))
+            cloned.RebuildSearchKey();
         return cloned;
     }
 
     static void PushUndo(PlaylistDocument playlist, string label)
     {
-        if (_undoStack.Count >= MaxUndoEntries)
+        var tracksSnapshot = playlist.GetTracksSnapshot();
+        List<TrackItem> clonedList = new(tracksSnapshot.Length);
+        for (int i = 0; i < tracksSnapshot.Length; i++)
+            clonedList.Add(CloneTrackItem(tracksSnapshot[i]));
+
+        lock (UndoLock)
         {
-            var kept = _undoStack.Take(MaxUndoEntries - 1).Reverse().ToList();
-            _undoStack.Clear();
-            foreach (var k in kept) _undoStack.Push(k);
+            if (_undoStack.Count >= MaxUndoEntries)
+            {
+                var kept = _undoStack.Take(MaxUndoEntries - 1).Reverse().ToList();
+                _undoStack.Clear();
+                foreach (var k in kept)
+                    _undoStack.Push(k);
+            }
+            _undoStack.Push(new PlaylistUndoEntry(playlist.Id, label, clonedList));
         }
-        _undoStack.Push(new PlaylistUndoEntry(playlist.Id, label, [.. playlist.Tracks.Select(t => CloneTrackItem(t))]));
     }
 
+    /// <summary>Restores the most recent undo snapshot and schedules an atomic background save.</summary>
+    /// <returns>Restored undo action label, or <see langword="null"/> if the stack is empty.</returns>
     public static string? UndoLastAction()
     {
-        if (_undoStack.Count == 0) return null;
-        var entry = _undoStack.Pop();
-        var pl = _playlists.FirstOrDefault(p => p.Id == entry.PlaylistId);
-        if (pl is null) return null;
+        PlaylistUndoEntry? entry;
+        lock (UndoLock)
+        {
+            if (_undoStack.Count == 0)
+                return null;
+            entry = _undoStack.Pop();
+        }
 
-        pl.Tracks = [.. entry.TracksSnapshot];
-        SavePlaylist(pl);
+        var pl = Playlists.FirstOrDefault(p => p.Id == entry.PlaylistId);
+        if (pl is null)
+            return null;
+
+        pl.ReplaceTracks([.. entry.TracksSnapshot]);
+        SchedulePlaylistSave(pl);
         NotifyChanged();
         NotifySelectionChanged();
         return entry.Label;
     }
 
-    public static void MovePlaylist(int fromIndex, int toIndex)
+    /// <summary>Starts non-blocking background initialization of playlists and the GUID index.</summary>
+    public static void Initialize()
     {
-        if (fromIndex < 0 || fromIndex >= _playlists.Count) return;
-        toIndex = Math.Clamp(toIndex, 0, _playlists.Count - 1);
-        if (fromIndex == toIndex) return;
-        var item = _playlists[fromIndex];
-        _playlists.RemoveAt(fromIndex);
-        _playlists.Insert(toIndex, item);
-        EnsureActivePlaylistValid();
-        NotifyChanged();
-        NotifySelectionChanged();
+        EnsureGuidStampWorkersStarted();
+        _ = EnsureInitializedAsync();
     }
 
+    /// <summary>
+    /// Loads <c>UserData\Playlists\*.mcppl</c> asynchronously off the UI thread, streaming each playlist into the UI
+    /// as soon as it parses without blocking first paint on <c>File.Exists</c> syscalls, then verifies missing files in background batches.
+    /// </summary>
+    /// <param name="ct">Optional cancellation token for the caller awaiting initialization.</param>
+    /// <returns>Task completing once all saved playlists have been parsed into memory.</returns>
+    public static Task EnsureInitializedAsync(CancellationToken ct = default)
+    {
+        EnsureGuidStampWorkersStarted();
+        if (_initialized)
+            return Task.CompletedTask;
+
+        Task task;
+        lock (PlaylistsLock)
+        {
+            if (_initialized)
+                return Task.CompletedTask;
+            _initTask ??= RunInitializeCoreAsync();
+            task = _initTask;
+        }
+
+        return ct.CanBeCanceled ? task.WaitAsync(ct) : task;
+    }
+
+    static async Task RunInitializeCoreAsync()
+    {
+        var result = await RunSafelyAsync(async _token =>
+        {
+            Stopwatch sw = Stopwatch.StartNew();
+            try
+            {
+                Task identityLoadTask = TrackIdentityService.EnsureLoadedAsync();
+                await StreamReloadFromUserDataAsync(verifyExistsNow: false).ConfigureAwait(false);
+                await identityLoadTask.ConfigureAwait(false);
+                _initialized = true;
+                _ = VerifyLoadedPlaylistsMissingInBackgroundAsync();
+            }
+            finally
+            {
+                sw.Stop();
+                Log($"PlaylistService async startup finished; playlists={Playlists.Count}; totalTracks={TotalTrackCount}; elapsedMs={sw.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
+            }
+        }, operationName: "PlaylistServiceInitializeAsync").ConfigureAwait(false);
+
+        if (!result.Succeeded)
+            _initialized = true;
+    }
+
+    /// <summary>Synchronously reloads all <c>.mcppl</c> playlists from <c>UserData\Playlists</c>.</summary>
+    public static void ReloadFromUserData()
+    {
+        Stopwatch sw = Stopwatch.StartNew();
+        try
+        {
+            Directory.CreateDirectory(FilePaths.PlaylistsDirectory);
+            string[] files = Directory.GetFiles(FilePaths.PlaylistsDirectory, "*" + AppConstants.CustomPlaylistExtension)
+                .OrderBy(static f => f, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+
+            List<PlaylistDocument> loaded = new(files.Length);
+            foreach (string file in files)
+            {
+                try
+                {
+                    loaded.Add(LoadMcppl(file, verifyExistsNow: false));
+                }
+                catch (Exception ex)
+                {
+                    Log($"Failed loading playlist; file={Path.GetFileName(file)}; error={ex}", isRun: IsLogEnabled);
+                }
+            }
+
+            lock (PlaylistsLock)
+            {
+                _playlists.Clear();
+                _playlists.AddRange(loaded);
+                UpdatePlaylistsSnapshotUnderLock();
+            }
+
+            if (Playlists.Count == 0)
+            {
+                var fav = CreatePlaylist("Favoriler", hotkeySlot: 1);
+                Log($"Created default playlist '{fav.Name}'", isRun: IsLogEnabled);
+            }
+
+            EnsureActivePlaylistValid();
+            NotifyChanged();
+            NotifySelectionChanged();
+            _ = VerifyLoadedPlaylistsMissingInBackgroundAsync();
+        }
+        finally
+        {
+            sw.Stop();
+            Log($"ReloadFromUserData finished; playlists={Playlists.Count}; totalTracks={TotalTrackCount}; elapsedMs={sw.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
+        }
+    }
+
+    static async Task StreamReloadFromUserDataAsync(bool verifyExistsNow)
+    {
+        await Task.Run(() =>
+        {
+            Directory.CreateDirectory(FilePaths.PlaylistsDirectory);
+            string[] files = Directory.GetFiles(FilePaths.PlaylistsDirectory, "*" + AppConstants.CustomPlaylistExtension)
+                .OrderBy(static f => f, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+
+            lock (PlaylistsLock)
+            {
+                _playlists.Clear();
+                UpdatePlaylistsSnapshotUnderLock();
+            }
+
+            string savedActiveId = Settings.LastActivePlaylistId.Value;
+
+            for (int i = 0; i < files.Length; i++)
+            {
+                string file = files[i];
+                try
+                {
+                    var doc = LoadMcppl(file, verifyExistsNow);
+                    bool setAsActive = false;
+                    lock (PlaylistsLock)
+                    {
+                        _playlists.Add(doc);
+                        UpdatePlaylistsSnapshotUnderLock();
+                        if (ActivePlaylist is null ||
+                            (!string.IsNullOrWhiteSpace(savedActiveId) && string.Equals(doc.Id, savedActiveId, StringComparison.OrdinalIgnoreCase)))
+                        {
+                            ActivePlaylist = doc;
+                            setAsActive = true;
+                        }
+                    }
+
+                    NotifyChanged();
+                    if (setAsActive)
+                        NotifySelectionChanged();
+                }
+                catch (Exception ex)
+                {
+                    Log($"Failed streaming playlist load; file={Path.GetFileName(file)}; error={ex}", isRun: IsLogEnabled);
+                }
+            }
+
+            if (Playlists.Count == 0)
+            {
+                var fav = CreatePlaylist("Favoriler", hotkeySlot: 1);
+                Log($"Created default playlist '{fav.Name}'", isRun: IsLogEnabled);
+            }
+
+            EnsureActivePlaylistValid();
+            NotifyChanged();
+            NotifySelectionChanged();
+        }).ConfigureAwait(false);
+    }
+
+    static Task VerifyLoadedPlaylistsMissingInBackgroundAsync() =>
+        RunSafelyAsync(async _ =>
+        {
+            Stopwatch sw = Stopwatch.StartNew();
+            int checkedTracks = 0;
+            int missingDetected = 0;
+            int relocatedPortable = 0;
+
+            try
+            {
+                var playlists = Playlists;
+                for (int pi = 0; pi < playlists.Count; pi++)
+                {
+                    var pl = playlists[pi];
+                    string baseDir = string.IsNullOrWhiteSpace(pl.FilePath)
+                        ? string.Empty
+                        : (Path.GetDirectoryName(Path.GetFullPath(pl.FilePath)) ?? string.Empty);
+
+                    var tracks = pl.GetTracksSnapshot();
+                    bool changedInChunk = false;
+
+                    for (int ti = 0; ti < tracks.Length; ti++)
+                    {
+                        var track = tracks[ti];
+                        checkedTracks++;
+
+                        bool exists = !string.IsNullOrWhiteSpace(track.FilePath) && File.Exists(track.FilePath);
+                        if (!exists && !string.IsNullOrWhiteSpace(track.PortableRelativePath) && !string.IsNullOrEmpty(baseDir))
+                        {
+                            try
+                            {
+                                string candidate = Path.GetFullPath(Path.Combine(baseDir, track.PortableRelativePath));
+                                if (File.Exists(candidate))
+                                {
+                                    pl.NotifyTrackRelocated(track, candidate);
+                                    exists = true;
+                                    relocatedPortable++;
+                                    changedInChunk = true;
+                                }
+                            }
+                            catch (Exception ex)
+                            {
+                                Log($"Deferred relative path probe skipped; rel={track.PortableRelativePath}; error={ex.Message}", isRun: IsLogEnabled);
+                            }
+                        }
+
+                        if (!exists)
+                            missingDetected++;
+
+                        if (pl.UpdateTrackMissingState(track, isMissing: !exists))
+                            changedInChunk = true;
+
+                        if (ti > 0 && ti % MissingVerifyBatchSize == 0)
+                        {
+                            if (changedInChunk)
+                            {
+                                changedInChunk = false;
+                                NotifyChanged();
+                            }
+                            await Task.Yield();
+                        }
+                    }
+
+                    if (changedInChunk)
+                        NotifyChanged();
+                }
+            }
+            finally
+            {
+                sw.Stop();
+                Log($"Background missing-file verification finished; checkedTracks={checkedTracks}; missingDetected={missingDetected}; portableRelocated={relocatedPortable}; elapsedMs={sw.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
+            }
+        }, operationName: "VerifyPlaylistsMissingInBackground");
+    #endregion
+
+    #region Playlist Ordering, Creation & Hotkeys
+    /// <summary>Moves a playlist from <paramref name="fromIndex"/> to <paramref name="toIndex"/>.</summary>
+    public static void MovePlaylist(int fromIndex, int toIndex)
+    {
+        bool moved = false;
+        lock (PlaylistsLock)
+        {
+            if (fromIndex < 0 || fromIndex >= _playlists.Count)
+                return;
+            toIndex = Math.Clamp(toIndex, 0, _playlists.Count - 1);
+            if (fromIndex == toIndex)
+                return;
+            var item = _playlists[fromIndex];
+            _playlists.RemoveAt(fromIndex);
+            _playlists.Insert(toIndex, item);
+            UpdatePlaylistsSnapshotUnderLock();
+            moved = true;
+        }
+
+        if (moved)
+        {
+            EnsureActivePlaylistValid();
+            NotifyChanged();
+            NotifySelectionChanged();
+        }
+    }
+
+    /// <summary>Moves <paramref name="playlist"/> up or down by <paramref name="delta"/> positions.</summary>
+    public static bool MovePlaylist(PlaylistDocument playlist, int delta)
+    {
+        bool moved = false;
+        lock (PlaylistsLock)
+        {
+            int idx = _playlists.IndexOf(playlist);
+            if (idx < 0)
+                return false;
+            int next = Math.Clamp(idx + delta, 0, _playlists.Count - 1);
+            if (next == idx)
+                return false;
+            _playlists.RemoveAt(idx);
+            _playlists.Insert(next, playlist);
+            UpdatePlaylistsSnapshotUnderLock();
+            moved = true;
+        }
+
+        if (moved)
+            NotifyChanged();
+        return moved;
+    }
+
+    /// <summary>Removes <paramref name="playlist"/> from the collection and deletes its backing <c>.mcppl</c> file when at least two playlists exist.</summary>
     public static bool DeletePlaylist(PlaylistDocument playlist)
     {
-        if (_playlists.Count <= 1) return false;
-        if (!_playlists.Remove(playlist)) return false;
-        if (!string.IsNullOrWhiteSpace(playlist.FilePath) && File.Exists(playlist.FilePath))
+        lock (PlaylistsLock)
         {
-            try { File.Delete(playlist.FilePath); }
-            catch (Exception ex) { Log($"Playlist file delete failed for '{Path.GetFileName(playlist.FilePath)}': {ex.Message}", isRun: IsLogEnabled); }
+            if (_playlists.Count <= 1)
+                return false;
+            if (!_playlists.Remove(playlist))
+                return false;
+            UpdatePlaylistsSnapshotUnderLock();
         }
+
+        if (!string.IsNullOrWhiteSpace(playlist.FilePath))
+        {
+            PendingPlaylistSaves.TryRemove(playlist.FilePath, out _);
+            if (File.Exists(playlist.FilePath))
+            {
+                try
+                {
+                    File.Delete(playlist.FilePath);
+                }
+                catch (Exception ex)
+                {
+                    Log($"Playlist file delete failed; file={Path.GetFileName(playlist.FilePath)}; error={ex}", isRun: IsLogEnabled);
+                }
+            }
+        }
+
         if (ReferenceEquals(ActivePlaylist, playlist))
-            SetActivePlaylist(_playlists.FirstOrDefault());
+            SetActivePlaylist(Playlists.FirstOrDefault());
         NotifyChanged();
         return true;
     }
 
-    /// <summary>Loads all saved .mcppl playlists from UserData\Playlists.</summary>
-    public static void Initialize()
-    {
-        if (_initialized) return;
-        _initialized = true;
-        TrackIdentityService.EnsureLoaded();
-        ReloadFromUserData();
-    }
-
-    public static void ReloadFromUserData()
-    {
-        _playlists.Clear();
-        Directory.CreateDirectory(FilePaths.PlaylistsDirectory);
-
-        foreach (string file in Directory.GetFiles(FilePaths.PlaylistsDirectory, "*" + AppConstants.CustomPlaylistExtension)
-            .OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
-        {
-            try
-            {
-                var doc = LoadMcppl(file);
-                _playlists.Add(doc);
-            }
-            catch (Exception ex)
-            {
-                Log($"Failed loading playlist '{Path.GetFileName(file)}': {ex.Message}", isRun: IsLogEnabled);
-            }
-        }
-
-        if (_playlists.Count == 0)
-        {
-            // Start with one clean default playlist pinned to key [1] so 1-click/1-key workflow works immediately
-            var fav = CreatePlaylist("Favoriler", hotkeySlot: 1);
-            Log($"Created default playlist '{fav.Name}'", isRun: IsLogEnabled);
-        }
-
-        EnsureActivePlaylistValid();
-        NotifyChanged();
-        NotifySelectionChanged();
-    }
-
-    /// <summary>Creates a new portable .mcppl playlist in UserData\Playlists.</summary>
+    /// <summary>Creates a new portable <c>.mcppl</c> playlist inside <c>UserData\Playlists</c>.</summary>
+    /// <param name="name">Requested playlist name.</param>
+    /// <param name="hotkeySlot">Optional 1..9 quick-assignment key slot.</param>
+    /// <returns>Newly created <see cref="PlaylistDocument"/>.</returns>
     public static PlaylistDocument CreatePlaylist(string name, int? hotkeySlot = null)
     {
         Directory.CreateDirectory(FilePaths.PlaylistsDirectory);
@@ -330,320 +868,812 @@ public static class PlaylistService
         while (File.Exists(path))
             path = Path.Combine(FilePaths.PlaylistsDirectory, $"{safeFile}_{suffix++}{AppConstants.CustomPlaylistExtension}");
 
-        if (hotkeySlot is >= 1 and <= 9)
-        {
-            foreach (var p in _playlists)
-            {
-                if (p.HotkeySlot == hotkeySlot)
-                {
-                    p.HotkeySlot = null;
-                    SavePlaylist(p);
-                }
-            }
-        }
-
         var doc = new PlaylistDocument
         {
             Name = cleanName,
             FilePath = path,
             HotkeySlot = hotkeySlot
         };
-        _playlists.Add(doc);
-        SavePlaylist(doc);
+
+        List<PlaylistDocument> demoted = [];
+        lock (PlaylistsLock)
+        {
+            if (hotkeySlot is >= 1 and <= 9)
+            {
+                foreach (var p in _playlists)
+                {
+                    if (p.HotkeySlot == hotkeySlot)
+                    {
+                        p.HotkeySlot = null;
+                        p.TouchRevision();
+                        demoted.Add(p);
+                    }
+                }
+            }
+            _playlists.Add(doc);
+            UpdatePlaylistsSnapshotUnderLock();
+        }
+
+        foreach (var p in demoted)
+            SchedulePlaylistSave(p);
+        SchedulePlaylistSave(doc);
         NotifyChanged();
         return doc;
     }
 
+    /// <summary>Renames <paramref name="playlist"/> and schedules an atomic save.</summary>
     public static void RenamePlaylist(PlaylistDocument playlist, string newName)
     {
-        if (string.IsNullOrWhiteSpace(newName)) return;
+        if (string.IsNullOrWhiteSpace(newName))
+            return;
         playlist.Name = newName.Trim();
-        SavePlaylist(playlist);
+        playlist.TouchRevision();
+        SchedulePlaylistSave(playlist);
         EnsureActivePlaylistValid();
         NotifyChanged();
         NotifySelectionChanged();
     }
 
+    /// <summary>Assigns or clears a 1..9 hotkey slot on <paramref name="playlist"/>.</summary>
     public static void SetHotkeySlot(PlaylistDocument playlist, int? slot)
     {
-        if (slot is < 1 or > 9) slot = null;
+        if (slot is < 1 or > 9)
+            slot = null;
+
         if (slot.HasValue)
         {
-            foreach (var p in _playlists)
+            foreach (var p in Playlists)
             {
-                if (p.HotkeySlot == slot && p != playlist)
+                if (p.HotkeySlot == slot && !ReferenceEquals(p, playlist))
                 {
                     p.HotkeySlot = null;
-                    SavePlaylist(p);
+                    p.TouchRevision();
+                    SchedulePlaylistSave(p);
                 }
             }
         }
+
         playlist.HotkeySlot = slot;
-        SavePlaylist(playlist);
+        playlist.TouchRevision();
+        SchedulePlaylistSave(playlist);
         EnsureActivePlaylistValid();
         NotifyChanged();
         NotifySelectionChanged();
     }
 
+    /// <summary>Finds the playlist assigned to <paramref name="slot"/> (1..9), if any.</summary>
     public static PlaylistDocument? GetByHotkeySlot(int slot) =>
-        _playlists.FirstOrDefault(p => p.HotkeySlot == slot);
+        Playlists.FirstOrDefault(p => p.HotkeySlot == slot);
 
     /// <summary>Assigns sequential hotkey slots [1..9] to the first 9 playlists in current order and clears the rest.</summary>
     public static int AutoAssignHotkeySlots()
     {
+        var snapshot = Playlists;
         int assigned = 0;
-        for (int i = 0; i < _playlists.Count; i++)
+        for (int i = 0; i < snapshot.Count; i++)
         {
             int? target = i < 9 ? i + 1 : null;
-            if (_playlists[i].HotkeySlot != target)
+            if (snapshot[i].HotkeySlot != target)
             {
-                _playlists[i].HotkeySlot = target;
-                SavePlaylist(_playlists[i]);
+                snapshot[i].HotkeySlot = target;
+                snapshot[i].TouchRevision();
+                SchedulePlaylistSave(snapshot[i]);
             }
-            if (target.HasValue) assigned++;
+            if (target.HasValue)
+                assigned++;
         }
         NotifyChanged();
         NotifySelectionChanged();
         return assigned;
     }
 
-    /// <summary>Sorts the playlist list itself by hotkey slot, alphabetical name, track count, total duration, or missing tracks.</summary>
+    /// <summary>Sorts the playlist list by hotkey slot, alphabetical name, track count, total duration, play count, ratings, or missing tracks.</summary>
     public static void SortPlaylists(string mode)
     {
-        if (_playlists.Count <= 1) return;
-        List<PlaylistDocument> sorted = mode switch
+        lock (PlaylistsLock)
         {
-            "name-asc" => [.. _playlists.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)],
-            "count-desc" => [.. _playlists.OrderByDescending(p => p.Tracks.Count).ThenBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)],
-            "duration-desc" => [.. _playlists.OrderByDescending(p => p.Tracks.Sum(t => t.DurationSeconds > 0 ? t.DurationSeconds : 0)).ThenBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)],
-            "plays-desc" => [.. _playlists.OrderByDescending(p => p.Tracks.Sum(t => t.PlayCount)).ThenBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)],
-            "rated-desc" => [.. _playlists.OrderByDescending(p => p.Tracks.Count(t => t.Rating > 0)).ThenByDescending(p => p.Tracks.Sum(t => t.Rating)).ThenBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)],
-            "missing-desc" => [.. _playlists.OrderByDescending(p => p.MissingCount).ThenByDescending(p => p.Tracks.Count).ThenBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)],
-            _ => [.. _playlists.OrderBy(p => p.HotkeySlot ?? 99).ThenBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)]
-        };
-        _playlists.Clear();
-        _playlists.AddRange(sorted);
+            if (_playlists.Count <= 1)
+                return;
+
+            List<PlaylistDocument> sorted = mode switch
+            {
+                "name-asc" => [.. _playlists.OrderBy(static p => p.Name, StringComparer.CurrentCultureIgnoreCase)],
+                "count-desc" => [.. _playlists.OrderByDescending(static p => p.TrackCount).ThenBy(static p => p.Name, StringComparer.CurrentCultureIgnoreCase)],
+                "duration-desc" => [.. _playlists.OrderByDescending(static p => p.GetTracksSnapshot().Sum(static t => t.DurationSeconds > 0 ? t.DurationSeconds : 0)).ThenBy(static p => p.Name, StringComparer.CurrentCultureIgnoreCase)],
+                "plays-desc" => [.. _playlists.OrderByDescending(static p => p.GetTracksSnapshot().Sum(static t => t.PlayCount)).ThenBy(static p => p.Name, StringComparer.CurrentCultureIgnoreCase)],
+                "rated-desc" => [.. _playlists.OrderByDescending(static p => p.GetTracksSnapshot().Count(static t => t.Rating > 0)).ThenByDescending(static p => p.GetTracksSnapshot().Sum(static t => t.Rating)).ThenBy(static p => p.Name, StringComparer.CurrentCultureIgnoreCase)],
+                "missing-desc" => [.. _playlists.OrderByDescending(static p => p.MissingCount).ThenByDescending(static p => p.TrackCount).ThenBy(static p => p.Name, StringComparer.CurrentCultureIgnoreCase)],
+                _ => [.. _playlists.OrderBy(static p => p.HotkeySlot ?? 99).ThenBy(static p => p.Name, StringComparer.CurrentCultureIgnoreCase)]
+            };
+            _playlists.Clear();
+            _playlists.AddRange(sorted);
+            UpdatePlaylistsSnapshotUnderLock();
+        }
         NotifyChanged();
     }
+    #endregion
 
-    public static bool MovePlaylist(PlaylistDocument playlist, int delta)
+    #region Bounded Background GUID Worker Channel
+    static void EnsureGuidStampWorkersStarted()
     {
-        int idx = _playlists.IndexOf(playlist);
-        if (idx < 0) return false;
-        int next = Math.Clamp(idx + delta, 0, _playlists.Count - 1);
-        if (next == idx) return false;
-        _playlists.RemoveAt(idx);
-        _playlists.Insert(next, playlist);
-        NotifyChanged();
-        return true;
+        if (Interlocked.Exchange(ref _guidWorkersStarted, 1) != 0)
+            return;
+
+        for (int workerId = 0; workerId < GuidStampConcurrency; workerId++)
+        {
+            int capturedId = workerId + 1;
+            _ = Task.Run(() => RunGuidStampWorkerLoopAsync(capturedId));
+        }
     }
 
-    /// <summary>Adds a track to a playlist, stamps its GUID asynchronously (if enabled), and persists the playlist.</summary>
+    static Task RunGuidStampWorkerLoopAsync(int workerId) =>
+        RunSafelyAsync(async _token =>
+        {
+            await foreach (var (playlist, track) in GuidStampChannel.Reader.ReadAllAsync().ConfigureAwait(false))
+            {
+                try
+                {
+                    if (string.IsNullOrWhiteSpace(track.FilePath))
+                        continue;
+
+                    if (!File.Exists(track.FilePath))
+                    {
+                        if (playlist.UpdateTrackMissingState(track, isMissing: true))
+                            ScheduleCoalescedIdentityUiNotify(track.FilePath);
+                        continue;
+                    }
+
+                    if (track.IsMissing)
+                        playlist.UpdateTrackMissingState(track, isMissing: false);
+
+                    _ = track.EnsureFileSizeCached();
+
+                    if (!Settings.AutoStampGuid.Value)
+                        continue;
+
+                    bool isCurrentlyOpen = string.Equals(AudioEngine.CurrentTrack?.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase);
+                    string? stamped = TrackIdentityService.EnsureTrackGuid(track, writeCommentTag: !isCurrentlyOpen, notifyUi: false);
+                    if (!string.IsNullOrEmpty(stamped))
+                    {
+                        playlist.RegisterStampedGuid(track, stamped);
+                        SchedulePlaylistSave(playlist);
+                        ScheduleCoalescedIdentityUiNotify(track.FilePath);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Log($"GUID stamp worker #{workerId} item failed; file={track.FileName}; error={ex}", isRun: IsLogEnabled);
+                }
+            }
+        }, operationName: $"GuidStampWorker{workerId}");
+
+    static void EnqueueGuidStamp(PlaylistDocument playlist, TrackItem track)
+    {
+        if (!Settings.AutoStampGuid.Value || string.IsNullOrWhiteSpace(track.FilePath))
+            return;
+        EnsureGuidStampWorkersStarted();
+        GuidStampChannel.Writer.TryWrite((playlist, track));
+    }
+
+    static void EnqueueGuidStampRange(PlaylistDocument playlist, IReadOnlyList<TrackItem> tracks)
+    {
+        if (!Settings.AutoStampGuid.Value || tracks.Count == 0)
+            return;
+        EnsureGuidStampWorkersStarted();
+        for (int i = 0; i < tracks.Count; i++)
+        {
+            var t = tracks[i];
+            if (!string.IsNullOrWhiteSpace(t.FilePath))
+                GuidStampChannel.Writer.TryWrite((playlist, t));
+        }
+    }
+
+    static void ScheduleCoalescedIdentityUiNotify(string filePath)
+    {
+        lock (IdentityUiTimerLock)
+        {
+            _pendingIdentityUiPath = filePath;
+            _identityUiNotifyTimer ??= new Timer(static _ => FlushIdentityUiNotify(), null, Timeout.Infinite, Timeout.Infinite);
+            _identityUiNotifyTimer.Change(IdentityUiCoalesceMs, Timeout.Infinite);
+        }
+    }
+
+    static void FlushIdentityUiNotify()
+    {
+        string? path;
+        lock (IdentityUiTimerLock)
+        {
+            path = _pendingIdentityUiPath;
+            _pendingIdentityUiPath = null;
+        }
+
+        Interlocked.Increment(ref _playlistsRevision);
+        if (!string.IsNullOrEmpty(path))
+            Events.MainEvents.NotifyTrackIdentityUpdated(path);
+        NotifyChanged();
+    }
+    #endregion
+
+    #region Fast Track Addition & Live 35 FPS Streaming Ingestion
+    static TrackItem PrepareTrackForPlaylist(TrackItem source, bool? knownMissing = null)
+    {
+        var clone = CloneTrackItem(source, forceMissing: knownMissing);
+        clone.TrackGuid ??= TrackIdentityService.TryGetIndexedGuid(clone.FilePath);
+        return clone;
+    }
+
+    /// <summary>
+    /// Adds a single track to <paramref name="playlist"/> in <c>O(1)</c> time, queues background GUID stamping on the bounded channel,
+    /// and schedules a coalesced background <c>.mcppl</c> save with zero synchronous disk writes on the UI thread.
+    /// </summary>
     public static bool AddTrack(PlaylistDocument playlist, TrackItem track, bool preventDuplicates = true)
     {
-        if (preventDuplicates && playlist.Tracks.Any(t =>
-            string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase) ||
-            (!string.IsNullOrEmpty(track.TrackGuid) && string.Equals(t.TrackGuid, track.TrackGuid, StringComparison.OrdinalIgnoreCase))))
-        {
+        string? candidateGuid = track.TrackGuid ?? TrackIdentityService.TryGetIndexedGuid(track.FilePath);
+        if (preventDuplicates && playlist.ContainsPathOrGuid(track.FilePath, candidateGuid))
             return false;
-        }
 
-        var clone = TrackItem.FromFilePath(track.FilePath, track.FileSizeBytes);
-        clone.Title = track.Title;
-        clone.Artist = track.Artist;
-        clone.DurationSeconds = track.DurationSeconds;
-        clone.TrackGuid = track.TrackGuid ?? TrackIdentityService.ReadGuid(track.FilePath);
-        clone.Rating = track.Rating;
-        clone.GainDb = track.GainDb;
-        clone.Note = track.Note;
-        clone.PlayCount = track.PlayCount;
-        if (track.Bookmarks.Count > 0)
-            clone.Bookmarks = [.. track.Bookmarks.Select(b => new TrackCueBookmark { Seconds = b.Seconds, Label = b.Label })];
-        clone.IsMissing = !File.Exists(clone.FilePath);
+        var clone = PrepareTrackForPlaylist(track);
+        clone.TrackGuid = candidateGuid;
+        if (!playlist.TryAddTrack(clone, preventDuplicates))
+            return false;
 
-        playlist.Tracks.Add(clone);
-        SavePlaylist(playlist);
+        SchedulePlaylistSave(playlist);
         NotifyChanged();
-
-        // Background GUID stamping so 1-click/hotkey add returns instantaneously without clashing with active open audio handles
-        if (Settings.AutoStampGuid.Value && File.Exists(clone.FilePath))
-        {
-            _ = Task.Run(() =>
-            {
-                bool isCurrentlyOpen = string.Equals(Audio.AudioEngine.CurrentTrack?.FilePath, clone.FilePath, StringComparison.OrdinalIgnoreCase);
-                string? stamped = TrackIdentityService.EnsureTrackGuid(clone, writeCommentTag: !isCurrentlyOpen);
-                if (!string.IsNullOrEmpty(stamped))
-                {
-                    clone.TrackGuid = stamped;
-                    SavePlaylist(playlist);
-                }
-            });
-        }
-
+        EnqueueGuidStamp(playlist, clone);
         return true;
     }
 
+    /// <summary>
+    /// Adds a batch of tracks to <paramref name="playlist"/> under a single lock with <c>O(1)</c> duplicate checks,
+    /// one coalesced save schedule, one UI notification, and bounded background GUID stamping.
+    /// </summary>
     public static int AddTracks(PlaylistDocument playlist, IEnumerable<TrackItem> tracks, bool preventDuplicates = true)
     {
-        int added = 0;
+        List<TrackItem> prepared = [];
         foreach (var t in tracks)
         {
-            if (AddTrack(playlist, t, preventDuplicates)) added++;
+            if (t is null)
+                continue;
+            string? candidateGuid = t.TrackGuid ?? TrackIdentityService.TryGetIndexedGuid(t.FilePath);
+            if (preventDuplicates && playlist.ContainsPathOrGuid(t.FilePath, candidateGuid))
+                continue;
+
+            var clone = PrepareTrackForPlaylist(t);
+            clone.TrackGuid = candidateGuid;
+            prepared.Add(clone);
+        }
+
+        if (prepared.Count == 0)
+            return 0;
+
+        List<TrackItem> addedItems = new(prepared.Count);
+        int added = playlist.AddTrackRange(prepared, preventDuplicates, addedItems);
+        if (added > 0)
+        {
+            SchedulePlaylistSave(playlist);
+            NotifyChanged();
+            EnqueueGuidStampRange(playlist, addedItems);
         }
         return added;
     }
 
+    /// <summary>Streams all supported audio files from <paramref name="paths"/> into <paramref name="playlist"/> on a background thread.</summary>
+    /// <param name="playlist">Target playlist receiving discovered tracks.</param>
+    /// <param name="paths">Dropped or picked file and folder paths.</param>
+    /// <param name="ct">Optional cancellation token.</param>
+    /// <returns>Final <see cref="StreamingIngestProgress"/> summary.</returns>
+    public static Task<StreamingIngestProgress> AddPathsStreamingAsync(
+        PlaylistDocument playlist,
+        IEnumerable<string> paths,
+        CancellationToken ct = default) =>
+        IngestPathsStreamingAsync([.. paths], playlist, onFirstPlayableTrack: null, ct);
+
+    /// <summary>
+    /// Enumerates dropped or picked files, folders, and external playlists entirely off the UI thread while streaming
+    /// discovered <see cref="TrackItem"/> batches into the UI every ~28ms (~35 FPS) with immediate first-item display.
+    /// </summary>
+    /// <param name="paths">Input file or folder paths.</param>
+    /// <param name="targetPlaylist">Destination playlist (defaults to <see cref="ActivePlaylist"/> or <c>Favoriler</c>).</param>
+    /// <param name="onFirstPlayableTrack">Optional callback invoked as soon as the first audio track is ready.</param>
+    /// <param name="ct">Optional cancellation token.</param>
+    /// <returns>Completed <see cref="StreamingIngestProgress"/> metrics.</returns>
+    public static async Task<StreamingIngestProgress> IngestPathsStreamingAsync(
+        IReadOnlyList<string> paths,
+        PlaylistDocument? targetPlaylist = null,
+        Action<TrackItem>? onFirstPlayableTrack = null,
+        CancellationToken ct = default)
+    {
+        if (paths is null || paths.Count == 0)
+            return default;
+
+        await EnsureInitializedAsync(ct).ConfigureAwait(false);
+        PlaylistDocument target = targetPlaylist
+            ?? ActivePlaylist
+            ?? Playlists.FirstOrDefault()
+            ?? CreatePlaylist("Favoriler", hotkeySlot: 1);
+
+        Interlocked.Increment(ref _activeStreamingJobs);
+        Stopwatch totalSw = Stopwatch.StartNew();
+        Log($"Streaming ingestion started; inputCount={paths.Count}; targetPlaylist={target.Name}", isRun: IsLogEnabled);
+
+        int discovered = 0;
+        int totalAdded = 0;
+        int skippedDuplicates = 0;
+        int importedPlaylists = 0;
+
+        PublishIngestProgress(new StreamingIngestProgress(true, target.Name, 0, 0, 0, 0));
+
+        try
+        {
+            await Task.Run(() =>
+            {
+                List<TrackItem> pendingBatch = new(StreamingMaxBatchSize);
+                List<TrackItem> addedCollector = new(StreamingMaxBatchSize);
+                Stopwatch flushSw = Stopwatch.StartNew();
+                bool firstItemFlushed = false;
+                bool firstPlayableInvoked = false;
+                bool undoRecorded = false;
+
+                var enumOpts = new EnumerationOptions
+                {
+                    IgnoreInaccessible = true,
+                    RecurseSubdirectories = true,
+                    AttributesToSkip = FileAttributes.System
+                };
+
+                void FlushPendingBatch()
+                {
+                    if (pendingBatch.Count == 0)
+                        return;
+
+                    if (!undoRecorded)
+                    {
+                        PushUndo(target, $"Akışla parça ekleme ({target.Name})");
+                        undoRecorded = true;
+                    }
+
+                    addedCollector.Clear();
+                    int batchInputCount = pendingBatch.Count;
+                    int batchAdded = target.AddTrackRange(pendingBatch, preventDuplicates: true, addedCollector);
+                    pendingBatch.Clear();
+
+                    totalAdded += batchAdded;
+                    skippedDuplicates += Math.Max(0, batchInputCount - batchAdded);
+
+                    if (batchAdded > 0)
+                    {
+                        SchedulePlaylistSave(target);
+                        EnqueueGuidStampRange(target, addedCollector);
+                        if (!firstPlayableInvoked && onFirstPlayableTrack is not null && addedCollector.Count > 0)
+                        {
+                            firstPlayableInvoked = true;
+                            TryInvokeFirstPlayable(onFirstPlayableTrack, addedCollector[0]);
+                        }
+                    }
+
+                    PublishIngestProgress(new StreamingIngestProgress(
+                        IsActive: true,
+                        TargetPlaylistName: target.Name,
+                        DiscoveredCount: discovered,
+                        AddedCount: totalAdded,
+                        SkippedDuplicateCount: skippedDuplicates,
+                        ImportedPlaylistCount: importedPlaylists));
+                    NotifyChanged();
+                    flushSw.Restart();
+                }
+
+                void HandleCandidateAudioFile(string fullPath, long knownSizeBytes)
+                {
+                    discovered++;
+                    string? indexedGuid = TrackIdentityService.TryGetIndexedGuid(fullPath);
+                    if (target.ContainsPathOrGuid(fullPath, indexedGuid))
+                    {
+                        skippedDuplicates++;
+                        if (!firstPlayableInvoked && onFirstPlayableTrack is not null)
+                        {
+                            int existingIdx = target.FindTrackIndex(fullPath, indexedGuid);
+                            var existingTrack = existingIdx >= 0 && existingIdx < target.GetTracksSnapshot().Length
+                                ? target.GetTracksSnapshot()[existingIdx]
+                                : TrackItem.FromFilePath(fullPath, knownSizeBytes);
+                            firstPlayableInvoked = true;
+                            TryInvokeFirstPlayable(onFirstPlayableTrack, existingTrack);
+                        }
+
+                        if (flushSw.ElapsedMilliseconds >= StreamingFlushIntervalMs)
+                        {
+                            PublishIngestProgress(new StreamingIngestProgress(true, target.Name, discovered, totalAdded, skippedDuplicates, importedPlaylists));
+                            flushSw.Restart();
+                        }
+                        return;
+                    }
+
+                    var item = TrackItem.FromFilePath(fullPath, knownSizeBytes);
+                    item.TrackGuid = indexedGuid;
+                    item.IsMissing = false;
+                    pendingBatch.Add(item);
+
+                    if (!firstItemFlushed)
+                    {
+                        firstItemFlushed = true;
+                        FlushPendingBatch();
+                        return;
+                    }
+
+                    if (flushSw.ElapsedMilliseconds >= StreamingFlushIntervalMs || pendingBatch.Count >= StreamingMaxBatchSize)
+                        FlushPendingBatch();
+                }
+
+                for (int i = 0; i < paths.Count; i++)
+                {
+                    if (ct.IsCancellationRequested)
+                        break;
+
+                    string rawPath = paths[i];
+                    if (string.IsNullOrWhiteSpace(rawPath))
+                        continue;
+
+                    try
+                    {
+                        if (Directory.Exists(rawPath))
+                        {
+                            var dirInfo = new DirectoryInfo(rawPath);
+                            foreach (FileInfo fi in dirInfo.EnumerateFiles("*", enumOpts))
+                            {
+                                if (ct.IsCancellationRequested)
+                                    break;
+
+                                string ext = fi.Extension;
+                                if (SupportedPlaylistExtensions.Contains(ext))
+                                {
+                                    FlushPendingBatch();
+                                    try
+                                    {
+                                        var imported = ImportExternalPlaylist(fi.FullName);
+                                        SetActivePlaylist(imported);
+                                        importedPlaylists++;
+                                        PublishIngestProgress(new StreamingIngestProgress(true, target.Name, discovered, totalAdded, skippedDuplicates, importedPlaylists));
+                                    }
+                                    catch (Exception plEx)
+                                    {
+                                        Log($"Streaming playlist import skipped; file={fi.Name}; error={plEx.Message}", isRun: IsLogEnabled);
+                                    }
+                                    continue;
+                                }
+
+                                if (FormatCatalog.IsSupportedAudioFile(fi.Name))
+                                    HandleCandidateAudioFile(fi.FullName, Math.Max(0L, fi.Length));
+                            }
+                        }
+                        else if (File.Exists(rawPath))
+                        {
+                            string ext = Path.GetExtension(rawPath);
+                            if (SupportedPlaylistExtensions.Contains(ext))
+                            {
+                                FlushPendingBatch();
+                                try
+                                {
+                                    var imported = ImportExternalPlaylist(rawPath);
+                                    SetActivePlaylist(imported);
+                                    importedPlaylists++;
+                                    PublishIngestProgress(new StreamingIngestProgress(true, target.Name, discovered, totalAdded, skippedDuplicates, importedPlaylists));
+                                }
+                                catch (Exception plEx)
+                                {
+                                    Log($"Dropped playlist import failed; file={Path.GetFileName(rawPath)}; error={plEx.Message}", isRun: IsLogEnabled);
+                                }
+                            }
+                            else if (FormatCatalog.IsSupportedAudioFile(rawPath))
+                            {
+                                long len = 0;
+                                try { len = Math.Max(0L, new FileInfo(rawPath).Length); }
+                                catch { }
+                                HandleCandidateAudioFile(rawPath, len);
+                            }
+                        }
+                    }
+                    catch (Exception pathEx)
+                    {
+                        Log($"Streaming path enumeration failed; path={rawPath}; error={pathEx}", isRun: IsLogEnabled);
+                    }
+                }
+
+                FlushPendingBatch();
+            }, ct).ConfigureAwait(false);
+
+            if (totalAdded > 0)
+                _ = EnrichPlaylistMetadataAsync(target);
+
+            return new StreamingIngestProgress(false, target.Name, discovered, totalAdded, skippedDuplicates, importedPlaylists);
+        }
+        finally
+        {
+            totalSw.Stop();
+            bool stillActive = Interlocked.Decrement(ref _activeStreamingJobs) > 0;
+            var finalState = new StreamingIngestProgress(stillActive, target.Name, discovered, totalAdded, skippedDuplicates, importedPlaylists);
+            PublishIngestProgress(finalState);
+            NotifyChanged();
+            Log($"Streaming ingestion finished; target={target.Name}; discovered={discovered}; added={totalAdded}; duplicates={skippedDuplicates}; importedPlaylists={importedPlaylists}; elapsedMs={totalSw.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
+        }
+    }
+
+    static void TryInvokeFirstPlayable(Action<TrackItem> callback, TrackItem track)
+    {
+        try
+        {
+            callback(track);
+        }
+        catch (Exception ex)
+        {
+            Log($"onFirstPlayableTrack callback failed; file={track.FileName}; error={ex}", isRun: IsLogEnabled);
+        }
+    }
+
+    static void PublishIngestProgress(StreamingIngestProgress progress)
+    {
+        CurrentIngestProgress = progress;
+        Interlocked.Increment(ref _playlistsRevision);
+        try
+        {
+            IngestProgressChanged?.Invoke(progress);
+        }
+        catch (Exception ex)
+        {
+            Log($"IngestProgressChanged handler failed; error={ex}", isRun: IsLogEnabled);
+        }
+    }
+    #endregion
+
+    #region Track Removal, Reordering, Deduplication & Sorting
+    /// <summary>Removes the track at <paramref name="index"/> from <paramref name="playlist"/> (undoable via <c>Ctrl+Z</c>).</summary>
     public static void RemoveTrackAt(PlaylistDocument playlist, int index)
     {
-        if (index < 0 || index >= playlist.Tracks.Count) return;
+        var snap = playlist.GetTracksSnapshot();
+        if (index < 0 || index >= snap.Length)
+            return;
+
         PushUndo(playlist, "Parça kaldırma");
-        var removed = playlist.Tracks[index];
-        playlist.Tracks.RemoveAt(index);
-        _selectedTracks.Remove(removed);
-        SavePlaylist(playlist);
+        var removed = playlist.RemoveTrackAtIndex(index);
+        if (removed is null)
+            return;
+
+        lock (SelectionLock)
+        {
+            if (_selectedTracks.Remove(removed))
+            {
+                if (ReferenceEquals(SelectedTrack, removed))
+                    SelectedTrack = _selectedTracks.FirstOrDefault();
+                Volatile.Write(ref _selectedTracksSnapshot, [.. _selectedTracks]);
+            }
+        }
+
+        SchedulePlaylistSave(playlist);
         EnsureActivePlaylistValid();
         NotifyChanged();
         NotifySelectionChanged();
     }
 
+    /// <summary>Removes all <paramref name="targets"/> from <paramref name="playlist"/> in one atomic batch.</summary>
     public static int RemoveTracks(PlaylistDocument playlist, IEnumerable<TrackItem> targets)
     {
         HashSet<TrackItem> set = [.. targets];
-        if (set.Count == 0) return 0;
+        if (set.Count == 0)
+            return 0;
+
         PushUndo(playlist, $"{set.Count} parça kaldırma");
-        int removed = playlist.Tracks.RemoveAll(t => set.Contains(t));
+        int removed = playlist.RemoveWhere(set.Contains);
         if (removed > 0)
         {
-            foreach (var t in set) _selectedTracks.Remove(t);
-            if (SelectedTrack is not null && set.Contains(SelectedTrack))
-                SelectedTrack = _selectedTracks.FirstOrDefault();
-            SavePlaylist(playlist);
+            lock (SelectionLock)
+            {
+                foreach (var t in set)
+                    _selectedTracks.Remove(t);
+                if (SelectedTrack is not null && set.Contains(SelectedTrack))
+                    SelectedTrack = _selectedTracks.FirstOrDefault();
+                Volatile.Write(ref _selectedTracksSnapshot, [.. _selectedTracks]);
+            }
+            SchedulePlaylistSave(playlist);
             NotifyChanged();
             NotifySelectionChanged();
         }
         return removed;
     }
 
+    /// <summary>Moves a track within <paramref name="playlist"/> from <paramref name="fromIndex"/> to <paramref name="toIndex"/>.</summary>
     public static void MoveTrack(PlaylistDocument playlist, int fromIndex, int toIndex)
     {
-        if (fromIndex < 0 || fromIndex >= playlist.Tracks.Count) return;
-        toIndex = Math.Clamp(toIndex, 0, playlist.Tracks.Count - 1);
-        if (fromIndex == toIndex) return;
+        var snap = playlist.GetTracksSnapshot();
+        if (fromIndex < 0 || fromIndex >= snap.Length)
+            return;
+        toIndex = Math.Clamp(toIndex, 0, snap.Length - 1);
+        if (fromIndex == toIndex)
+            return;
 
         PushUndo(playlist, "Sıra değiştirme");
-        var item = playlist.Tracks[fromIndex];
-        playlist.Tracks.RemoveAt(fromIndex);
-        playlist.Tracks.Insert(toIndex, item);
-        SavePlaylist(playlist);
+        if (!playlist.MoveTrackIndex(fromIndex, toIndex))
+            return;
+
+        SchedulePlaylistSave(playlist);
         EnsureActivePlaylistValid();
         NotifyChanged();
         NotifySelectionChanged();
     }
 
+    /// <summary>Moves <paramref name="tracks"/> to the top or bottom edge of <paramref name="playlist"/>.</summary>
     public static bool MoveTracksToEdge(PlaylistDocument playlist, IEnumerable<TrackItem> tracks, bool toTop)
     {
         HashSet<TrackItem> targetSet = [.. tracks];
-        if (targetSet.Count == 0 || playlist.Tracks.Count < 2) return false;
-        var moving = playlist.Tracks.Where(t => targetSet.Contains(t)).ToList();
-        if (moving.Count == 0 || moving.Count == playlist.Tracks.Count) return false;
-        var remaining = playlist.Tracks.Where(t => !targetSet.Contains(t)).ToList();
+        var current = playlist.GetTracksSnapshot();
+        if (targetSet.Count == 0 || current.Length < 2)
+            return false;
+
+        var moving = current.Where(targetSet.Contains).ToList();
+        if (moving.Count == 0 || moving.Count == current.Length)
+            return false;
+        var remaining = current.Where(t => !targetSet.Contains(t)).ToList();
         List<TrackItem> nextOrder = toTop ? [.. moving, .. remaining] : [.. remaining, .. moving];
-        if (nextOrder.SequenceEqual(playlist.Tracks)) return false;
+        if (nextOrder.SequenceEqual(current))
+            return false;
 
         PushUndo(playlist, toTop ? "En üste taşıma" : "En alta taşıma");
-        playlist.Tracks.Clear();
-        playlist.Tracks.AddRange(nextOrder);
-        SavePlaylist(playlist);
+        playlist.ReplaceTracks(nextOrder);
+        SchedulePlaylistSave(playlist);
         NotifyChanged();
         return true;
     }
 
+    /// <summary>Removes duplicate tracks (by path or GUID) from <paramref name="playlist"/>.</summary>
     public static int RemoveDuplicates(PlaylistDocument playlist)
     {
-        HashSet<string> seenPaths = new(StringComparer.OrdinalIgnoreCase);
-        HashSet<string> seenGuids = new(StringComparer.OrdinalIgnoreCase);
-        List<TrackItem> unique = new(playlist.Tracks.Count);
+        Stopwatch sw = Stopwatch.StartNew();
         int removed = 0;
-
-        foreach (var t in playlist.Tracks)
+        try
         {
-            bool dupPath = !seenPaths.Add(t.FilePath);
-            bool dupGuid = !string.IsNullOrWhiteSpace(t.TrackGuid) && !seenGuids.Add(t.TrackGuid);
-            if (dupPath || dupGuid) { removed++; continue; }
-            unique.Add(t);
-        }
+            var current = playlist.GetTracksSnapshot();
+            HashSet<string> seenPaths = new(StringComparer.OrdinalIgnoreCase);
+            HashSet<string> seenGuids = new(StringComparer.OrdinalIgnoreCase);
+            List<TrackItem> unique = new(current.Length);
 
-        if (removed > 0)
-        {
-            PushUndo(playlist, "Yinelenen temizleme");
-            playlist.Tracks = unique;
-            SavePlaylist(playlist);
-            NotifyChanged();
+            for (int i = 0; i < current.Length; i++)
+            {
+                var t = current[i];
+                bool dupPath = !seenPaths.Add(t.FilePath);
+                bool dupGuid = !string.IsNullOrWhiteSpace(t.TrackGuid) && !seenGuids.Add(t.TrackGuid);
+                if (dupPath || dupGuid)
+                {
+                    removed++;
+                    continue;
+                }
+                unique.Add(t);
+            }
+
+            if (removed > 0)
+            {
+                PushUndo(playlist, "Yinelenen temizleme");
+                playlist.ReplaceTracks(unique);
+                SchedulePlaylistSave(playlist);
+                NotifyChanged();
+            }
+            return removed;
         }
-        return removed;
+        finally
+        {
+            sw.Stop();
+            Log($"RemoveDuplicates finished; playlist={playlist.Name}; removed={removed}; elapsedMs={sw.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
+        }
     }
 
-    /// <summary>Removes duplicate tracks across ALL playlists (recording Undo snapshots for each modified list).</summary>
+    /// <summary>Asynchronously removes duplicate tracks from <paramref name="playlist"/> off the UI thread.</summary>
+    public static Task<int> RemoveDuplicatesAsync(PlaylistDocument playlist, CancellationToken ct = default) =>
+        Task.Run(() => RemoveDuplicates(playlist), ct);
+
+    /// <summary>Removes duplicate tracks across all playlists, recording Undo snapshots for each modified list.</summary>
     public static (int PlaylistsCleaned, int TotalRemoved) RemoveDuplicatesAllPlaylists()
     {
-        int lists = 0, total = 0;
-        foreach (var pl in _playlists)
+        Stopwatch sw = Stopwatch.StartNew();
+        int lists = 0;
+        int total = 0;
+        try
         {
-            int n = RemoveDuplicates(pl);
-            if (n > 0) { lists++; total += n; }
+            foreach (var pl in Playlists)
+            {
+                int n = RemoveDuplicates(pl);
+                if (n > 0)
+                {
+                    lists++;
+                    total += n;
+                }
+            }
+            return (lists, total);
         }
-        return (lists, total);
+        finally
+        {
+            sw.Stop();
+            Log($"RemoveDuplicatesAllPlaylists finished; playlistsCleaned={lists}; totalRemoved={total}; elapsedMs={sw.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
+        }
     }
 
+    /// <summary>Asynchronously removes duplicate tracks across all playlists off the UI thread.</summary>
+    public static Task<(int PlaylistsCleaned, int TotalRemoved)> RemoveDuplicatesAllPlaylistsAsync(CancellationToken ct = default) =>
+        Task.Run(RemoveDuplicatesAllPlaylists, ct);
+
+    /// <summary>Sorts tracks inside <paramref name="playlist"/> according to <paramref name="sortKey"/>.</summary>
     public static void SortTracks(PlaylistDocument playlist, string sortKey)
     {
-        if (playlist.Tracks.Count <= 1) return;
-        PushUndo(playlist, sortKey switch { "shuffle" => "Listeyi karıştırma", "reverse" => "Sırayı tersine çevirme", _ => "Sıralama" });
-        playlist.Tracks = sortKey switch
+        var current = playlist.GetTracksSnapshot();
+        if (current.Length <= 1)
+            return;
+
+        Stopwatch sw = Stopwatch.StartNew();
+        try
         {
-            "title-asc" => [.. playlist.Tracks.OrderBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
-            "title-desc" => [.. playlist.Tracks.OrderByDescending(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
-            "artist" => [.. playlist.Tracks.OrderBy(t => string.IsNullOrWhiteSpace(t.Artist) ? "\uFFFF" : t.Artist, StringComparer.CurrentCultureIgnoreCase).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
-            "artist-desc" => [.. playlist.Tracks.OrderByDescending(t => t.Artist ?? string.Empty, StringComparer.CurrentCultureIgnoreCase).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
-            "format" => [.. playlist.Tracks.OrderBy(t => t.FormatBadge, StringComparer.OrdinalIgnoreCase).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
-            "format-desc" => [.. playlist.Tracks.OrderByDescending(t => t.FormatBadge, StringComparer.OrdinalIgnoreCase).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
-            "category" => [.. playlist.Tracks.OrderBy(t => t.Category).ThenBy(t => t.FormatBadge, StringComparer.OrdinalIgnoreCase).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
-            "category-desc" => [.. playlist.Tracks.OrderByDescending(t => t.Category).ThenBy(t => t.FormatBadge, StringComparer.OrdinalIgnoreCase).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
-            "folder" => [.. playlist.Tracks.OrderBy(t => t.FolderName, StringComparer.CurrentCultureIgnoreCase).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
-            "folder-desc" => [.. playlist.Tracks.OrderByDescending(t => t.FolderName, StringComparer.CurrentCultureIgnoreCase).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
-            "plays" => [.. playlist.Tracks.OrderByDescending(t => t.PlayCount).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
-            "plays-asc" => [.. playlist.Tracks.OrderBy(t => t.PlayCount).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
-            "rating" => [.. playlist.Tracks.OrderByDescending(t => t.Rating).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
-            "rating-asc" => [.. playlist.Tracks.OrderBy(t => t.Rating).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
-            "duration" => [.. playlist.Tracks.OrderByDescending(t => t.DurationSeconds).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
-            "duration-asc" => [.. playlist.Tracks.OrderBy(t => t.DurationSeconds <= 0 ? double.MaxValue : t.DurationSeconds).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
-            "size-desc" => [.. playlist.Tracks.OrderByDescending(GetTrackFileLength).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
-            "size-asc" => [.. playlist.Tracks.OrderBy(t => GetTrackFileLength(t) is var l && l < 0 ? long.MaxValue : l).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
-            "date-desc" => [.. playlist.Tracks.OrderByDescending(GetTrackLastWriteTicks).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
-            "date-asc" => [.. playlist.Tracks.OrderBy(t => GetTrackLastWriteTicks(t) is var d && d <= 0 ? long.MaxValue : d).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
-            "shuffle" => ShuffleList(playlist.Tracks),
-            "reverse" => [.. playlist.Tracks.AsEnumerable().Reverse()],
-            _ => playlist.Tracks
-        };
-        SavePlaylist(playlist);
-        NotifyChanged();
+            PushUndo(playlist, sortKey switch { "shuffle" => "Listeyi karıştırma", "reverse" => "Sırayı tersine çevirme", _ => "Sıralama" });
+            List<TrackItem> sorted = sortKey switch
+            {
+                "title-asc" => [.. current.OrderBy(static t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
+                "title-desc" => [.. current.OrderByDescending(static t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
+                "artist" => [.. current.OrderBy(static t => string.IsNullOrWhiteSpace(t.Artist) ? "\uFFFF" : t.Artist, StringComparer.CurrentCultureIgnoreCase).ThenBy(static t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
+                "artist-desc" => [.. current.OrderByDescending(static t => t.Artist ?? string.Empty, StringComparer.CurrentCultureIgnoreCase).ThenBy(static t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
+                "format" => [.. current.OrderBy(static t => t.FormatBadge, StringComparer.OrdinalIgnoreCase).ThenBy(static t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
+                "format-desc" => [.. current.OrderByDescending(static t => t.FormatBadge, StringComparer.OrdinalIgnoreCase).ThenBy(static t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
+                "category" => [.. current.OrderBy(static t => t.Category).ThenBy(static t => t.FormatBadge, StringComparer.OrdinalIgnoreCase).ThenBy(static t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
+                "category-desc" => [.. current.OrderByDescending(static t => t.Category).ThenBy(static t => t.FormatBadge, StringComparer.OrdinalIgnoreCase).ThenBy(static t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
+                "folder" => [.. current.OrderBy(static t => t.FolderName, StringComparer.CurrentCultureIgnoreCase).ThenBy(static t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
+                "folder-desc" => [.. current.OrderByDescending(static t => t.FolderName, StringComparer.CurrentCultureIgnoreCase).ThenBy(static t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
+                "plays" => [.. current.OrderByDescending(static t => t.PlayCount).ThenBy(static t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
+                "plays-asc" => [.. current.OrderBy(static t => t.PlayCount).ThenBy(static t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
+                "rating" => [.. current.OrderByDescending(static t => t.Rating).ThenBy(static t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
+                "rating-asc" => [.. current.OrderBy(static t => t.Rating).ThenBy(static t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
+                "duration" => [.. current.OrderByDescending(static t => t.DurationSeconds).ThenBy(static t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
+                "duration-asc" => [.. current.OrderBy(static t => t.DurationSeconds <= 0 ? double.MaxValue : t.DurationSeconds).ThenBy(static t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
+                "size-desc" => [.. current.OrderByDescending(GetTrackFileLength).ThenBy(static t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
+                "size-asc" => [.. current.OrderBy(static t => GetTrackFileLength(t) is var l && l < 0 ? long.MaxValue : l).ThenBy(static t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
+                "date-desc" => [.. current.OrderByDescending(GetTrackLastWriteTicks).ThenBy(static t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
+                "date-asc" => [.. current.OrderBy(static t => GetTrackLastWriteTicks(t) is var d && d <= 0 ? long.MaxValue : d).ThenBy(static t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
+                "shuffle" => ShuffleArray(current),
+                "reverse" => [.. current.AsEnumerable().Reverse()],
+                _ => [.. current]
+            };
+
+            playlist.ReplaceTracks(sorted);
+            SchedulePlaylistSave(playlist);
+            NotifyChanged();
+        }
+        finally
+        {
+            sw.Stop();
+            Log($"SortTracks finished; playlist={playlist.Name}; sortKey={sortKey}; count={current.Length}; elapsedMs={sw.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
+        }
     }
+
+    /// <summary>Asynchronously sorts tracks inside <paramref name="playlist"/> off the UI thread (ideal for size/date/6,000+ track sorts).</summary>
+    public static Task SortTracksAsync(PlaylistDocument playlist, string sortKey, CancellationToken ct = default) =>
+        Task.Run(() => SortTracks(playlist, sortKey), ct);
 
     static long GetTrackFileLength(TrackItem t)
     {
-        if (t.IsMissing || string.IsNullOrWhiteSpace(t.FilePath)) return -1;
-        try { return File.Exists(t.FilePath) ? new FileInfo(t.FilePath).Length : -1; }
-        catch { return -1; }
+        if (t.IsMissing || string.IsNullOrWhiteSpace(t.FilePath))
+            return -1;
+        if (t.FileSizeBytes > 0)
+            return t.FileSizeBytes;
+        long cached = t.EnsureFileSizeCached();
+        return cached > 0 ? cached : -1;
     }
 
     static long GetTrackLastWriteTicks(TrackItem t)
     {
-        if (t.IsMissing || string.IsNullOrWhiteSpace(t.FilePath)) return 0;
-        try { return File.Exists(t.FilePath) ? File.GetLastWriteTimeUtc(t.FilePath).Ticks : 0; }
-        catch { return 0; }
+        if (t.IsMissing || string.IsNullOrWhiteSpace(t.FilePath))
+            return 0;
+        try
+        {
+            return File.Exists(t.FilePath) ? File.GetLastWriteTimeUtc(t.FilePath).Ticks : 0;
+        }
+        catch
+        {
+            return 0;
+        }
     }
 
-    static List<TrackItem> ShuffleList(List<TrackItem> src)
+    static List<TrackItem> ShuffleArray(IReadOnlyList<TrackItem> src)
     {
         List<TrackItem> copy = [.. src];
         var rng = Random.Shared;
@@ -655,81 +1685,141 @@ public static class PlaylistService
         return copy;
     }
 
+    /// <summary>Removes tracks missing on disk from <paramref name="playlist"/> (undoable via <c>Ctrl+Z</c>).</summary>
     public static int RemoveMissingTracks(PlaylistDocument playlist)
     {
-        if (!playlist.Tracks.Any(t => t.IsMissing || !File.Exists(t.FilePath))) return 0;
+        var current = playlist.GetTracksSnapshot();
+        HashSet<TrackItem> missingSet = [];
+        for (int i = 0; i < current.Length; i++)
+        {
+            var t = current[i];
+            if (t.IsMissing || string.IsNullOrWhiteSpace(t.FilePath) || !File.Exists(t.FilePath))
+                missingSet.Add(t);
+        }
+
+        if (missingSet.Count == 0)
+            return 0;
+
         PushUndo(playlist, "Eksik parça temizleme");
-        int removed = playlist.Tracks.RemoveAll(t => t.IsMissing || !File.Exists(t.FilePath));
+        int removed = playlist.RemoveWhere(missingSet.Contains);
         if (removed > 0)
         {
-            SavePlaylist(playlist);
+            SchedulePlaylistSave(playlist);
             NotifyChanged();
         }
         return removed;
     }
 
-    /// <summary>Removes missing tracks across ALL playlists (recording Undo snapshots for each modified list).</summary>
+    /// <summary>Asynchronously removes missing tracks from <paramref name="playlist"/> off the UI thread.</summary>
+    public static Task<int> RemoveMissingTracksAsync(PlaylistDocument playlist, CancellationToken ct = default) =>
+        Task.Run(() => RemoveMissingTracks(playlist), ct);
+
+    /// <summary>Removes missing tracks across all playlists, recording Undo snapshots for each modified list.</summary>
     public static (int PlaylistsCleaned, int TotalRemoved) RemoveMissingAllPlaylists()
     {
-        int lists = 0, total = 0;
-        foreach (var pl in _playlists)
+        Stopwatch sw = Stopwatch.StartNew();
+        int lists = 0;
+        int total = 0;
+        try
         {
-            int n = RemoveMissingTracks(pl);
-            if (n > 0) { lists++; total += n; }
+            foreach (var pl in Playlists)
+            {
+                int n = RemoveMissingTracks(pl);
+                if (n > 0)
+                {
+                    lists++;
+                    total += n;
+                }
+            }
+            return (lists, total);
         }
-        return (lists, total);
+        finally
+        {
+            sw.Stop();
+            Log($"RemoveMissingAllPlaylists finished; playlistsCleaned={lists}; totalRemoved={total}; elapsedMs={sw.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
+        }
     }
 
-    /// <summary>Parses "Artist - Title" from a single track's filename and syncs across all matching playlist entries.</summary>
+    /// <summary>Asynchronously removes missing tracks across all playlists off the UI thread.</summary>
+    public static Task<(int PlaylistsCleaned, int TotalRemoved)> RemoveMissingAllPlaylistsAsync(CancellationToken ct = default) =>
+        Task.Run(RemoveMissingAllPlaylists, ct);
+    #endregion
+
+    #region Curation, Smart Playlists & Folder Discovery
+    /// <summary>Parses <c>Artist - Title</c> from a single track's filename and syncs across all matching playlist entries.</summary>
     public static bool ParseSingleTrackArtistFromFilename(TrackItem track)
     {
         string raw = Path.GetFileNameWithoutExtension(track.FilePath);
         int sep = raw.IndexOf(" - ", StringComparison.Ordinal);
-        if (sep <= 0 || sep + 3 >= raw.Length) return false;
+        if (sep <= 0 || sep + 3 >= raw.Length)
+            return false;
         string art = raw[..sep].Trim();
         string ttl = raw[(sep + 3)..].Trim();
-        if (art.Length == 0 || ttl.Length == 0) return false;
+        if (art.Length == 0 || ttl.Length == 0)
+            return false;
 
         track.Artist = art;
         track.Title = ttl;
-        foreach (var pl in _playlists)
+        track.RebuildSearchKey();
+
+        foreach (var pl in Playlists)
         {
+            if (!pl.ContainsTrack(track))
+                continue;
+
             bool dirty = false;
-            foreach (var t in pl.Tracks)
+            var tracks = pl.GetTracksSnapshot();
+            for (int i = 0; i < tracks.Length; i++)
             {
-                bool same = string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase) ||
-                    (!string.IsNullOrWhiteSpace(track.TrackGuid) && string.Equals(t.TrackGuid, track.TrackGuid, StringComparison.OrdinalIgnoreCase));
-                if (!same) continue;
+                var t = tracks[i];
+                if (!IsSameTrackIdentity(t, track))
+                    continue;
                 t.Artist = art;
                 t.Title = ttl;
+                t.RebuildSearchKey();
                 dirty = true;
             }
-            if (dirty) SavePlaylist(pl);
+            if (dirty)
+            {
+                pl.TouchRevision();
+                SchedulePlaylistSave(pl);
+            }
         }
         NotifyChanged();
         return true;
     }
 
+    /// <summary>Parses <c>Artist - Title</c> filenames for tracks missing artist tags in <paramref name="playlist"/>.</summary>
     public static int ParseArtistsFromFilenames(PlaylistDocument playlist)
     {
+        var tracks = playlist.GetTracksSnapshot();
         List<(TrackItem Track, string Artist, string Title)> updates = [];
-        foreach (var t in playlist.Tracks)
-        {
-            if (!string.IsNullOrWhiteSpace(t.Artist)) continue;
-            string raw = Path.GetFileNameWithoutExtension(t.FilePath).Trim();
-            if (raw.Length < 5) continue;
+        string[] seps = [" - ", " – ", " — "];
 
-            // Strip leading track numbers like "01. ", "02 - ", "03_ "
-            string clean = System.Text.RegularExpressions.Regex.Replace(raw, @"^\d{1,3}\s*[\.\-_)]\s*", "").Trim();
-            string[] seps = [" - ", " – ", " — "];
+        for (int i = 0; i < tracks.Length; i++)
+        {
+            var t = tracks[i];
+            if (!string.IsNullOrWhiteSpace(t.Artist))
+                continue;
+            string raw = Path.GetFileNameWithoutExtension(t.FilePath).Trim();
+            if (raw.Length < 5)
+                continue;
+
+            string clean = LeadingTrackNumberRegex().Replace(raw, string.Empty).Trim();
             int sepIdx = -1;
             string usedSep = " - ";
             foreach (string s in seps)
             {
                 int idx = clean.IndexOf(s, StringComparison.Ordinal);
-                if (idx > 0) { sepIdx = idx; usedSep = s; break; }
+                if (idx > 0)
+                {
+                    sepIdx = idx;
+                    usedSep = s;
+                    break;
+                }
             }
-            if (sepIdx <= 0) continue;
+            if (sepIdx <= 0)
+                continue;
 
             string artist = clean[..sepIdx].Trim();
             string title = clean[(sepIdx + usedSep.Length)..].Trim();
@@ -737,343 +1827,487 @@ public static class PlaylistService
                 updates.Add((t, artist, title));
         }
 
-        if (updates.Count == 0) return 0;
+        if (updates.Count == 0)
+            return 0;
+
         PushUndo(playlist, $"{updates.Count} parçada Sanatçı-Başlık ayrıştırma");
         foreach (var (tr, art, ttl) in updates)
         {
             tr.Artist = art;
             tr.Title = ttl;
+            tr.RebuildSearchKey();
         }
-        SavePlaylist(playlist);
+        playlist.TouchRevision();
+        SchedulePlaylistSave(playlist);
         NotifyChanged();
         return updates.Count;
     }
 
+    /// <summary>Copies all non-duplicate tracks from <paramref name="source"/> into <paramref name="target"/>.</summary>
     public static int CopyAllTracks(PlaylistDocument source, PlaylistDocument target)
     {
-        if (ReferenceEquals(source, target)) return 0;
+        if (ReferenceEquals(source, target))
+            return 0;
         PushUndo(target, $"'{source.Name}' birleştirme");
-        return AddTracks(target, source.Tracks, preventDuplicates: true);
+        return AddTracks(target, source.GetTracksSnapshot(), preventDuplicates: true);
     }
 
+    /// <summary>Creates a smart curation playlist matching <paramref name="kind"/> across the entire collection.</summary>
     public static PlaylistDocument? CreateSmartPlaylist(string kind)
     {
-        HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
-        Dictionary<string, int> plCount = new(StringComparer.OrdinalIgnoreCase);
-        List<TrackItem> allUnique = [];
-        foreach (var pl in _playlists)
+        Stopwatch sw = Stopwatch.StartNew();
+        try
         {
-            HashSet<string> seenInThisPl = new(StringComparer.OrdinalIgnoreCase);
-            foreach (var t in pl.Tracks)
+            HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+            Dictionary<string, int> plCount = new(StringComparer.OrdinalIgnoreCase);
+            List<TrackItem> allUnique = [];
+
+            foreach (var pl in Playlists)
             {
-                string key = !string.IsNullOrWhiteSpace(t.TrackGuid) ? t.TrackGuid : t.FilePath;
-                if (seenInThisPl.Add(key))
-                    plCount[key] = plCount.TryGetValue(key, out int c) ? c + 1 : 1;
-                if (seen.Add(key)) allUnique.Add(t);
+                HashSet<string> seenInThisPl = new(StringComparer.OrdinalIgnoreCase);
+                var tracks = pl.GetTracksSnapshot();
+                for (int i = 0; i < tracks.Length; i++)
+                {
+                    var t = tracks[i];
+                    string key = !string.IsNullOrWhiteSpace(t.TrackGuid) ? t.TrackGuid : t.FilePath;
+                    if (seenInThisPl.Add(key))
+                        plCount[key] = plCount.TryGetValue(key, out int c) ? c + 1 : 1;
+                    if (seen.Add(key))
+                        allUnique.Add(t);
+                }
             }
+
+            (string Name, List<TrackItem> Tracks) picked = kind switch
+            {
+                "top-rated" => ("★4+ Seçkim", allUnique.Where(static t => t.Rating >= 4).OrderByDescending(static t => t.Rating).ThenBy(static t => t.DisplayTitle).ToList()),
+                "keygen" => ("Keygen Koleksiyonu", allUnique.Where(static t => t.Category == AudioFormatCategory.Keygen).OrderBy(static t => t.DisplayTitle).ToList()),
+                "retro" => ("Retro & Demoscene", allUnique.Where(static t => t.Category is AudioFormatCategory.Keygen or AudioFormatCategory.Console or AudioFormatCategory.Exotic or AudioFormatCategory.Telecom).OrderBy(static t => t.Category).ThenBy(static t => t.DisplayTitle).ToList()),
+                "most-played" => ("En Çok Dinlenenler", allUnique.Where(static t => t.PlayCount > 0).OrderByDescending(static t => t.PlayCount).Take(50).ToList()),
+                "unplayed" => ("Hiç Dinlenmemişler", allUnique.Where(static t => t.PlayCount == 0 && !t.IsMissing).OrderBy(static t => t.DisplayTitle).ToList()),
+                "unrated" => ("Puanlanmamışlar", allUnique.Where(static t => t.Rating == 0 && !t.IsMissing).OrderBy(static t => t.DisplayTitle).ToList()),
+                "bookmarked" => ("Yer İmli Parçalar", allUnique.Where(static t => t.Bookmarks.Count > 0 && !t.IsMissing).OrderByDescending(static t => t.Bookmarks.Count).ThenBy(static t => t.DisplayTitle).ToList()),
+                "noted" => ("Not & Etiketli Parçalar", allUnique.Where(static t => !string.IsNullOrWhiteSpace(t.Note) && !t.IsMissing).OrderBy(static t => t.DisplayTitle).ToList()),
+                "gained" => ("Ses Telafili Parçalar", allUnique.Where(static t => MathF.Abs(t.GainDb) >= 0.1f && !t.IsMissing).OrderByDescending(static t => MathF.Abs(t.GainDb)).ToList()),
+                "long" => ("Uzun Parçalar (4+ dk)", allUnique.Where(static t => t.DurationSeconds >= 240 && !t.IsMissing).OrderByDescending(static t => t.DurationSeconds).ToList()),
+                "short" => ("Kısa Parçalar (< 2 dk)", allUnique.Where(static t => t.DurationSeconds > 0 && t.DurationSeconds < 120 && !t.IsMissing).OrderBy(static t => t.DurationSeconds).ToList()),
+                "lossless" => ("Kayıpsız Arşiv (FLAC/WAV)", allUnique.Where(static t => t.Category == AudioFormatCategory.Lossless && !t.IsMissing).OrderBy(static t => t.DisplayTitle).ToList()),
+                "recent-files" => ("En Yeni Dosyalar (Son 30)", allUnique.Where(static t => !t.IsMissing && GetTrackLastWriteTicks(t) > 0).OrderByDescending(GetTrackLastWriteTicks).Take(30).ToList()),
+                "no-artist" => ("Sanatçısız Parçalar", allUnique.Where(static t => string.IsNullOrWhiteSpace(t.Artist) && !t.IsMissing).OrderBy(static t => t.DisplayTitle).ToList()),
+                "all-missing" => ("Tüm Eksik Parçalar", allUnique.Where(static t => t.IsMissing).OrderBy(static t => t.DisplayTitle).ToList()),
+                "unique-only" => ("Yalnızca Tek Listedekiler", allUnique.Where(t => !t.IsMissing && plCount.GetValueOrDefault(!string.IsNullOrWhiteSpace(t.TrackGuid) ? t.TrackGuid : t.FilePath) == 1).OrderBy(static t => t.DisplayTitle).ToList()),
+                "high-gain" => ("Yüksek Telafililer (≥3 dB)", allUnique.Where(static t => MathF.Abs(t.GainDb) >= 3.0f && !t.IsMissing).OrderByDescending(static t => MathF.Abs(t.GainDb)).ToList()),
+                "console-chip" => ("Konsol & Chiptune Seçkisi", allUnique.Where(static t => t.Category == AudioFormatCategory.Console && !t.IsMissing).OrderBy(static t => t.DisplayTitle).ToList()),
+                _ => ("Akıllı Seçki", [])
+            };
+
+            if (picked.Tracks.Count == 0)
+                return null;
+            return CreatePlaylistFromTracks(picked.Name, picked.Tracks);
         }
-
-        (string Name, List<TrackItem> Tracks) picked = kind switch
+        finally
         {
-            "top-rated" => ("★4+ Seçkim", allUnique.Where(t => t.Rating >= 4).OrderByDescending(t => t.Rating).ThenBy(t => t.DisplayTitle).ToList()),
-            "keygen" => ("Keygen Koleksiyonu", allUnique.Where(t => t.Category == AudioFormatCategory.Keygen).OrderBy(t => t.DisplayTitle).ToList()),
-            "retro" => ("Retro & Demoscene", allUnique.Where(t => t.Category is AudioFormatCategory.Keygen or AudioFormatCategory.Console or AudioFormatCategory.Exotic or AudioFormatCategory.Telecom).OrderBy(t => t.Category).ThenBy(t => t.DisplayTitle).ToList()),
-            "most-played" => ("En Çok Dinlenenler", allUnique.Where(t => t.PlayCount > 0).OrderByDescending(t => t.PlayCount).Take(50).ToList()),
-            "unplayed" => ("Hiç Dinlenmemişler", allUnique.Where(t => t.PlayCount == 0 && !t.IsMissing).OrderBy(t => t.DisplayTitle).ToList()),
-            "unrated" => ("Puanlanmamışlar", allUnique.Where(t => t.Rating == 0 && !t.IsMissing).OrderBy(t => t.DisplayTitle).ToList()),
-            "bookmarked" => ("Yer İmli Parçalar", allUnique.Where(t => t.Bookmarks.Count > 0 && !t.IsMissing).OrderByDescending(t => t.Bookmarks.Count).ThenBy(t => t.DisplayTitle).ToList()),
-            "noted" => ("Not & Etiketli Parçalar", allUnique.Where(t => !string.IsNullOrWhiteSpace(t.Note) && !t.IsMissing).OrderBy(t => t.DisplayTitle).ToList()),
-            "gained" => ("Ses Telafili Parçalar", allUnique.Where(t => MathF.Abs(t.GainDb) >= 0.1f && !t.IsMissing).OrderByDescending(t => MathF.Abs(t.GainDb)).ToList()),
-            "long" => ("Uzun Parçalar (4+ dk)", allUnique.Where(t => t.DurationSeconds >= 240 && !t.IsMissing).OrderByDescending(t => t.DurationSeconds).ToList()),
-            "short" => ("Kısa Parçalar (< 2 dk)", allUnique.Where(t => t.DurationSeconds > 0 && t.DurationSeconds < 120 && !t.IsMissing).OrderBy(t => t.DurationSeconds).ToList()),
-            "lossless" => ("Kayıpsız Arşiv (FLAC/WAV)", allUnique.Where(t => t.Category == AudioFormatCategory.Lossless && !t.IsMissing).OrderBy(t => t.DisplayTitle).ToList()),
-            "recent-files" => ("En Yeni Dosyalar (Son 30)", allUnique.Where(t => !t.IsMissing && GetTrackLastWriteTicks(t) > 0).OrderByDescending(GetTrackLastWriteTicks).Take(30).ToList()),
-            "no-artist" => ("Sanatçısız Parçalar", allUnique.Where(t => string.IsNullOrWhiteSpace(t.Artist) && !t.IsMissing).OrderBy(t => t.DisplayTitle).ToList()),
-            "all-missing" => ("Tüm Eksik Parçalar", allUnique.Where(t => t.IsMissing).OrderBy(t => t.DisplayTitle).ToList()),
-            "unique-only" => ("Yalnızca Tek Listedekiler", allUnique.Where(t => !t.IsMissing && plCount.GetValueOrDefault(!string.IsNullOrWhiteSpace(t.TrackGuid) ? t.TrackGuid : t.FilePath) == 1).OrderBy(t => t.DisplayTitle).ToList()),
-            "high-gain" => ("Yüksek Telafililer (≥3 dB)", allUnique.Where(t => MathF.Abs(t.GainDb) >= 3.0f && !t.IsMissing).OrderByDescending(t => MathF.Abs(t.GainDb)).ToList()),
-            "console-chip" => ("Konsol & Chiptune Seçkisi", allUnique.Where(t => t.Category == AudioFormatCategory.Console && !t.IsMissing).OrderBy(t => t.DisplayTitle).ToList()),
-            _ => ("Akıllı Seçki", [])
-        };
-
-        if (picked.Tracks.Count == 0) return null;
-        return CreatePlaylistFromTracks(picked.Name, picked.Tracks);
+            sw.Stop();
+            Log($"CreateSmartPlaylist finished; kind={kind}; elapsedMs={sw.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
+        }
     }
+
+    /// <summary>Asynchronously builds a smart curation playlist off the UI thread.</summary>
+    public static Task<PlaylistDocument?> CreateSmartPlaylistAsync(string kind, CancellationToken ct = default) =>
+        Task.Run(() => CreateSmartPlaylist(kind), ct);
 
     /// <summary>Creates a new non-destructive playlist containing up to <paramref name="maxCount"/> random tracks from <paramref name="source"/>.</summary>
     public static PlaylistDocument? CreateRandomSamplePlaylist(PlaylistDocument source, int maxCount = 15)
     {
-        var pool = source.Tracks.Where(t => !t.IsMissing).ToList();
-        if (pool.Count == 0) pool = [.. source.Tracks];
-        if (pool.Count == 0) return null;
-        var shuffled = ShuffleList(pool);
+        var snap = source.GetTracksSnapshot();
+        var pool = snap.Where(static t => !t.IsMissing).ToList();
+        if (pool.Count == 0)
+            pool = [.. snap];
+        if (pool.Count == 0)
+            return null;
+        var shuffled = ShuffleArray(pool);
         int take = Math.Min(Math.Max(1, maxCount), shuffled.Count);
         return CreatePlaylistFromTracks($"{source.Name} · Rastgele {take}", shuffled.Take(take));
     }
 
+    /// <summary>Splits <paramref name="source"/> non-destructively into per-category playlists.</summary>
     public static List<PlaylistDocument> SplitPlaylistByCategory(PlaylistDocument source)
     {
-        var groups = source.Tracks.GroupBy(t => t.Category).Where(g => g.Any()).ToList();
-        if (groups.Count < 2) return [];
+        var groups = source.GetTracksSnapshot().GroupBy(static t => t.Category).Where(static g => g.Any()).ToList();
+        if (groups.Count < 2)
+            return [];
         List<PlaylistDocument> created = [];
-        foreach (var grp in groups.OrderByDescending(g => g.Count()))
+        foreach (var grp in groups.OrderByDescending(static g => g.Count()))
         {
             string catName = FormatCatalog.GetCategoryDisplayName(grp.Key);
-            var pl = CreatePlaylistFromTracks($"{source.Name} · {catName}", grp.ToList());
-            created.Add(pl);
+            created.Add(CreatePlaylistFromTracks($"{source.Name} · {catName}", grp.ToList()));
         }
         return created;
     }
 
+    /// <summary>Splits <paramref name="source"/> non-destructively into up to 12 per-folder playlists.</summary>
     public static List<PlaylistDocument> SplitPlaylistByFolder(PlaylistDocument source)
     {
-        var groups = source.Tracks
-            .Where(t => !string.IsNullOrWhiteSpace(t.FolderName))
-            .GroupBy(t => t.FolderName, StringComparer.OrdinalIgnoreCase)
-            .OrderByDescending(g => g.Count())
+        var groups = source.GetTracksSnapshot()
+            .Where(static t => !string.IsNullOrWhiteSpace(t.FolderName))
+            .GroupBy(static t => t.FolderName, StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(static g => g.Count())
             .Take(12)
             .ToList();
-        if (groups.Count < 2) return [];
+        if (groups.Count < 2)
+            return [];
         List<PlaylistDocument> created = [];
         foreach (var grp in groups)
-        {
-            var pl = CreatePlaylistFromTracks($"{source.Name} · {grp.Key}", grp.ToList());
-            created.Add(pl);
-        }
+            created.Add(CreatePlaylistFromTracks($"{source.Name} · {grp.Key}", grp.ToList()));
         return created;
     }
 
     /// <summary>Splits a large playlist into sequential non-destructive chunks of <paramref name="chunkSize"/> tracks.</summary>
     public static List<PlaylistDocument> SplitPlaylistIntoChunks(PlaylistDocument source, int chunkSize = 50)
     {
-        if (chunkSize < 2 || source.Tracks.Count <= chunkSize) return [];
+        var snap = source.GetTracksSnapshot();
+        if (chunkSize < 2 || snap.Length <= chunkSize)
+            return [];
         List<PlaylistDocument> created = [];
         int partNo = 1;
-        for (int i = 0; i < source.Tracks.Count; i += chunkSize)
+        for (int i = 0; i < snap.Length; i += chunkSize)
         {
-            var slice = source.Tracks.Skip(i).Take(chunkSize).ToList();
-            var pl = CreatePlaylistFromTracks($"{source.Name} · Bölüm {partNo++}", slice);
-            created.Add(pl);
+            var slice = snap.Skip(i).Take(chunkSize).ToList();
+            created.Add(CreatePlaylistFromTracks($"{source.Name} · Bölüm {partNo++}", slice));
         }
         return created;
     }
 
     /// <summary>
-    /// Scans all unique folders represented in <paramref name="playlist"/> and adds any newly discovered
-    /// supported audio files not already present in that playlist (checked by full path and move-proof GUID).
+    /// Scans all unique folders represented in <paramref name="playlist"/> on a background thread and streams any newly discovered
+    /// supported audio files into that playlist at ~35 FPS.
     /// </summary>
-    public static async Task<(int FoldersScanned, int AddedCount)> ScanNewFilesInPlaylistFoldersAsync(PlaylistDocument playlist, CancellationToken ct = default)
+    public static async Task<(int FoldersScanned, int AddedCount)> ScanNewFilesInPlaylistFoldersAsync(
+        PlaylistDocument playlist,
+        CancellationToken ct = default)
     {
-        HashSet<string> dirs = new(StringComparer.OrdinalIgnoreCase);
-        HashSet<string> knownPaths = new(StringComparer.OrdinalIgnoreCase);
-        HashSet<string> knownGuids = new(StringComparer.OrdinalIgnoreCase);
+        Stopwatch sw = Stopwatch.StartNew();
+        int foldersScanned = 0;
+        int addedCount = 0;
 
-        foreach (var t in playlist.Tracks)
+        try
         {
-            if (!string.IsNullOrWhiteSpace(t.FilePath))
+            return await Task.Run(() =>
             {
-                knownPaths.Add(t.FilePath);
-                string? d = Path.GetDirectoryName(t.FilePath);
-                if (!string.IsNullOrWhiteSpace(d) && Directory.Exists(d))
-                    dirs.Add(d);
-            }
-            if (!string.IsNullOrWhiteSpace(t.TrackGuid))
-                knownGuids.Add(t.TrackGuid);
-        }
-
-        if (dirs.Count == 0) return (0, 0);
-
-        List<TrackItem> discovered = await Task.Run(() =>
-        {
-            List<TrackItem> found = [];
-            foreach (string dir in dirs)
-            {
-                if (ct.IsCancellationRequested) break;
-                try
+                var snap = playlist.GetTracksSnapshot();
+                HashSet<string> candidateDirs = new(StringComparer.OrdinalIgnoreCase);
+                for (int i = 0; i < snap.Length; i++)
                 {
-                    foreach (string f in Directory.EnumerateFiles(dir))
-                    {
-                        if (ct.IsCancellationRequested) break;
-                        if (!FormatCatalog.IsSupportedAudioFile(f)) continue;
-                        if (knownPaths.Contains(f)) continue;
-                        string? g = TrackIdentityService.ReadGuid(f);
-                        if (!string.IsNullOrWhiteSpace(g) && knownGuids.Contains(g)) continue;
+                    string? d = Path.GetDirectoryName(snap[i].FilePath);
+                    if (!string.IsNullOrWhiteSpace(d))
+                        candidateDirs.Add(d);
+                }
 
-                        var item = TrackItem.FromFilePath(f);
-                        if (!string.IsNullOrWhiteSpace(g)) item.TrackGuid = g;
-                        found.Add(item);
-                        knownPaths.Add(f);
-                        if (!string.IsNullOrWhiteSpace(g)) knownGuids.Add(g);
+                List<string> existingDirs = candidateDirs.Where(Directory.Exists).ToList();
+                foldersScanned = existingDirs.Count;
+                if (foldersScanned == 0)
+                    return (0, 0);
+
+                List<TrackItem> batch = new(StreamingMaxBatchSize);
+                List<TrackItem> addedOut = new(StreamingMaxBatchSize);
+                Stopwatch flushSw = Stopwatch.StartNew();
+                bool undoPushed = false;
+
+                void FlushDiscovered()
+                {
+                    if (batch.Count == 0)
+                        return;
+                    if (!undoPushed)
+                    {
+                        PushUndo(playlist, $"Klasörlerden yeni parça tarama ({playlist.Name})");
+                        undoPushed = true;
+                    }
+                    addedOut.Clear();
+                    int n = playlist.AddTrackRange(batch, preventDuplicates: true, addedOut);
+                    batch.Clear();
+                    if (n > 0)
+                    {
+                        addedCount += n;
+                        SchedulePlaylistSave(playlist);
+                        EnqueueGuidStampRange(playlist, addedOut);
+                        NotifyChanged();
+                    }
+                    flushSw.Restart();
+                }
+
+                foreach (string dir in existingDirs)
+                {
+                    if (ct.IsCancellationRequested)
+                        break;
+                    try
+                    {
+                        foreach (FileInfo fi in new DirectoryInfo(dir).EnumerateFiles())
+                        {
+                            if (ct.IsCancellationRequested)
+                                break;
+                            if (!FormatCatalog.IsSupportedAudioFile(fi.Name))
+                                continue;
+
+                            string fullPath = fi.FullName;
+                            string? g = TrackIdentityService.TryGetIndexedGuid(fullPath) ?? TrackIdentityService.ReadGuid(fullPath);
+                            if (playlist.ContainsPathOrGuid(fullPath, g))
+                                continue;
+
+                            var item = TrackItem.FromFilePath(fullPath, Math.Max(0L, fi.Length));
+                            item.TrackGuid = g;
+                            item.IsMissing = false;
+                            batch.Add(item);
+
+                            if (flushSw.ElapsedMilliseconds >= StreamingFlushIntervalMs || batch.Count >= StreamingMaxBatchSize)
+                                FlushDiscovered();
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Log($"Folder scan skipped; dir={dir}; error={ex.Message}", isRun: IsLogEnabled);
                     }
                 }
-                catch (Exception ex)
-                {
-                    Log($"Folder scan skipped: {ex.Message}", isRun: IsLogEnabled);
-                }
-            }
-            return found;
-        }, ct).ConfigureAwait(false);
 
-        if (discovered.Count == 0) return (dirs.Count, 0);
-
-        PushUndo(playlist, $"Klasörlerden {discovered.Count} yeni parça");
-        int added = AddTracks(playlist, discovered, preventDuplicates: true);
-        return (dirs.Count, added);
+                FlushDiscovered();
+                return (foldersScanned, addedCount);
+            }, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            sw.Stop();
+            Log($"ScanNewFilesInPlaylistFolders finished; playlist={playlist.Name}; folders={foldersScanned}; added={addedCount}; elapsedMs={sw.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
+        }
     }
 
     /// <summary>
-    /// Scans a user-chosen folder and collects ONLY audio files that do not yet exist in any playlist
-    /// (checked by both full path and move-proof GUID), creating a new curation playlist for them.
+    /// Scans a user-chosen folder off the UI thread and collects audio files absent from every playlist
+    /// (checked by full path and move-proof GUID), creating a new curation playlist for them.
     /// </summary>
     public static async Task<UncategorizedScanResult> FindUncategorizedTracksInFolderAsync(string folderPath, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(folderPath) || !Directory.Exists(folderPath))
+        if (string.IsNullOrWhiteSpace(folderPath))
             return new UncategorizedScanResult(0, 0, null);
 
-        HashSet<string> knownPaths = new(StringComparer.OrdinalIgnoreCase);
-        HashSet<string> knownGuids = new(StringComparer.OrdinalIgnoreCase);
-        foreach (var pl in _playlists)
+        Stopwatch sw = Stopwatch.StartNew();
+        int scanned = 0;
+        int foundCount = 0;
+
+        try
         {
-            foreach (var t in pl.Tracks)
+            var result = await Task.Run(() =>
             {
-                if (!string.IsNullOrWhiteSpace(t.FilePath)) knownPaths.Add(t.FilePath);
-                if (!string.IsNullOrWhiteSpace(t.TrackGuid)) knownGuids.Add(t.TrackGuid);
-            }
+                if (!Directory.Exists(folderPath))
+                    return (Scanned: 0, Fresh: new List<TrackItem>());
+
+                var playlists = Playlists;
+                int count = 0;
+                List<TrackItem> found = [];
+                HashSet<string> batchPaths = new(StringComparer.OrdinalIgnoreCase);
+                HashSet<string> batchGuids = new(StringComparer.OrdinalIgnoreCase);
+
+                var opts = new EnumerationOptions
+                {
+                    IgnoreInaccessible = true,
+                    RecurseSubdirectories = true,
+                    AttributesToSkip = FileAttributes.System
+                };
+
+                foreach (FileInfo fi in new DirectoryInfo(folderPath).EnumerateFiles("*", opts))
+                {
+                    if (ct.IsCancellationRequested)
+                        break;
+                    if (!FormatCatalog.IsSupportedAudioFile(fi.Name))
+                        continue;
+
+                    count++;
+                    string fullPath = fi.FullName;
+                    if (!batchPaths.Add(fullPath))
+                        continue;
+
+                    string? existingGuid = TrackIdentityService.TryGetIndexedGuid(fullPath) ?? TrackIdentityService.ReadGuid(fullPath);
+                    bool knownInAny = false;
+                    for (int pi = 0; pi < playlists.Count; pi++)
+                    {
+                        if (playlists[pi].ContainsPathOrGuid(fullPath, existingGuid))
+                        {
+                            knownInAny = true;
+                            break;
+                        }
+                    }
+                    if (knownInAny)
+                        continue;
+                    if (!string.IsNullOrWhiteSpace(existingGuid) && !batchGuids.Add(existingGuid))
+                        continue;
+
+                    var item = TrackItem.FromFilePath(fullPath, Math.Max(0L, fi.Length));
+                    item.TrackGuid = existingGuid;
+                    item.IsMissing = false;
+                    found.Add(item);
+                }
+
+                return (Scanned: count, Fresh: found);
+            }, ct).ConfigureAwait(false);
+
+            scanned = result.Scanned;
+            foundCount = result.Fresh.Count;
+            if (foundCount == 0)
+                return new UncategorizedScanResult(scanned, 0, null);
+
+            string folderTitle = Path.GetFileName(folderPath.TrimEnd('\\', '/'));
+            string plName = string.IsNullOrWhiteSpace(folderTitle) ? "Listelenmemiş" : $"Listelenmemiş ({folderTitle})";
+            var created = CreatePlaylistFromTracks(plName, result.Fresh);
+            return new UncategorizedScanResult(scanned, foundCount, created);
         }
-
-        var (scanned, fresh) = await Task.Run(() =>
+        finally
         {
-            int count = 0;
-            List<TrackItem> found = [];
-            var opts = new EnumerationOptions { IgnoreInaccessible = true, RecurseSubdirectories = true, AttributesToSkip = FileAttributes.System };
-            foreach (string file in Directory.EnumerateFiles(folderPath, "*", opts))
-            {
-                if (ct.IsCancellationRequested) break;
-                if (!FormatCatalog.IsSupportedAudioFile(file)) continue;
-                count++;
-                if (knownPaths.Contains(file)) continue;
-                string? existingGuid = TrackIdentityService.ReadGuid(file);
-                if (!string.IsNullOrWhiteSpace(existingGuid) && knownGuids.Contains(existingGuid)) continue;
-
-                var item = TrackItem.FromFilePath(file);
-                if (!string.IsNullOrWhiteSpace(existingGuid)) item.TrackGuid = existingGuid;
-                found.Add(item);
-            }
-            return (count, found);
-        }, ct).ConfigureAwait(false);
-
-        if (fresh.Count == 0)
-            return new UncategorizedScanResult(scanned, 0, null);
-
-        string folderTitle = Path.GetFileName(folderPath.TrimEnd('\\', '/'));
-        string plName = string.IsNullOrWhiteSpace(folderTitle) ? "Listelenmemiş" : $"Listelenmemiş ({folderTitle})";
-        var created = CreatePlaylistFromTracks(plName, fresh);
-        return new UncategorizedScanResult(scanned, fresh.Count, created);
+            sw.Stop();
+            Log($"FindUncategorizedTracksInFolder finished; folder={folderPath}; scanned={scanned}; uncategorized={foundCount}; elapsedMs={sw.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
+        }
     }
 
-    /// <summary>Stamps and verifies move-proof GUIDs across every track in every playlist.</summary>
+    /// <summary>Stamps and verifies move-proof GUIDs across every track in every playlist off the UI thread.</summary>
     public static async Task<BatchGuidAuditResult> BatchStampAllPlaylistsAsync(CancellationToken ct = default)
     {
-        var snapshot = _playlists.ToList();
+        Stopwatch sw = Stopwatch.StartNew();
+        var playlists = Playlists;
         return await Task.Run(() =>
         {
             int total = 0, newly = 0, already = 0, missing = 0;
-            HashSet<string> processedPaths = new(StringComparer.OrdinalIgnoreCase);
-            foreach (var pl in snapshot)
+            try
             {
-                if (ct.IsCancellationRequested) break;
-                bool dirty = false;
-                foreach (var t in pl.Tracks)
+                HashSet<string> processedPaths = new(StringComparer.OrdinalIgnoreCase);
+                for (int pi = 0; pi < playlists.Count; pi++)
                 {
-                    if (ct.IsCancellationRequested) break;
-                    total++;
-                    if (!File.Exists(t.FilePath))
+                    if (ct.IsCancellationRequested)
+                        break;
+
+                    var pl = playlists[pi];
+                    var tracks = pl.GetTracksSnapshot();
+                    bool dirty = false;
+
+                    for (int ti = 0; ti < tracks.Length; ti++)
                     {
-                        t.IsMissing = true;
-                        missing++;
-                        continue;
-                    }
-                    t.IsMissing = false;
-                    bool hadGuid = !string.IsNullOrWhiteSpace(t.TrackGuid);
-                    bool isPlayingNow = string.Equals(AudioEngine.CurrentTrack?.FilePath, t.FilePath, StringComparison.OrdinalIgnoreCase);
-                    if (processedPaths.Add(t.FilePath))
-                    {
-                        string? g = TrackIdentityService.EnsureTrackGuid(t, writeCommentTag: !isPlayingNow);
-                        if (!string.IsNullOrWhiteSpace(g))
+                        if (ct.IsCancellationRequested)
+                            break;
+
+                        var t = tracks[ti];
+                        total++;
+                        if (!File.Exists(t.FilePath))
                         {
-                            if (!hadGuid) { newly++; dirty = true; }
-                            else already++;
+                            if (pl.UpdateTrackMissingState(t, isMissing: true))
+                                dirty = true;
+                            missing++;
+                            continue;
+                        }
+
+                        if (t.IsMissing)
+                            pl.UpdateTrackMissingState(t, isMissing: false);
+
+                        bool hadGuid = !string.IsNullOrWhiteSpace(t.TrackGuid);
+                        bool isPlayingNow = string.Equals(AudioEngine.CurrentTrack?.FilePath, t.FilePath, StringComparison.OrdinalIgnoreCase);
+                        if (processedPaths.Add(t.FilePath))
+                        {
+                            string? g = TrackIdentityService.EnsureTrackGuid(t, writeCommentTag: !isPlayingNow, notifyUi: false);
+                            if (!string.IsNullOrWhiteSpace(g))
+                            {
+                                pl.RegisterStampedGuid(t, g);
+                                if (!hadGuid) { newly++; dirty = true; }
+                                else already++;
+                            }
+                        }
+                        else
+                        {
+                            string? g = TrackIdentityService.TryGetIndexedGuid(t.FilePath) ?? TrackIdentityService.ReadGuid(t.FilePath);
+                            if (!string.IsNullOrWhiteSpace(g) && string.IsNullOrWhiteSpace(t.TrackGuid))
+                            {
+                                pl.RegisterStampedGuid(t, g);
+                                newly++;
+                                dirty = true;
+                            }
+                            else if (hadGuid)
+                            {
+                                already++;
+                            }
                         }
                     }
-                    else
-                    {
-                        string? g = TrackIdentityService.ReadGuid(t.FilePath);
-                        if (!string.IsNullOrWhiteSpace(g) && string.IsNullOrWhiteSpace(t.TrackGuid))
-                        {
-                            t.TrackGuid = g;
-                            newly++;
-                            dirty = true;
-                        }
-                        else if (hadGuid) already++;
-                    }
+
+                    if (dirty)
+                        SchedulePlaylistSave(pl);
                 }
-                if (dirty) SavePlaylist(pl);
+
+                if (newly > 0 || missing > 0)
+                    NotifyChanged();
+                return new BatchGuidAuditResult(total, newly, already, missing);
             }
-            if (newly > 0) NotifyChanged();
-            return new BatchGuidAuditResult(total, newly, already, missing);
+            finally
+            {
+                sw.Stop();
+                Log($"BatchStampAllPlaylists finished; total={total}; newly={newly}; already={already}; missing={missing}; elapsedMs={sw.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
+            }
         }, ct).ConfigureAwait(false);
     }
 
-    /// <summary>Creates a timestamped ZIP snapshot of all .mcppl playlists, GUID index, layout config, and settings.</summary>
+    /// <summary>Creates a timestamped ZIP snapshot of all <c>.mcppl</c> playlists, GUID index, layout config, and settings.</summary>
     public static (string ZipPath, int FileCount) CreateWorkspaceBackupZip()
     {
+        Stopwatch sw = Stopwatch.StartNew();
+        FlushPendingSaves();
+        TrackIdentityService.FlushPendingSaves();
+
         string backupsDir = Path.Combine(AppPaths.UserData, "Backups");
         Directory.CreateDirectory(backupsDir);
         string zipPath = Path.Combine(backupsDir, $"MyCoolPlayer_Backup_{DateTime.Now:yyyyMMdd_HHmmss}.zip");
         int count = 0;
 
-        using (var archive = ZipFile.Open(zipPath, ZipArchiveMode.Create))
+        try
         {
-            if (Directory.Exists(FilePaths.PlaylistsDirectory))
+            using (var archive = ZipFile.Open(zipPath, ZipArchiveMode.Create))
             {
-                foreach (string file in Directory.EnumerateFiles(FilePaths.PlaylistsDirectory, "*" + AppConstants.CustomPlaylistExtension))
+                if (Directory.Exists(FilePaths.PlaylistsDirectory))
                 {
-                    archive.CreateEntryFromFile(file, $"Playlists/{Path.GetFileName(file)}", CompressionLevel.Optimal);
+                    foreach (string file in Directory.EnumerateFiles(FilePaths.PlaylistsDirectory, "*" + AppConstants.CustomPlaylistExtension))
+                    {
+                        archive.CreateEntryFromFile(file, $"Playlists/{Path.GetFileName(file)}", CompressionLevel.Optimal);
+                        count++;
+                    }
+                }
+                if (File.Exists(FilePaths.TrackIdentityIndex))
+                {
+                    archive.CreateEntryFromFile(FilePaths.TrackIdentityIndex, "IdentityData/TrackIdentityIndex.json", CompressionLevel.Optimal);
+                    count++;
+                }
+                if (File.Exists(FilePaths.LayoutConfigFile))
+                {
+                    archive.CreateEntryFromFile(FilePaths.LayoutConfigFile, "LayoutData/LayoutConfig.json", CompressionLevel.Optimal);
+                    count++;
+                }
+                if (File.Exists(AppConstants.ConfigFileName))
+                {
+                    archive.CreateEntryFromFile(AppConstants.ConfigFileName, "SettingsData/config.txt", CompressionLevel.Optimal);
+                    count++;
+                }
+                string eqFile = Path.Combine(AppPaths.UserData, "EqPresets.json");
+                if (File.Exists(eqFile))
+                {
+                    archive.CreateEntryFromFile(eqFile, "EqPresets.json", CompressionLevel.Optimal);
                     count++;
                 }
             }
-            if (File.Exists(FilePaths.TrackIdentityIndex))
-            {
-                archive.CreateEntryFromFile(FilePaths.TrackIdentityIndex, "IdentityData/TrackIdentityIndex.json", CompressionLevel.Optimal);
-                count++;
-            }
-            if (File.Exists(FilePaths.LayoutConfigFile))
-            {
-                archive.CreateEntryFromFile(FilePaths.LayoutConfigFile, "LayoutData/LayoutConfig.json", CompressionLevel.Optimal);
-                count++;
-            }
-            if (File.Exists(AppConstants.ConfigFileName))
-            {
-                archive.CreateEntryFromFile(AppConstants.ConfigFileName, "SettingsData/config.txt", CompressionLevel.Optimal);
-                count++;
-            }
-            string eqFile = Path.Combine(AppPaths.UserData, "EqPresets.json");
-            if (File.Exists(eqFile))
-            {
-                archive.CreateEntryFromFile(eqFile, "EqPresets.json", CompressionLevel.Optimal);
-                count++;
-            }
-        }
 
-        Log($"Created workspace backup '{Path.GetFileName(zipPath)}' ({count} file(s)).", isRun: IsLogEnabled);
-        return (zipPath, count);
+            return (zipPath, count);
+        }
+        finally
+        {
+            sw.Stop();
+            Log($"Created workspace backup '{Path.GetFileName(zipPath)}'; fileCount={count}; elapsedMs={sw.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
+        }
     }
 
+    /// <summary>Duplicates <paramref name="source"/> into a new independent playlist.</summary>
     public static PlaylistDocument DuplicatePlaylist(PlaylistDocument source)
     {
         var copy = CreatePlaylist(EnsureUniquePlaylistName($"{source.Name} (Kopya)"));
-        copy.Tracks = [.. source.Tracks.Select(t => CloneTrackItem(t))];
-        SavePlaylist(copy);
+        copy.ReplaceTracks([.. source.GetTracksSnapshot().Select(static t => CloneTrackItem(t))]);
+        SchedulePlaylistSave(copy);
         NotifyChanged();
         return copy;
     }
@@ -1081,15 +2315,19 @@ public static class PlaylistService
     /// <summary>Creates a new playlist containing only existing (non-missing) tracks without altering the original.</summary>
     public static PlaylistDocument? CloneExistingTracksOnly(PlaylistDocument source)
     {
-        var existing = source.Tracks.Where(t => !t.IsMissing && File.Exists(t.FilePath)).ToList();
-        if (existing.Count == 0) return null;
+        var existing = source.GetTracksSnapshot()
+            .Where(static t => !t.IsMissing && File.Exists(t.FilePath))
+            .ToList();
+        if (existing.Count == 0)
+            return null;
         var copy = CreatePlaylist(EnsureUniquePlaylistName($"{source.Name} (Mevcut)"));
-        copy.Tracks = [.. existing.Select(t => CloneTrackItem(t, forceMissing: false))];
-        SavePlaylist(copy);
+        copy.ReplaceTracks([.. existing.Select(static t => CloneTrackItem(t, forceMissing: false))]);
+        SchedulePlaylistSave(copy);
         NotifyChanged();
         return copy;
     }
 
+    /// <summary>Creates a new uniquely named playlist populated with <paramref name="tracks"/>.</summary>
     public static PlaylistDocument CreatePlaylistFromTracks(string name, IEnumerable<TrackItem> tracks)
     {
         var created = CreatePlaylist(EnsureUniquePlaylistName(name));
@@ -1100,62 +2338,85 @@ public static class PlaylistService
     /// <summary>Merges all playlists into a single deduplicated master playlist without altering existing lists.</summary>
     public static PlaylistDocument? MergeAllPlaylistsIntoMaster()
     {
-        HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
-        List<TrackItem> all = [];
-        foreach (var pl in _playlists)
+        Stopwatch sw = Stopwatch.StartNew();
+        try
         {
-            foreach (var t in pl.Tracks)
+            HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+            List<TrackItem> all = [];
+            foreach (var pl in Playlists)
             {
-                string key = !string.IsNullOrWhiteSpace(t.TrackGuid) ? t.TrackGuid : t.FilePath;
-                if (seen.Add(key)) all.Add(t);
+                var snap = pl.GetTracksSnapshot();
+                for (int i = 0; i < snap.Length; i++)
+                {
+                    var t = snap[i];
+                    string key = !string.IsNullOrWhiteSpace(t.TrackGuid) ? t.TrackGuid : t.FilePath;
+                    if (seen.Add(key))
+                        all.Add(t);
+                }
             }
+            if (all.Count == 0)
+                return null;
+            return CreatePlaylistFromTracks("Tüm Koleksiyon (Birleşik)", all);
         }
-        if (all.Count == 0) return null;
-        return CreatePlaylistFromTracks("Tüm Koleksiyon (Birleşik)", all);
+        finally
+        {
+            sw.Stop();
+            Log($"MergeAllPlaylistsIntoMaster finished; elapsedMs={sw.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
+        }
     }
+
+    /// <summary>Asynchronously merges all playlists into a deduplicated master playlist off the UI thread.</summary>
+    public static Task<PlaylistDocument?> MergeAllPlaylistsIntoMasterAsync(CancellationToken ct = default) =>
+        Task.Run(MergeAllPlaylistsIntoMaster, ct);
 
     /// <summary>Creates a new playlist containing tracks that exist ONLY in <paramref name="source"/> and in no other playlist.</summary>
     public static PlaylistDocument? CreateExclusiveTracksPlaylist(PlaylistDocument source)
     {
-        if (source.Tracks.Count == 0 || _playlists.Count < 2) return null;
-        HashSet<string> otherPaths = new(StringComparer.OrdinalIgnoreCase);
-        HashSet<string> otherGuids = new(StringComparer.OrdinalIgnoreCase);
-        foreach (var pl in _playlists)
+        var playlists = Playlists;
+        var sourceTracks = source.GetTracksSnapshot();
+        if (sourceTracks.Length == 0 || playlists.Count < 2)
+            return null;
+
+        List<TrackItem> exclusive = [];
+        for (int i = 0; i < sourceTracks.Length; i++)
         {
-            if (ReferenceEquals(pl, source)) continue;
-            foreach (var t in pl.Tracks)
+            var t = sourceTracks[i];
+            bool existsElsewhere = false;
+            for (int pi = 0; pi < playlists.Count; pi++)
             {
-                otherPaths.Add(t.FilePath);
-                if (!string.IsNullOrWhiteSpace(t.TrackGuid)) otherGuids.Add(t.TrackGuid);
+                var other = playlists[pi];
+                if (ReferenceEquals(other, source))
+                    continue;
+                if (other.ContainsTrack(t))
+                {
+                    existsElsewhere = true;
+                    break;
+                }
             }
+            if (!existsElsewhere)
+                exclusive.Add(t);
         }
-        var exclusive = source.Tracks.Where(t =>
-            !otherPaths.Contains(t.FilePath) &&
-            (string.IsNullOrWhiteSpace(t.TrackGuid) || !otherGuids.Contains(t.TrackGuid))).ToList();
-        if (exclusive.Count == 0) return null;
+
+        if (exclusive.Count == 0)
+            return null;
         return CreatePlaylistFromTracks($"{source.Name} (Yalnızca Burada)", exclusive);
     }
 
     /// <summary>Removes tracks from <paramref name="target"/> that already exist (by path or GUID) in <paramref name="toExclude"/>.</summary>
     public static int SubtractPlaylist(PlaylistDocument target, PlaylistDocument toExclude)
     {
-        if (ReferenceEquals(target, toExclude) || target.Tracks.Count == 0 || toExclude.Tracks.Count == 0)
+        if (ReferenceEquals(target, toExclude) || target.TrackCount == 0 || toExclude.TrackCount == 0)
             return 0;
 
-        HashSet<string> excludePaths = new(toExclude.Tracks.Select(t => t.FilePath), StringComparer.OrdinalIgnoreCase);
-        HashSet<string> excludeGuids = new(toExclude.Tracks.Where(t => !string.IsNullOrWhiteSpace(t.TrackGuid)).Select(t => t.TrackGuid!), StringComparer.OrdinalIgnoreCase);
-
-        bool ShouldDrop(TrackItem t) =>
-            excludePaths.Contains(t.FilePath) ||
-            (!string.IsNullOrWhiteSpace(t.TrackGuid) && excludeGuids.Contains(t.TrackGuid));
-
-        if (!target.Tracks.Any(ShouldDrop)) return 0;
+        bool ShouldDrop(TrackItem t) => toExclude.ContainsTrack(t);
+        if (!target.GetTracksSnapshot().Any(ShouldDrop))
+            return 0;
 
         PushUndo(target, $"'{toExclude.Name}' ayıklama");
-        int removed = target.Tracks.RemoveAll(ShouldDrop);
+        int removed = target.RemoveWhere(ShouldDrop);
         if (removed > 0)
         {
-            SavePlaylist(target);
+            SchedulePlaylistSave(target);
             NotifyChanged();
         }
         return removed;
@@ -1164,41 +2425,28 @@ public static class PlaylistService
     /// <summary>Creates a new playlist containing only tracks present in BOTH playlists (by path or GUID).</summary>
     public static PlaylistDocument? IntersectPlaylists(PlaylistDocument first, PlaylistDocument second)
     {
-        if (ReferenceEquals(first, second) || first.Tracks.Count == 0 || second.Tracks.Count == 0)
+        if (ReferenceEquals(first, second) || first.TrackCount == 0 || second.TrackCount == 0)
             return null;
 
-        HashSet<string> secondPaths = new(second.Tracks.Select(t => t.FilePath), StringComparer.OrdinalIgnoreCase);
-        HashSet<string> secondGuids = new(second.Tracks.Where(t => !string.IsNullOrWhiteSpace(t.TrackGuid)).Select(t => t.TrackGuid!), StringComparer.OrdinalIgnoreCase);
-
-        var common = first.Tracks.Where(t =>
-            secondPaths.Contains(t.FilePath) ||
-            (!string.IsNullOrWhiteSpace(t.TrackGuid) && secondGuids.Contains(t.TrackGuid))).ToList();
-
-        if (common.Count == 0) return null;
+        var common = first.GetTracksSnapshot().Where(second.ContainsTrack).ToList();
+        if (common.Count == 0)
+            return null;
         return CreatePlaylistFromTracks($"Ortak ({first.Name} ∩ {second.Name})", common);
     }
 
     /// <summary>Creates a new non-destructive playlist containing tracks in <paramref name="source"/> that are NOT in <paramref name="exclude"/>.</summary>
     public static PlaylistDocument? DifferencePlaylists(PlaylistDocument source, PlaylistDocument exclude)
     {
-        if (ReferenceEquals(source, exclude) || source.Tracks.Count == 0)
+        if (ReferenceEquals(source, exclude) || source.TrackCount == 0)
             return null;
 
-        HashSet<string> exPaths = new(exclude.Tracks.Select(t => t.FilePath), StringComparer.OrdinalIgnoreCase);
-        HashSet<string> exGuids = new(exclude.Tracks.Where(t => !string.IsNullOrWhiteSpace(t.TrackGuid)).Select(t => t.TrackGuid!), StringComparer.OrdinalIgnoreCase);
-
-        var diff = source.Tracks.Where(t =>
-            !exPaths.Contains(t.FilePath) &&
-            (string.IsNullOrWhiteSpace(t.TrackGuid) || !exGuids.Contains(t.TrackGuid))).ToList();
-
-        if (diff.Count == 0) return null;
+        var diff = source.GetTracksSnapshot().Where(t => !exclude.ContainsTrack(t)).ToList();
+        if (diff.Count == 0)
+            return null;
         return CreatePlaylistFromTracks($"Fark ({source.Name} ∖ {exclude.Name})", diff);
     }
 
-    /// <summary>
-    /// Finds tracks inside a playlist that likely represent the same song across different folders or formats
-    /// (normalized title match) and groups them into a non-destructive review playlist.
-    /// </summary>
+    /// <summary>Finds tracks inside a playlist that likely represent the same song across different folders or formats.</summary>
     public static PlaylistDocument? CreateProbableDuplicatesPlaylist(PlaylistDocument source)
     {
         static string NormalizeKey(TrackItem t)
@@ -1206,70 +2454,95 @@ public static class PlaylistService
             string raw = t.DisplayTitle.ToLowerInvariant();
             var sb = new StringBuilder(raw.Length);
             foreach (char c in raw)
-                if (char.IsLetterOrDigit(c)) sb.Append(c);
+            {
+                if (char.IsLetterOrDigit(c))
+                    sb.Append(c);
+            }
             return sb.ToString();
         }
 
-        var groups = source.Tracks
+        var groups = source.GetTracksSnapshot()
             .GroupBy(NormalizeKey, StringComparer.Ordinal)
-            .Where(g => g.Key.Length >= 3 && g.Count() > 1)
-            .SelectMany(g => g)
+            .Where(static g => g.Key.Length >= 3 && g.Count() > 1)
+            .SelectMany(static g => g)
             .ToList();
 
-        if (groups.Count == 0) return null;
+        if (groups.Count == 0)
+            return null;
         return CreatePlaylistFromTracks($"Olası Kopyalar ({source.Name})", groups);
     }
 
     /// <summary>Finds tracks appearing in 2 or more playlists (by path or GUID) and gathers them into a non-destructive review list.</summary>
     public static PlaylistDocument? CreateCrossPlaylistDuplicatesPlaylist()
     {
-        Dictionary<string, (TrackItem Sample, HashSet<string> PlaylistIds)> map = new(StringComparer.OrdinalIgnoreCase);
-        foreach (var pl in _playlists)
+        Stopwatch sw = Stopwatch.StartNew();
+        try
         {
-            foreach (var t in pl.Tracks)
+            Dictionary<string, (TrackItem Sample, HashSet<string> PlaylistIds)> map = new(StringComparer.OrdinalIgnoreCase);
+            foreach (var pl in Playlists)
             {
-                string key = !string.IsNullOrWhiteSpace(t.TrackGuid) ? $"guid:{t.TrackGuid}" : $"path:{t.FilePath}";
-                if (!map.TryGetValue(key, out var entry))
+                var snap = pl.GetTracksSnapshot();
+                for (int i = 0; i < snap.Length; i++)
                 {
-                    entry = (t, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
-                    map[key] = entry;
+                    var t = snap[i];
+                    string key = !string.IsNullOrWhiteSpace(t.TrackGuid) ? $"guid:{t.TrackGuid}" : $"path:{t.FilePath}";
+                    if (!map.TryGetValue(key, out var entry))
+                    {
+                        entry = (t, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+                        map[key] = entry;
+                    }
+                    entry.PlaylistIds.Add(pl.Id);
                 }
-                entry.PlaylistIds.Add(pl.Id);
             }
+
+            var shared = map.Values
+                .Where(static v => v.PlaylistIds.Count >= 2)
+                .OrderByDescending(static v => v.PlaylistIds.Count)
+                .Select(static v => v.Sample)
+                .ToList();
+
+            if (shared.Count == 0)
+                return null;
+            return CreatePlaylistFromTracks("Çoklu Listedeki Parçalar", shared);
         }
-
-        var shared = map.Values
-            .Where(v => v.PlaylistIds.Count >= 2)
-            .OrderByDescending(v => v.PlaylistIds.Count)
-            .Select(v => v.Sample)
-            .ToList();
-
-        if (shared.Count == 0) return null;
-        return CreatePlaylistFromTracks("Çoklu Listedeki Parçalar", shared);
+        finally
+        {
+            sw.Stop();
+            Log($"CreateCrossPlaylistDuplicatesPlaylist finished; elapsedMs={sw.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
+        }
     }
+
+    /// <summary>Asynchronously gathers cross-playlist duplicates off the UI thread.</summary>
+    public static Task<PlaylistDocument?> CreateCrossPlaylistDuplicatesPlaylistAsync(CancellationToken ct = default) =>
+        Task.Run(CreateCrossPlaylistDuplicatesPlaylist, ct);
 
     /// <summary>Removes a track (matching by path or GUID) from every playlist it belongs to, recording Undo snapshots.</summary>
     public static int RemoveTrackFromAllPlaylists(TrackItem track)
     {
         int affectedLists = 0;
-        foreach (var pl in _playlists)
+        foreach (var pl in Playlists)
         {
-            var matches = pl.Tracks.Where(t =>
-                string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase) ||
-                (!string.IsNullOrWhiteSpace(track.TrackGuid) && string.Equals(t.TrackGuid, track.TrackGuid, StringComparison.OrdinalIgnoreCase))).ToList();
-            if (matches.Count == 0) continue;
+            if (!pl.ContainsTrack(track))
+                continue;
 
             PushUndo(pl, $"Tüm listelerden kaldır: {track.DisplayTitle}");
-            foreach (var m in matches) pl.Tracks.Remove(m);
-            SavePlaylist(pl);
-            affectedLists++;
+            int removed = pl.RemoveWhere(t => IsSameTrackIdentity(t, track));
+            if (removed > 0)
+            {
+                SchedulePlaylistSave(pl);
+                affectedLists++;
+            }
         }
-        if (affectedLists > 0) NotifyChanged();
+        if (affectedLists > 0)
+            NotifyChanged();
         return affectedLists;
     }
+    #endregion
 
-    /// <summary>Computes aggregate listening &amp; collection metrics across all saved playlists.</summary>
-    public static LibraryOverviewStats GetLibraryOverviewStats()
+    #region Statistics, Bookmarks, Ratings, Notes & Gain
+    /// <summary>Computes aggregate listening and collection metrics across all saved playlists.</summary>
+    /// <param name="probeDiskForUncachedSizes">Whether to probe <see cref="FileInfo.Length"/> for tracks whose size is not yet cached.</param>
+    public static LibraryOverviewStats GetLibraryOverviewStats(bool probeDiskForUncachedSizes = true)
     {
         HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
         List<TrackItem> unique = [];
@@ -1280,20 +2553,29 @@ public static class PlaylistService
         Dictionary<string, int> exts = new(StringComparer.OrdinalIgnoreCase);
         Dictionary<string, int> folders = new(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var pl in _playlists)
+        var playlists = Playlists;
+        for (int pi = 0; pi < playlists.Count; pi++)
         {
-            foreach (var t in pl.Tracks)
+            var tracks = playlists[pi].GetTracksSnapshot();
+            for (int ti = 0; ti < tracks.Length; ti++)
             {
+                var t = tracks[ti];
                 string key = !string.IsNullOrWhiteSpace(t.TrackGuid) ? t.TrackGuid : t.FilePath;
-                if (!seen.Add(key)) continue;
+                if (!seen.Add(key))
+                    continue;
                 unique.Add(t);
-                if (!string.IsNullOrWhiteSpace(t.TrackGuid)) guidCovered++;
-                if (t.Rating >= 4) highRated++;
+                if (!string.IsNullOrWhiteSpace(t.TrackGuid))
+                    guidCovered++;
+                if (t.Rating >= 4)
+                    highRated++;
                 totalPlays += Math.Max(0, t.PlayCount);
-                if (t.DurationSeconds > 0) totalSec += t.DurationSeconds;
+                if (t.DurationSeconds > 0)
+                    totalSec += t.DurationSeconds;
                 if (!t.IsMissing)
                 {
-                    totalBytes += t.EnsureFileSizeCached();
+                    totalBytes += probeDiskForUncachedSizes
+                        ? t.EnsureFileSizeCached()
+                        : Math.Max(0L, t.FileSizeBytes);
                 }
                 cats[t.Category] = cats.TryGetValue(t.Category, out int c) ? c + 1 : 1;
                 string badge = t.FormatBadge;
@@ -1304,17 +2586,69 @@ public static class PlaylistService
             }
         }
 
-        var top = unique.Where(t => t.PlayCount > 0)
-            .OrderByDescending(t => t.PlayCount)
-            .ThenByDescending(t => t.Rating)
+        var top = unique.Where(static t => t.PlayCount > 0)
+            .OrderByDescending(static t => t.PlayCount)
+            .ThenByDescending(static t => t.Rating)
             .Take(5)
             .ToList();
 
         return new LibraryOverviewStats(
-            _playlists.Count, unique.Count, guidCovered, highRated, totalPlays,
+            playlists.Count, unique.Count, guidCovered, highRated, totalPlays,
             TimeSpan.FromSeconds(totalSec), totalBytes, cats, exts, folders, top);
     }
 
+    /// <summary>Asynchronously computes aggregate collection statistics off the UI thread.</summary>
+    public static Task<LibraryOverviewStats> GetLibraryOverviewStatsAsync(CancellationToken ct = default) =>
+        Task.Run(() => GetLibraryOverviewStats(probeDiskForUncachedSizes: true), ct);
+
+    /// <summary>Computes detailed statistics for a single playlist.</summary>
+    /// <param name="playlist">Target playlist.</param>
+    /// <param name="probeDiskForUncachedSizes">Whether to probe <see cref="FileInfo.Length"/> for uncached file sizes.</param>
+    public static PlaylistStats GetPlaylistStats(PlaylistDocument playlist, bool probeDiskForUncachedSizes = true)
+    {
+        Dictionary<AudioFormatCategory, int> cats = [];
+        Dictionary<string, int> exts = new(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, int> folders = new(StringComparer.OrdinalIgnoreCase);
+        int missing = 0;
+        int guidCount = 0;
+        double totalSec = 0;
+        long totalBytes = 0;
+
+        var tracks = playlist.GetTracksSnapshot();
+        for (int i = 0; i < tracks.Length; i++)
+        {
+            var t = tracks[i];
+            if (t.IsMissing)
+                missing++;
+            if (!string.IsNullOrWhiteSpace(t.TrackGuid))
+                guidCount++;
+            if (t.DurationSeconds > 0)
+                totalSec += t.DurationSeconds;
+            if (!t.IsMissing)
+            {
+                totalBytes += probeDiskForUncachedSizes
+                    ? t.EnsureFileSizeCached()
+                    : Math.Max(0L, t.FileSizeBytes);
+            }
+            cats[t.Category] = cats.TryGetValue(t.Category, out int c) ? c + 1 : 1;
+            string badge = string.IsNullOrWhiteSpace(t.FormatBadge) ? "?" : t.FormatBadge;
+            exts[badge] = exts.TryGetValue(badge, out int ec) ? ec + 1 : 1;
+            if (!string.IsNullOrWhiteSpace(t.FolderName))
+                folders[t.FolderName] = folders.TryGetValue(t.FolderName, out int fc) ? fc + 1 : 1;
+        }
+
+        return new PlaylistStats(tracks.Length, missing, guidCount, TimeSpan.FromSeconds(totalSec), totalBytes, cats, exts, folders);
+    }
+
+    /// <summary>Asynchronously computes playlist statistics off the UI thread.</summary>
+    public static Task<PlaylistStats> GetPlaylistStatsAsync(PlaylistDocument playlist, CancellationToken ct = default) =>
+        Task.Run(() => GetPlaylistStats(playlist, probeDiskForUncachedSizes: true), ct);
+
+    static bool IsSameTrackIdentity(TrackItem a, TrackItem b) =>
+        string.Equals(a.FilePath, b.FilePath, StringComparison.OrdinalIgnoreCase) ||
+        (!string.IsNullOrWhiteSpace(b.TrackGuid) && string.Equals(a.TrackGuid, b.TrackGuid, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Adds or updates a cue bookmark on <paramref name="track"/> across all matching playlists.</summary>
     public static TrackCueBookmark AddTrackBookmark(TrackItem track, double seconds, string? label = null)
     {
         double cleanSec = Math.Max(0, Math.Round(seconds, 2));
@@ -1326,104 +2660,137 @@ public static class PlaylistService
             var existing = target.Bookmarks.FirstOrDefault(b => Math.Abs(b.Seconds - cleanSec) < 0.75);
             if (existing is not null)
             {
-                if (!string.IsNullOrWhiteSpace(label)) existing.Label = cleanLabel;
+                if (!string.IsNullOrWhiteSpace(label))
+                    existing.Label = cleanLabel;
                 return;
             }
             target.Bookmarks.Add(new TrackCueBookmark { Seconds = cleanSec, Label = cleanLabel });
-            target.Bookmarks.Sort((a, b) => a.Seconds.CompareTo(b.Seconds));
+            target.Bookmarks.Sort(static (a, b) => a.Seconds.CompareTo(b.Seconds));
         }
 
         ApplyTo(track);
-        foreach (var pl in _playlists)
+        foreach (var pl in Playlists)
         {
+            if (!pl.ContainsTrack(track))
+                continue;
             bool dirty = false;
-            foreach (var t in pl.Tracks)
+            var tracks = pl.GetTracksSnapshot();
+            for (int i = 0; i < tracks.Length; i++)
             {
-                bool same = string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase) ||
-                    (!string.IsNullOrWhiteSpace(track.TrackGuid) && string.Equals(t.TrackGuid, track.TrackGuid, StringComparison.OrdinalIgnoreCase));
-                if (same)
-                {
-                    if (!ReferenceEquals(t, track)) ApplyTo(t);
-                    dirty = true;
-                }
+                var t = tracks[i];
+                if (!IsSameTrackIdentity(t, track))
+                    continue;
+                if (!ReferenceEquals(t, track))
+                    ApplyTo(t);
+                dirty = true;
             }
-            if (dirty) SavePlaylist(pl);
+            if (dirty)
+            {
+                pl.TouchRevision();
+                SchedulePlaylistSave(pl);
+            }
         }
 
         NotifyChanged();
         return bm;
     }
 
+    /// <summary>Removes a cue bookmark near <paramref name="seconds"/> across all matching playlist entries.</summary>
     public static void RemoveTrackBookmark(TrackItem track, double seconds)
     {
         bool removedOnSelf = track.Bookmarks.RemoveAll(b => Math.Abs(b.Seconds - seconds) < 0.5) > 0;
-        foreach (var pl in _playlists)
+        foreach (var pl in Playlists)
         {
+            if (!pl.ContainsTrack(track))
+                continue;
             bool dirty = false;
-            foreach (var t in pl.Tracks)
+            var tracks = pl.GetTracksSnapshot();
+            for (int i = 0; i < tracks.Length; i++)
             {
-                bool same = string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase) ||
-                    (!string.IsNullOrWhiteSpace(track.TrackGuid) && string.Equals(t.TrackGuid, track.TrackGuid, StringComparison.OrdinalIgnoreCase));
-                if (!same) continue;
+                var t = tracks[i];
+                if (!IsSameTrackIdentity(t, track))
+                    continue;
                 if (ReferenceEquals(t, track))
                 {
-                    if (removedOnSelf) dirty = true;
+                    if (removedOnSelf)
+                        dirty = true;
                 }
                 else if (t.Bookmarks.RemoveAll(b => Math.Abs(b.Seconds - seconds) < 0.5) > 0)
                 {
                     dirty = true;
                 }
             }
-            if (dirty) SavePlaylist(pl);
+            if (dirty)
+            {
+                pl.TouchRevision();
+                SchedulePlaylistSave(pl);
+            }
         }
-        if (removedOnSelf) NotifyChanged();
+        if (removedOnSelf)
+            NotifyChanged();
     }
 
+    /// <summary>Clears all cue bookmarks on <paramref name="track"/> across all playlists.</summary>
     public static int ClearTrackBookmarks(TrackItem track)
     {
         int removed = track.Bookmarks.Count;
         bool clearedOnSelf = removed > 0;
         track.Bookmarks.Clear();
-        foreach (var pl in _playlists)
+        foreach (var pl in Playlists)
         {
+            if (!pl.ContainsTrack(track))
+                continue;
             bool dirty = false;
-            foreach (var t in pl.Tracks)
+            var tracks = pl.GetTracksSnapshot();
+            for (int i = 0; i < tracks.Length; i++)
             {
-                bool same = string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase) ||
-                    (!string.IsNullOrWhiteSpace(track.TrackGuid) && string.Equals(t.TrackGuid, track.TrackGuid, StringComparison.OrdinalIgnoreCase));
-                if (!same) continue;
+                var t = tracks[i];
+                if (!IsSameTrackIdentity(t, track))
+                    continue;
                 if (ReferenceEquals(t, track))
                 {
-                    if (clearedOnSelf) dirty = true;
+                    if (clearedOnSelf)
+                        dirty = true;
                 }
                 else if (t.Bookmarks.Count > 0)
                 {
-                    if (removed == 0) removed = t.Bookmarks.Count;
+                    if (removed == 0)
+                        removed = t.Bookmarks.Count;
                     t.Bookmarks.Clear();
                     dirty = true;
                 }
             }
-            if (dirty) SavePlaylist(pl);
+            if (dirty)
+            {
+                pl.TouchRevision();
+                SchedulePlaylistSave(pl);
+            }
         }
-        if (removed > 0) NotifyChanged();
+        if (removed > 0)
+            NotifyChanged();
         return removed;
     }
 
+    /// <summary>Resets <see cref="TrackItem.PlayCount"/> to 0 on <paramref name="track"/> across all playlists.</summary>
     public static void ResetTrackPlayCount(TrackItem track)
     {
         bool resetOnSelf = track.PlayCount != 0;
         track.PlayCount = 0;
-        foreach (var pl in _playlists)
+        foreach (var pl in Playlists)
         {
+            if (!pl.ContainsTrack(track))
+                continue;
             bool dirty = false;
-            foreach (var t in pl.Tracks)
+            var tracks = pl.GetTracksSnapshot();
+            for (int i = 0; i < tracks.Length; i++)
             {
-                bool same = string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase) ||
-                    (!string.IsNullOrWhiteSpace(track.TrackGuid) && string.Equals(t.TrackGuid, track.TrackGuid, StringComparison.OrdinalIgnoreCase));
-                if (!same) continue;
+                var t = tracks[i];
+                if (!IsSameTrackIdentity(t, track))
+                    continue;
                 if (ReferenceEquals(t, track))
                 {
-                    if (resetOnSelf) dirty = true;
+                    if (resetOnSelf)
+                        dirty = true;
                 }
                 else if (t.PlayCount != 0)
                 {
@@ -1431,64 +2798,104 @@ public static class PlaylistService
                     dirty = true;
                 }
             }
-            if (dirty) SavePlaylist(pl);
+            if (dirty)
+            {
+                pl.TouchRevision();
+                SchedulePlaylistSave(pl);
+            }
         }
         NotifyChanged();
     }
 
-    /// <summary>Resets PlayCount to 0 for every track in the given playlist (undoable with Ctrl+Z).</summary>
+    /// <summary>Resets <see cref="TrackItem.PlayCount"/> to 0 for every track in <paramref name="playlist"/> (undoable with <c>Ctrl+Z</c>).</summary>
     public static int ResetPlaylistPlayCounts(PlaylistDocument playlist)
     {
-        int affected = playlist.Tracks.Count(t => t.PlayCount > 0);
-        if (affected == 0) return 0;
+        var tracks = playlist.GetTracksSnapshot();
+        int affected = tracks.Count(static t => t.PlayCount > 0);
+        if (affected == 0)
+            return 0;
         PushUndo(playlist, "Çalma sayaçlarını sıfırla");
-        foreach (var t in playlist.Tracks)
-            t.PlayCount = 0;
-        SavePlaylist(playlist);
+        for (int i = 0; i < tracks.Length; i++)
+            tracks[i].PlayCount = 0;
+        playlist.TouchRevision();
+        SchedulePlaylistSave(playlist);
         NotifyChanged();
         return affected;
     }
 
-    /// <summary>Resets Rating to 0 for every rated track in the given playlist (undoable with Ctrl+Z).</summary>
+    /// <summary>Resets <see cref="TrackItem.Rating"/> to 0 for every rated track in <paramref name="playlist"/> (undoable with <c>Ctrl+Z</c>).</summary>
     public static int ResetPlaylistRatings(PlaylistDocument playlist)
     {
-        int affected = playlist.Tracks.Count(t => t.Rating > 0);
-        if (affected == 0) return 0;
+        var tracks = playlist.GetTracksSnapshot();
+        int affected = tracks.Count(static t => t.Rating > 0);
+        if (affected == 0)
+            return 0;
         PushUndo(playlist, "Tüm puanları sıfırla");
-        foreach (var t in playlist.Tracks)
-            t.Rating = 0;
-        SavePlaylist(playlist);
+        for (int i = 0; i < tracks.Length; i++)
+            tracks[i].Rating = 0;
+        playlist.TouchRevision();
+        SchedulePlaylistSave(playlist);
         NotifyChanged();
         return affected;
     }
 
-    /// <summary>Clears Note/tags for every noted track in the given playlist (undoable with Ctrl+Z).</summary>
+    /// <summary>Clears notes and hashtags for every noted track in <paramref name="playlist"/> (undoable with <c>Ctrl+Z</c>).</summary>
     public static int ClearPlaylistNotes(PlaylistDocument playlist)
     {
-        int affected = playlist.Tracks.Count(t => !string.IsNullOrWhiteSpace(t.Note));
-        if (affected == 0) return 0;
+        var tracks = playlist.GetTracksSnapshot();
+        int affected = tracks.Count(static t => !string.IsNullOrWhiteSpace(t.Note));
+        if (affected == 0)
+            return 0;
         PushUndo(playlist, "Tüm notları temizle");
-        foreach (var t in playlist.Tracks)
-            t.Note = string.Empty;
-        SavePlaylist(playlist);
+        for (int i = 0; i < tracks.Length; i++)
+        {
+            tracks[i].Note = string.Empty;
+            tracks[i].RebuildSearchKey();
+        }
+        playlist.TouchRevision();
+        SchedulePlaylistSave(playlist);
         NotifyChanged();
         return affected;
     }
 
-    public static bool ContainsTrack(PlaylistDocument playlist, TrackItem? track)
+    /// <summary>Checks in <c>O(1)</c> time whether <paramref name="playlist"/> contains <paramref name="track"/> by path or GUID.</summary>
+    public static bool ContainsTrack(PlaylistDocument playlist, TrackItem? track) =>
+        playlist is not null && playlist.ContainsTrack(track);
+
+    /// <summary>Counts how many playlists contain <paramref name="track"/> without allocating an intermediate list.</summary>
+    public static int CountPlaylistsContaining(TrackItem track)
     {
-        if (track is null) return false;
-        return playlist.Tracks.Any(t =>
-            string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase) ||
-            (!string.IsNullOrWhiteSpace(track.TrackGuid) && string.Equals(t.TrackGuid, track.TrackGuid, StringComparison.OrdinalIgnoreCase)));
+        if (track is null)
+            return 0;
+        var playlists = Playlists;
+        int count = 0;
+        for (int i = 0; i < playlists.Count; i++)
+        {
+            if (playlists[i].ContainsTrack(track))
+                count++;
+        }
+        return count;
     }
 
-    /// <summary>Toggles a track inside a playlist (returns true if added, false if removed).</summary>
+    /// <summary>Returns all playlists containing <paramref name="track"/> using <c>O(1)</c> per-playlist set lookups.</summary>
+    public static List<PlaylistDocument> GetPlaylistsContaining(TrackItem track)
+    {
+        if (track is null)
+            return [];
+        var playlists = Playlists;
+        List<PlaylistDocument> matches = [];
+        for (int i = 0; i < playlists.Count; i++)
+        {
+            if (playlists[i].ContainsTrack(track))
+                matches.Add(playlists[i]);
+        }
+        return matches;
+    }
+
+    /// <summary>Toggles <paramref name="track"/> inside <paramref name="playlist"/> (returns <see langword="true"/> if added, <see langword="false"/> if removed).</summary>
     public static bool ToggleTrackInPlaylist(PlaylistDocument playlist, TrackItem track)
     {
-        int existingIdx = playlist.Tracks.FindIndex(t =>
-            string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase) ||
-            (!string.IsNullOrWhiteSpace(track.TrackGuid) && string.Equals(t.TrackGuid, track.TrackGuid, StringComparison.OrdinalIgnoreCase)));
+        int existingIdx = playlist.FindTrackIndex(track.FilePath, track.TrackGuid);
         if (existingIdx >= 0)
         {
             RemoveTrackAt(playlist, existingIdx);
@@ -1498,50 +2905,66 @@ public static class PlaylistService
         return true;
     }
 
+    /// <summary>Sets the 0..5 star rating on <paramref name="track"/> across all matching playlists.</summary>
     public static void SetTrackRating(TrackItem track, int rating)
     {
         int clamped = Math.Clamp(rating, 0, 5);
         track.Rating = clamped;
-        foreach (var pl in _playlists)
+        foreach (var pl in Playlists)
         {
+            if (!pl.ContainsTrack(track))
+                continue;
             bool dirty = false;
-            foreach (var t in pl.Tracks)
+            var tracks = pl.GetTracksSnapshot();
+            for (int i = 0; i < tracks.Length; i++)
             {
-                bool same = string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase) ||
-                    (!string.IsNullOrWhiteSpace(track.TrackGuid) && string.Equals(t.TrackGuid, track.TrackGuid, StringComparison.OrdinalIgnoreCase));
-                if (same)
+                if (IsSameTrackIdentity(tracks[i], track))
                 {
-                    t.Rating = clamped;
+                    tracks[i].Rating = clamped;
                     dirty = true;
                 }
             }
-            if (dirty) SavePlaylist(pl);
+            if (dirty)
+            {
+                pl.TouchRevision();
+                SchedulePlaylistSave(pl);
+            }
         }
         NotifyChanged();
     }
 
-    public static List<PlaylistDocument> GetPlaylistsContaining(TrackItem track) =>
-        _playlists.Where(p => ContainsTrack(p, track)).ToList();
-
+    /// <summary>Sets user notes/hashtags on <paramref name="track"/> across all matching playlists and rebuilds <see cref="TrackItem.SearchKey"/>.</summary>
     public static void SetTrackNote(TrackItem track, string? note)
     {
         string? clean = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
         track.Note = clean;
-        foreach (var pl in _playlists)
+        track.RebuildSearchKey();
+        foreach (var pl in Playlists)
         {
+            if (!pl.ContainsTrack(track))
+                continue;
             bool dirty = false;
-            foreach (var t in pl.Tracks)
+            var tracks = pl.GetTracksSnapshot();
+            for (int i = 0; i < tracks.Length; i++)
             {
-                bool same = string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase) ||
-                    (!string.IsNullOrWhiteSpace(track.TrackGuid) && string.Equals(t.TrackGuid, track.TrackGuid, StringComparison.OrdinalIgnoreCase));
-                if (same) { t.Note = clean; dirty = true; }
+                var t = tracks[i];
+                if (IsSameTrackIdentity(t, track))
+                {
+                    t.Note = clean;
+                    t.RebuildSearchKey();
+                    dirty = true;
+                }
             }
-            if (dirty) SavePlaylist(pl);
+            if (dirty)
+            {
+                pl.TouchRevision();
+                SchedulePlaylistSave(pl);
+            }
         }
         NotifyChanged();
     }
 
-    /// <summary>Updates display Title and Artist across all playlists containing this track (stored losslessly in .mcppl without altering the audio file).</summary>
+    /// <summary>Updates display Title and Artist across all playlists containing this track without altering the audio file.</summary>
     public static void SetTrackTitleAndArtist(TrackItem track, string? title, string? artist)
     {
         string cleanTitle = string.IsNullOrWhiteSpace(title)
@@ -1550,167 +2973,160 @@ public static class PlaylistService
         string cleanArtist = string.IsNullOrWhiteSpace(artist) ? string.Empty : artist.Trim();
         track.Title = cleanTitle;
         track.Artist = cleanArtist;
-        foreach (var pl in _playlists)
+        track.RebuildSearchKey();
+
+        foreach (var pl in Playlists)
         {
+            if (!pl.ContainsTrack(track))
+                continue;
             bool dirty = false;
-            foreach (var t in pl.Tracks)
+            var tracks = pl.GetTracksSnapshot();
+            for (int i = 0; i < tracks.Length; i++)
             {
-                bool same = string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase) ||
-                    (!string.IsNullOrWhiteSpace(track.TrackGuid) && string.Equals(t.TrackGuid, track.TrackGuid, StringComparison.OrdinalIgnoreCase));
-                if (same)
+                var t = tracks[i];
+                if (IsSameTrackIdentity(t, track))
                 {
                     t.Title = cleanTitle;
                     t.Artist = cleanArtist;
+                    t.RebuildSearchKey();
                     dirty = true;
                 }
             }
-            if (dirty) SavePlaylist(pl);
+            if (dirty)
+            {
+                pl.TouchRevision();
+                SchedulePlaylistSave(pl);
+            }
         }
         NotifyChanged();
     }
 
-    /// <summary>Sets per-track loudness trim (-12..+12 dB) across all matching playlist entries and persists to .mcppl.</summary>
+    /// <summary>Sets per-track loudness trim (-12..+12 dB) across all matching playlist entries.</summary>
     public static void SetTrackGain(TrackItem track, float gainDb)
     {
         float clamped = MathF.Round(Math.Clamp(gainDb, -12f, 12f) * 2f) / 2f;
         track.GainDb = clamped;
-        if (AudioEngine.CurrentTrack is { } cur &&
-            (string.Equals(cur.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase) ||
-             (!string.IsNullOrWhiteSpace(track.TrackGuid) && string.Equals(cur.TrackGuid, track.TrackGuid, StringComparison.OrdinalIgnoreCase))))
-        {
+        if (AudioEngine.CurrentTrack is { } cur && IsSameTrackIdentity(cur, track))
             cur.GainDb = clamped;
-        }
-        foreach (var pl in _playlists)
+
+        foreach (var pl in Playlists)
         {
+            if (!pl.ContainsTrack(track))
+                continue;
             bool dirty = false;
-            foreach (var t in pl.Tracks)
+            var tracks = pl.GetTracksSnapshot();
+            for (int i = 0; i < tracks.Length; i++)
             {
-                bool same = string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase) ||
-                    (!string.IsNullOrWhiteSpace(track.TrackGuid) && string.Equals(t.TrackGuid, track.TrackGuid, StringComparison.OrdinalIgnoreCase));
-                if (same) { t.GainDb = clamped; dirty = true; }
+                if (IsSameTrackIdentity(tracks[i], track))
+                {
+                    tracks[i].GainDb = clamped;
+                    dirty = true;
+                }
             }
-            if (dirty) SavePlaylist(pl);
+            if (dirty)
+            {
+                pl.TouchRevision();
+                SchedulePlaylistSave(pl);
+            }
         }
         NotifyChanged();
     }
 
-    /// <summary>Exports a portable folder bundle containing copies of all existing tracks + relative .mcppl and .m3u8 files.</summary>
-    public static Task<(int Copied, string BundleFolder)> ExportPortableBundleAsync(PlaylistDocument playlist, string parentFolder) =>
-        Task.Run(() =>
-        {
-            string safeName = SanitizeFileName(playlist.Name);
-            string bundleDir = Path.Combine(parentFolder, safeName);
-            string tracksDir = Path.Combine(bundleDir, "Tracks");
-            Directory.CreateDirectory(tracksDir);
-
-            List<TrackItem> bundledTracks = [];
-            HashSet<string> usedNames = new(StringComparer.OrdinalIgnoreCase);
-            int copied = 0;
-
-            foreach (var t in playlist.Tracks)
-            {
-                if (!File.Exists(t.FilePath)) continue;
-                string fileName = Path.GetFileName(t.FilePath);
-                string baseName = Path.GetFileNameWithoutExtension(fileName);
-                string ext = Path.GetExtension(fileName);
-                string candidate = fileName;
-                int n = 2;
-                while (!usedNames.Add(candidate))
-                    candidate = $"{baseName}_{n++}{ext}";
-
-                string dstPath = Path.Combine(tracksDir, candidate);
-                File.Copy(t.FilePath, dstPath, overwrite: true);
-                copied++;
-
-                var copy = TrackItem.FromFilePath(dstPath);
-                copy.Title = t.Title;
-                copy.Artist = t.Artist;
-                copy.DurationSeconds = t.DurationSeconds;
-                copy.TrackGuid = t.TrackGuid;
-                copy.Rating = t.Rating;
-                copy.Note = t.Note;
-                copy.Bookmarks = [.. t.Bookmarks];
-                bundledTracks.Add(copy);
-            }
-
-            var bundleDoc = new PlaylistDocument
-            {
-                Id = playlist.Id,
-                Name = playlist.Name,
-                FilePath = Path.Combine(bundleDir, safeName + AppConstants.CustomPlaylistExtension),
-                Tracks = bundledTracks
-            };
-            SavePlaylist(bundleDoc);
-
-            // Also write portable relative M3U8
-            var sb = new StringBuilder();
-            sb.AppendLine("#EXTM3U");
-            foreach (var bt in bundledTracks)
-            {
-                sb.AppendLine($"#EXTINF:{(int)Math.Round(bt.DurationSeconds)},{bt.DisplayTitle}");
-                sb.AppendLine($"Tracks/{Path.GetFileName(bt.FilePath)}");
-            }
-            File.WriteAllText(Path.Combine(bundleDir, safeName + ".m3u8"), sb.ToString(), new UTF8Encoding(false));
-            return (copied, bundleDir);
-        });
-
+    /// <summary>Increments play count across matching playlists and schedules coalesced persistence without blocking playback.</summary>
     public static void RecordTrackPlayed(TrackItem track)
     {
         track.PlayCount++;
         bool anyChanged = false;
-        foreach (var pl in _playlists)
+        foreach (var pl in Playlists)
         {
+            if (!pl.ContainsTrack(track))
+                continue;
             bool dirty = false;
-            foreach (var t in pl.Tracks)
+            var tracks = pl.GetTracksSnapshot();
+            for (int i = 0; i < tracks.Length; i++)
             {
-                bool same = string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase) ||
-                    (!string.IsNullOrWhiteSpace(track.TrackGuid) && string.Equals(t.TrackGuid, track.TrackGuid, StringComparison.OrdinalIgnoreCase));
-                if (same)
+                var t = tracks[i];
+                if (IsSameTrackIdentity(t, track))
                 {
-                    if (!ReferenceEquals(t, track)) t.PlayCount++;
+                    if (!ReferenceEquals(t, track))
+                        t.PlayCount++;
                     if (track.DurationSeconds > 0 && t.DurationSeconds <= 0)
                         t.DurationSeconds = track.DurationSeconds;
                     dirty = true;
                 }
             }
-            if (dirty) { SavePlaylist(pl); anyChanged = true; }
-        }
-        if (anyChanged) NotifyChanged();
-    }
-
-    /// <summary>Analyzes every existing track in a playlist using the universal 42+ format loudness engine and persists per-track GainDb.</summary>
-    public static async Task<(int Analyzed, int Updated)> AnalyzePlaylistLoudnessAsync(PlaylistDocument playlist, CancellationToken ct = default)
-    {
-        int analyzed = 0, updated = 0;
-        var targets = playlist.Tracks.Where(t => !t.IsMissing && File.Exists(t.FilePath)).ToList();
-        foreach (var t in targets)
-        {
-            if (ct.IsCancellationRequested) break;
-            var res = await TrackLoudnessService.AnalyzeAsync(t.FilePath, ct).ConfigureAwait(false);
-            if (res is null) continue;
-            analyzed++;
-            if (MathF.Abs(t.GainDb - res.RecommendedGainDb) >= 0.25f)
+            if (dirty)
             {
-                t.GainDb = res.RecommendedGainDb;
-                updated++;
+                pl.TouchRevision();
+                SchedulePlaylistSave(pl);
+                anyChanged = true;
             }
         }
-        if (updated > 0)
-        {
-            SavePlaylist(playlist);
+        if (anyChanged)
             NotifyChanged();
-        }
-        return (analyzed, updated);
     }
 
-    /// <summary>Resets all per-track GainDb trims in a playlist back to 0 dB (with Undo snapshot).</summary>
+    /// <summary>Analyzes every existing track in <paramref name="playlist"/> off the UI thread and persists per-track <c>GainDb</c>.</summary>
+    public static async Task<(int Analyzed, int Updated)> AnalyzePlaylistLoudnessAsync(
+        PlaylistDocument playlist,
+        CancellationToken ct = default)
+    {
+        Stopwatch sw = Stopwatch.StartNew();
+        int analyzed = 0;
+        int updated = 0;
+
+        try
+        {
+            return await Task.Run(async () =>
+            {
+                var tracks = playlist.GetTracksSnapshot();
+                for (int i = 0; i < tracks.Length; i++)
+                {
+                    if (ct.IsCancellationRequested)
+                        break;
+                    var t = tracks[i];
+                    if (t.IsMissing || !File.Exists(t.FilePath))
+                        continue;
+
+                    var res = await TrackLoudnessService.AnalyzeAsync(t.FilePath, ct).ConfigureAwait(false);
+                    if (res is null)
+                        continue;
+                    analyzed++;
+                    if (MathF.Abs(t.GainDb - res.RecommendedGainDb) >= 0.25f)
+                    {
+                        t.GainDb = res.RecommendedGainDb;
+                        updated++;
+                    }
+                }
+
+                if (updated > 0)
+                {
+                    playlist.TouchRevision();
+                    SchedulePlaylistSave(playlist);
+                    NotifyChanged();
+                }
+                return (analyzed, updated);
+            }, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            sw.Stop();
+            Log($"AnalyzePlaylistLoudness finished; playlist={playlist.Name}; analyzed={analyzed}; updated={updated}; elapsedMs={sw.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
+        }
+    }
+
+    /// <summary>Resets all per-track <c>GainDb</c> trims in <paramref name="playlist"/> back to 0 dB (with Undo snapshot).</summary>
     public static int ResetPlaylistTrackGains(PlaylistDocument playlist)
     {
-        int changed = playlist.Tracks.Count(t => MathF.Abs(t.GainDb) >= 0.05f);
-        if (changed == 0) return 0;
+        var tracks = playlist.GetTracksSnapshot();
+        int changed = tracks.Count(static t => MathF.Abs(t.GainDb) >= 0.05f);
+        if (changed == 0)
+            return 0;
         PushUndo(playlist, "Ses telafilerini sıfırla");
-        foreach (var t in playlist.Tracks) t.GainDb = 0f;
-        SavePlaylist(playlist);
+        for (int i = 0; i < tracks.Length; i++)
+            tracks[i].GainDb = 0f;
+        playlist.TouchRevision();
+        SchedulePlaylistSave(playlist);
         NotifyChanged();
         return changed;
     }
@@ -1718,7 +3134,8 @@ public static class PlaylistService
     /// <summary>Re-reads duration, title, and artist tags from disk for a single track and syncs all matching playlist entries.</summary>
     public static bool RefreshSingleTrackMetadata(TrackItem track)
     {
-        if (!File.Exists(track.FilePath)) return false;
+        if (!File.Exists(track.FilePath))
+            return false;
         try
         {
             using var tf = TagLib.File.Create(track.FilePath);
@@ -1731,22 +3148,35 @@ public static class PlaylistService
             if (!string.IsNullOrWhiteSpace(title)) { track.Title = title; any = true; }
             if (string.IsNullOrWhiteSpace(track.Artist) && ParseSingleTrackArtistFromFilename(track))
                 any = true;
-            if (!any) return false;
+            if (!any)
+                return false;
 
-            foreach (var pl in _playlists)
+            track.RebuildSearchKey();
+            foreach (var pl in Playlists)
             {
+                if (!pl.ContainsTrack(track))
+                    continue;
                 bool dirty = false;
-                foreach (var t in pl.Tracks)
+                var tracks = pl.GetTracksSnapshot();
+                for (int i = 0; i < tracks.Length; i++)
                 {
-                    bool same = string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase) ||
-                        (!string.IsNullOrWhiteSpace(track.TrackGuid) && string.Equals(t.TrackGuid, track.TrackGuid, StringComparison.OrdinalIgnoreCase));
-                    if (!same) continue;
-                    if (dur > 0.1) t.DurationSeconds = dur;
-                    if (!string.IsNullOrWhiteSpace(artist)) t.Artist = artist;
-                    if (!string.IsNullOrWhiteSpace(title)) t.Title = title;
+                    var t = tracks[i];
+                    if (!IsSameTrackIdentity(t, track))
+                        continue;
+                    if (dur > 0.1)
+                        t.DurationSeconds = dur;
+                    if (!string.IsNullOrWhiteSpace(artist))
+                        t.Artist = artist;
+                    if (!string.IsNullOrWhiteSpace(title))
+                        t.Title = title;
+                    t.RebuildSearchKey();
                     dirty = true;
                 }
-                if (dirty) SavePlaylist(pl);
+                if (dirty)
+                {
+                    pl.TouchRevision();
+                    SchedulePlaylistSave(pl);
+                }
             }
             NotifyChanged();
             return true;
@@ -1757,72 +3187,136 @@ public static class PlaylistService
         }
     }
 
-    /// <summary>Quietly fills missing DurationSeconds and Artist/Title tags in background without blocking playback.</summary>
+    /// <summary>Quietly fills missing <c>DurationSeconds</c> and <c>Artist</c>/<c>Title</c> tags in the background without blocking playback.</summary>
     public static Task EnrichPlaylistMetadataAsync(PlaylistDocument playlist, int maxItems = 40) =>
         Task.Run(() =>
         {
-            var targets = playlist.Tracks.Where(t => t.DurationSeconds <= 0 && !t.IsMissing && File.Exists(t.FilePath)).Take(maxItems).ToList();
-            if (targets.Count == 0) return;
-
+            Stopwatch sw = Stopwatch.StartNew();
             int updated = 0;
-            foreach (var t in targets)
+            try
             {
-                try
+                var targets = playlist.GetTracksSnapshot()
+                    .Where(static t => t.DurationSeconds <= 0 && !t.IsMissing && File.Exists(t.FilePath))
+                    .Take(maxItems)
+                    .ToList();
+                if (targets.Count == 0)
+                    return;
+
+                foreach (var t in targets)
                 {
-                    using var tf = TagLib.File.Create(t.FilePath);
-                    double dur = tf.Properties?.Duration.TotalSeconds ?? 0;
-                    if (dur > 0.1)
+                    try
                     {
-                        t.DurationSeconds = dur;
-                        if (string.IsNullOrWhiteSpace(t.Artist) && !string.IsNullOrWhiteSpace(tf.Tag?.FirstPerformer))
-                            t.Artist = tf.Tag.FirstPerformer.Trim();
-                        if (!string.IsNullOrWhiteSpace(tf.Tag?.Title))
-                            t.Title = tf.Tag.Title.Trim();
-                        updated++;
+                        using var tf = TagLib.File.Create(t.FilePath);
+                        double dur = tf.Properties?.Duration.TotalSeconds ?? 0;
+                        if (dur > 0.1)
+                        {
+                            t.DurationSeconds = dur;
+                            if (string.IsNullOrWhiteSpace(t.Artist) && !string.IsNullOrWhiteSpace(tf.Tag?.FirstPerformer))
+                                t.Artist = tf.Tag.FirstPerformer.Trim();
+                            if (!string.IsNullOrWhiteSpace(tf.Tag?.Title))
+                                t.Title = tf.Tag.Title.Trim();
+                            t.RebuildSearchKey();
+                            updated++;
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Log($"Metadata enrichment skipped; file={t.FileName}; error={ex.Message}", isRun: IsLogEnabled);
                     }
                 }
-                catch (Exception ex)
+
+                if (updated > 0)
                 {
-                    Log($"Metadata enrichment skipped for track: {ex.Message}", isRun: IsLogEnabled);
+                    playlist.TouchRevision();
+                    SchedulePlaylistSave(playlist);
+                    NotifyChanged();
                 }
             }
-
-            if (updated > 0)
+            finally
             {
-                SavePlaylist(playlist);
-                NotifyChanged();
+                sw.Stop();
+                if (updated > 0)
+                    Log($"EnrichPlaylistMetadata finished; playlist={playlist.Name}; updated={updated}; elapsedMs={sw.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
+            }
+        });
+    #endregion
+
+    #region Export, Import & Portable Bundle Operations
+    /// <summary>Exports a portable folder bundle containing copies of all existing tracks plus relative <c>.mcppl</c> and <c>.m3u8</c> files.</summary>
+    public static Task<(int Copied, string BundleFolder)> ExportPortableBundleAsync(PlaylistDocument playlist, string parentFolder) =>
+        Task.Run(() =>
+        {
+            Stopwatch sw = Stopwatch.StartNew();
+            int copied = 0;
+            string safeName = SanitizeFileName(playlist.Name);
+            string bundleDir = Path.Combine(parentFolder, safeName);
+
+            try
+            {
+                string tracksDir = Path.Combine(bundleDir, "Tracks");
+                Directory.CreateDirectory(tracksDir);
+
+                var snapshot = playlist.GetTracksSnapshot();
+                List<TrackItem> bundledTracks = [];
+                HashSet<string> usedNames = new(StringComparer.OrdinalIgnoreCase);
+
+                for (int i = 0; i < snapshot.Length; i++)
+                {
+                    var t = snapshot[i];
+                    if (!File.Exists(t.FilePath))
+                        continue;
+                    string fileName = Path.GetFileName(t.FilePath);
+                    string baseName = Path.GetFileNameWithoutExtension(fileName);
+                    string ext = Path.GetExtension(fileName);
+                    string candidate = fileName;
+                    int n = 2;
+                    while (!usedNames.Add(candidate))
+                        candidate = $"{baseName}_{n++}{ext}";
+
+                    string dstPath = Path.Combine(tracksDir, candidate);
+                    File.Copy(t.FilePath, dstPath, overwrite: true);
+                    copied++;
+
+                    var copy = TrackItem.FromFilePath(dstPath);
+                    copy.Title = t.Title;
+                    copy.Artist = t.Artist;
+                    copy.DurationSeconds = t.DurationSeconds;
+                    copy.TrackGuid = t.TrackGuid;
+                    copy.Rating = t.Rating;
+                    copy.GainDb = t.GainDb;
+                    copy.Note = t.Note;
+                    copy.Bookmarks = [.. t.Bookmarks];
+                    copy.RebuildSearchKey();
+                    bundledTracks.Add(copy);
+                }
+
+                var bundleDoc = new PlaylistDocument
+                {
+                    Id = playlist.Id,
+                    Name = playlist.Name,
+                    FilePath = Path.Combine(bundleDir, safeName + AppConstants.CustomPlaylistExtension),
+                    Tracks = bundledTracks
+                };
+                SavePlaylistNow(bundleDoc);
+
+                var sb = new StringBuilder();
+                sb.AppendLine("#EXTM3U");
+                foreach (var bt in bundledTracks)
+                {
+                    sb.AppendLine($"#EXTINF:{(int)Math.Round(bt.DurationSeconds)},{bt.DisplayTitle}");
+                    sb.AppendLine($"Tracks/{Path.GetFileName(bt.FilePath)}");
+                }
+                File.WriteAllText(Path.Combine(bundleDir, safeName + ".m3u8"), sb.ToString(), Utf8NoBom);
+                return (copied, bundleDir);
+            }
+            finally
+            {
+                sw.Stop();
+                Log($"ExportPortableBundle finished; playlist={playlist.Name}; copied={copied}; bundleDir={bundleDir}; elapsedMs={sw.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
             }
         });
 
-    public static PlaylistStats GetPlaylistStats(PlaylistDocument playlist)
-    {
-        Dictionary<AudioFormatCategory, int> cats = [];
-        Dictionary<string, int> exts = new(StringComparer.OrdinalIgnoreCase);
-        Dictionary<string, int> folders = new(StringComparer.OrdinalIgnoreCase);
-        int missing = 0;
-        int guidCount = 0;
-        double totalSec = 0;
-        long totalBytes = 0;
-
-        foreach (var t in playlist.Tracks)
-        {
-            if (t.IsMissing) missing++;
-            if (!string.IsNullOrWhiteSpace(t.TrackGuid)) guidCount++;
-            if (t.DurationSeconds > 0) totalSec += t.DurationSeconds;
-            if (!t.IsMissing)
-            {
-                totalBytes += t.EnsureFileSizeCached();
-            }
-            cats[t.Category] = cats.TryGetValue(t.Category, out int c) ? c + 1 : 1;
-            string badge = string.IsNullOrWhiteSpace(t.FormatBadge) ? "?" : t.FormatBadge;
-            exts[badge] = exts.TryGetValue(badge, out int ec) ? ec + 1 : 1;
-            if (!string.IsNullOrWhiteSpace(t.FolderName))
-                folders[t.FolderName] = folders.TryGetValue(t.FolderName, out int fc) ? fc + 1 : 1;
-        }
-
-        return new PlaylistStats(playlist.Tracks.Count, missing, guidCount, TimeSpan.FromSeconds(totalSec), totalBytes, cats, exts, folders);
-    }
-
+    /// <summary>Exports <paramref name="playlist"/> immediately to <paramref name="targetPath"/> in lossless <c>.mcppl</c> JSONL format.</summary>
     public static void ExportMcppl(PlaylistDocument playlist, string targetPath)
     {
         var clone = new PlaylistDocument
@@ -1831,84 +3325,91 @@ public static class PlaylistService
             Name = playlist.Name,
             HotkeySlot = playlist.HotkeySlot,
             FilePath = targetPath,
-            Tracks = playlist.Tracks
+            Tracks = [.. playlist.GetTracksSnapshot()]
         };
-        SavePlaylist(clone);
+        SavePlaylistNow(clone);
     }
 
-    /// <summary>Exports a playlist in standard Winamp/Foobar2000 .pls format.</summary>
+    /// <summary>Exports a playlist in standard Winamp/Foobar2000 <c>.pls</c> format.</summary>
     public static void ExportPls(PlaylistDocument playlist, string targetPath)
     {
+        var tracks = playlist.GetTracksSnapshot();
         var sb = new StringBuilder();
         sb.AppendLine("[playlist]");
-        for (int i = 0; i < playlist.Tracks.Count; i++)
+        for (int i = 0; i < tracks.Length; i++)
         {
-            var t = playlist.Tracks[i];
+            var t = tracks[i];
             int n = i + 1;
             sb.AppendLine($"File{n}={t.FilePath}");
             sb.AppendLine($"Title{n}={t.DisplayTitle}");
             sb.AppendLine($"Length{n}={(t.DurationSeconds > 0 ? (int)Math.Round(t.DurationSeconds) : -1)}");
         }
-        sb.AppendLine($"NumberOfEntries={playlist.Tracks.Count}");
+        sb.AppendLine($"NumberOfEntries={tracks.Length}");
         sb.AppendLine("Version=2");
-        File.WriteAllText(targetPath, sb.ToString(), new UTF8Encoding(false));
-        Log($"Exported PLS '{targetPath}' ({playlist.Tracks.Count} tracks)", isRun: IsLogEnabled);
+        File.WriteAllText(targetPath, sb.ToString(), Utf8NoBom);
+        Log($"Exported PLS '{targetPath}' ({tracks.Length} tracks)", isRun: IsLogEnabled);
     }
 
-    /// <summary>Exports a playlist in PotPlayer .dpl format for full round-trip compatibility.</summary>
+    /// <summary>Exports all playlists into <paramref name="folderPath"/> as standard UTF-8 <c>.m3u8</c> files.</summary>
     public static (int ExportedCount, int TotalTracks) ExportAllPlaylistsAsM3u8(string folderPath)
     {
-        if (string.IsNullOrWhiteSpace(folderPath)) return (0, 0);
+        if (string.IsNullOrWhiteSpace(folderPath))
+            return (0, 0);
         Directory.CreateDirectory(folderPath);
         int count = 0, tracks = 0;
         HashSet<string> usedNames = new(StringComparer.OrdinalIgnoreCase);
-        foreach (var pl in _playlists)
+        foreach (var pl in Playlists)
         {
             string safe = SanitizeFileName(pl.Name);
             string baseName = string.IsNullOrWhiteSpace(safe) ? "Playlist" : safe;
             string candidate = baseName;
             int n = 2;
-            while (!usedNames.Add(candidate)) candidate = $"{baseName}_{n++}";
+            while (!usedNames.Add(candidate))
+                candidate = $"{baseName}_{n++}";
             string target = Path.Combine(folderPath, candidate + ".m3u8");
             ExportM3u8(pl, target);
             count++;
-            tracks += pl.Tracks.Count;
+            tracks += pl.TrackCount;
         }
         return (count, tracks);
     }
 
-    /// <summary>Exports every playlist into a target folder using lossless JSONL .mcppl format (GUID, ratings, gain, bookmarks, notes).</summary>
+    /// <summary>Exports every playlist into <paramref name="folderPath"/> using lossless JSONL <c>.mcppl</c> format.</summary>
     public static (int ExportedCount, int TotalTracks) ExportAllPlaylistsAsMcppl(string folderPath)
     {
-        if (string.IsNullOrWhiteSpace(folderPath)) return (0, 0);
+        if (string.IsNullOrWhiteSpace(folderPath))
+            return (0, 0);
         Directory.CreateDirectory(folderPath);
         int count = 0, tracks = 0;
         HashSet<string> usedNames = new(StringComparer.OrdinalIgnoreCase);
-        foreach (var pl in _playlists)
+        foreach (var pl in Playlists)
         {
             string safe = SanitizeFileName(pl.Name);
             string baseName = string.IsNullOrWhiteSpace(safe) ? "Playlist" : safe;
             string candidate = baseName;
             int n = 2;
-            while (!usedNames.Add(candidate)) candidate = $"{baseName}_{n++}";
+            while (!usedNames.Add(candidate))
+                candidate = $"{baseName}_{n++}";
             string target = Path.Combine(folderPath, candidate + ".mcppl");
             ExportMcppl(pl, target);
             count++;
-            tracks += pl.Tracks.Count;
+            tracks += pl.TrackCount;
         }
         return (count, tracks);
     }
 
+    /// <summary>Exports a playlist in PotPlayer <c>.dpl</c> format.</summary>
     public static void ExportDpl(PlaylistDocument playlist, string targetPath)
     {
+        var tracks = playlist.GetTracksSnapshot();
         var sb = new StringBuilder();
         sb.AppendLine("DAUMPLAYLIST");
         sb.AppendLine("playtime=0");
         sb.AppendLine("topindex=0");
         sb.AppendLine("saveplaypos=0");
-        for (int i = 0; i < playlist.Tracks.Count; i++)
+        for (int i = 0; i < tracks.Length; i++)
         {
-            var t = playlist.Tracks[i];
+            var t = tracks[i];
             int n = i + 1;
             sb.AppendLine($"{n}*file*{t.FilePath}");
             sb.AppendLine($"{n}*title*{t.DisplayTitle}");
@@ -1916,17 +3417,20 @@ public static class PlaylistService
                 sb.AppendLine($"{n}*duration2*{(long)Math.Round(t.DurationSeconds * 1000.0)}");
             sb.AppendLine($"{n}*played*0");
         }
-        File.WriteAllText(targetPath, sb.ToString(), new UTF8Encoding(true));
-        Log($"Exported DPL '{targetPath}' ({playlist.Tracks.Count} tracks)", isRun: IsLogEnabled);
+        File.WriteAllText(targetPath, sb.ToString(), Utf8WithBom);
+        Log($"Exported DPL '{targetPath}' ({tracks.Length} tracks)", isRun: IsLogEnabled);
     }
 
+    /// <summary>Exports missing tracks from <paramref name="playlist"/> to a plain-text report.</summary>
     public static int ExportMissingReport(PlaylistDocument playlist, string targetPath)
     {
-        var missing = playlist.Tracks.Where(t => t.IsMissing).ToList();
-        if (missing.Count == 0) return 0;
+        var tracks = playlist.GetTracksSnapshot();
+        var missing = tracks.Where(static t => t.IsMissing).ToList();
+        if (missing.Count == 0)
+            return 0;
         var sb = new StringBuilder();
         sb.AppendLine($"MyCoolPlayer Eksik Parça Raporu — {playlist.Name}");
-        sb.AppendLine($"Tarih: {DateTime.Now:yyyy-MM-dd HH:mm:ss} | Eksik: {missing.Count} / {playlist.Tracks.Count}");
+        sb.AppendLine($"Tarih: {DateTime.Now:yyyy-MM-dd HH:mm:ss} | Eksik: {missing.Count} / {tracks.Length}");
         sb.AppendLine(new string('-', 72));
         for (int i = 0; i < missing.Count; i++)
         {
@@ -1936,20 +3440,21 @@ public static class PlaylistService
             sb.AppendLine($"     Yol : {t.FilePath}");
             sb.AppendLine($"     GUID: {guid}");
         }
-        File.WriteAllText(targetPath, sb.ToString(), new UTF8Encoding(false));
+        File.WriteAllText(targetPath, sb.ToString(), Utf8NoBom);
         return missing.Count;
     }
 
-    /// <summary>Exports missing tracks across ALL playlists grouped by playlist name.</summary>
+    /// <summary>Exports missing tracks across all playlists grouped by playlist name.</summary>
     public static (int PlaylistsWithMissing, int TotalMissing) ExportAllMissingReport(string targetPath)
     {
-        var groups = _playlists
-            .Select(p => (Playlist: p, Missing: p.Tracks.Where(t => t.IsMissing).ToList()))
-            .Where(x => x.Missing.Count > 0)
+        var groups = Playlists
+            .Select(static p => (Playlist: p, AllCount: p.TrackCount, Missing: p.GetTracksSnapshot().Where(static t => t.IsMissing).ToList()))
+            .Where(static x => x.Missing.Count > 0)
             .ToList();
-        if (groups.Count == 0) return (0, 0);
+        if (groups.Count == 0)
+            return (0, 0);
 
-        int total = groups.Sum(g => g.Missing.Count);
+        int total = groups.Sum(static g => g.Missing.Count);
         var sb = new StringBuilder();
         sb.AppendLine("MyCoolPlayer Toplu Eksik Parça Raporu (Tüm Playlistler)");
         sb.AppendLine($"Tarih: {DateTime.Now:yyyy-MM-dd HH:mm:ss} | Liste: {groups.Count} | Toplam Eksik: {total}");
@@ -1957,7 +3462,7 @@ public static class PlaylistService
         foreach (var g in groups)
         {
             sb.AppendLine();
-            sb.AppendLine($"[{g.Playlist.Name}] ({g.Missing.Count} / {g.Playlist.Tracks.Count} eksik)");
+            sb.AppendLine($"[{g.Playlist.Name}] ({g.Missing.Count} / {g.AllCount} eksik)");
             sb.AppendLine(new string('-', 72));
             for (int i = 0; i < g.Missing.Count; i++)
             {
@@ -1968,17 +3473,19 @@ public static class PlaylistService
                 sb.AppendLine($"     GUID: {guid}");
             }
         }
-        File.WriteAllText(targetPath, sb.ToString(), new UTF8Encoding(false));
+        File.WriteAllText(targetPath, sb.ToString(), Utf8NoBom);
         return (groups.Count, total);
     }
 
+    /// <summary>Formats <paramref name="playlist"/> as numbered plain text for clipboard sharing.</summary>
     public static string FormatPlaylistAsText(PlaylistDocument playlist)
     {
+        var tracks = playlist.GetTracksSnapshot();
         var sb = new StringBuilder();
-        sb.AppendLine($"{playlist.Name} ({playlist.Tracks.Count})");
-        for (int i = 0; i < playlist.Tracks.Count; i++)
+        sb.AppendLine($"{playlist.Name} ({tracks.Length})");
+        for (int i = 0; i < tracks.Length; i++)
         {
-            var t = playlist.Tracks[i];
+            var t = tracks[i];
             string artist = string.IsNullOrWhiteSpace(t.Artist) ? string.Empty : $"{t.Artist} - ";
             string dur = t.DurationSeconds > 0 ? $" [{t.FormattedDuration}]" : string.Empty;
             sb.AppendLine($"{i + 1:D2}. {artist}{t.DisplayTitle}{dur}");
@@ -1990,7 +3497,8 @@ public static class PlaylistService
     public static int ExportAsHtml(PlaylistDocument playlist, string targetPath)
     {
         static string H(string? s) => System.Net.WebUtility.HtmlEncode(s ?? string.Empty);
-        double totalSec = playlist.Tracks.Where(t => t.DurationSeconds > 0).Sum(t => t.DurationSeconds);
+        var tracks = playlist.GetTracksSnapshot();
+        double totalSec = tracks.Where(static t => t.DurationSeconds > 0).Sum(static t => t.DurationSeconds);
         string totalDur = TimeSpan.FromSeconds(totalSec).TotalHours >= 1
             ? TimeSpan.FromSeconds(totalSec).ToString(@"hh\:mm\:ss")
             : TimeSpan.FromSeconds(totalSec).ToString(@"mm\:ss");
@@ -1999,30 +3507,31 @@ public static class PlaylistService
         sb.AppendLine($"<title>{H(playlist.Name)} — MyCoolPlayer</title>");
         sb.AppendLine("<style>body{margin:0;padding:20px;background:#090b10;color:#e2e8f0;font:13px/1.45 'Segoe UI',system-ui,sans-serif}h1{margin:0 0 6px;font-size:18px;color:#f8fafc}.meta{color:#94a3b8;font-size:12px;margin-bottom:14px}input{width:100%;max-width:380px;padding:7px 10px;margin-bottom:12px;background:#111622;color:#f1f5f9;border:1px solid #263147;border-radius:6px;outline:none}table{width:100%;border-collapse:collapse;background:#0e131e;border:1px solid #1e293b;border-radius:8px;overflow:hidden}th,td{padding:7px 10px;border-bottom:1px solid #172033;text-align:left}th{background:#121929;color:#94a3b8;font-size:11px;text-transform:uppercase;letter-spacing:.4px}tr:hover{background:#151e30}.num,.dur,.pc{text-align:right;font-variant-numeric:tabular-nums;color:#94a3b8}.fmt{display:inline-block;padding:1px 6px;border-radius:4px;background:#1e293b;color:#7dd3fc;font:600 11px Consolas,monospace}.star{color:#fbbf24}.note{color:#a78bfa;font-size:12px}</style></head><body>");
         sb.AppendLine($"<h1>{H(playlist.Name)}</h1>");
-        sb.AppendLine($"<div class=\"meta\">{playlist.Tracks.Count} parça · Toplam süre: {H(totalDur)} · MyCoolPlayer HTML Raporu</div>");
+        sb.AppendLine($"<div class=\"meta\">{tracks.Length} parça · Toplam süre: {H(totalDur)} · MyCoolPlayer HTML Raporu</div>");
         sb.AppendLine("<input id=\"q\" type=\"search\" placeholder=\"Parça, sanatçı, format veya #etiket ara...\" oninput=\"const v=this.value.toLowerCase();for(const r of document.querySelectorAll('tbody tr'))r.style.display=r.textContent.toLowerCase().includes(v)?'':'none';\">");
         sb.AppendLine("<table><thead><tr><th class=\"num\">#</th><th>Parça</th><th>Sanatçı</th><th>Format</th><th class=\"dur\">Süre</th><th>Puan</th><th class=\"pc\">Çalma</th><th>Not / #Etiket</th></tr></thead><tbody>");
-        for (int i = 0; i < playlist.Tracks.Count; i++)
+        for (int i = 0; i < tracks.Length; i++)
         {
-            var t = playlist.Tracks[i];
-            string stars = t.Rating > 0 ? new string('★', Math.Clamp(t.Rating, 1, 5)) : "";
-            sb.AppendLine($"<tr><td class=\"num\">{i + 1}</td><td>{H(t.DisplayTitle)}</td><td>{H(t.Artist)}</td><td><span class=\"fmt\">{H(t.FormatBadge)}</span></td><td class=\"dur\">{H(t.DurationSeconds > 0 ? t.FormattedDuration : "")}</td><td class=\"star\">{stars}</td><td class=\"pc\">{(t.PlayCount > 0 ? t.PlayCount.ToString() : "")}</td><td class=\"note\">{H(t.Note)}</td></tr>");
+            var t = tracks[i];
+            string stars = t.Rating > 0 ? new string('★', Math.Clamp(t.Rating, 1, 5)) : string.Empty;
+            sb.AppendLine($"<tr><td class=\"num\">{i + 1}</td><td>{H(t.DisplayTitle)}</td><td>{H(t.Artist)}</td><td><span class=\"fmt\">{H(t.FormatBadge)}</span></td><td class=\"dur\">{H(t.DurationSeconds > 0 ? t.FormattedDuration : string.Empty)}</td><td class=\"star\">{stars}</td><td class=\"pc\">{(t.PlayCount > 0 ? t.PlayCount.ToString() : string.Empty)}</td><td class=\"note\">{H(t.Note)}</td></tr>");
         }
         sb.AppendLine("</tbody></table></body></html>");
-        File.WriteAllText(targetPath, sb.ToString(), new UTF8Encoding(false));
-        return playlist.Tracks.Count;
+        File.WriteAllText(targetPath, sb.ToString(), Utf8NoBom);
+        return tracks.Length;
     }
 
-    /// <summary>Exports full playlist metadata and tracks as clean indented UTF-8 JSON for scripts and archival.</summary>
+    /// <summary>Exports full playlist metadata and tracks as indented UTF-8 JSON.</summary>
     public static int ExportAsJson(PlaylistDocument playlist, string targetPath)
     {
+        var tracks = playlist.GetTracksSnapshot();
         var payload = new
         {
             name = playlist.Name,
             exportedAtUtc = DateTime.UtcNow.ToString("O"),
-            trackCount = playlist.Tracks.Count,
-            totalDurationSec = Math.Round(playlist.Tracks.Where(t => t.DurationSeconds > 0).Sum(t => t.DurationSeconds), 2),
-            tracks = playlist.Tracks.Select((t, i) => new
+            trackCount = tracks.Length,
+            totalDurationSec = Math.Round(tracks.Where(static t => t.DurationSeconds > 0).Sum(static t => t.DurationSeconds), 2),
+            tracks = tracks.Select(static (t, i) => new
             {
                 index = i + 1,
                 guid = t.TrackGuid,
@@ -2035,28 +3544,24 @@ public static class PlaylistService
                 playCount = t.PlayCount,
                 gainDb = MathF.Round(t.GainDb, 2),
                 note = t.Note,
-                bookmarks = t.Bookmarks.Select(b => new { seconds = Math.Round(b.Seconds, 2), label = b.Label }).ToArray()
+                bookmarks = t.Bookmarks.Select(static b => new { seconds = Math.Round(b.Seconds, 2), label = b.Label }).ToArray()
             }).ToArray()
         };
-        var opts = new System.Text.Json.JsonSerializerOptions
-        {
-            WriteIndented = true,
-            Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
-        };
-        File.WriteAllText(targetPath, System.Text.Json.JsonSerializer.Serialize(payload, opts), new UTF8Encoding(false));
-        return playlist.Tracks.Count;
+        File.WriteAllText(targetPath, JsonSerializer.Serialize(payload, IndentedExportJson), Utf8NoBom);
+        return tracks.Length;
     }
 
     /// <summary>Formats a concise plain-text statistics report for clipboard sharing.</summary>
     public static string FormatPlaylistStatsSummary(PlaylistDocument playlist)
     {
-        int total = playlist.Tracks.Count;
+        var tracks = playlist.GetTracksSnapshot();
+        int total = tracks.Length;
         int missing = playlist.MissingCount;
         int existing = Math.Max(0, total - missing);
-        int guidCount = playlist.Tracks.Count(t => !string.IsNullOrWhiteSpace(t.TrackGuid));
-        int rated = playlist.Tracks.Count(t => t.Rating > 0);
-        int totalPlays = playlist.Tracks.Sum(t => t.PlayCount);
-        double totalSec = playlist.Tracks.Where(t => t.DurationSeconds > 0).Sum(t => t.DurationSeconds);
+        int guidCount = tracks.Count(static t => !string.IsNullOrWhiteSpace(t.TrackGuid));
+        int rated = tracks.Count(static t => t.Rating > 0);
+        int totalPlays = tracks.Sum(static t => t.PlayCount);
+        double totalSec = tracks.Where(static t => t.DurationSeconds > 0).Sum(static t => t.DurationSeconds);
         TimeSpan ts = TimeSpan.FromSeconds(totalSec);
         string dur = ts.TotalHours >= 1 ? ts.ToString(@"hh\:mm\:ss") : ts.ToString(@"mm\:ss");
         int guidPct = total > 0 ? (int)Math.Round(guidCount * 100.0 / total) : 0;
@@ -2065,39 +3570,42 @@ public static class PlaylistService
         sb.AppendLine($"Playlist: {playlist.Name}");
         sb.AppendLine($"Parça: {total} (Mevcut: {existing}, Eksik: {missing}) · Toplam Süre: {dur}");
         sb.AppendLine($"GUID Damgalı: {guidCount}/{total} (%{guidPct}) · Toplam Çalma: {totalPlays} · Puanlı: {rated}");
-        var fmts = playlist.Tracks
-            .GroupBy(t => t.FormatBadge, StringComparer.OrdinalIgnoreCase)
-            .OrderByDescending(g => g.Count())
+        var fmts = tracks
+            .GroupBy(static t => t.FormatBadge, StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(static g => g.Count())
             .Take(5)
-            .Select(g => $"{g.Key} ({g.Count()})")
+            .Select(static g => $"{g.Key} ({g.Count()})")
             .ToList();
         if (fmts.Count > 0)
             sb.AppendLine($"Formatlar: {string.Join(", ", fmts)}");
-        var topPlayed = playlist.Tracks.Where(t => t.PlayCount > 0).OrderByDescending(t => t.PlayCount).Take(3).ToList();
+        var topPlayed = tracks.Where(static t => t.PlayCount > 0).OrderByDescending(static t => t.PlayCount).Take(3).ToList();
         if (topPlayed.Count > 0)
-            sb.AppendLine($"En Çok Dinlenenler: {string.Join(" | ", topPlayed.Select(t => $"{t.DisplayTitle} ({t.PlayCount}×)"))}");
+            sb.AppendLine($"En Çok Dinlenenler: {string.Join(" | ", topPlayed.Select(static t => $"{t.DisplayTitle} ({t.PlayCount}×)"))}");
         return sb.ToString().TrimEnd();
     }
 
+    /// <summary>Formats <paramref name="playlist"/> as a Markdown table.</summary>
     public static string FormatPlaylistAsMarkdown(PlaylistDocument playlist)
     {
         static string Esc(string? s) => (s ?? string.Empty).Replace("|", "\\|").Replace("\r", " ").Replace("\n", " ").Trim();
+        var tracks = playlist.GetTracksSnapshot();
         var sb = new StringBuilder();
-        sb.AppendLine($"### {playlist.Name} ({playlist.Tracks.Count})");
+        sb.AppendLine($"### {playlist.Name} ({tracks.Length})");
         sb.AppendLine();
         sb.AppendLine("| # | Parça | Sanatçı | Format | Süre | Puan | Çalma | Telafi | Not |");
         sb.AppendLine("| ---: | :--- | :--- | :---: | :---: | :---: | ---: | :---: | :--- |");
-        for (int i = 0; i < playlist.Tracks.Count; i++)
+        for (int i = 0; i < tracks.Length; i++)
         {
-            var t = playlist.Tracks[i];
+            var t = tracks[i];
             string dur = t.DurationSeconds > 0 ? t.FormattedDuration : "—";
-            string rt = t.Rating > 0 ? new string('★', t.Rating) : "";
-            string gn = MathF.Abs(t.GainDb) >= 0.1f ? $"{t.GainDb:+0.#;-0.#;0} dB" : "";
+            string rt = t.Rating > 0 ? new string('★', t.Rating) : string.Empty;
+            string gn = MathF.Abs(t.GainDb) >= 0.1f ? $"{t.GainDb:+0.#;-0.#;0} dB" : string.Empty;
             sb.AppendLine($"| {i + 1} | {Esc(t.DisplayTitle)} | {Esc(t.Artist)} | {Esc(t.FormatBadge)} | {dur} | {rt} | {t.PlayCount} | {gn} | {Esc(t.Note)} |");
         }
         return sb.ToString().TrimEnd();
     }
 
+    /// <summary>Exports <paramref name="playlist"/> as an Excel-compatible UTF-8 BOM CSV file.</summary>
     public static int ExportAsCsv(PlaylistDocument playlist, string targetPath)
     {
         static string Csv(string? s)
@@ -2107,81 +3615,133 @@ public static class PlaylistService
                 return "\"" + val.Replace("\"", "\"\"") + "\"";
             return val;
         }
+
+        var tracks = playlist.GetTracksSnapshot();
         var sb = new StringBuilder();
         sb.AppendLine("Index,Title,Artist,Format,Duration,Rating,PlayCount,GainDb,Note,Guid,FilePath");
-        for (int i = 0; i < playlist.Tracks.Count; i++)
+        for (int i = 0; i < tracks.Length; i++)
         {
-            var t = playlist.Tracks[i];
+            var t = tracks[i];
             string dur = t.DurationSeconds > 0 ? t.FormattedDuration : string.Empty;
-            string gain = MathF.Abs(t.GainDb) >= 0.1f ? t.GainDb.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) : "0";
+            string gain = MathF.Abs(t.GainDb) >= 0.1f ? t.GainDb.ToString("0.#", CultureInfo.InvariantCulture) : "0";
             string guid = string.IsNullOrWhiteSpace(t.TrackGuid) ? string.Empty : TrackIdentityService.FormatDelimitedGuid(t.TrackGuid);
             sb.AppendLine(string.Join(",",
-                (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                (i + 1).ToString(CultureInfo.InvariantCulture),
                 Csv(t.DisplayTitle),
                 Csv(t.Artist),
                 Csv(t.FormatBadge),
                 Csv(dur),
-                t.Rating.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                t.PlayCount.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                t.Rating.ToString(CultureInfo.InvariantCulture),
+                t.PlayCount.ToString(CultureInfo.InvariantCulture),
                 gain,
                 Csv(t.Note),
                 Csv(guid),
                 Csv(t.FilePath)));
         }
-        File.WriteAllText(targetPath, sb.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
-        return playlist.Tracks.Count;
+        File.WriteAllText(targetPath, sb.ToString(), Utf8WithBom);
+        return tracks.Length;
+    }
+
+    /// <summary>Formats a playlist as standard UTF-8 <c>#EXTM3U</c> text.</summary>
+    public static string FormatPlaylistAsM3u8(PlaylistDocument playlist)
+    {
+        var tracks = playlist.GetTracksSnapshot();
+        var sb = new StringBuilder();
+        sb.AppendLine("#EXTM3U");
+        for (int i = 0; i < tracks.Length; i++)
+        {
+            var t = tracks[i];
+            int secs = (int)Math.Round(t.DurationSeconds);
+            string label = string.IsNullOrWhiteSpace(t.Artist) ? t.DisplayTitle : $"{t.Artist} - {t.DisplayTitle}";
+            sb.AppendLine($"#EXTINF:{secs},{label}");
+            sb.AppendLine(t.FilePath);
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>Exports <paramref name="playlist"/> to UTF-8 <c>.m3u8</c>.</summary>
+    public static void ExportM3u8(PlaylistDocument playlist, string targetPath)
+    {
+        string? dir = Path.GetDirectoryName(Path.GetFullPath(targetPath));
+        if (!string.IsNullOrEmpty(dir))
+            Directory.CreateDirectory(dir);
+        File.WriteAllText(targetPath, FormatPlaylistAsM3u8(playlist), Utf8NoBom);
     }
 
     static string EnsureUniquePlaylistName(string baseName)
     {
         string clean = string.IsNullOrWhiteSpace(baseName) ? "Playlist" : baseName.Trim();
-        if (!_playlists.Any(p => string.Equals(p.Name, clean, StringComparison.OrdinalIgnoreCase)))
+        var playlists = Playlists;
+        if (!playlists.Any(p => string.Equals(p.Name, clean, StringComparison.OrdinalIgnoreCase)))
             return clean;
         for (int n = 2; n < 1000; n++)
         {
             string candidate = $"{clean} ({n})";
-            if (!_playlists.Any(p => string.Equals(p.Name, candidate, StringComparison.OrdinalIgnoreCase)))
+            if (!playlists.Any(p => string.Equals(p.Name, candidate, StringComparison.OrdinalIgnoreCase)))
                 return candidate;
         }
         return $"{clean} ({Guid.NewGuid().ToString("N")[..4]})";
     }
 
-    /// <summary>Opens and imports ANY supported playlist (.mcppl, .dpl, .m3u8, .m3u, .pls) into MyCoolPlayer.</summary>
+    /// <summary>Imports all supported playlist files (<c>.mcppl</c>, <c>.dpl</c>, <c>.m3u8</c>, <c>.m3u</c>, <c>.pls</c>) in <paramref name="folderPath"/>.</summary>
     public static (int ImportedCount, int TotalTracks) ImportPlaylistsFromFolder(string folderPath, int maxPlaylists = 100)
     {
-        if (string.IsNullOrWhiteSpace(folderPath) || !Directory.Exists(folderPath)) return (0, 0);
-        HashSet<string> allowed = new(StringComparer.OrdinalIgnoreCase) { ".dpl", ".m3u8", ".m3u", ".pls", ".mcppl" };
-        int count = 0, tracks = 0;
-        foreach (string file in Directory.EnumerateFiles(folderPath, "*", SearchOption.TopDirectoryOnly).OrderBy(f => f, StringComparer.CurrentCultureIgnoreCase))
+        Stopwatch sw = Stopwatch.StartNew();
+        int count = 0;
+        int tracks = 0;
+        try
         {
-            if (count >= maxPlaylists) break;
-            if (!allowed.Contains(Path.GetExtension(file))) continue;
-            try
+            if (string.IsNullOrWhiteSpace(folderPath) || !Directory.Exists(folderPath))
+                return (0, 0);
+
+            foreach (string file in Directory.EnumerateFiles(folderPath, "*", SearchOption.TopDirectoryOnly)
+                .OrderBy(static f => f, StringComparer.CurrentCultureIgnoreCase))
             {
-                var doc = ImportExternalPlaylist(file);
-                count++;
-                tracks += doc.Tracks.Count;
+                if (count >= maxPlaylists)
+                    break;
+                if (!SupportedPlaylistExtensions.Contains(Path.GetExtension(file)))
+                    continue;
+                try
+                {
+                    var doc = ImportExternalPlaylist(file);
+                    count++;
+                    tracks += doc.TrackCount;
+                }
+                catch (Exception ex)
+                {
+                    Log($"External playlist import skipped; file={Path.GetFileName(file)}; error={ex.Message}", isRun: IsLogEnabled);
+                }
             }
-            catch (Exception ex)
-            {
-                Log($"External playlist import skipped for '{Path.GetFileName(file)}': {ex.Message}", isRun: IsLogEnabled);
-            }
+            return (count, tracks);
         }
-        return (count, tracks);
+        finally
+        {
+            sw.Stop();
+            Log($"ImportPlaylistsFromFolder finished; folder={folderPath}; imported={count}; tracks={tracks}; elapsedMs={sw.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
+        }
     }
 
+    /// <summary>Asynchronously imports all supported playlists in <paramref name="folderPath"/> off the UI thread.</summary>
+    public static Task<(int ImportedCount, int TotalTracks)> ImportPlaylistsFromFolderAsync(
+        string folderPath,
+        int maxPlaylists = 100,
+        CancellationToken ct = default) =>
+        Task.Run(() => ImportPlaylistsFromFolder(folderPath, maxPlaylists), ct);
+
+    /// <summary>Imports a single external playlist (<c>.mcppl</c>, <c>.dpl</c>, <c>.m3u8</c>, <c>.m3u</c>, <c>.pls</c>) into MyCoolPlayer.</summary>
     public static PlaylistDocument ImportExternalPlaylist(string filePath)
     {
         if (!File.Exists(filePath))
             throw new FileNotFoundException("Playlist file not found.", filePath);
 
+        Stopwatch sw = Stopwatch.StartNew();
         string ext = Path.GetExtension(filePath).ToLowerInvariant();
         string baseDir = Path.GetDirectoryName(Path.GetFullPath(filePath)) ?? string.Empty;
         string name = EnsureUniquePlaylistName(Path.GetFileNameWithoutExtension(filePath));
 
         List<TrackItem> imported = ext switch
         {
-            ".mcppl" => LoadMcppl(filePath).Tracks,
+            ".mcppl" => [.. LoadMcppl(filePath, verifyExistsNow: false).GetTracksSnapshot()],
             ".dpl" => ParseDpl(filePath, baseDir),
             ".m3u8" or ".m3u" => ParseM3u(filePath, baseDir),
             ".pls" => ParsePls(filePath, baseDir),
@@ -2189,45 +3749,183 @@ public static class PlaylistService
         };
 
         var doc = CreatePlaylist(name);
-        doc.Tracks = imported;
-        SavePlaylist(doc);
+        doc.ReplaceTracks(imported);
+        SchedulePlaylistSave(doc);
+        EnqueueGuidStampRange(doc, imported);
         NotifyChanged();
-        Log($"Imported playlist '{name}' ({ext}) with {imported.Count} tracks", isRun: IsLogEnabled);
+        _ = VerifySinglePlaylistMissingInBackgroundAsync(doc);
+
+        sw.Stop();
+        Log($"Imported playlist '{name}' ({ext}); trackCount={imported.Count}; elapsedMs={sw.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
         return doc;
     }
 
-    static readonly object SaveLock = new();
+    /// <summary>Asynchronously imports a single external playlist off the UI thread.</summary>
+    public static Task<PlaylistDocument> ImportExternalPlaylistAsync(string filePath, CancellationToken ct = default) =>
+        Task.Run(() => ImportExternalPlaylist(filePath), ct);
 
-    static readonly HashSet<string> WindowsReservedNames = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "CON", "PRN", "AUX", "NUL",
-        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
-        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
-    };
+    static Task VerifySinglePlaylistMissingInBackgroundAsync(PlaylistDocument playlist) =>
+        RunSafelyAsync(async _ =>
+        {
+            var tracks = playlist.GetTracksSnapshot();
+            bool changed = false;
+            for (int i = 0; i < tracks.Length; i++)
+            {
+                var t = tracks[i];
+                bool exists = !string.IsNullOrWhiteSpace(t.FilePath) && File.Exists(t.FilePath);
+                if (playlist.UpdateTrackMissingState(t, isMissing: !exists))
+                    changed = true;
+                if (i > 0 && i % MissingVerifyBatchSize == 0)
+                    await Task.Yield();
+            }
+            if (changed)
+                NotifyChanged();
+        }, operationName: "VerifyImportedPlaylistMissing");
+    #endregion
 
-    /// <summary>Saves a playlist using our parse-proof JSONL .mcppl format (1 JSON object per line, portable relative + absolute paths + GUID).</summary>
+    #region Coalesced Background Persistence & Atomic Resilient .mcppl Save
+    /// <summary>
+    /// Schedules a debounced (~350ms quiet window) atomic background save for <paramref name="playlist"/>,
+    /// eliminating synchronous UI-thread disk storms while guaranteeing full persistence via <see cref="FlushPendingSaves"/>.
+    /// </summary>
     public static void SavePlaylist(PlaylistDocument playlist)
     {
-        if (string.IsNullOrWhiteSpace(playlist.FilePath)) return;
-        string? dir = Path.GetDirectoryName(playlist.FilePath);
+        if (playlist is null || string.IsNullOrWhiteSpace(playlist.FilePath))
+            return;
+        SchedulePlaylistSave(playlist);
+    }
 
-        var sb = new StringBuilder();
-        var meta = new { id = playlist.Id, name = playlist.Name, hotkey = playlist.HotkeySlot };
-        sb.Append(HeaderPrefix).AppendLine(JsonSerializer.Serialize(meta, CompactJson));
+    static void SchedulePlaylistSave(PlaylistDocument playlist)
+    {
+        if (playlist is null || string.IsNullOrWhiteSpace(playlist.FilePath))
+            return;
 
-        foreach (var t in playlist.Tracks)
+        long rev = playlist.Revision;
+        PendingPlaylistSaves.AddOrUpdate(
+            playlist.FilePath,
+            _ => new PlaylistSaveTicket(playlist, rev),
+            (_, existing) =>
+            {
+                existing.Version = rev;
+                return existing;
+            });
+
+        long nowMs = Environment.TickCount64;
+        lock (SaveTimerLock)
         {
+            if (_firstDirtyPlaylistTickMs == 0)
+                _firstDirtyPlaylistTickMs = nowMs;
+
+            long waitedMs = nowMs - _firstDirtyPlaylistTickMs;
+            int dueMs = waitedMs >= MaxSaveCoalesceWindowMs ? 15 : SaveDebounceMs;
+            _playlistSaveTimer ??= new Timer(static _ => FlushPendingPlaylistsBackgroundCallback(), null, Timeout.Infinite, Timeout.Infinite);
+            _playlistSaveTimer.Change(dueMs, Timeout.Infinite);
+        }
+    }
+
+    static void FlushPendingPlaylistsBackgroundCallback()
+    {
+        _ = RunSafely(FlushPendingPlaylistsCore, operationName: "PersistCoalescedPlaylists");
+    }
+
+    /// <summary>Synchronously flushes all pending coalesced <c>.mcppl</c> playlist saves before shutdown or backup.</summary>
+    public static void FlushPendingSaves()
+    {
+        lock (SaveTimerLock)
+        {
+            _playlistSaveTimer?.Change(Timeout.Infinite, Timeout.Infinite);
+            _firstDirtyPlaylistTickMs = 0;
+        }
+
+        if (PendingPlaylistSaves.IsEmpty)
+            return;
+
+        _ = RunSafely(FlushPendingPlaylistsCore, operationName: "FlushPendingPlaylistSaves");
+    }
+
+    static void FlushPendingPlaylistsCore()
+    {
+        lock (SaveTimerLock)
+        {
+            _firstDirtyPlaylistTickMs = 0;
+        }
+
+        if (PendingPlaylistSaves.IsEmpty)
+            return;
+
+        var keys = PendingPlaylistSaves.Keys.ToArray();
+        for (int i = 0; i < keys.Length; i++)
+        {
+            if (!PendingPlaylistSaves.TryRemove(keys[i], out var ticket))
+                continue;
+
+            SavePlaylistNow(ticket.Playlist);
+        }
+    }
+
+    /// <summary>
+    /// Immediately serializes a thread-safe track snapshot of <paramref name="playlist"/> and commits it atomically
+    /// (<c>.tmp</c> write → <see cref="File.Move(string,string,bool)"/> → transient <see cref="IOException"/> backoff retry → direct <see cref="FileStream"/> fallback).
+    /// </summary>
+    public static void SavePlaylistNow(PlaylistDocument playlist)
+    {
+        if (playlist is null || string.IsNullOrWhiteSpace(playlist.FilePath))
+            return;
+
+        string targetPath;
+        string id;
+        string name;
+        int? hotkey;
+        TrackItem[] tracks;
+
+        lock (playlist.SyncRoot)
+        {
+            targetPath = playlist.FilePath;
+            id = playlist.Id;
+            name = playlist.Name;
+            hotkey = playlist.HotkeySlot;
+            tracks = playlist.GetTracksSnapshot();
+        }
+
+        string? dir = Path.GetDirectoryName(targetPath);
+        Stopwatch sw = Stopwatch.StartNew();
+
+        lock (SaveLock)
+        {
+            try
+            {
+                WriteMcpplAtomicallyWithFallback(targetPath, dir, id, name, hotkey, tracks);
+            }
+            finally
+            {
+                sw.Stop();
+                Log($"Saved playlist '{name}'; tracks={tracks.Length}; path={Path.GetFileName(targetPath)}; elapsedMs={sw.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
+            }
+        }
+    }
+
+    static void WriteMcpplStream(Stream destination, string? playlistDir, string id, string name, int? hotkey, TrackItem[] tracks)
+    {
+        using var writer = new StreamWriter(destination, Utf8NoBom, bufferSize: 65536, leaveOpen: true);
+        var meta = new { id, name, hotkey };
+        writer.Write(HeaderPrefix);
+        writer.WriteLine(JsonSerializer.Serialize(meta, CompactJson));
+
+        for (int i = 0; i < tracks.Length; i++)
+        {
+            var t = tracks[i];
             string? rel = null;
             try
             {
-                if (!string.IsNullOrEmpty(dir) && Path.IsPathRooted(t.FilePath))
-                    rel = Path.GetRelativePath(dir, t.FilePath);
+                if (!string.IsNullOrEmpty(playlistDir) && Path.IsPathRooted(t.FilePath))
+                    rel = Path.GetRelativePath(playlistDir, t.FilePath);
             }
             catch (Exception ex)
             {
-                Log($"Relative path calculation skipped for '{t.FileName}': {ex.Message}", isRun: IsLogEnabled);
+                Log($"Relative path calculation skipped; file={t.FileName}; error={ex.Message}", isRun: IsLogEnabled);
             }
 
+            List<TrackCueBookmark>? bookmarksSnapshot = t.Bookmarks is { Count: > 0 } bmList ? [.. bmList] : null;
             var entry = new PlaylistEntry
             {
                 TrackGuid = t.TrackGuid,
@@ -2240,127 +3938,205 @@ public static class PlaylistService
                 Rating = t.Rating,
                 GainDb = MathF.Abs(t.GainDb) >= 0.05f ? t.GainDb : 0f,
                 Note = string.IsNullOrWhiteSpace(t.Note) ? null : t.Note.Trim(),
-                Bookmarks = t.Bookmarks.Count > 0 ? t.Bookmarks : null
+                Bookmarks = bookmarksSnapshot
             };
-            sb.AppendLine(JsonSerializer.Serialize(entry, CompactJson));
+            writer.WriteLine(JsonSerializer.Serialize(entry, CompactJson));
         }
 
-        lock (SaveLock)
+        writer.Flush();
+    }
+
+    static void WriteMcpplAtomicallyWithFallback(
+        string targetPath,
+        string? dir,
+        string id,
+        string name,
+        int? hotkey,
+        TrackItem[] tracks)
+    {
+        string tempPath = $"{targetPath}.{Guid.NewGuid():N}.tmp";
+        Exception? primaryFailure = null;
+
+        try
         {
-            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-            string temp = $"{playlist.FilePath}.{Guid.NewGuid():N}.tmp";
+            for (int attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    if (!string.IsNullOrEmpty(dir))
+                        Directory.CreateDirectory(dir);
+
+                    using (var fs = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None, 65536))
+                    {
+                        WriteMcpplStream(fs, dir, id, name, hotkey, tracks);
+                        fs.Flush(flushToDisk: false);
+                    }
+
+                    File.Move(tempPath, targetPath, overwrite: true);
+                    return;
+                }
+                catch (DirectoryNotFoundException dirEx) when (attempt == 0 && !string.IsNullOrEmpty(dir))
+                {
+                    Log($"Playlist directory missing; recreating '{dir}'; error={dirEx.Message}", isRun: IsLogEnabled);
+                    Directory.CreateDirectory(dir);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && attempt < IoRetryDelaysMs.Length)
+                {
+                    int delayMs = IoRetryDelaysMs[attempt];
+                    Log($"Playlist save atomic move retry {attempt + 1}/{IoRetryDelaysMs.Length} after {delayMs}ms; file={Path.GetFileName(targetPath)}; error={ex.Message}", isRun: IsLogEnabled);
+                    Thread.Sleep(delayMs);
+                }
+                catch (Exception ex)
+                {
+                    primaryFailure = ex;
+                    break;
+                }
+            }
+        }
+        finally
+        {
             try
             {
-                File.WriteAllText(temp, sb.ToString(), new UTF8Encoding(false));
-                File.Move(temp, playlist.FilePath, overwrite: true);
+                if (File.Exists(tempPath))
+                    File.Delete(tempPath);
             }
-            finally
+            catch (Exception cleanupEx)
             {
-                try { if (File.Exists(temp)) File.Delete(temp); }
-                catch { }
+                LogSafely($"Temp playlist file cleanup skipped; tempPath={tempPath}; error={cleanupEx.Message}", isRun: IsLogEnabled);
             }
         }
-    }
 
-    /// <summary>Formats a playlist as standard UTF-8 #EXTM3U text for file export or clipboard sharing.</summary>
-    public static string FormatPlaylistAsM3u8(PlaylistDocument playlist)
-    {
-        var sb = new StringBuilder();
-        sb.AppendLine("#EXTM3U");
-        foreach (var t in playlist.Tracks)
+        if (primaryFailure is null)
+            return;
+
+        Log($"Playlist atomic .tmp move exhausted; attempting direct FileStream fallback; file={Path.GetFileName(targetPath)}; primaryError={primaryFailure.Message}", isRun: IsLogEnabled);
+        try
         {
-            int secs = (int)Math.Round(t.DurationSeconds);
-            string label = string.IsNullOrWhiteSpace(t.Artist) ? t.DisplayTitle : $"{t.Artist} - {t.DisplayTitle}";
-            sb.AppendLine($"#EXTINF:{secs},{label}");
-            sb.AppendLine(t.FilePath);
+            if (!string.IsNullOrEmpty(dir))
+                Directory.CreateDirectory(dir);
+            using var directStream = new FileStream(targetPath, FileMode.Create, FileAccess.Write, FileShare.Read, 65536);
+            WriteMcpplStream(directStream, dir, id, name, hotkey, tracks);
+            directStream.Flush(flushToDisk: false);
+            Log($"Playlist direct FileStream fallback succeeded; file={Path.GetFileName(targetPath)}", isRun: IsLogEnabled);
         }
-        return sb.ToString();
+        catch (Exception fallbackFailure)
+        {
+            throw new AggregateException($"Failed to save playlist '{name}' via atomic .tmp move and direct FileStream fallback.", primaryFailure, fallbackFailure);
+        }
     }
+    #endregion
 
-    /// <summary>Exports any playlist to UTF-8 M3U8.</summary>
-    public static void ExportM3u8(PlaylistDocument playlist, string targetPath)
-    {
-        string? dir = Path.GetDirectoryName(Path.GetFullPath(targetPath));
-        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-        File.WriteAllText(targetPath, FormatPlaylistAsM3u8(playlist), new UTF8Encoding(false));
-    }
-
-    /// <summary>Repairs missing tracks inside a single playlist using GUID lookup across known search folders.</summary>
+    #region Move-Proof GUID Repair
+    /// <summary>Repairs missing tracks inside <paramref name="playlist"/> off the UI thread using GUID lookup across known search folders.</summary>
     public static async Task<PlaylistRepairReport> RepairPlaylistAsync(
         PlaylistDocument playlist,
         IEnumerable<string> searchRoots,
         CancellationToken ct = default)
     {
-        int missingBefore = 0;
-        int repaired = 0;
+        Stopwatch sw = Stopwatch.StartNew();
+        string[] rawRoots = searchRoots is null ? [] : [.. searchRoots];
 
-        // Build fast 0.1ms lookup of live tracks across all other playlists (GUID + filename)
-        Dictionary<string, string> siblingByGuid = new(StringComparer.OrdinalIgnoreCase);
-        Dictionary<string, string> siblingByName = new(StringComparer.OrdinalIgnoreCase);
-        foreach (var otherPl in _playlists)
+        return await Task.Run(async () =>
         {
-            if (ReferenceEquals(otherPl, playlist)) continue;
-            foreach (var ot in otherPl.Tracks)
+            int missingBefore = 0;
+            int repaired = 0;
+            var tracks = playlist.GetTracksSnapshot();
+
+            try
             {
-                if (!File.Exists(ot.FilePath)) continue;
-                if (!string.IsNullOrWhiteSpace(ot.TrackGuid)) siblingByGuid.TryAdd(ot.TrackGuid, ot.FilePath);
-                if (!string.IsNullOrWhiteSpace(ot.FileName)) siblingByName.TryAdd(ot.FileName, ot.FilePath);
-            }
-        }
+                Dictionary<string, string> siblingByGuid = new(StringComparer.OrdinalIgnoreCase);
+                Dictionary<string, string> siblingByName = new(StringComparer.OrdinalIgnoreCase);
+                foreach (var otherPl in Playlists)
+                {
+                    if (ReferenceEquals(otherPl, playlist))
+                        continue;
+                    var otherTracks = otherPl.GetTracksSnapshot();
+                    for (int oi = 0; oi < otherTracks.Length; oi++)
+                    {
+                        var ot = otherTracks[oi];
+                        if (ot.IsMissing || !File.Exists(ot.FilePath))
+                            continue;
+                        if (!string.IsNullOrWhiteSpace(ot.TrackGuid))
+                            siblingByGuid.TryAdd(ot.TrackGuid, ot.FilePath);
+                        if (!string.IsNullOrWhiteSpace(ot.FileName))
+                            siblingByName.TryAdd(ot.FileName, ot.FilePath);
+                    }
+                }
 
-        foreach (var track in playlist.Tracks)
-        {
-            if (ct.IsCancellationRequested) break;
-            if (File.Exists(track.FilePath))
+                for (int i = 0; i < tracks.Length; i++)
+                {
+                    if (ct.IsCancellationRequested)
+                        break;
+                    var track = tracks[i];
+                    if (File.Exists(track.FilePath))
+                    {
+                        playlist.UpdateTrackMissingState(track, isMissing: false);
+                        continue;
+                    }
+
+                    playlist.UpdateTrackMissingState(track, isMissing: true);
+                    missingBefore++;
+
+                    string? located = null;
+                    if (!string.IsNullOrWhiteSpace(track.TrackGuid) && siblingByGuid.TryGetValue(track.TrackGuid, out string? byG) && File.Exists(byG))
+                        located = byG;
+                    else if (!string.IsNullOrWhiteSpace(track.FileName) && siblingByName.TryGetValue(track.FileName, out string? byN) && File.Exists(byN))
+                        located = byN;
+
+                    located ??= await TrackIdentityService.LocateMovedTrackAsync(track.TrackGuid, track.FilePath, rawRoots, ct).ConfigureAwait(false);
+                    if (!string.IsNullOrWhiteSpace(located) && File.Exists(located))
+                    {
+                        playlist.NotifyTrackRelocated(track, located);
+                        Events.MainEvents.NotifyTrackIdentityUpdated(located);
+                        repaired++;
+                    }
+                }
+
+                if (repaired > 0)
+                    SchedulePlaylistSave(playlist);
+
+                NotifyChanged();
+                return new PlaylistRepairReport(tracks.Length, missingBefore, repaired, missingBefore - repaired);
+            }
+            finally
             {
-                track.IsMissing = false;
-                continue;
+                sw.Stop();
+                Log($"RepairPlaylist finished; playlist={playlist.Name}; checked={tracks.Length}; missingBefore={missingBefore}; repaired={repaired}; elapsedMs={sw.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
             }
-
-            track.IsMissing = true;
-            missingBefore++;
-
-            string? located = null;
-            if (!string.IsNullOrWhiteSpace(track.TrackGuid) && siblingByGuid.TryGetValue(track.TrackGuid, out string? byG) && File.Exists(byG))
-                located = byG;
-            else if (!string.IsNullOrWhiteSpace(track.FileName) && siblingByName.TryGetValue(track.FileName, out string? byN) && File.Exists(byN))
-                located = byN;
-
-            located ??= await TrackIdentityService.LocateMovedTrackAsync(track.TrackGuid, track.FilePath, searchRoots, ct).ConfigureAwait(false);
-            if (!string.IsNullOrWhiteSpace(located) && File.Exists(located))
-            {
-                track.ApplyRelocatedPath(located);
-                Events.MainEvents.NotifyTrackIdentityUpdated(located);
-                repaired++;
-            }
-        }
-
-        if (repaired > 0)
-            SavePlaylist(playlist);
-
-        NotifyChanged();
-        return new PlaylistRepairReport(playlist.Tracks.Count, missingBefore, repaired, missingBefore - repaired);
+        }, ct).ConfigureAwait(false);
     }
 
-    /// <summary>Repairs missing tracks across ALL playlists in one batch.</summary>
+    /// <summary>Repairs missing tracks across all playlists off the UI thread in one batch.</summary>
     public static async Task<PlaylistRepairReport> RepairAllPlaylistsAsync(
         IEnumerable<string> searchRoots,
         CancellationToken ct = default)
     {
+        Stopwatch sw = Stopwatch.StartNew();
+        string[] rawRoots = searchRoots is null ? [] : [.. searchRoots];
         int checkedTotal = 0, missingBefore = 0, repaired = 0, stillMissing = 0;
-        foreach (var pl in _playlists.ToList())
+
+        try
         {
-            var r = await RepairPlaylistAsync(pl, searchRoots, ct).ConfigureAwait(false);
-            checkedTotal += r.CheckedCount;
-            missingBefore += r.MissingBefore;
-            repaired += r.RepairedCount;
-            stillMissing += r.StillMissingCount;
+            foreach (var pl in Playlists)
+            {
+                var r = await RepairPlaylistAsync(pl, rawRoots, ct).ConfigureAwait(false);
+                checkedTotal += r.CheckedCount;
+                missingBefore += r.MissingBefore;
+                repaired += r.RepairedCount;
+                stillMissing += r.StillMissingCount;
+            }
+            return new PlaylistRepairReport(checkedTotal, missingBefore, repaired, stillMissing);
         }
-        return new PlaylistRepairReport(checkedTotal, missingBefore, repaired, stillMissing);
+        finally
+        {
+            sw.Stop();
+            Log($"RepairAllPlaylists finished; checked={checkedTotal}; missingBefore={missingBefore}; repaired={repaired}; stillMissing={stillMissing}; elapsedMs={sw.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
+        }
     }
+    #endregion
 
     #region Parsers (.mcppl, .dpl, .m3u8/.m3u, .pls)
-    static PlaylistDocument LoadMcppl(string filePath)
+    static PlaylistDocument LoadMcppl(string filePath, bool verifyExistsNow)
     {
         string baseDir = Path.GetDirectoryName(Path.GetFullPath(filePath)) ?? string.Empty;
         var doc = new PlaylistDocument
@@ -2369,10 +4145,16 @@ public static class PlaylistService
             FilePath = filePath
         };
 
-        foreach (string rawLine in File.ReadLines(filePath, Encoding.UTF8))
+        List<TrackItem> parsedTracks = [];
+        using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 65536);
+        using var reader = new StreamReader(stream, Encoding.UTF8);
+
+        string? rawLine;
+        while ((rawLine = reader.ReadLine()) is not null)
         {
             string line = rawLine.Trim();
-            if (string.IsNullOrEmpty(line)) continue;
+            if (string.IsNullOrEmpty(line))
+                continue;
 
             if (line.StartsWith(HeaderPrefix, StringComparison.Ordinal))
             {
@@ -2380,9 +4162,12 @@ public static class PlaylistService
                 {
                     using var jdoc = JsonDocument.Parse(line[HeaderPrefix.Length..]);
                     var root = jdoc.RootElement;
-                    if (root.TryGetProperty("id", out var idEl) && idEl.GetString() is { Length: > 0 } id) doc.Id = id;
-                    if (root.TryGetProperty("name", out var nEl) && nEl.GetString() is { Length: > 0 } name) doc.Name = name;
-                    if (root.TryGetProperty("hotkey", out var hEl) && hEl.ValueKind == JsonValueKind.Number) doc.HotkeySlot = hEl.GetInt32();
+                    if (root.TryGetProperty("id", out var idEl) && idEl.GetString() is { Length: > 0 } id)
+                        doc.Id = id;
+                    if (root.TryGetProperty("name", out var nEl) && nEl.GetString() is { Length: > 0 } name)
+                        doc.Name = name;
+                    if (root.TryGetProperty("hotkey", out var hEl) && hEl.ValueKind == JsonValueKind.Number)
+                        doc.HotkeySlot = hEl.GetInt32();
                 }
                 catch (Exception ex)
                 {
@@ -2391,28 +4176,41 @@ public static class PlaylistService
                 continue;
             }
 
-            if (line.StartsWith('#')) continue;
+            if (line.StartsWith('#'))
+                continue;
 
-            // Resilient single-line JSON parse: never crashes even with extra fields or arbitrary characters
             try
             {
                 var entry = JsonSerializer.Deserialize<PlaylistEntry>(line);
-                if (entry is null || string.IsNullOrWhiteSpace(entry.Path)) continue;
+                if (entry is null || string.IsNullOrWhiteSpace(entry.Path))
+                    continue;
 
-                string resolved = ResolvePortablePath(entry.Path, entry.RelativePath, baseDir);
+                string resolved = verifyExistsNow
+                    ? ResolvePortablePath(entry.Path, entry.RelativePath, baseDir)
+                    : ResolvePortablePathFastNoIo(entry.Path, baseDir);
+
                 var item = TrackItem.FromFilePath(resolved);
-                if (!string.IsNullOrWhiteSpace(entry.Title)) item.Title = entry.Title;
-                if (!string.IsNullOrWhiteSpace(entry.Artist)) item.Artist = entry.Artist;
-                if (entry.DurationSeconds > 0) item.DurationSeconds = entry.DurationSeconds;
-                if (entry.PlayCount > 0) item.PlayCount = entry.PlayCount;
-                if (entry.Rating is >= 1 and <= 5) item.Rating = entry.Rating;
-                if (MathF.Abs(entry.GainDb) >= 0.05f) item.GainDb = Math.Clamp(entry.GainDb, -12f, 12f);
-                if (!string.IsNullOrWhiteSpace(entry.Note)) item.Note = entry.Note.Trim();
+                item.PortableRelativePath = entry.RelativePath;
+                if (!string.IsNullOrWhiteSpace(entry.Title))
+                    item.Title = entry.Title;
+                if (!string.IsNullOrWhiteSpace(entry.Artist))
+                    item.Artist = entry.Artist;
+                if (entry.DurationSeconds > 0)
+                    item.DurationSeconds = entry.DurationSeconds;
+                if (entry.PlayCount > 0)
+                    item.PlayCount = entry.PlayCount;
+                if (entry.Rating is >= 1 and <= 5)
+                    item.Rating = entry.Rating;
+                if (MathF.Abs(entry.GainDb) >= 0.05f)
+                    item.GainDb = Math.Clamp(entry.GainDb, -12f, 12f);
+                if (!string.IsNullOrWhiteSpace(entry.Note))
+                    item.Note = entry.Note.Trim();
                 if (entry.Bookmarks is { Count: > 0 })
-                    item.Bookmarks = [.. entry.Bookmarks.OrderBy(b => b.Seconds)];
+                    item.Bookmarks = [.. entry.Bookmarks.OrderBy(static b => b.Seconds)];
                 item.TrackGuid = entry.TrackGuid;
-                item.IsMissing = !File.Exists(resolved);
-                doc.Tracks.Add(item);
+                item.IsMissing = verifyExistsNow && !File.Exists(resolved);
+                item.RebuildSearchKey();
+                parsedTracks.Add(item);
             }
             catch (Exception ex)
             {
@@ -2420,44 +4218,54 @@ public static class PlaylistService
             }
         }
 
+        doc.ReplaceTracks(parsedTracks);
         return doc;
     }
 
     static List<TrackItem> ParseDpl(string filePath, string baseDir)
     {
-        // PotPlayer .dpl format: N*file*<path>, N*title*<title>, N*duration2*<ms>
         var entries = new SortedDictionary<int, (string? Path, string? Title, double DurSec)>();
         foreach (string raw in File.ReadLines(filePath, Encoding.UTF8))
         {
             string line = raw.Trim();
-            if (string.IsNullOrEmpty(line) || line.StartsWith("DAUMPLAYLIST", StringComparison.OrdinalIgnoreCase)) continue;
+            if (string.IsNullOrEmpty(line) || line.StartsWith("DAUMPLAYLIST", StringComparison.OrdinalIgnoreCase))
+                continue;
             int s1 = line.IndexOf('*');
-            if (s1 <= 0) continue;
+            if (s1 <= 0)
+                continue;
             int s2 = line.IndexOf('*', s1 + 1);
-            if (s2 <= s1) continue;
-            if (!int.TryParse(line[..s1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int idx)) continue;
+            if (s2 <= s1)
+                continue;
+            if (!int.TryParse(line[..s1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int idx))
+                continue;
 
             string field = line[(s1 + 1)..s2].ToLowerInvariant();
             string value = line[(s2 + 1)..];
             entries.TryGetValue(idx, out var cur);
 
-            if (field == "file") cur.Path = value;
-            else if (field == "title") cur.Title = value;
-            else if (field == "duration2" && double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double ms) && double.IsFinite(ms)) cur.DurSec = ms / 1000.0;
+            if (field == "file")
+                cur.Path = value;
+            else if (field == "title")
+                cur.Title = value;
+            else if (field == "duration2" && double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double ms) && double.IsFinite(ms))
+                cur.DurSec = ms / 1000.0;
 
             entries[idx] = cur;
         }
 
-        List<TrackItem> list = [];
+        List<TrackItem> list = new(entries.Count);
         foreach (var (_, e) in entries)
         {
-            if (string.IsNullOrWhiteSpace(e.Path)) continue;
-            string resolved = ResolvePortablePath(e.Path, e.Path, baseDir);
+            if (string.IsNullOrWhiteSpace(e.Path))
+                continue;
+            string resolved = ResolvePortablePathFastNoIo(e.Path, baseDir);
             var item = TrackItem.FromFilePath(resolved);
-            if (!string.IsNullOrWhiteSpace(e.Title)) item.Title = e.Title;
-            if (e.DurSec > 0) item.DurationSeconds = e.DurSec;
-            item.IsMissing = !File.Exists(resolved);
-            if (!item.IsMissing) item.TrackGuid = TrackIdentityService.ReadGuid(resolved);
+            if (!string.IsNullOrWhiteSpace(e.Title))
+                item.Title = e.Title;
+            if (e.DurSec > 0)
+                item.DurationSeconds = e.DurSec;
+            item.TrackGuid = TrackIdentityService.TryGetIndexedGuid(resolved);
+            item.RebuildSearchKey();
             list.Add(item);
         }
         return list;
@@ -2472,7 +4280,8 @@ public static class PlaylistService
         foreach (string raw in File.ReadLines(filePath, Encoding.UTF8))
         {
             string line = raw.Trim();
-            if (string.IsNullOrEmpty(line)) continue;
+            if (string.IsNullOrEmpty(line))
+                continue;
             if (line.StartsWith("#EXTINF:", StringComparison.OrdinalIgnoreCase))
             {
                 int comma = line.IndexOf(',');
@@ -2484,14 +4293,17 @@ public static class PlaylistService
                 }
                 continue;
             }
-            if (line.StartsWith('#')) continue;
+            if (line.StartsWith('#'))
+                continue;
 
-            string resolved = ResolvePortablePath(line, line, baseDir);
+            string resolved = ResolvePortablePathFastNoIo(line, baseDir);
             var item = TrackItem.FromFilePath(resolved);
-            if (!string.IsNullOrWhiteSpace(pendingTitle)) item.Title = pendingTitle;
-            if (pendingDur > 0) item.DurationSeconds = pendingDur;
-            item.IsMissing = !File.Exists(resolved);
-            if (!item.IsMissing) item.TrackGuid = TrackIdentityService.ReadGuid(resolved);
+            if (!string.IsNullOrWhiteSpace(pendingTitle))
+                item.Title = pendingTitle;
+            if (pendingDur > 0)
+                item.DurationSeconds = pendingDur;
+            item.TrackGuid = TrackIdentityService.TryGetIndexedGuid(resolved);
+            item.RebuildSearchKey();
             list.Add(item);
             pendingTitle = null;
             pendingDur = 0;
@@ -2508,7 +4320,8 @@ public static class PlaylistService
         {
             string line = raw.Trim();
             int eq = line.IndexOf('=');
-            if (eq <= 0) continue;
+            if (eq <= 0)
+                continue;
             string key = line[..eq].Trim();
             string val = line[(eq + 1)..].Trim();
             if (key.StartsWith("File", StringComparison.OrdinalIgnoreCase) && int.TryParse(key[4..], NumberStyles.Integer, CultureInfo.InvariantCulture, out int fi))
@@ -2522,30 +4335,54 @@ public static class PlaylistService
                 lengths[li] = sec;
         }
 
-        List<TrackItem> list = [];
+        List<TrackItem> list = new(files.Count);
         foreach (var (idx, path) in files)
         {
-            string resolved = ResolvePortablePath(path, path, baseDir);
+            string resolved = ResolvePortablePathFastNoIo(path, baseDir);
             var item = TrackItem.FromFilePath(resolved);
-            if (titles.TryGetValue(idx, out string? t) && !string.IsNullOrWhiteSpace(t)) item.Title = t;
-            if (lengths.TryGetValue(idx, out double dur) && dur > 0) item.DurationSeconds = dur;
-            item.IsMissing = !File.Exists(resolved);
-            if (!item.IsMissing) item.TrackGuid = TrackIdentityService.ReadGuid(resolved);
+            if (titles.TryGetValue(idx, out string? t) && !string.IsNullOrWhiteSpace(t))
+                item.Title = t;
+            if (lengths.TryGetValue(idx, out double dur) && dur > 0)
+                item.DurationSeconds = dur;
+            item.TrackGuid = TrackIdentityService.TryGetIndexedGuid(resolved);
+            item.RebuildSearchKey();
             list.Add(item);
         }
         return list;
     }
 
+    static string ResolvePortablePathFastNoIo(string primaryPath, string baseDir)
+    {
+        if (Path.IsPathRooted(primaryPath))
+            return primaryPath;
+
+        if (!string.IsNullOrEmpty(baseDir))
+        {
+            try
+            {
+                return Path.GetFullPath(Path.Combine(baseDir, primaryPath));
+            }
+            catch (Exception ex)
+            {
+                Log($"Relative path combine skipped; path={primaryPath}; error={ex.Message}", isRun: IsLogEnabled);
+            }
+        }
+
+        return primaryPath;
+    }
+
     static string ResolvePortablePath(string primaryPath, string? relativePath, string baseDir)
     {
-        if (Path.IsPathRooted(primaryPath) && File.Exists(primaryPath)) return primaryPath;
+        if (Path.IsPathRooted(primaryPath) && File.Exists(primaryPath))
+            return primaryPath;
 
         if (!string.IsNullOrWhiteSpace(relativePath) && !string.IsNullOrEmpty(baseDir))
         {
             try
             {
                 string combined = Path.GetFullPath(Path.Combine(baseDir, relativePath));
-                if (File.Exists(combined)) return combined;
+                if (File.Exists(combined))
+                    return combined;
             }
             catch (Exception ex)
             {
@@ -2565,10 +4402,16 @@ public static class PlaylistService
             }
         }
 
-        if (File.Exists(primaryPath)) return primaryPath;
         return primaryPath;
     }
     #endregion
+
+    #region Internal Helpers & Notifications
+    static void UpdatePlaylistsSnapshotUnderLock()
+    {
+        Volatile.Write(ref _playlistsSnapshot, [.. _playlists]);
+        Interlocked.Increment(ref _playlistsRevision);
+    }
 
     static string SanitizeFileName(string name)
     {
@@ -2577,30 +4420,50 @@ public static class PlaylistService
         foreach (char c in name)
             sb.Append(Array.IndexOf(invalid, c) >= 0 ? '_' : c);
         string clean = sb.ToString().Trim().TrimEnd('.');
-        if (string.IsNullOrWhiteSpace(clean)) return "Playlist";
-        if (WindowsReservedNames.Contains(clean)) clean = "_" + clean;
+        if (string.IsNullOrWhiteSpace(clean))
+            return "Playlist";
+        if (WindowsReservedNames.Contains(clean))
+            clean = "_" + clean;
         return clean;
     }
 
     static void EnsureActivePlaylistValid()
     {
-        if (ActivePlaylist is not null && _playlists.Contains(ActivePlaylist)) return;
+        var snapshot = Playlists;
+        if (ActivePlaylist is not null && snapshot.Contains(ActivePlaylist))
+            return;
+
         string savedId = Settings.LastActivePlaylistId.Value;
         ActivePlaylist = (!string.IsNullOrWhiteSpace(savedId)
-            ? _playlists.FirstOrDefault(p => string.Equals(p.Id, savedId, StringComparison.OrdinalIgnoreCase))
-            : null) ?? _playlists.FirstOrDefault();
+            ? snapshot.FirstOrDefault(p => string.Equals(p.Id, savedId, StringComparison.OrdinalIgnoreCase))
+            : null) ?? snapshot.FirstOrDefault();
     }
 
     static void NotifySelectionChanged()
     {
-        try { ActiveSelectionChanged?.Invoke(); }
-        catch (Exception ex) { Log($"ActiveSelectionChanged handler failed: {ex.Message}", isRun: IsLogEnabled); }
+        Interlocked.Increment(ref _selectionRevision);
+        try
+        {
+            ActiveSelectionChanged?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            Log($"ActiveSelectionChanged handler failed; error={ex}", isRun: IsLogEnabled);
+        }
     }
 
     static void NotifyChanged()
     {
-        try { PlaylistsChanged?.Invoke(); }
-        catch (Exception ex) { Log($"PlaylistsChanged handler failed: {ex.Message}", isRun: IsLogEnabled); }
+        Interlocked.Increment(ref _playlistsRevision);
+        try
+        {
+            PlaylistsChanged?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            Log($"PlaylistsChanged handler failed; error={ex}", isRun: IsLogEnabled);
+        }
         Events.MainEvents.NotifyPlaylistsChanged();
     }
+    #endregion
 }

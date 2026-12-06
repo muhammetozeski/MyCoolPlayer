@@ -86,9 +86,9 @@
             {
                 <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" OnClick="@(() => OnRepairPlaylist.InvokeAsync(spl))">@Strings.FindAndRepair</CoreButton>
             }
-            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(spl.Tracks.Count == 0)" OnClick="@(() => OnEnqueueAll.InvokeAsync(spl))">@(IsTr ? "Kuyruğa Ekle" : "Enqueue All")</CoreButton>
-            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(spl.Tracks.Count == 0)" OnClick="@(() => OnCopyPaths.InvokeAsync(spl))">@(IsTr ? "Yolları Kopyala" : "Copy Paths")</CoreButton>
-            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(spl.Tracks.Count == 0)" OnClick="@(() => OnCopySummary.InvokeAsync(spl))">@(IsTr ? "Özeti Kopyala" : "Copy Summary")</CoreButton>
+            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(spl.TrackCount == 0)" OnClick="@(() => OnEnqueueAll.InvokeAsync(spl))">@(IsTr ? "Kuyruğa Ekle" : "Enqueue All")</CoreButton>
+            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(spl.TrackCount == 0)" OnClick="@(() => OnCopyPaths.InvokeAsync(spl))">@(IsTr ? "Yolları Kopyala" : "Copy Paths")</CoreButton>
+            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(spl.TrackCount == 0)" OnClick="@(() => OnCopySummary.InvokeAsync(spl))">@(IsTr ? "Özeti Kopyala" : "Copy Summary")</CoreButton>
             <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" OnClick="@(() => OnCopyMarkdown.InvokeAsync(spl))">Markdown</CoreButton>
             <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"{StudioToolPanelClasses.Button} {StudioToolPanelClasses.ButtonPrimary}")" OnClick="OnClose">@Strings.Ok</CoreButton>
         </div>
@@ -113,8 +113,24 @@
 
     PlaylistService.PlaylistStats? _cached;
     string? _cachedPlaylistId;
+    long _cachedPlaylistRev = -1;
+    long _probedPlaylistRev = -1;
+    int _statsVersion;
     bool _dirty = true;
     bool _disposed;
+    (string? PlId, long PlRev, int StatsVer, string ThemeName, string Lang) _lastRenderKey;
+    bool _hasRenderedOnce;
+
+    /// <summary>Skips 5.5 Hz playback timer re-renders when target playlist revision, stats version, theme, and language are unchanged.</summary>
+    protected override bool ShouldRender()
+    {
+        var key = (Playlist?.Id, Playlist?.Revision ?? 0, _statsVersion, ThemeManager.Current.Name, LocManager.Current);
+        if (!_dirty && _hasRenderedOnce && _lastRenderKey == key)
+            return false;
+        _hasRenderedOnce = true;
+        _lastRenderKey = key;
+        return true;
+    }
 
     protected override void OnInitialized()
     {
@@ -133,13 +149,36 @@
 
     PlaylistService.PlaylistStats GetCachedStats(PlaylistDocument spl)
     {
-        if (_dirty || _cached is null || !string.Equals(_cachedPlaylistId, spl.Id, StringComparison.Ordinal))
+        long rev = spl.Revision;
+        if (_dirty || _cached is null || _cachedPlaylistRev != rev || !string.Equals(_cachedPlaylistId, spl.Id, StringComparison.Ordinal))
         {
-            _cached = PlaylistService.GetPlaylistStats(spl);
+            _cached = PlaylistService.GetPlaylistStats(spl, probeDiskForUncachedSizes: false);
             _cachedPlaylistId = spl.Id;
+            _cachedPlaylistRev = rev;
             _dirty = false;
+            ScheduleFullDiskSizeProbe(spl, rev);
         }
         return _cached;
+    }
+
+    void ScheduleFullDiskSizeProbe(PlaylistDocument spl, long expectedRev)
+    {
+        if (_probedPlaylistRev == expectedRev && string.Equals(_cachedPlaylistId, spl.Id, StringComparison.Ordinal))
+            return;
+        _probedPlaylistRev = expectedRev;
+        _ = Task.Run(async () =>
+        {
+            var full = await PlaylistService.GetPlaylistStatsAsync(spl).ConfigureAwait(false);
+            if (_disposed) return;
+            await InvokeAsync(() =>
+            {
+                if (_disposed || Playlist is null || !string.Equals(Playlist.Id, spl.Id, StringComparison.Ordinal))
+                    return;
+                _cached = full;
+                _statsVersion++;
+                StateHasChanged();
+            });
+        });
     }
 
     /// <summary>Unsubscribes from playlist and track identity change notifications.</summary>
