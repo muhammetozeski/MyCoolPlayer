@@ -256,7 +256,27 @@ public static partial class TrackSidecarService
             if (!fi.Exists || fi.Length == 0 || fi.Length > MaxSidecarFileBytes)
                 return null;
 
-            byte[] bytes = File.ReadAllBytes(path);
+            byte[] bytes;
+            try
+            {
+                bytes = File.ReadAllBytes(path);
+            }
+            catch (IOException ioEx)
+            {
+                LogSafely($"Sidecar read hit sharing lock on '{Path.GetFileName(path)}'; retrying with shared FileStream: {ioEx.Message}", isRun: IsLogEnabled);
+                using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                int maxLen = (int)Math.Min(fs.Length, MaxSidecarFileBytes);
+                bytes = new byte[maxLen];
+                int totalRead = 0;
+                while (totalRead < maxLen)
+                {
+                    int r = fs.Read(bytes, totalRead, maxLen - totalRead);
+                    if (r <= 0) break;
+                    totalRead += r;
+                }
+                if (totalRead != bytes.Length)
+                    Array.Resize(ref bytes, totalRead);
+            }
             int length = TrimTrailingDosEof(bytes, kind);
             if (length == 0) return null;
 

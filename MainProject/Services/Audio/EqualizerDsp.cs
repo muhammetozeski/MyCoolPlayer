@@ -21,10 +21,14 @@ public sealed class EqualizerDsp
         ["Electronic"] = [5, 4, 1.5f, -1, -1.5f, 0.5f, 2, 3.5f, 4, 3.5f]
     };
 
+    static readonly JsonSerializerOptions IndentedJsonOptions = new() { WriteIndented = true };
+    static readonly int[] SaveRetryDelaysMs = [35, 90];
+
     readonly float[] _gainsDb = new float[10];
     readonly Biquad[] _left = new Biquad[10];
     readonly Biquad[] _right = new Biquad[10];
     readonly List<CustomEqPreset> _customPresets = [];
+    readonly object _presetPersistenceLock = new();
     readonly int _sampleRate;
 
     static string CustomPresetsFilePath => Path.Combine(AppPaths.UserData, "EqPresets.json");
@@ -35,6 +39,8 @@ public sealed class EqualizerDsp
     float _balance;
     float _stereoWidth = 1.0f;
     int _suppressNotifications;
+    volatile bool _settingsDirty;
+    volatile bool _presetsDirty;
 
     /// <summary>Raised whenever equalizer bands, preset, preamp, balance, stereo width, or bypass state mutates.</summary>
     public event Action? Changed;
@@ -46,6 +52,7 @@ public sealed class EqualizerDsp
         {
             if (_enabled == value) return;
             _enabled = value;
+            if (_suppressNotifications == 0) _settingsDirty = true;
             NotifyChanged();
         }
     }
@@ -72,6 +79,7 @@ public sealed class EqualizerDsp
             float clamped = float.IsFinite(value) ? Math.Clamp(value, -6f, 6f) : 0f;
             if (MathF.Abs(_preampDb - clamped) < 0.001f) return;
             _preampDb = clamped;
+            if (_suppressNotifications == 0) _settingsDirty = true;
             NotifyChanged();
         }
     }
@@ -84,6 +92,7 @@ public sealed class EqualizerDsp
             float clamped = float.IsFinite(value) ? Math.Clamp(value, -1f, 1f) : 0f;
             if (MathF.Abs(_balance - clamped) < 0.001f) return;
             _balance = clamped;
+            if (_suppressNotifications == 0) _settingsDirty = true;
             NotifyChanged();
         }
     }
@@ -96,6 +105,7 @@ public sealed class EqualizerDsp
             float clamped = float.IsFinite(value) ? Math.Clamp(value, 0f, 1.5f) : 1.0f;
             if (MathF.Abs(_stereoWidth - clamped) < 0.001f) return;
             _stereoWidth = clamped;
+            if (_suppressNotifications == 0) _settingsDirty = true;
             NotifyChanged();
         }
     }
@@ -122,6 +132,7 @@ public sealed class EqualizerDsp
         _gainsDb[band] = db;
         ActivePreset = "Custom";
         UpdateBand(band, db);
+        if (_suppressNotifications == 0) _settingsDirty = true;
         NotifyChanged();
     }
 
@@ -135,6 +146,7 @@ public sealed class EqualizerDsp
                 _gainsDb[i] = vals[i];
                 UpdateBand(i, vals[i]);
             }
+            if (_suppressNotifications == 0) _settingsDirty = true;
             NotifyChanged();
             return;
         }
@@ -154,6 +166,7 @@ public sealed class EqualizerDsp
                 StereoWidth = Math.Clamp(custom.StereoWidth, 0f, 1.5f);
             }
             finally { _suppressNotifications--; }
+            if (_suppressNotifications == 0) _settingsDirty = true;
             NotifyChanged();
         }
     }
@@ -311,37 +324,189 @@ public sealed class EqualizerDsp
 
     void LoadCustomPresets()
     {
-        _customPresets.Clear();
-        try
+        lock (_presetPersistenceLock)
         {
-            if (!File.Exists(CustomPresetsFilePath)) return;
-            string json = File.ReadAllText(CustomPresetsFilePath);
-            var list = JsonSerializer.Deserialize<List<CustomEqPreset>>(json);
-            if (list is null) return;
-            foreach (var p in list)
+            _customPresets.Clear();
+            string primaryPath = CustomPresetsFilePath;
+            string backupPath = primaryPath + ".bak";
+            if (!File.Exists(primaryPath) && !File.Exists(backupPath)) return;
+
+            try
             {
-                if (!string.IsNullOrWhiteSpace(p.Name) && p.Gains is { Length: 10 })
-                    _customPresets.Add(p);
+                if (!File.Exists(primaryPath))
+                    throw new FileNotFoundException("Primary EqPresets.json is missing while backup exists.", primaryPath);
+
+                List<CustomEqPreset> parsed = ReadPresetsFile(primaryPath);
+                _customPresets.AddRange(parsed);
+                _presetsDirty = false;
+                Log($"Loaded {_customPresets.Count} custom EQ preset(s) from '{primaryPath}'.", isRun: IsLogEnabled);
+            }
+            catch (Exception primaryEx)
+            {
+                LogSafely($"Primary EqPresets load failed ('{primaryPath}'); attempting .bak recovery: {primaryEx}", isRun: IsLogEnabled);
+                if (File.Exists(backupPath))
+                {
+                    try
+                    {
+                        List<CustomEqPreset> recovered = ReadPresetsFile(backupPath);
+                        _customPresets.AddRange(recovered);
+                        _presetsDirty = false;
+                        try
+                        {
+                            Directory.CreateDirectory(AppPaths.UserData);
+                            File.Copy(backupPath, primaryPath, overwrite: true);
+                        }
+                        catch (Exception restoreEx)
+                        {
+                            _presetsDirty = true;
+                            LogSafely($"Recovered EqPresets in memory from '{backupPath}', but restoring primary file failed: {restoreEx}", isRun: IsLogEnabled);
+                        }
+
+                        LogSafely($"Recovered {_customPresets.Count} custom EQ preset(s) from backup '{backupPath}'.", isRun: IsLogEnabled);
+                    }
+                    catch (Exception backupEx)
+                    {
+                        LogSafely($"Backup EqPresets recovery also failed ('{backupPath}'): {new AggregateException(primaryEx, backupEx)}", isRun: IsLogEnabled);
+                    }
+                }
             }
         }
-        catch (Exception ex)
+    }
+
+    static List<CustomEqPreset> ReadPresetsFile(string path)
+    {
+        string json;
+        try
         {
-            Log($"EQ özel ön ayarları okunamadı: {ex.Message}", isRun: IsLogEnabled);
+            json = File.ReadAllText(path, System.Text.Encoding.UTF8);
         }
+        catch (IOException ioEx)
+        {
+            LogSafely($"Shared read fallback triggered for '{path}' after IOException: {ioEx.Message}", isRun: IsLogEnabled);
+            Thread.Sleep(25);
+            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(fs, System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+            json = reader.ReadToEnd();
+        }
+
+        List<CustomEqPreset>? list = JsonSerializer.Deserialize<List<CustomEqPreset>>(json)
+            ?? throw new InvalidDataException($"Deserialized null preset list from '{path}'.");
+
+        List<CustomEqPreset> valid = new(list.Count);
+        foreach (var p in list)
+        {
+            if (p is not null && !string.IsNullOrWhiteSpace(p.Name) && p.Gains is { Length: 10 })
+                valid.Add(p);
+        }
+        return valid;
     }
 
     void PersistCustomPresets()
     {
+        lock (_presetPersistenceLock)
+        {
+            _presetsDirty = true;
+            System.Diagnostics.Stopwatch sw = System.Diagnostics.Stopwatch.StartNew();
+            string targetPath = CustomPresetsFilePath;
+            string tmpPath = targetPath + ".tmp";
+            string bakPath = targetPath + ".bak";
+            byte[] utf8Bytes = JsonSerializer.SerializeToUtf8Bytes(_customPresets, IndentedJsonOptions);
+
+            try
+            {
+                Directory.CreateDirectory(AppPaths.UserData);
+                WriteBytesFlushed(tmpPath, utf8Bytes);
+                TryBackupExistingPresets(targetPath, bakPath);
+                File.Move(tmpPath, targetPath, overwrite: true);
+                _presetsDirty = false;
+            }
+            catch (Exception primaryEx)
+            {
+                LogSafely($"EqPresets atomic save attempt 1 failed ('{targetPath}'); retrying with directory verification and backoff: {primaryEx}", isRun: IsLogEnabled);
+                try
+                {
+                    Directory.CreateDirectory(AppPaths.UserData);
+                    Exception? lastMoveEx = null;
+                    bool moved = false;
+                    for (int i = 0; i < SaveRetryDelaysMs.Length; i++)
+                    {
+                        Thread.Sleep(SaveRetryDelaysMs[i]);
+                        try
+                        {
+                            if (!File.Exists(tmpPath) || new FileInfo(tmpPath).Length != utf8Bytes.Length)
+                                WriteBytesFlushed(tmpPath, utf8Bytes);
+
+                            TryBackupExistingPresets(targetPath, bakPath);
+                            File.Move(tmpPath, targetPath, overwrite: true);
+                            moved = true;
+                            break;
+                        }
+                        catch (Exception stepEx)
+                        {
+                            lastMoveEx = stepEx;
+                        }
+                    }
+
+                    if (!moved)
+                        throw lastMoveEx ?? primaryEx;
+
+                    _presetsDirty = false;
+                    LogSafely($"EqPresets save recovered via backoff File.Move ('{targetPath}'); elapsedMs={sw.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
+                }
+                catch (Exception retryEx)
+                {
+                    LogSafely($"EqPresets backoff File.Move failed ('{targetPath}'); attempting direct FileStream write: {retryEx}", isRun: IsLogEnabled);
+                    try
+                    {
+                        Directory.CreateDirectory(AppPaths.UserData);
+                        TryBackupExistingPresets(targetPath, bakPath);
+                        using var directFs = new FileStream(targetPath, FileMode.Create, FileAccess.Write, FileShare.Read);
+                        directFs.Write(utf8Bytes, 0, utf8Bytes.Length);
+                        directFs.Flush(flushToDisk: true);
+                        _presetsDirty = false;
+                        LogSafely($"EqPresets save recovered via direct FileStream write ('{targetPath}'); elapsedMs={sw.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
+                    }
+                    catch (Exception directEx)
+                    {
+                        LogSafely($"All EqPresets save recovery paths failed ('{targetPath}'): {new AggregateException(primaryEx, retryEx, directEx)}", isRun: IsLogEnabled);
+                    }
+                }
+            }
+            finally
+            {
+                sw.Stop();
+            }
+        }
+    }
+
+    static void WriteBytesFlushed(string path, byte[] bytes)
+    {
+        using var fs = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None);
+        fs.Write(bytes, 0, bytes.Length);
+        fs.Flush(flushToDisk: true);
+    }
+
+    static void TryBackupExistingPresets(string targetPath, string bakPath)
+    {
+        if (!File.Exists(targetPath)) return;
         try
         {
-            Directory.CreateDirectory(AppPaths.UserData);
-            string json = JsonSerializer.Serialize(_customPresets, new JsonSerializerOptions { WriteIndented = true });
-            File.WriteAllText(CustomPresetsFilePath, json);
+            if (new FileInfo(targetPath).Length >= 2)
+                File.Copy(targetPath, bakPath, overwrite: true);
         }
-        catch (Exception ex)
+        catch (Exception bakEx)
         {
-            Log($"EQ özel ön ayarları kaydedilemedi: {ex.Message}", isRun: IsLogEnabled);
+            LogSafely($"EqPresets .bak snapshot skipped ('{bakPath}'): {bakEx.Message}", isRun: IsLogEnabled);
         }
+    }
+
+    /// <summary>Flushes any unsaved equalizer band, preamp, stereo, or custom-preset changes synchronously on shutdown.</summary>
+    public void FlushPendingPersistence()
+    {
+        if (_presetsDirty)
+            PersistCustomPresets();
+        if (_settingsDirty)
+            SaveToSettings();
     }
 
     public string SerializeGains() =>
@@ -355,7 +520,8 @@ public sealed class EqualizerDsp
         Settings.EqPreampDb.Value = Math.Clamp(PreampDb, -6f, 6f);
         Settings.StereoBalance.Value = Math.Clamp(Balance, -1f, 1f);
         Settings.StereoWidth.Value = Math.Clamp(StereoWidth, 0f, 1.5f);
-        ApplicationServices.SaveSettings();
+        var res = ApplicationServices.SaveSettings();
+        if (res.Succeeded) _settingsDirty = false;
         NotifyChanged();
     }
 
@@ -404,6 +570,7 @@ public sealed class EqualizerDsp
             }
         }
         finally { _suppressNotifications--; }
+        _settingsDirty = false;
         NotifyChanged();
     }
 

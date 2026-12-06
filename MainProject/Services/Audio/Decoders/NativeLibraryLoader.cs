@@ -177,10 +177,27 @@ internal static class NativeLibraryLoader
 
                 int win32Error = Marshal.GetLastPInvokeError();
                 failedAttempts.Add($"{candidate} (LoadLibraryExW Win32={win32Error})");
-                Log($"LoadLibraryExW failed for '{candidate}' (Win32 error {win32Error})", isRun: IsLogEnabled);
+                LogSafely($"LoadLibraryExW failed for '{candidate}' (Win32 error {win32Error}); attempting SetDllDirectoryW + NativeLibrary.Load recovery.", isRun: IsLogEnabled);
+
+                try
+                {
+                    string? candidateDir = Path.GetDirectoryName(candidate);
+                    if (!string.IsNullOrEmpty(candidateDir) && Directory.Exists(candidateDir))
+                        SetDllDirectoryW(candidateDir);
+                    IntPtr fallbackHandle = NativeLibrary.Load(candidate);
+                    if (fallbackHandle != IntPtr.Zero)
+                    {
+                        LogSafely($"Recovered native library {fileName} from '{candidate}' via SetDllDirectoryW + NativeLibrary.Load.", isRun: IsLogEnabled);
+                        return fallbackHandle;
+                    }
+                }
+                catch (Exception loadEx)
+                {
+                    failedAttempts.Add($"{candidate} (NativeLibrary.Load: {loadEx.Message})");
+                }
             }
 
-            if (NativeLibrary.TryLoad(candidate, out IntPtr handle))
+            if (NativeLibrary.TryLoad(candidate, assembly, searchPath, out IntPtr handle))
             {
                 Log($"Loaded native library {fileName} from {candidate}", isRun: IsLogEnabled);
                 return handle;

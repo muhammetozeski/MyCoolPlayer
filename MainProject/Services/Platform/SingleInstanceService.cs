@@ -13,6 +13,8 @@ namespace MyCoolPlayer.MainProject.Services.Platform;
 public static class SingleInstanceService
 {
     const bool IsLogEnabled = true;
+    const int ClientForwardAttempts = 3;
+    const int ServerReadTimeoutMs = 5000;
     static Mutex? _mutex;
     static bool _ownsMutex;
     static CancellationTokenSource? _serverCts;
@@ -60,56 +62,173 @@ public static class SingleInstanceService
             _mutex?.Dispose();
             _mutex = null;
             _ownsMutex = false;
-            try
+
+            string payload = JsonSerializer.Serialize(paths);
+            byte[] bytes = Encoding.UTF8.GetBytes(payload);
+            List<Exception> forwardErrors = [];
+
+            for (int attempt = 1; attempt <= ClientForwardAttempts; attempt++)
             {
-                using var client = new NamedPipeClientStream(".", scope, PipeDirection.Out);
-                client.Connect(1500);
-                string payload = JsonSerializer.Serialize(paths);
-                byte[] bytes = Encoding.UTF8.GetBytes(payload);
-                client.Write(bytes, 0, bytes.Length);
-                client.Flush();
-                Log($"Forwarded {paths.Length} path(s) to existing instance via pipe '{scope}'.", isRun: IsLogEnabled);
-                return false;
+                try
+                {
+                    using var client = new NamedPipeClientStream(".", scope, PipeDirection.Out);
+                    client.Connect(attempt == 1 ? 900 : 1200);
+                    client.Write(bytes, 0, bytes.Length);
+                    client.Flush();
+                    Log($"Forwarded {paths.Length} path(s) to existing instance via pipe '{scope}' on attempt {attempt}.", isRun: IsLogEnabled);
+                    return false;
+                }
+                catch (Exception ex)
+                {
+                    forwardErrors.Add(ex);
+                    LogSafely($"Single-instance forward attempt {attempt}/{ClientForwardAttempts} failed on '{scope}': {ex.Message}", isRun: IsLogEnabled);
+                    if (attempt < ClientForwardAttempts)
+                        Thread.Sleep(60 * attempt);
+                }
             }
-            catch (Exception ex)
-            {
-                Log($"Single-instance forward failed ({ex.Message}); continuing as standalone.", isRun: IsLogEnabled);
-                return true;
-            }
+
+            LogSafely(
+                $"Single-instance forward exhausted {ClientForwardAttempts} attempts; continuing as standalone: {new AggregateException(forwardErrors)}",
+                isRun: IsLogEnabled);
+            return true;
         }
 
         _serverCts = new CancellationTokenSource();
-        _ = Task.Run(() => RunPipeServerAsync(scope, _serverCts.Token));
+        CancellationToken serverToken = _serverCts.Token;
+        _ = Task.Run(() => RunSafelyAsync(
+            ct => RunPipeServerAsync(scope, ct),
+            serverToken,
+            operationName: nameof(RunPipeServerAsync)));
         return true;
     }
 
     static async Task RunPipeServerAsync(string pipeName, CancellationToken ct)
     {
+        int consecutivePipeFailures = 0;
+
         while (!ct.IsCancellationRequested)
         {
+            NamedPipeServerStream? server = null;
             try
             {
-                using var server = new NamedPipeServerStream(pipeName, PipeDirection.In, 4, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+                server = CreatePipeServerWithRecovery(pipeName);
                 await server.WaitForConnectionAsync(ct).ConfigureAwait(false);
-                using var reader = new StreamReader(server, Encoding.UTF8);
-                string json = await reader.ReadToEndAsync(ct).ConfigureAwait(false);
-                string[] paths = string.IsNullOrWhiteSpace(json)
-                    ? []
-                    : (JsonSerializer.Deserialize<string[]>(json) ?? []);
+                consecutivePipeFailures = 0;
+
+                string payloadText = await ReadPipePayloadBoundedAsync(server, ct).ConfigureAwait(false);
+                string[] paths = ParseForwardedPathsWithFallback(payloadText);
+
                 if (paths.Length > 0)
                     WindowHostBridge.RaiseExternalOpenPaths(paths);
                 WindowHostBridge.BringAllToFront?.Invoke();
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
                 break;
             }
+            catch (IOException brokenPipeEx)
+            {
+                consecutivePipeFailures++;
+                SafeDisconnectAndDisposePipe(ref server);
+                LogSafely(
+                    $"SingleInstance NamedPipe broken/disconnected ('{pipeName}', consecutive={consecutivePipeFailures}); recreating server pipe immediately: {brokenPipeEx.Message}",
+                    isRun: IsLogEnabled);
+                if (consecutivePipeFailures > 3)
+                {
+                    int backoffMs = Math.Min(1000, consecutivePipeFailures * 80);
+                    await Task.Delay(backoffMs, ct).ConfigureAwait(false);
+                }
+            }
             catch (Exception ex)
             {
-                Log($"SingleInstance pipe server iteration failed: {ex.Message}", isRun: IsLogEnabled);
-                try { await Task.Delay(250, ct).ConfigureAwait(false); }
-                catch (OperationCanceledException) { break; }
+                consecutivePipeFailures++;
+                SafeDisconnectAndDisposePipe(ref server);
+                int backoffMs = Math.Min(1500, 150 * consecutivePipeFailures);
+                LogSafely(
+                    $"SingleInstance pipe server iteration failed ('{pipeName}', consecutive={consecutivePipeFailures}); recreating after {backoffMs}ms: {ex}",
+                    isRun: IsLogEnabled);
+                await Task.Delay(backoffMs, ct).ConfigureAwait(false);
             }
+            finally
+            {
+                SafeDisconnectAndDisposePipe(ref server);
+            }
+        }
+    }
+
+    static NamedPipeServerStream CreatePipeServerWithRecovery(string pipeName)
+    {
+        try
+        {
+            return new NamedPipeServerStream(
+                pipeName,
+                PipeDirection.In,
+                maxNumberOfServerInstances: 4,
+                PipeTransmissionMode.Byte,
+                PipeOptions.Asynchronous);
+        }
+        catch (IOException ioEx)
+        {
+            LogSafely(
+                $"Primary NamedPipeServerStream creation busy for '{pipeName}'; retrying with MaxAllowedServerInstances: {ioEx.Message}",
+                isRun: IsLogEnabled);
+            Thread.Sleep(30);
+            return new NamedPipeServerStream(
+                pipeName,
+                PipeDirection.In,
+                NamedPipeServerStream.MaxAllowedServerInstances,
+                PipeTransmissionMode.Byte,
+                PipeOptions.Asynchronous);
+        }
+    }
+
+    static async Task<string> ReadPipePayloadBoundedAsync(NamedPipeServerStream server, CancellationToken ct)
+    {
+        using var readTimeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        readTimeoutCts.CancelAfter(ServerReadTimeoutMs);
+        using var reader = new StreamReader(server, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, bufferSize: 4096, leaveOpen: true);
+        return await reader.ReadToEndAsync(readTimeoutCts.Token).WaitAsync(readTimeoutCts.Token).ConfigureAwait(false);
+    }
+
+    static string[] ParseForwardedPathsWithFallback(string rawPayload)
+    {
+        if (string.IsNullOrWhiteSpace(rawPayload))
+            return [];
+
+        try
+        {
+            return JsonSerializer.Deserialize<string[]>(rawPayload) ?? [];
+        }
+        catch (JsonException jsonEx)
+        {
+            LogSafely($"SingleInstance IPC JSON parse failed; attempting newline-delimited raw path recovery: {jsonEx.Message}", isRun: IsLogEnabled);
+            return rawPayload
+                .Split(['\r', '\n', '\0'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(static s => s.Trim('"'))
+                .Where(static s => s.Length >= 3 && (File.Exists(s) || Directory.Exists(s)))
+                .ToArray();
+        }
+    }
+
+    static void SafeDisconnectAndDisposePipe(ref NamedPipeServerStream? server)
+    {
+        var instance = server;
+        server = null;
+        if (instance is null) return;
+        try
+        {
+            if (instance.IsConnected)
+                instance.Disconnect();
+        }
+        catch { }
+        try
+        {
+            instance.Dispose();
+        }
+        catch (ObjectDisposedException) { }
+        catch (Exception ex)
+        {
+            LogSafely($"SingleInstance pipe server dispose warning: {ex.Message}", isRun: IsLogEnabled);
         }
     }
 
@@ -119,9 +238,11 @@ public static class SingleInstanceService
         if (cts is not null)
         {
             try { cts.Cancel(); }
-            catch (Exception ex) { Log($"SingleInstance cancel failed: {ex.Message}", isRun: IsLogEnabled); }
+            catch (ObjectDisposedException) { }
+            catch (Exception ex) { LogSafely($"SingleInstance cancel failed: {ex.Message}", isRun: IsLogEnabled); }
             try { cts.Dispose(); }
-            catch (Exception ex) { Log($"SingleInstance CTS dispose failed: {ex.Message}", isRun: IsLogEnabled); }
+            catch (ObjectDisposedException) { }
+            catch (Exception ex) { LogSafely($"SingleInstance CTS dispose failed: {ex.Message}", isRun: IsLogEnabled); }
         }
 
         var mutex = Interlocked.Exchange(ref _mutex, null);

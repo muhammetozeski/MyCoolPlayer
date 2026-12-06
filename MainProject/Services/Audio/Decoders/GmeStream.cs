@@ -334,17 +334,29 @@ public sealed class GmeStream :
 
         if (gmeType != IntPtr.Zero)
         {
-            _emu = GmeNative.gme_new_emu_multi_channel(gmeType, AppConstants.MasterSampleRate);
-            if (_emu != IntPtr.Zero)
+            try
             {
-                IntPtr loadErr = GmeNative.gme_load_data(_emu, data, data.Length);
-                if (loadErr != IntPtr.Zero)
+                _emu = GmeNative.gme_new_emu_multi_channel(gmeType, AppConstants.MasterSampleRate);
+                if (_emu != IntPtr.Zero)
+                {
+                    IntPtr loadErr = GmeNative.gme_load_data(_emu, data, data.Length);
+                    if (loadErr != IntPtr.Zero)
+                    {
+                        string msg = Marshal.PtrToStringAnsi(loadErr) ?? "GME multi-channel load failed";
+                        GmeNative.gme_delete(_emu);
+                        _emu = IntPtr.Zero;
+                        LogSafely($"libgme multi-channel load declined '{Path.GetFileName(filePath)}' ({msg}); falling back to standard stereo emulator.", isRun: IsLogEnabled);
+                    }
+                }
+            }
+            catch (Exception mcEx)
+            {
+                if (_emu != IntPtr.Zero)
                 {
                     GmeNative.gme_delete(_emu);
                     _emu = IntPtr.Zero;
-                    string msg = Marshal.PtrToStringAnsi(loadErr) ?? "GME load failed";
-                    throw new InvalidDataException($"libgme failed to load '{Path.GetFileName(filePath)}': {msg}");
                 }
+                LogSafely($"libgme multi-channel init failed for '{Path.GetFileName(filePath)}'; falling back to standard stereo emulator: {mcEx.Message}", isRun: IsLogEnabled);
             }
         }
 
@@ -353,6 +365,11 @@ public sealed class GmeStream :
             IntPtr err = GmeNative.gme_open_data(data, data.Length, out _emu, AppConstants.MasterSampleRate);
             if (err != IntPtr.Zero || _emu == IntPtr.Zero)
             {
+                if (_emu != IntPtr.Zero)
+                {
+                    GmeNative.gme_delete(_emu);
+                    _emu = IntPtr.Zero;
+                }
                 string msg = err != IntPtr.Zero ? Marshal.PtrToStringAnsi(err) ?? "GME error" : "GME open failed";
                 throw new InvalidDataException($"libgme failed to open '{Path.GetFileName(filePath)}': {msg}");
             }
@@ -386,11 +403,13 @@ public sealed class GmeStream :
         }
         catch
         {
-            GmeNative.gme_delete(_emu);
-            _emu = IntPtr.Zero;
+            ReleaseNativeHandle();
             throw;
         }
     }
+
+    /// <summary>Finalizer ensuring native libgme emulator handle release if <see cref="Dispose"/> was not called.</summary>
+    ~GmeStream() => ReleaseNativeHandle();
 
     SubsongInfo[] ReadAllSubsongsLocked()
     {
@@ -1164,8 +1183,7 @@ public sealed class GmeStream :
 
     #endregion
 
-    /// <summary>Releases the native libgme emulator handle.</summary>
-    public void Dispose()
+    void ReleaseNativeHandle()
     {
         lock (_sync)
         {
@@ -1177,5 +1195,12 @@ public sealed class GmeStream :
                 _emu = IntPtr.Zero;
             }
         }
+    }
+
+    /// <summary>Releases the native libgme emulator handle.</summary>
+    public void Dispose()
+    {
+        ReleaseNativeHandle();
+        GC.SuppressFinalize(this);
     }
 }

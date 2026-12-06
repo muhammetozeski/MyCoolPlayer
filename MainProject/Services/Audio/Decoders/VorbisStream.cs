@@ -8,6 +8,8 @@ namespace MyCoolPlayer.MainProject.Services.Audio.Decoders;
 /// <summary>Ultra-fast zero-process OGG Vorbis streaming decoder using NVorbis.</summary>
 public sealed class VorbisStream : IAudioTrackStream, IRichCultureMetadata
 {
+    const bool IsLogEnabled = true;
+
     readonly string _filePath;
     readonly object _sync = new();
     readonly VorbisReader _reader;
@@ -39,7 +41,25 @@ public sealed class VorbisStream : IAudioTrackStream, IRichCultureMetadata
     public VorbisStream(string filePath)
     {
         _filePath = filePath;
-        _reader = new VorbisReader(filePath);
+        try
+        {
+            _reader = new VorbisReader(filePath);
+        }
+        catch (IOException ioEx)
+        {
+            LogSafely($"NVorbis direct open hit sharing lock on '{Path.GetFileName(filePath)}'; retrying via shared FileStream: {ioEx.Message}", isRun: IsLogEnabled);
+            FileStream? sharedFs = null;
+            try
+            {
+                sharedFs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                _reader = new VorbisReader(sharedFs, closeOnDispose: true);
+                sharedFs = null;
+            }
+            finally
+            {
+                sharedFs?.Dispose();
+            }
+        }
         Dictionary<string, IReadOnlyList<string>>? tagSnapshot;
         try
         {
@@ -74,17 +94,24 @@ public sealed class VorbisStream : IAudioTrackStream, IRichCultureMetadata
 
     async Task BeginBackgroundProbeAsync(IReadOnlyDictionary<string, IReadOnlyList<string>>? vorbisTags)
     {
-        var meta = await ModernTrackMetadataProbe.ProbeAsync(
-            _filePath,
-            _sourceSampleRate,
-            _sourceChannels,
-            fallbackBitsPerSample: 0,
-            fallbackDuration: Duration,
-            vorbisTags: vorbisTags).ConfigureAwait(false);
-        if (_disposed) return;
-        _probedMetadata = meta;
-        AudioEngine.RefreshActiveStreamMetadata(this, meta);
-        Events.MainEvents.NotifyTrackMetadataUpdated(_filePath);
+        try
+        {
+            var meta = await ModernTrackMetadataProbe.ProbeAsync(
+                _filePath,
+                _sourceSampleRate,
+                _sourceChannels,
+                fallbackBitsPerSample: 0,
+                fallbackDuration: Duration,
+                vorbisTags: vorbisTags).ConfigureAwait(false);
+            if (_disposed) return;
+            _probedMetadata = meta;
+            AudioEngine.RefreshActiveStreamMetadata(this, meta);
+            Events.MainEvents.NotifyTrackMetadataUpdated(_filePath);
+        }
+        catch (Exception ex)
+        {
+            LogSafely($"VorbisStream background metadata probe failed for '{Path.GetFileName(_filePath)}': {ex.Message}", isRun: IsLogEnabled);
+        }
     }
 
     /// <inheritdoc />

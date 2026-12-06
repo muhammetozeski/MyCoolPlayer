@@ -159,8 +159,23 @@ internal static class WindowsTrayService
 
         var nid = BuildData(NIF_MESSAGE | NIF_ICON | NIF_TIP, "MyCoolPlayer");
         _installed = Shell_NotifyIconW(NIM_ADD, ref nid);
+        if (!_installed)
+        {
+            // Shell notification area may already have a stale slot or momentarily reject NIM_ADD; try modify or delete+re-add
+            if (Shell_NotifyIconW(NIM_MODIFY, ref nid))
+            {
+                _installed = true;
+            }
+            else
+            {
+                var cleanupNid = BuildData(0, string.Empty);
+                _ = Shell_NotifyIconW(NIM_DELETE, ref cleanupNid);
+                _installed = Shell_NotifyIconW(NIM_ADD, ref nid);
+            }
+        }
         if (!_installed && _ownedIcon != IntPtr.Zero)
         {
+            LogSafely("WindowsTrayService Shell_NotifyIconW registration failed; releasing icon handle.", isRun: IsLogEnabled);
             DestroyIcon(_ownedIcon);
             _ownedIcon = IntPtr.Zero;
             _activeIcon = IntPtr.Zero;
@@ -169,14 +184,18 @@ internal static class WindowsTrayService
 
     public static void UpdateTooltip(string title)
     {
-        if (!_installed || _hwnd == IntPtr.Zero) return;
+        if (_hwnd == IntPtr.Zero || _activeIcon == IntPtr.Zero) return;
         string trimmed = string.IsNullOrWhiteSpace(title) ? "MyCoolPlayer" : title.Trim();
         if (trimmed.Length > 120) trimmed = trimmed[..119] + "…";
-        if (string.Equals(_lastTip, trimmed, StringComparison.Ordinal)) return;
+        if (_installed && string.Equals(_lastTip, trimmed, StringComparison.Ordinal)) return;
         _lastTip = trimmed;
 
         var nid = BuildData(NIF_TIP, trimmed);
-        Shell_NotifyIconW(NIM_MODIFY, ref nid);
+        if (!_installed || !Shell_NotifyIconW(NIM_MODIFY, ref nid))
+        {
+            var readdNid = BuildData(NIF_MESSAGE | NIF_ICON | NIF_TIP, trimmed);
+            _installed = Shell_NotifyIconW(NIM_ADD, ref readdNid);
+        }
     }
 
     public static bool HandleWindowMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam)

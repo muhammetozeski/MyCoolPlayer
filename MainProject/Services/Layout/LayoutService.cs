@@ -220,10 +220,13 @@ public static class LayoutService
     };
 
     static readonly object SaveLock = new();
+    static readonly JsonSerializerOptions IndentedJsonOptions = new() { WriteIndented = true };
+    static readonly int[] SaveRetryDelaysMs = [35, 90];
     static readonly HashSet<string> OpenEphemeralPanels = new(StringComparer.OrdinalIgnoreCase);
     static WorkspaceLayoutConfig _config = BuildDefaultConfig(0, 0, 1600, 900);
     static bool _loaded;
     static bool _loadedFromDisk;
+    static volatile bool _isDirty;
 
     public static bool CustomizeMode { get; set; }
     public static bool CloneDragMode { get; set; }
@@ -231,56 +234,128 @@ public static class LayoutService
     public static IReadOnlyDictionary<string, ButtonActionSpec> Actions => ActionCatalog;
     public static event Action? LayoutChanged;
 
+    /// <summary>Loads <c>LayoutConfig.json</c> with automatic <c>.bak</c> recovery before falling back to workspace defaults.</summary>
     public static void Initialize()
     {
         if (_loaded) return;
         _loaded = true;
-        try
+
+        string primaryPath = FilePaths.LayoutConfigFile;
+        string backupPath = primaryPath + ".bak";
+
+        if (File.Exists(primaryPath) || File.Exists(backupPath))
         {
-            if (File.Exists(FilePaths.LayoutConfigFile))
+            try
             {
-                string json = File.ReadAllText(FilePaths.LayoutConfigFile, Encoding.UTF8);
-                var loaded = JsonSerializer.Deserialize<WorkspaceLayoutConfig>(json);
-                if (loaded is not null && loaded.SchemaVersion >= 3 && loaded.Panels is { Count: >= 3 } && loaded.Zones is { Count: >= 3 })
+                if (!File.Exists(primaryPath))
+                    throw new FileNotFoundException("Primary LayoutConfig.json is missing while backup exists.", primaryPath);
+
+                string json = ReadUtf8TextWithSharedRetry(primaryPath);
+                WorkspaceLayoutConfig? loaded = JsonSerializer.Deserialize<WorkspaceLayoutConfig>(json);
+                if (!TryApplyLoadedConfig(loaded, out bool fullSchema3))
+                    throw new InvalidDataException("Primary LayoutConfig.json contained an empty or unrecognized layout schema.");
+
+                _loadedFromDisk = fullSchema3;
+                _isDirty = false;
+                Log($"Loaded LayoutConfig from '{primaryPath}'; fullSchema3={fullSchema3}; panels={_config.Panels.Count}", isRun: IsLogEnabled);
+                return;
+            }
+            catch (Exception primaryEx)
+            {
+                LogSafely($"Primary LayoutConfig load failed ('{primaryPath}'); attempting .bak recovery: {primaryEx}", isRun: IsLogEnabled);
+                if (File.Exists(backupPath))
                 {
-                    loaded.Panels.RemoveAll(static p =>
-                        p.Id.Equals(PanelInspector, StringComparison.OrdinalIgnoreCase) ||
-                        p.Id.Equals(PanelSidecar, StringComparison.OrdinalIgnoreCase));
-                    loaded.Zones = new Dictionary<string, List<ToolbarButtonItem>>(loaded.Zones, StringComparer.OrdinalIgnoreCase);
-                    loaded.SavedPresets ??= [];
-                    foreach (var preset in loaded.SavedPresets)
+                    try
                     {
-                        preset.Panels ??= [];
-                        preset.Panels.RemoveAll(static p =>
-                            p.Id.Equals(PanelInspector, StringComparison.OrdinalIgnoreCase) ||
-                            p.Id.Equals(PanelSidecar, StringComparison.OrdinalIgnoreCase));
-                        preset.Zones = preset.Zones is null
-                            ? new Dictionary<string, List<ToolbarButtonItem>>(StringComparer.OrdinalIgnoreCase)
-                            : new Dictionary<string, List<ToolbarButtonItem>>(preset.Zones, StringComparer.OrdinalIgnoreCase);
+                        string backupJson = ReadUtf8TextWithSharedRetry(backupPath);
+                        WorkspaceLayoutConfig? recovered = JsonSerializer.Deserialize<WorkspaceLayoutConfig>(backupJson);
+                        if (!TryApplyLoadedConfig(recovered, out bool recoveredSchema3))
+                            throw new InvalidDataException("Backup LayoutConfig.json.bak contained an empty or invalid schema.");
+
+                        _loadedFromDisk = recoveredSchema3;
+                        _isDirty = false;
+                        try
+                        {
+                            string? dir = Path.GetDirectoryName(primaryPath);
+                            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                            File.Copy(backupPath, primaryPath, overwrite: true);
+                        }
+                        catch (Exception restoreEx)
+                        {
+                            _isDirty = true;
+                            LogSafely($"Recovered LayoutConfig in memory from '{backupPath}', but restoring primary file failed: {restoreEx}", isRun: IsLogEnabled);
+                        }
+
+                        LogSafely($"Recovered LayoutConfig from backup '{backupPath}'; panels={_config.Panels.Count}; presets={_config.SavedPresets.Count}", isRun: IsLogEnabled);
+                        return;
                     }
-                    _config = loaded;
-                    _loadedFromDisk = true;
-                    return;
-                }
-                if (loaded is not null && loaded.Zones is { Count: >= 3 })
-                {
-                    // Preserve customized toolbar zones and presets when upgrading SchemaVersion 2 -> 3 stage CSS coordinates
-                    var upgraded = BuildDefaultConfig(0, 0, 1600, 900);
-                    upgraded.Zones = new Dictionary<string, List<ToolbarButtonItem>>(loaded.Zones, StringComparer.OrdinalIgnoreCase);
-                    upgraded.SavedPresets = loaded.SavedPresets ?? [];
-                    _config = upgraded;
-                    _loadedFromDisk = false;
-                    return;
+                    catch (Exception backupEx)
+                    {
+                        LogSafely($"Backup LayoutConfig recovery failed ('{backupPath}'); falling back to default layout: {new AggregateException(primaryEx, backupEx)}", isRun: IsLogEnabled);
+                    }
                 }
             }
         }
-        catch (Exception ex)
-        {
-            Log($"Failed to load LayoutConfig: {ex.Message}", isRun: IsLogEnabled);
-        }
 
         _loadedFromDisk = false;
+        _isDirty = false;
         _config = BuildDefaultConfig(0, 0, 1600, 900);
+    }
+
+    static bool TryApplyLoadedConfig(WorkspaceLayoutConfig? loaded, out bool isFullSchema3)
+    {
+        isFullSchema3 = false;
+        if (loaded is null) return false;
+
+        if (loaded.SchemaVersion >= 3 && loaded.Panels is { Count: >= 3 } && loaded.Zones is { Count: >= 3 })
+        {
+            loaded.Panels.RemoveAll(static p =>
+                p.Id.Equals(PanelInspector, StringComparison.OrdinalIgnoreCase) ||
+                p.Id.Equals(PanelSidecar, StringComparison.OrdinalIgnoreCase));
+            loaded.Zones = new Dictionary<string, List<ToolbarButtonItem>>(loaded.Zones, StringComparer.OrdinalIgnoreCase);
+            loaded.SavedPresets ??= [];
+            foreach (var preset in loaded.SavedPresets)
+            {
+                preset.Panels ??= [];
+                preset.Panels.RemoveAll(static p =>
+                    p.Id.Equals(PanelInspector, StringComparison.OrdinalIgnoreCase) ||
+                    p.Id.Equals(PanelSidecar, StringComparison.OrdinalIgnoreCase));
+                preset.Zones = preset.Zones is null
+                    ? new Dictionary<string, List<ToolbarButtonItem>>(StringComparer.OrdinalIgnoreCase)
+                    : new Dictionary<string, List<ToolbarButtonItem>>(preset.Zones, StringComparer.OrdinalIgnoreCase);
+            }
+            _config = loaded;
+            isFullSchema3 = true;
+            return true;
+        }
+
+        if (loaded.Zones is { Count: >= 3 })
+        {
+            // Preserve customized toolbar zones and presets when upgrading SchemaVersion 2 -> 3 stage CSS coordinates
+            var upgraded = BuildDefaultConfig(0, 0, 1600, 900);
+            upgraded.Zones = new Dictionary<string, List<ToolbarButtonItem>>(loaded.Zones, StringComparer.OrdinalIgnoreCase);
+            upgraded.SavedPresets = loaded.SavedPresets ?? [];
+            _config = upgraded;
+            return true;
+        }
+
+        return false;
+    }
+
+    static string ReadUtf8TextWithSharedRetry(string path)
+    {
+        try
+        {
+            return File.ReadAllText(path, Encoding.UTF8);
+        }
+        catch (IOException ioEx)
+        {
+            LogSafely($"Shared read fallback triggered for '{path}' after IOException: {ioEx.Message}", isRun: IsLogEnabled);
+            Thread.Sleep(25);
+            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(fs, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+            return reader.ReadToEnd();
+        }
     }
 
     public static bool HasSavedOsLayout() =>
@@ -439,6 +514,7 @@ public static class LayoutService
         p.Width = Math.Round(Math.Max(240, w));
         p.Height = Math.Round(Math.Max(44, h));
         if (save) Save();
+        else _isDirty = true;
     }
 
     public static void SetPanelVisible(string panelId, bool visible)
@@ -532,28 +608,133 @@ public static class LayoutService
         NotifyChanged();
     }
 
+    /// <summary>Flushes any unsaved in-memory panel bounds or layout changes to disk synchronously during shutdown.</summary>
+    public static void FlushPendingSaves()
+    {
+        if (!_isDirty) return;
+        Save();
+    }
+
+    /// <summary>Persists <c>LayoutConfig.json</c> atomically via <c>.tmp</c> -&gt; <c>.bak</c> -&gt; <c>File.Move</c> with nested sharing-violation backoff and direct <see cref="FileStream"/> recovery.</summary>
     public static void Save()
     {
         lock (SaveLock)
         {
-            string temp = $"{FilePaths.LayoutConfigFile}.{Guid.NewGuid():N}.tmp";
+            _isDirty = true;
+            System.Diagnostics.Stopwatch sw = System.Diagnostics.Stopwatch.StartNew();
+            string targetPath = FilePaths.LayoutConfigFile;
+            string tmpPath = targetPath + ".tmp";
+            string bakPath = targetPath + ".bak";
+            string? dir = Path.GetDirectoryName(targetPath);
+            byte[] utf8Bytes = JsonSerializer.SerializeToUtf8Bytes(_config, IndentedJsonOptions);
+
             try
             {
-                string? dir = Path.GetDirectoryName(FilePaths.LayoutConfigFile);
-                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-                File.WriteAllText(temp, JsonSerializer.Serialize(_config, new JsonSerializerOptions { WriteIndented = true }), Encoding.UTF8);
-                File.Move(temp, FilePaths.LayoutConfigFile, overwrite: true);
+                if (!string.IsNullOrEmpty(dir))
+                    Directory.CreateDirectory(dir);
+
+                WriteBytesFlushed(tmpPath, utf8Bytes);
+                TryBackupExistingTarget(targetPath, bakPath);
+                File.Move(tmpPath, targetPath, overwrite: true);
                 _loadedFromDisk = true;
+                _isDirty = false;
             }
-            catch (Exception ex)
+            catch (Exception primarySaveEx)
             {
-                Log($"Failed to save LayoutConfig: {ex.Message}", isRun: IsLogEnabled);
+                LogSafely($"LayoutConfig atomic save attempt 1 failed ('{targetPath}'); retrying with directory verification and backoff: {primarySaveEx}", isRun: IsLogEnabled);
+                try
+                {
+                    if (!string.IsNullOrEmpty(dir))
+                        Directory.CreateDirectory(dir);
+
+                    Exception? lastMoveEx = null;
+                    bool moved = false;
+                    for (int i = 0; i < SaveRetryDelaysMs.Length; i++)
+                    {
+                        Thread.Sleep(SaveRetryDelaysMs[i]);
+                        try
+                        {
+                            if (!File.Exists(tmpPath) || new FileInfo(tmpPath).Length != utf8Bytes.Length)
+                                WriteBytesFlushed(tmpPath, utf8Bytes);
+
+                            TryBackupExistingTarget(targetPath, bakPath);
+                            File.Move(tmpPath, targetPath, overwrite: true);
+                            moved = true;
+                            break;
+                        }
+                        catch (Exception retryStepEx)
+                        {
+                            lastMoveEx = retryStepEx;
+                        }
+                    }
+
+                    if (!moved)
+                        throw lastMoveEx ?? primarySaveEx;
+
+                    _loadedFromDisk = true;
+                    _isDirty = false;
+                    LogSafely($"LayoutConfig save recovered via backoff File.Move ('{targetPath}'); elapsedMs={sw.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
+                }
+                catch (Exception retryEx)
+                {
+                    LogSafely($"LayoutConfig backoff File.Move failed ('{targetPath}'); attempting direct FileStream fallback: {retryEx}", isRun: IsLogEnabled);
+                    try
+                    {
+                        if (!string.IsNullOrEmpty(dir))
+                            Directory.CreateDirectory(dir);
+
+                        TryBackupExistingTarget(targetPath, bakPath);
+                        using var directFs = new FileStream(targetPath, FileMode.Create, FileAccess.Write, FileShare.Read);
+                        directFs.Write(utf8Bytes, 0, utf8Bytes.Length);
+                        directFs.Flush(flushToDisk: true);
+                        _loadedFromDisk = true;
+                        _isDirty = false;
+                        LogSafely($"LayoutConfig save recovered via direct FileStream write ('{targetPath}'); elapsedMs={sw.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
+                    }
+                    catch (Exception directEx)
+                    {
+                        LogSafely($"All LayoutConfig save recovery paths failed ('{targetPath}'): {new AggregateException(primarySaveEx, retryEx, directEx)}", isRun: IsLogEnabled);
+                    }
+                }
             }
             finally
             {
-                try { if (File.Exists(temp)) File.Delete(temp); }
-                catch { }
+                sw.Stop();
             }
+        }
+    }
+
+    static void WriteBytesFlushed(string path, byte[] bytes)
+    {
+        using var fs = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None);
+        fs.Write(bytes, 0, bytes.Length);
+        fs.Flush(flushToDisk: true);
+    }
+
+    static void TryBackupExistingTarget(string targetPath, string bakPath)
+    {
+        if (!File.Exists(targetPath)) return;
+        try
+        {
+            if (new FileInfo(targetPath).Length > 2)
+                File.Copy(targetPath, bakPath, overwrite: true);
+        }
+        catch (IOException)
+        {
+            try
+            {
+                Thread.Sleep(20);
+                if (File.Exists(targetPath) && new FileInfo(targetPath).Length > 2)
+                    File.Copy(targetPath, bakPath, overwrite: true);
+            }
+            catch (Exception retryBakEx)
+            {
+                LogSafely($"LayoutConfig .bak snapshot skipped due to lock ('{bakPath}'): {retryBakEx.Message}", isRun: IsLogEnabled);
+            }
+        }
+        catch (Exception bakEx)
+        {
+            LogSafely($"LayoutConfig .bak snapshot skipped ('{bakPath}'): {bakEx.Message}", isRun: IsLogEnabled);
         }
     }
 

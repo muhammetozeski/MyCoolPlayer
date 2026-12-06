@@ -119,10 +119,10 @@ public static partial class ModernTrackMetadataProbe
         int channels = fallbackChannels;
         TimeSpan duration = fallbackDuration;
 
-        // 1. TagLibSharp fast in-process tag & properties inspection
+        // 1. TagLibSharp fast in-process tag & properties inspection (with nested shared-handle & corrupt-header recovery)
         try
         {
-            using var tf = TagLib.File.Create(filePath);
+            using TagLib.File tf = OpenTagLibWithRecovery(filePath);
             if (tf.Tag is { } tag)
             {
                 title = FirstNonEmpty(tag.Title);
@@ -170,7 +170,7 @@ public static partial class ModernTrackMetadataProbe
         }
         catch (Exception ex)
         {
-            Log($"TagLib metadata read skipped for '{Path.GetFileName(filePath)}': {ex.Message}", isRun: IsLogEnabled);
+            LogSafely($"TagLib metadata read skipped for '{Path.GetFileName(filePath)}': {ex.Message}", isRun: IsLogEnabled);
         }
 
         // 2. Merge optional NVorbis VorbisComment tags
@@ -381,42 +381,171 @@ public static partial class ModernTrackMetadataProbe
         return string.Empty;
     }
 
+    static TagLib.File OpenTagLibWithRecovery(string filePath)
+    {
+        try
+        {
+            return TagLib.File.Create(filePath);
+        }
+        catch (IOException ioEx)
+        {
+            LogSafely($"TagLib metadata open hit sharing lock on '{Path.GetFileName(filePath)}'; retrying via shared FileStream: {ioEx.Message}", isRun: IsLogEnabled);
+            try
+            {
+                return TagLib.File.Create(new SharedReadOnlyTagAbstraction(filePath), TagLib.ReadStyle.Average);
+            }
+            catch (TagLib.CorruptFileException corruptEx)
+            {
+                LogSafely($"TagLib shared read hit corrupt audio header on '{Path.GetFileName(filePath)}'; salvaging tags with ReadStyle.None: {corruptEx.Message}", isRun: IsLogEnabled);
+                return TagLib.File.Create(new SharedReadOnlyTagAbstraction(filePath), TagLib.ReadStyle.None);
+            }
+        }
+        catch (TagLib.CorruptFileException corruptEx)
+        {
+            LogSafely($"TagLib open hit corrupt audio header on '{Path.GetFileName(filePath)}'; salvaging tags with ReadStyle.None: {corruptEx.Message}", isRun: IsLogEnabled);
+            return TagLib.File.Create(new SharedReadOnlyTagAbstraction(filePath), TagLib.ReadStyle.None);
+        }
+    }
+
+    sealed class SharedReadOnlyTagAbstraction(string filePath) : TagLib.File.IFileAbstraction
+    {
+        public string Name => filePath;
+        public Stream ReadStream => new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        public Stream WriteStream => throw new NotSupportedException();
+        public void CloseStream(Stream stream) => stream.Dispose();
+    }
+
     static async Task<string?> FetchFfprobeJsonAsync(string filePath, CancellationToken ct)
     {
         string? ffprobe = NativeLibraryLoader.ResolveToolExecutable("ffprobe.exe");
-        if (ffprobe is null) return null;
+        if (ffprobe is null || ct.IsCancellationRequested) return null;
 
-        using var proc = new Process
+        Stopwatch attempt1Sw = Stopwatch.StartNew();
+        try
         {
-            StartInfo = new ProcessStartInfo
-            {
-                FileName = ffprobe,
-                ArgumentList = { "-v", "quiet", "-print_format", "json", "-show_format", "-show_streams", filePath },
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                StandardOutputEncoding = Encoding.UTF8,
-                UseShellExecute = false,
-                CreateNoWindow = true
-            }
-        };
+            return await RunFfprobeOnceAsync(
+                ffprobe,
+                filePath,
+                tolerantFlags: false,
+                timeoutMs: FfprobeTimeoutMs,
+                ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            return null;
+        }
+        catch (Exception primaryEx)
+        {
+            attempt1Sw.Stop();
+            LogSafely(
+                $"ffprobe primary JSON probe failed for '{Path.GetFileName(filePath)}' after {attempt1Sw.Elapsed.TotalMilliseconds:F1}ms; retrying with tolerant demux flags: {primaryEx.Message}",
+                isRun: IsLogEnabled);
 
+            Stopwatch attempt2Sw = Stopwatch.StartNew();
+            try
+            {
+                string tolerantJson = await RunFfprobeOnceAsync(
+                    ffprobe,
+                    filePath,
+                    tolerantFlags: true,
+                    timeoutMs: FfprobeTimeoutMs + 800,
+                    ct).ConfigureAwait(false);
+                attempt2Sw.Stop();
+                LogSafely(
+                    $"ffprobe tolerant fallback succeeded for '{Path.GetFileName(filePath)}' in {attempt2Sw.Elapsed.TotalMilliseconds:F1}ms.",
+                    isRun: IsLogEnabled);
+                return tolerantJson;
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                return null;
+            }
+            catch (Exception fallbackEx)
+            {
+                attempt2Sw.Stop();
+                LogSafely(
+                    $"ffprobe tolerant JSON fallback also failed for '{Path.GetFileName(filePath)}' after {attempt2Sw.Elapsed.TotalMilliseconds:F1}ms: {fallbackEx.Message}",
+                    isRun: IsLogEnabled);
+                return null;
+            }
+        }
+    }
+
+    static async Task<string> RunFfprobeOnceAsync(
+        string ffprobePath,
+        string filePath,
+        bool tolerantFlags,
+        int timeoutMs,
+        CancellationToken ct)
+    {
+        var psi = new ProcessStartInfo
+        {
+            FileName = ffprobePath,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+        psi.ArgumentList.Add("-v");
+        psi.ArgumentList.Add("quiet");
+        if (tolerantFlags)
+        {
+            psi.ArgumentList.Add("-fflags");
+            psi.ArgumentList.Add("+genpts+igndts+discardcorrupt");
+            psi.ArgumentList.Add("-err_detect");
+            psi.ArgumentList.Add("ignore_err");
+            psi.ArgumentList.Add("-analyzeduration");
+            psi.ArgumentList.Add("6000000");
+            psi.ArgumentList.Add("-probesize");
+            psi.ArgumentList.Add("6000000");
+        }
+        else
+        {
+            psi.ArgumentList.Add("-analyzeduration");
+            psi.ArgumentList.Add("2000000");
+            psi.ArgumentList.Add("-probesize");
+            psi.ArgumentList.Add("2000000");
+        }
+        psi.ArgumentList.Add("-print_format");
+        psi.ArgumentList.Add("json");
+        psi.ArgumentList.Add("-show_format");
+        psi.ArgumentList.Add("-show_streams");
+        psi.ArgumentList.Add(filePath);
+
+        using var proc = new Process { StartInfo = psi };
         try
         {
             proc.Start();
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeoutCts.CancelAfter(FfprobeTimeoutMs);
+            timeoutCts.CancelAfter(timeoutMs);
             Task<string> stdoutTask = proc.StandardOutput.ReadToEndAsync(timeoutCts.Token);
             _ = proc.StandardError.ReadToEndAsync(timeoutCts.Token);
             string json = await stdoutTask.WaitAsync(timeoutCts.Token).ConfigureAwait(false);
             await proc.WaitForExitAsync(timeoutCts.Token).ConfigureAwait(false);
+
+            if (string.IsNullOrWhiteSpace(json) || !json.Contains('{', StringComparison.Ordinal))
+                throw new InvalidDataException($"ffprobe exited with code {proc.ExitCode} and empty JSON output.");
+
             return json;
         }
-        catch (Exception ex)
+        catch
         {
-            try { if (!proc.HasExited) proc.Kill(entireProcessTree: true); } catch { }
-            if (ex is not OperationCanceledException)
-                Log($"ffprobe JSON enrichment skipped for '{Path.GetFileName(filePath)}': {ex.Message}", isRun: IsLogEnabled);
-            return null;
+            KillProcessTreeSafe(proc);
+            throw;
+        }
+    }
+
+    static void KillProcessTreeSafe(Process proc)
+    {
+        try
+        {
+            if (!proc.HasExited)
+                proc.Kill(entireProcessTree: true);
+        }
+        catch
+        {
+            // Process already exited or had not started
         }
     }
 
