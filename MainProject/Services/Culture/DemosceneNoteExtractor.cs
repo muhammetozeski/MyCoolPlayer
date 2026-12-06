@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -9,6 +10,7 @@ namespace MyCoolPlayer.MainProject.Services.Culture;
 /// </summary>
 public static partial class DemosceneNoteExtractor
 {
+    const bool IsLogEnabled = true;
     const int MaxConsecutiveBlankLines = 1;
     const int TabSpaces = 4;
 
@@ -90,33 +92,69 @@ public static partial class DemosceneNoteExtractor
         IEnumerable<string>? sampleNames = null,
         string? preferredSourceLabel = null)
     {
-        List<string> messageLines = NormalizeFreeTextBlock(songMessage);
-        List<string> rawInstruments = NormalizeSlotList(instrumentNames);
-        List<string> rawSamples = NormalizeSlotList(sampleNames);
+        Stopwatch stopwatch = Stopwatch.StartNew();
+        bool hasSongMessageInput = !string.IsNullOrWhiteSpace(songMessage);
+        int messageLineCount = 0;
+        int rawInstrumentCount = 0;
+        int instrumentLineCount = 0;
+        int rawSampleCount = 0;
+        int sampleLineCount = 0;
+        bool deduplicatedSamples = false;
+        string resolvedSourceLabel = "none";
+        int extractedLineCount = 0;
+        bool hasAsciiArt = false;
 
-        List<string> instrumentLines = ExtractMeaningfulSlotLines(rawInstruments);
-        List<string> sampleLines = ExtractMeaningfulSlotLines(rawSamples);
+        try
+        {
+            Log($"DemosceneNoteExtractor.Extract starting; hasSongMessage={hasSongMessageInput}; preferredSourceLabel='{preferredSourceLabel}'", isRun: IsLogEnabled);
 
-        // Avoid duplicating identical lists when a format exposes the same names as both instruments and samples
-        if (instrumentLines.Count > 0 && sampleLines.Count > 0 && AreEquivalentLineLists(instrumentLines, sampleLines))
-            sampleLines = [];
+            List<string> messageLines = NormalizeFreeTextBlock(songMessage);
+            List<string> rawInstruments = NormalizeSlotList(instrumentNames);
+            List<string> rawSamples = NormalizeSlotList(sampleNames);
 
-        List<string> combined = [];
-        List<string> sources = [];
+            List<string> instrumentLines = ExtractMeaningfulSlotLines(rawInstruments);
+            List<string> sampleLines = ExtractMeaningfulSlotLines(rawSamples);
 
-        AppendSection(combined, sources, messageLines, "Song Message");
-        AppendSection(combined, sources, instrumentLines, "Instrument Names");
-        AppendSection(combined, sources, sampleLines, "Sample Names");
+            messageLineCount = messageLines.Count;
+            rawInstrumentCount = rawInstruments.Count;
+            rawSampleCount = rawSamples.Count;
+            instrumentLineCount = instrumentLines.Count;
 
-        if (combined.Count == 0)
-            return null;
+            // Avoid duplicating identical lists when a format exposes the same names as both instruments and samples
+            if (instrumentLines.Count > 0 && sampleLines.Count > 0 && AreEquivalentLineLists(instrumentLines, sampleLines))
+            {
+                sampleLines = [];
+                deduplicatedSamples = true;
+            }
 
-        bool hasAsciiArt = ContainsAsciiArt(combined);
-        string sourceLabel = !string.IsNullOrWhiteSpace(preferredSourceLabel)
-            ? preferredSourceLabel.Trim()
-            : string.Join(" + ", sources);
+            sampleLineCount = sampleLines.Count;
 
-        return new DemosceneNotepadData(sourceLabel, combined, hasAsciiArt);
+            List<string> combined = [];
+            List<string> sources = [];
+
+            AppendSection(combined, sources, messageLines, "Song Message");
+            AppendSection(combined, sources, instrumentLines, "Instrument Names");
+            AppendSection(combined, sources, sampleLines, "Sample Names");
+
+            if (combined.Count == 0)
+                return null;
+
+            hasAsciiArt = ContainsAsciiArt(combined);
+            resolvedSourceLabel = !string.IsNullOrWhiteSpace(preferredSourceLabel)
+                ? preferredSourceLabel.Trim()
+                : string.Join(" + ", sources);
+            extractedLineCount = combined.Count;
+
+            string[] extractedSources = sources.Select(static src => $"demosceneSource={src}\n").ToArray();
+            Log(extractedSources, isRun: IsLogEnabled);
+
+            return new DemosceneNotepadData(resolvedSourceLabel, combined, hasAsciiArt);
+        }
+        finally
+        {
+            stopwatch.Stop();
+            Log($"DemosceneNoteExtractor.Extract finished; source='{resolvedSourceLabel}'; lineCount={extractedLineCount}; msgLines={messageLineCount}; rawInst={rawInstrumentCount}; instLines={instrumentLineCount}; rawSmp={rawSampleCount}; smpLines={sampleLineCount}; deduplicatedSamples={deduplicatedSamples}; hasAsciiArt={hasAsciiArt}; elapsedMs={stopwatch.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
+        }
     }
 
     /// <summary>Determines whether a sequence of lines contains CP437/Unicode box-drawing or multi-line ASCII art banners.</summary>

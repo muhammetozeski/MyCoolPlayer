@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Globalization;
 using System.Reflection;
 using System.Xml.Linq;
 
@@ -11,50 +13,92 @@ public static class ApplicationServices
     static bool Initialized;
 
     /// <summary>Loads portable settings, theme, and shipped languages once per process.</summary>
+    /// <returns>Operation result indicating whether startup initialization succeeded.</returns>
     public static OperationResult<bool> Initialize() => RunSafely(() =>
     {
         lock (InitializationLock)
         {
             if (Initialized)
+            {
+                Log("ApplicationServices.Initialize skipped; state=already-initialized", isRun: IsLogEnabled);
                 return;
+            }
 
-            Directory.CreateDirectory(AppPaths.UserData);
+            Stopwatch stageStopwatch = Stopwatch.StartNew();
             try
             {
-                SettingsManager.LoadSettings(ConfigFileName);
+                Log($"ApplicationServices.Initialize starting; root={AppPaths.Root}; userData={AppPaths.UserData}; appCache={AppPaths.AppCache}; configFile={ConfigFileName}; payloadVersion={AppPaths.PayloadVersion}", isRun: IsLogEnabled);
+                Directory.CreateDirectory(AppPaths.UserData);
+
+                Stopwatch settingsStopwatch = Stopwatch.StartNew();
+                try
+                {
+                    SettingsManager.LoadSettings(ConfigFileName);
+                }
+                catch (FormatException ex)
+                {
+                    Log($"Settings load reported invalid entries that fell back to defaults; path={ConfigFileName}; error={ex}", LogLevel.Warning, isRun: IsLogEnabled);
+                }
+                finally
+                {
+                    settingsStopwatch.Stop();
+                    Log($"Settings load stage finished; path={ConfigFileName}; settingCount={SettingsManager.GetAllSettings().Length}; elapsedMs={settingsStopwatch.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
+                }
+
+                Logger.ActivateLogging = Settings.EnableLogging.Value;
+                LocManager.Init(Settings.Language.Value);
+
+                string[] discoveredLanguages = LocManager.Available
+                    .Select(static item => $"discoveredLanguage={item.Code}; displayName={item.Name}\n")
+                    .ToArray();
+                Log(discoveredLanguages, isRun: IsLogEnabled);
+
+                SettingsManagerSettings.IsTurkish = LocManager.Current == "tr";
+                ThemeManager.ApplyByName(Settings.ThemeName.Value);
+
+                ValidateLanguageFile("tr");
+                ValidateLanguageFile("en");
+                string resolvedLanguage = LocManager.Resolve(Settings.Language.Value);
+                ValidateAppliedLanguage(resolvedLanguage);
+
+                Initialized = true;
+                Log($"Application initialized; root={AppPaths.Root}; configuredLanguage={Settings.Language.Value}; resolvedLanguage={resolvedLanguage}; activeLanguage={LocManager.Current}; theme={ThemeManager.Current.Name}; settings={SettingsManager.GetAllSettings().Length}; loggingActive={Logger.ActivateLogging}", isRun: IsLogEnabled);
             }
-            catch (FormatException ex)
+            finally
             {
-                Log($"Some settings fell back to defaults: {ex.Message}", isRun: IsLogEnabled);
+                stageStopwatch.Stop();
+                Log($"ApplicationServices.Initialize core stage finished; initialized={Initialized}; elapsedMs={stageStopwatch.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
             }
-
-            Logger.ActivateLogging = Settings.EnableLogging.Value;
-            LocManager.Init(Settings.Language.Value);
-            SettingsManagerSettings.IsTurkish = LocManager.Current == "tr";
-            ThemeManager.ApplyByName(Settings.ThemeName.Value);
-
-            ValidateLanguageFile("tr");
-            ValidateLanguageFile("en");
-            ValidateAppliedLanguage(LocManager.Resolve(Settings.Language.Value));
-
-            Initialized = true;
-            Log($"Application initialized; root={AppPaths.Root}; language={LocManager.Current}; theme={ThemeManager.Current.Name}; settings={SettingsManager.GetAllSettings().Length}", isRun: IsLogEnabled);
         }
     });
 
     /// <summary>Saves registered settings under UserData through the shared failure boundary.</summary>
+    /// <returns>Operation result indicating whether saving settings succeeded.</returns>
     public static OperationResult<bool> SaveSettings() => RunSafely(() =>
     {
+        bool nextLogging = Settings.EnableLogging.Value;
+        if (nextLogging)
+            Logger.ActivateLogging = true;
+
+        Log($"ApplicationServices.SaveSettings starting; path={ConfigFileName}; enableLogging={nextLogging}", isRun: IsLogEnabled);
         Directory.CreateDirectory(AppPaths.UserData);
         SettingsManager.SaveSettings(ConfigFileName);
-        Logger.ActivateLogging = Settings.EnableLogging.Value;
-        Log($"Settings saved; path={ConfigFileName}; count={SettingsManager.GetAllSettings().Length}", isRun: IsLogEnabled);
+        Log($"Settings saved; path={ConfigFileName}; count={SettingsManager.GetAllSettings().Length}; loggingActive={nextLogging}", isRun: IsLogEnabled);
+
+        if (!nextLogging)
+            Logger.ActivateLogging = false;
     });
 
     /// <summary>Applies a complete language file and optionally persists the selection.</summary>
+    /// <param name="language">Requested language code (<c>tr</c>, <c>en</c>, or <c>system</c>).</param>
+    /// <param name="persist">True to persist the selection in portable settings.</param>
+    /// <returns>Operation result carrying the active resolved language code.</returns>
     public static OperationResult<string> ChangeLanguage(string language, bool persist = true) => RunSafely(() =>
     {
+        string previousLanguage = LocManager.Current;
         string resolvedLanguage = LocManager.Resolve(language);
+        Log($"ApplicationServices.ChangeLanguage starting; previous={previousLanguage}; requested={language}; resolved={resolvedLanguage}; persist={persist}", isRun: IsLogEnabled);
+
         ValidateLanguageFile(resolvedLanguage);
         LocManager.Apply(language);
         SettingsManagerSettings.IsTurkish = LocManager.Current == "tr";
@@ -64,37 +108,66 @@ public static class ApplicationServices
             Settings.Language.Value = language;
             SettingsManager.SaveSettings(ConfigFileName);
         }
-        Log($"Language changed; selection={language}; active={LocManager.Current}; persisted={persist}", isRun: IsLogEnabled);
+
+        Log($"Language changed; previous={previousLanguage}; selection={language}; resolved={resolvedLanguage}; active={LocManager.Current}; persisted={persist}", isRun: IsLogEnabled);
         return LocManager.Current;
     });
 
-    /// <summary>Applies a theme by name and persists it in settings.</summary>
+    /// <summary>Applies a theme by name and optionally persists it in settings.</summary>
+    /// <param name="themeName">Target palette display name.</param>
+    /// <param name="persist">True to persist the applied palette name in portable settings.</param>
+    /// <returns>Operation result carrying the active palette name.</returns>
     public static OperationResult<string> ChangeTheme(string themeName, bool persist = true) => RunSafely(() =>
     {
+        string previousTheme = ThemeManager.Current.Name;
+        Log($"ApplicationServices.ChangeTheme starting; previous={previousTheme}; requested={themeName}; persist={persist}", isRun: IsLogEnabled);
+
         ThemeManager.ApplyByName(themeName);
         if (persist)
         {
             Settings.ThemeName.Value = ThemeManager.Current.Name;
             SettingsManager.SaveSettings(ConfigFileName);
         }
-        Log($"Theme changed; active={ThemeManager.Current.Name}; persisted={persist}", isRun: IsLogEnabled);
+
+        Log($"Theme changed; previous={previousTheme}; requested={themeName}; active={ThemeManager.Current.Name}; persisted={persist}", isRun: IsLogEnabled);
         return ThemeManager.Current.Name;
     });
 
     static Dictionary<string, string> ValidateLanguageFile(string language)
     {
-        _ = System.Globalization.CultureInfo.GetCultureInfo(language);
+        Stopwatch stopwatch = Stopwatch.StartNew();
         string path = Path.Combine(AppPaths.UserData, $"lang.{language}.xml");
-        var document = XDocument.Load(path);
-        if (document.Root?.Name != "strings")
-            throw new InvalidDataException($"Invalid language document: {path}");
-        var values = document.Root.Elements("s").ToDictionary(
-            element => element.Attribute("name")?.Value ?? throw new InvalidDataException($"A language entry has no name: {path}"),
-            element => element.Value.Replace("\\n", "\n"), StringComparer.Ordinal);
-        foreach (var field in typeof(Strings).GetFields(BindingFlags.Public | BindingFlags.Static))
-            if (field.FieldType == typeof(string) && !values.ContainsKey(field.Name))
-                throw new InvalidDataException($"Language {language} is missing {field.Name}.");
-        return values;
+        int entryCount = 0;
+        int expectedFieldCount = 0;
+        try
+        {
+            _ = CultureInfo.GetCultureInfo(language);
+            var document = XDocument.Load(path);
+            if (document.Root?.Name != "strings")
+                throw new InvalidDataException($"Invalid language document: {path}");
+
+            var values = document.Root.Elements("s").ToDictionary(
+                element => element.Attribute("name")?.Value ?? throw new InvalidDataException($"A language entry has no name: {path}"),
+                element => element.Value.Replace("\\n", "\n"),
+                StringComparer.Ordinal);
+            entryCount = values.Count;
+
+            foreach (var field in typeof(Strings).GetFields(BindingFlags.Public | BindingFlags.Static))
+            {
+                if (field.FieldType != typeof(string))
+                    continue;
+                expectedFieldCount++;
+                if (!values.ContainsKey(field.Name))
+                    throw new InvalidDataException($"Language {language} is missing {field.Name}.");
+            }
+
+            return values;
+        }
+        finally
+        {
+            stopwatch.Stop();
+            Log($"Validated language file; language={language}; path={path}; entryCount={entryCount}; expectedFieldCount={expectedFieldCount}; elapsedMs={stopwatch.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
+        }
     }
 
     static void ValidateAppliedLanguage(string language)
@@ -102,8 +175,13 @@ public static class ApplicationServices
         var values = ValidateLanguageFile(language);
         if (LocManager.Current != language)
             throw new InvalidDataException($"Expected language {language}, received {LocManager.Current}.");
+
         foreach (var field in typeof(Strings).GetFields(BindingFlags.Public | BindingFlags.Static))
+        {
             if (field.FieldType == typeof(string) && !Equals(field.GetValue(null), values[field.Name]))
                 throw new InvalidDataException($"Language {language} was not applied to {field.Name}.");
+        }
+
+        Log($"Verified active Strings fields match language '{language}'; fieldCount={values.Count}", isRun: IsLogEnabled);
     }
 }
