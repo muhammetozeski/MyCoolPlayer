@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -121,6 +122,7 @@ internal interface ISettingSetup
 
 public class Setting<T> : ISetting, ISettingSetup
 {
+    const bool IsLogEnabled = true;
     private static readonly Type ParsedType = Nullable.GetUnderlyingType(typeof(T)) ?? typeof(T);
     private static readonly TypeConverter Converter = TypeDescriptor.GetConverter(ParsedType);
     private static readonly bool CanReadText = Converter.CanConvertFrom(typeof(string));
@@ -195,6 +197,7 @@ public class Setting<T> : ISetting, ISettingSetup
     {
         if (TrySetFromText(value)) return;
         ResetToDefault();
+        Log($"Setting '{Key}' failed to parse value '{value}' as {typeof(T).Name}; reset to default '{DefaultValue}'.", LogLevel.Warning, isRun: IsLogEnabled);
         throw new FormatException($"Invalid {typeof(T).Name} for '{Key}': '{value}'. Using the default.");
     }
 
@@ -267,6 +270,8 @@ public class Setting<T> : ISetting, ISettingSetup
 
 public static class SettingsManager
 {
+    const bool IsLogEnabled = true;
+
     public static string ConfigPath => Path.Combine(SettingsManagerSettings.ThisExeFolder, SettingsManagerSettings.ConfigFileName);
     public static event Action? SettingsSaved;
 
@@ -291,61 +296,121 @@ public static class SettingsManager
     {
         lock (FileLock)
         {
+            Stopwatch stopwatch = Stopwatch.StartNew();
             SettingsManagerSettings.IsTurkish = isTurkish;
             string path = Path.GetFullPath(filePath ?? ConfigPath);
-            if (!File.Exists(path)) { SaveSettings(path); return; }
-            string[] lines = File.ReadAllLines(path);
-            foreach (ISetting setting in iSettings.Values) setting.ResetToDefault();
-
+            bool fileExisted = false;
+            int loadedCount = 0;
+            int unknownKeyCount = 0;
             List<string> errors = [];
-            foreach (string line in lines)
+
+            try
             {
-                if (string.IsNullOrWhiteSpace(line) || line.TrimStart().StartsWith(SettingsManagerSettings.CommentPrefix, StringComparison.Ordinal)) continue;
-                int separator = line.IndexOf(SettingsManagerSettings.KeyValueSeparator, StringComparison.Ordinal);
-                if (separator < 0)
+                Log($"SettingsManager.LoadSettings starting; path={path}; isTurkish={isTurkish}", isRun: IsLogEnabled);
+                fileExisted = File.Exists(path);
+                if (!fileExisted)
                 {
-                    errors.Add($"Invalid settings line: '{line}'.");
-                    continue;
+                    Log($"Settings file not found; writing baseline defaults; path={path}", isRun: IsLogEnabled);
+                    SaveSettings(path);
+                    return;
                 }
-                string key = line[..separator].Trim();
-                if (!iSettings.TryGetValue(key, out ISetting? setting)) continue;
-                string text = line[(separator + SettingsManagerSettings.KeyValueSeparator.Length)..].Trim();
-                if (iSettingSetups[key].TryLoadSerialized(text)) continue;
-                setting.ResetToDefault();
-                errors.Add($"Invalid {setting.ValueType.Name} for '{key}': '{text}'. Using the default.");
+
+                string[] lines = File.ReadAllLines(path);
+                foreach (ISetting setting in iSettings.Values) setting.ResetToDefault();
+
+                foreach (string line in lines)
+                {
+                    if (string.IsNullOrWhiteSpace(line) || line.TrimStart().StartsWith(SettingsManagerSettings.CommentPrefix, StringComparison.Ordinal)) continue;
+                    int separator = line.IndexOf(SettingsManagerSettings.KeyValueSeparator, StringComparison.Ordinal);
+                    if (separator < 0)
+                    {
+                        errors.Add($"Invalid settings line: '{line}'.");
+                        continue;
+                    }
+                    string key = line[..separator].Trim();
+                    if (!iSettings.TryGetValue(key, out ISetting? setting))
+                    {
+                        unknownKeyCount++;
+                        continue;
+                    }
+                    string text = line[(separator + SettingsManagerSettings.KeyValueSeparator.Length)..].Trim();
+                    if (iSettingSetups[key].TryLoadSerialized(text))
+                    {
+                        loadedCount++;
+                        continue;
+                    }
+                    setting.ResetToDefault();
+                    errors.Add($"Invalid {setting.ValueType.Name} for '{key}': '{text}'. Using the default.");
+                }
+
+                if (errors.Count > 0)
+                {
+                    string[] formattedErrors = errors.Select(static err => $"settingsLoadError={err}\n").ToArray();
+                    Log(formattedErrors, LogLevel.Warning, isRun: IsLogEnabled);
+                    throw new FormatException(string.Join(Environment.NewLine, errors));
+                }
             }
-            if (errors.Count > 0) throw new FormatException(string.Join(Environment.NewLine, errors));
+            finally
+            {
+                stopwatch.Stop();
+                Log($"SettingsManager.LoadSettings finished; path={path}; fileExisted={fileExisted}; loadedCount={loadedCount}; unknownKeyCount={unknownKeyCount}; errorCount={errors.Count}; elapsedMs={stopwatch.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
+            }
         }
     }
 
     public static void SaveSettings(string? filePath = null)
     {
-        lock (FileLock)
+        string path = Path.GetFullPath(filePath ?? ConfigPath);
+        bool written = false;
+        Stopwatch stopwatch = Stopwatch.StartNew();
+        try
         {
-            string path = Path.GetFullPath(filePath ?? ConfigPath);
-            var content = new StringBuilder($"{SettingsManagerSettings.CommentPrefix} {SettingsManagerSettings.AppTitle} Configuration{Environment.NewLine}");
-            foreach (ISettingSetup setting in iSettingSetups.Values) content.AppendLine($"{setting.Key} {SettingsManagerSettings.KeyValueSeparator} {setting.Serialize()}");
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            string tempPath = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            try
+            lock (FileLock)
             {
-                File.WriteAllText(tempPath, content.ToString(), new UTF8Encoding(false));
-                File.Move(tempPath, path, overwrite: true);
-            }
-            finally
-            {
-                try { if (File.Exists(tempPath)) File.Delete(tempPath); }
-                catch { /* Best-effort cleanup of temp config file. */ }
+                Log($"SettingsManager.SaveSettings starting; path={path}; settingCount={iSettingSetups.Count}", isRun: IsLogEnabled);
+                var content = new StringBuilder($"{SettingsManagerSettings.CommentPrefix} {SettingsManagerSettings.AppTitle} Configuration{Environment.NewLine}");
+                foreach (ISettingSetup setting in iSettingSetups.Values) content.AppendLine($"{setting.Key} {SettingsManagerSettings.KeyValueSeparator} {setting.Serialize()}");
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                string tempPath = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                try
+                {
+                    File.WriteAllText(tempPath, content.ToString(), new UTF8Encoding(false));
+                    File.Move(tempPath, path, overwrite: true);
+                    written = true;
+                }
+                finally
+                {
+                    try
+                    {
+                        if (File.Exists(tempPath)) File.Delete(tempPath);
+                    }
+                    catch (Exception cleanupEx)
+                    {
+                        Log($"Temporary settings file cleanup failed; tempPath={tempPath}; error={cleanupEx}", LogLevel.Warning, isRun: IsLogEnabled);
+                    }
+                }
             }
         }
+        finally
+        {
+            stopwatch.Stop();
+            Log($"SettingsManager.SaveSettings finished; path={path}; written={written}; settingCount={iSettingSetups.Count}; elapsedMs={stopwatch.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
+        }
+
         SettingsSaved?.Invoke();
         Events.MainEvents.NotifySettingsChanged();
     }
 
-    public static bool Apply(ISetting setting, string value) => setting.TrySetFromText(value);
+    public static bool Apply(ISetting setting, string value)
+    {
+        bool applied = setting.TrySetFromText(value);
+        Log($"SettingsManager.Apply {(applied ? "succeeded" : "rejected invalid input")}; key={setting.Key}; type={setting.ValueType.Name}", isRun: IsLogEnabled);
+        return applied;
+    }
 
     public static void ResetAllToDefaults()
     {
+        Log($"SettingsManager.ResetAllToDefaults resetting {iSettings.Count} settings to default values.", isRun: IsLogEnabled);
         foreach (ISetting setting in iSettings.Values) setting.ResetToDefault();
     }
 

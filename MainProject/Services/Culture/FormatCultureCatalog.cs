@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
 using System.Text.Json;
@@ -15,6 +16,7 @@ namespace MyCoolPlayer.MainProject.Services.Culture;
 public static class FormatCultureCatalog
 {
     const bool IsLogEnabled = true;
+    const double SlowViewModelBuildWarningMs = 30.0;
     const string TurkishLanguageCode = "tr";
     const string EnglishLanguageCode = "en";
     const string TurkishResourceName = "MyCoolPlayer.MainProject.Localization.CultureData.culture.tr.json";
@@ -193,8 +195,10 @@ public static class FormatCultureCatalog
     /// <param name="duration">Reported track duration used for uncompressed PCM size comparison.</param>
     /// <param name="richTracker">Optional rich tracker snapshot providing uncapped instrument names.</param>
     /// <param name="languageCode">Optional language override (<c>tr</c> or <c>en</c>); defaults to <see cref="LocManager.Current"/>.</param>
+    /// <param name="sidecarBundle">Optional preloaded sidecar document bundle for the track.</param>
+    /// <param name="coverArt">Optional preloaded cover artwork for the track.</param>
     /// <returns>Aggregated presentation model for the Culture panel, or null when no track or metadata is active.</returns>
-        public static CulturePanelViewModel? BuildCultureViewModel(
+    public static CulturePanelViewModel? BuildCultureViewModel(
         TrackItem? track,
         RichCultureSnapshot? liveMetadata,
         string? activeComment,
@@ -207,72 +211,101 @@ public static class FormatCultureCatalog
         if (track is null && liveMetadata is null)
             return null;
 
-        // If inspecting a modern track whose stream metadata wasn't passed in, check ModernTrackMetadataProbe cache
-        if (liveMetadata is null && track is not null && Audio.Decoders.ModernTrackMetadataProbe.TryGetCached(track.FilePath) is { } cachedModern)
-            liveMetadata = Audio.Decoders.ModernTrackMetadataProbe.ToCultureSnapshot(cachedModern, duration);
-
-        string ext = track?.Extension ?? string.Empty;
-        string formatKey = !string.IsNullOrWhiteSpace(liveMetadata?.FormatKey)
-            ? liveMetadata.FormatKey.Trim().ToLowerInvariant()
-            : ext.Trim().TrimStart('.').ToLowerInvariant();
-
-        FormatCultureEntry? encyclopedia = !string.IsNullOrWhiteSpace(liveMetadata?.FormatKey)
-            ? GetByFormatKey(liveMetadata.FormatKey, languageCode) ?? GetByExtension(ext, languageCode)
-            : GetByExtension(ext, languageCode);
-
-        if (string.IsNullOrWhiteSpace(formatKey) && encyclopedia is not null)
-            formatKey = encyclopedia.FormatKey;
-
+        Stopwatch stopwatch = Stopwatch.StartNew();
+        string resolvedLang = ResolveLanguageCode(languageCode);
+        bool catalogCacheHit = (resolvedLang == TurkishLanguageCode ? TurkishStore : EnglishStore).IsValueCreated;
+        bool modernProbeCacheHit = false;
+        string formatKey = string.Empty;
+        FormatCultureEntry? encyclopedia = null;
         CompressionMiracleSummary? compression = null;
-        if (liveMetadata?.Compression is { } liveStats)
+        DemosceneNotepadData? notepad = null;
+        TrackSidecarBundle resolvedBundle = TrackSidecarBundle.Empty;
+        TrackCoverArt? resolvedArt = null;
+
+        try
         {
-            compression = BuildCompressionMiracle(liveStats, languageCode);
-        }
-        else
-        {
-            long fileBytes = liveMetadata is { OriginalFileBytes: > 0 }
-                ? liveMetadata.OriginalFileBytes
-                : (track is not null ? track.EnsureFileSizeCached() : 0L);
-            if (fileBytes > 0)
+            Log($"FormatCultureCatalog.BuildCultureViewModel starting; file='{track?.FileName}'; liveFormatKey='{liveMetadata?.FormatKey}'; language={resolvedLang}; catalogCache={(catalogCacheHit ? "hit" : "miss")}", isRun: IsLogEnabled);
+
+            // If inspecting a modern track whose stream metadata wasn't passed in, check ModernTrackMetadataProbe cache
+            if (liveMetadata is null && track is not null && Audio.Decoders.ModernTrackMetadataProbe.TryGetCached(track.FilePath) is { } cachedModern)
             {
-                int pcmRate = liveMetadata is { DecodedPcmBytesPerSecond: > 0 }
-                    ? liveMetadata.DecodedPcmBytesPerSecond
-                    : DefaultPcmBytesPerSecond;
-                compression = BuildCompressionMiracle(
-                    new CompressionStats(fileBytes, fileBytes, duration, pcmRate),
-                    languageCode);
+                modernProbeCacheHit = true;
+                liveMetadata = Audio.Decoders.ModernTrackMetadataProbe.ToCultureSnapshot(cachedModern, duration);
             }
+
+            string ext = track?.Extension ?? string.Empty;
+            formatKey = !string.IsNullOrWhiteSpace(liveMetadata?.FormatKey)
+                ? liveMetadata.FormatKey.Trim().ToLowerInvariant()
+                : ext.Trim().TrimStart('.').ToLowerInvariant();
+
+            encyclopedia = !string.IsNullOrWhiteSpace(liveMetadata?.FormatKey)
+                ? GetByFormatKey(liveMetadata.FormatKey, languageCode) ?? GetByExtension(ext, languageCode)
+                : GetByExtension(ext, languageCode);
+
+            if (string.IsNullOrWhiteSpace(formatKey) && encyclopedia is not null)
+                formatKey = encyclopedia.FormatKey;
+
+            if (liveMetadata?.Compression is { } liveStats)
+            {
+                compression = BuildCompressionMiracle(liveStats, languageCode);
+            }
+            else
+            {
+                long fileBytes = liveMetadata is { OriginalFileBytes: > 0 }
+                    ? liveMetadata.OriginalFileBytes
+                    : (track is not null ? track.EnsureFileSizeCached() : 0L);
+                if (fileBytes > 0)
+                {
+                    int pcmRate = liveMetadata is { DecodedPcmBytesPerSecond: > 0 }
+                        ? liveMetadata.DecodedPcmBytesPerSecond
+                        : DefaultPcmBytesPerSecond;
+                    compression = BuildCompressionMiracle(
+                        new CompressionStats(fileBytes, fileBytes, duration, pcmRate),
+                        languageCode);
+                }
+            }
+
+            notepad = ExtractDemosceneNotepad(liveMetadata, activeComment, richTracker);
+
+            resolvedBundle = sidecarBundle
+                ?? (track is not null && !string.IsNullOrWhiteSpace(track.FilePath)
+                    ? TrackSidecarService.LoadBundleForTrack(track.FilePath)
+                    : TrackSidecarBundle.Empty);
+
+            string? nfoName = resolvedBundle.HasNfo ? resolvedBundle.NfoAndTextDocuments[0].FileName : null;
+            string? nfoText = resolvedBundle.HasNfo ? resolvedBundle.NfoAndTextDocuments[0].RawText : null;
+
+            resolvedArt = coverArt
+                ?? (track is not null ? TrackArtService.TryGetCached(track.FilePath, out _) : null);
+
+            string trackTitle = !string.IsNullOrWhiteSpace(liveMetadata?.Title)
+                ? liveMetadata.Title
+                : (track?.DisplayTitle ?? string.Empty);
+
+            return new CulturePanelViewModel(
+                TrackTitle: trackTitle,
+                FormatKey: formatKey,
+                Encyclopedia: encyclopedia,
+                LiveMetadata: liveMetadata,
+                Compression: compression,
+                Notepad: notepad,
+                SidecarNfoText: nfoText,
+                SidecarNfoName: nfoName,
+                SidecarBundle: resolvedBundle,
+                CoverArt: resolvedArt,
+                Track: track);
         }
+        finally
+        {
+            stopwatch.Stop();
+            double elapsedMs = stopwatch.Elapsed.TotalMilliseconds;
+            if (elapsedMs >= SlowViewModelBuildWarningMs)
+            {
+                Log($"FormatCultureCatalog.BuildCultureViewModel exceeded threshold; file='{track?.FileName}'; formatKey={formatKey}; elapsedMs={elapsedMs:F3}; thresholdMs={SlowViewModelBuildWarningMs:F0}", LogLevel.Warning, isRun: IsLogEnabled);
+            }
 
-        DemosceneNotepadData? notepad = ExtractDemosceneNotepad(liveMetadata, activeComment, richTracker);
-
-        TrackSidecarBundle resolvedBundle = sidecarBundle
-            ?? (track is not null && !string.IsNullOrWhiteSpace(track.FilePath)
-                ? TrackSidecarService.LoadBundleForTrack(track.FilePath)
-                : TrackSidecarBundle.Empty);
-
-        string? nfoName = resolvedBundle.HasNfo ? resolvedBundle.NfoAndTextDocuments[0].FileName : null;
-        string? nfoText = resolvedBundle.HasNfo ? resolvedBundle.NfoAndTextDocuments[0].RawText : null;
-
-        TrackCoverArt? resolvedArt = coverArt
-            ?? (track is not null ? TrackArtService.TryGetCached(track.FilePath, out _) : null);
-
-        string trackTitle = !string.IsNullOrWhiteSpace(liveMetadata?.Title)
-            ? liveMetadata.Title
-            : (track?.DisplayTitle ?? string.Empty);
-
-        return new CulturePanelViewModel(
-            TrackTitle: trackTitle,
-            FormatKey: formatKey,
-            Encyclopedia: encyclopedia,
-            LiveMetadata: liveMetadata,
-            Compression: compression,
-            Notepad: notepad,
-            SidecarNfoText: nfoText,
-            SidecarNfoName: nfoName,
-            SidecarBundle: resolvedBundle,
-            CoverArt: resolvedArt,
-            Track: track);
+            Log($"FormatCultureCatalog.BuildCultureViewModel finished; file='{track?.FileName}'; formatKey={formatKey}; language={resolvedLang}; catalogCache={(catalogCacheHit ? "hit" : "miss")}; modernProbeCache={(modernProbeCacheHit ? "hit" : "miss")}; hasEncyclopedia={encyclopedia is not null}; ratio={(compression?.Ratio ?? 0.0):F2}; notepadLines={notepad?.Lines.Count ?? 0}; sidecarDocs={resolvedBundle.AllDocuments.Count}; hasArt={resolvedArt is not null}; elapsedMs={elapsedMs:F3}", isRun: IsLogEnabled);
+        }
     }
 
     static DemosceneNotepadData? ExtractDemosceneNotepad(
@@ -304,6 +337,7 @@ public static class FormatCultureCatalog
                 samples = FindSectionLinesWithoutSlotPrefix(liveMetadata, "Samples");
             }
 
+            Log($"ExtractDemosceneNotepad selected richTracker branch; instrumentCount={richTracker.Instruments.Count}; isSampleOnlyFallback={isSampleOnlyFallback}", isRun: IsLogEnabled);
             return DemosceneNoteExtractor.Extract(songMessage: songMessage, instrumentNames: instruments, sampleNames: samples);
         }
 
@@ -314,13 +348,20 @@ public static class FormatCultureCatalog
                 cleanedNotes.Add(StripSlotIndexPrefix(raw));
 
             string? msgForNonTracker = string.IsNullOrWhiteSpace(songMessage) ? null : songMessage;
+            bool suppressedDuplicateSongMessage = false;
             if (msgForNonTracker is not null && cleanedNotes.Any(l => !string.IsNullOrWhiteSpace(l) && msgForNonTracker.Contains(l.Trim(), StringComparison.Ordinal)))
+            {
                 msgForNonTracker = null;
+                suppressedDuplicateSongMessage = true;
+            }
+
+            Log($"ExtractDemosceneNotepad selected liveMetadata.DemosceneNotes branch; rawNoteCount={liveMetadata.DemosceneNotes.Count}; suppressedDuplicateSongMessage={suppressedDuplicateSongMessage}", isRun: IsLogEnabled);
             return DemosceneNoteExtractor.Extract(songMessage: msgForNonTracker, instrumentNames: cleanedNotes);
         }
 
         instruments = FindSectionLinesWithoutSlotPrefix(liveMetadata, "Instruments");
         samples = FindSectionLinesWithoutSlotPrefix(liveMetadata, "Samples");
+        Log($"ExtractDemosceneNotepad selected section-fallback branch; hasSongMessage={!string.IsNullOrWhiteSpace(songMessage)}; hasInstruments={instruments is not null}; hasSamples={samples is not null}", isRun: IsLogEnabled);
         return DemosceneNoteExtractor.Extract(songMessage: songMessage, instrumentNames: instruments, sampleNames: samples);
     }
 
@@ -368,6 +409,8 @@ public static class FormatCultureCatalog
         if (primary.Entries.Count > 0)
             return primary;
 
+        string fallbackLanguage = resolved == TurkishLanguageCode ? EnglishLanguageCode : TurkishLanguageCode;
+        Log($"FormatCultureCatalog.GetStore primary store empty; falling back; requested={resolved}; fallback={fallbackLanguage}", LogLevel.Warning, isRun: IsLogEnabled);
         return resolved == TurkishLanguageCode
             ? EnglishStore.Value
             : TurkishStore.Value;
@@ -375,20 +418,24 @@ public static class FormatCultureCatalog
 
     static CultureLanguageStore LoadStore(string resourceName)
     {
+        Stopwatch stopwatch = Stopwatch.StartNew();
+        int validEntryCount = 0;
+        int mappedExtensionCount = 0;
         try
         {
+            Log($"FormatCultureCatalog.LoadStore starting; cache=miss; resource='{resourceName}'", isRun: IsLogEnabled);
             Assembly assembly = Assembly.GetExecutingAssembly();
             using Stream? stream = assembly.GetManifestResourceStream(resourceName);
             if (stream is null)
             {
-                Log($"Embedded culture data resource '{resourceName}' was not found.", isRun: IsLogEnabled);
+                Log($"Embedded culture data resource '{resourceName}' was not found.", LogLevel.Warning, isRun: IsLogEnabled);
                 return CultureLanguageStore.Empty;
             }
 
             List<FormatCultureEntry>? parsed = JsonSerializer.Deserialize<List<FormatCultureEntry>>(stream, SerializerOptions);
             if (parsed is null || parsed.Count == 0)
             {
-                Log($"Embedded culture data resource '{resourceName}' parsed with zero entries.", isRun: IsLogEnabled);
+                Log($"Embedded culture data resource '{resourceName}' parsed with zero entries.", LogLevel.Warning, isRun: IsLogEnabled);
                 return CultureLanguageStore.Empty;
             }
 
@@ -413,13 +460,24 @@ public static class FormatCultureCatalog
                 }
             }
 
-            Log($"Loaded {validEntries.Count} culture encyclopedia entries ({byExt.Count} extensions) from '{resourceName}'.", isRun: IsLogEnabled);
+            validEntryCount = validEntries.Count;
+            mappedExtensionCount = byExt.Count;
+            string[] loadedCatalogKeys = validEntries
+                .Select(static entry => $"catalogEntry={entry.FormatKey}; category={entry.CategoryKey}; extensionCount={entry.Extensions.Count}\n")
+                .ToArray();
+            Log(loadedCatalogKeys, isRun: IsLogEnabled);
+
             return new CultureLanguageStore(validEntries, byKey, byExt);
         }
         catch (Exception ex)
         {
-            Log($"Failed to load embedded culture data resource '{resourceName}': {ex.Message}", isRun: IsLogEnabled);
+            Log($"Failed to load embedded culture data resource '{resourceName}'; error={ex}", LogLevel.Error, isRun: IsLogEnabled);
             return CultureLanguageStore.Empty;
+        }
+        finally
+        {
+            stopwatch.Stop();
+            Log($"FormatCultureCatalog.LoadStore finished; resource='{resourceName}'; validEntries={validEntryCount}; mappedExtensions={mappedExtensionCount}; elapsedMs={stopwatch.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
         }
     }
 
@@ -525,7 +583,7 @@ public static class FormatCultureCatalog
             }
             catch (FormatException ex)
             {
-                Log($"Invalid CultureCompressionRatioFormat string: {ex.Message}", isRun: IsLogEnabled);
+                Log($"Invalid CultureCompressionRatioFormat string; error={ex}", LogLevel.Warning, isRun: IsLogEnabled);
             }
         }
 
@@ -559,7 +617,7 @@ public static class FormatCultureCatalog
                 }
                 catch (FormatException ex)
                 {
-                    Log($"Invalid CultureFloppyScaleFormat string: {ex.Message}", isRun: IsLogEnabled);
+                    Log($"Invalid CultureFloppyScaleFormat string; error={ex}", LogLevel.Warning, isRun: IsLogEnabled);
                 }
             }
 
@@ -580,7 +638,7 @@ public static class FormatCultureCatalog
                 }
                 catch (FormatException ex)
                 {
-                    Log($"Invalid CultureCompactScaleFormat string: {ex.Message}", isRun: IsLogEnabled);
+                    Log($"Invalid CultureCompactScaleFormat string; error={ex}", LogLevel.Warning, isRun: IsLogEnabled);
                 }
             }
 
