@@ -2,6 +2,7 @@
 @inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
 @using MyCoolPlayer.MainProject.Services.Audio
 @using MyCoolPlayer.MainProject.Services.Layout
+@using MyCoolPlayer.MainProject.Services.Playlists
 @using MyCoolPlayer.MainProject.UI.Elements.Studio
 
 
@@ -19,10 +20,13 @@
         var item = buttons[idx];
         if (!LayoutService.Actions.TryGetValue(item.ActionId, out var spec)) continue;
         bool activeState = IsActionActive?.Invoke(item.ActionId) ?? false;
+        bool isBusyOp = !string.IsNullOrEmpty(spec.BulkOperationKind) && PlaylistService.IsOperationKindRunning(spec.BulkOperationKind);
         string label = LocManager.Current == "tr" ? spec.LabelTr : spec.LabelEn;
         bool showText = spec.ShowText && !IsTransport;
-        string tip = BuildButtonTooltip is not null ? BuildButtonTooltip(item.ActionId, label) : label;
-        string btnClass = $"{StudioToolbarZoneClasses.Button} {(IsTransport ? StudioToolbarZoneClasses.ButtonTransport : string.Empty)} {(spec.IsAccent ? StudioToolbarZoneClasses.ButtonPrimary : string.Empty)} {(activeState ? StudioToolbarZoneClasses.ButtonActive : string.Empty)} {(LayoutService.CustomizeMode ? StudioToolbarZoneClasses.ButtonEditing : string.Empty)}".Trim();
+        string tip = isBusyOp
+            ? (LocManager.Current == "tr" ? $"{label} çalışıyor · Tüm işlemi iptal etmek için tekrar tıkla (×)" : $"{label} running · Click again to cancel entire operation (×)")
+            : (BuildButtonTooltip is not null ? BuildButtonTooltip(item.ActionId, label) : label);
+        string btnClass = $"{StudioToolbarZoneClasses.Button} {(IsTransport ? StudioToolbarZoneClasses.ButtonTransport : string.Empty)} {(spec.IsAccent ? StudioToolbarZoneClasses.ButtonPrimary : string.Empty)} {(isBusyOp ? StudioToolbarZoneClasses.ButtonBusy : activeState ? StudioToolbarZoneClasses.ButtonActive : string.Empty)} {(LayoutService.CustomizeMode ? StudioToolbarZoneClasses.ButtonEditing : string.Empty)}".Trim();
 
         <StudioButton @key="item.InstanceId"
                       CustomClass="@btnClass"
@@ -49,6 +53,10 @@
                 {
                     <span>@label</span>
                 }
+            }
+            @if (isBusyOp)
+            {
+                <span class="@StudioToolbarZoneClasses.CancelGlyph" aria-hidden="true">×</span>
             }
         </StudioButton>
     }

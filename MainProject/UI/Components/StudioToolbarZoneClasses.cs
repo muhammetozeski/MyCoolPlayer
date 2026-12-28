@@ -10,6 +10,8 @@ public static class StudioToolbarZoneClasses
     public const string ButtonTransport = "StudioToolbarButtonTransport";
     public const string ButtonPrimary = "StudioToolbarButtonPrimary";
     public const string ButtonActive = "StudioToolbarButtonActive";
+    public const string ButtonBusy = "StudioToolbarButtonBusy";
+    public const string CancelGlyph = "StudioToolbarCancelGlyph";
     public const string ButtonEditing = "StudioToolbarButtonEditing";
     public const string AbLoopText = "StudioToolbarAbLoopText";
 }

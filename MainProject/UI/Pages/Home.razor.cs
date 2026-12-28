@@ -754,7 +754,21 @@ public partial class Home
         _ => false
     };
 
-    Task ExecuteActionAsync(string actionId) => actionId switch
+    Task ExecuteActionAsync(string actionId)
+    {
+        // Unified operation-button cancel: clicking any currently running bulk operation button cancels the entire job.
+        if (LayoutService.Actions.TryGetValue(actionId, out var opSpec) &&
+            !string.IsNullOrEmpty(opSpec.BulkOperationKind) &&
+            PlaylistService.IsOperationKindRunning(opSpec.BulkOperationKind))
+        {
+            CancelActiveBulkOperationFromUi();
+            return Task.CompletedTask;
+        }
+
+        return ExecuteActionCoreAsync(actionId);
+    }
+
+    Task ExecuteActionCoreAsync(string actionId) => actionId switch
     {
         "play" => RunAction(TogglePlayPause),
         "stop" => RunAction(StopPlayback),
@@ -770,6 +784,8 @@ public partial class Home
         "new-playlist" => RunAction(ToggleNewPlaylistBox),
         "repair-all" => RepairAllPlaylistsAsync(),
         "dedup" => DeduplicateActivePlaylistAsync(),
+        "shuffle-playlist" => ShuffleActivePlaylistOrderAsync(),
+        "redo-playlist" => RunAction(RedoLastPlaylistAction),
         "export-m3u8" => ExportPlaylistM3u8Async(ActivePlaylist),
         "toggle-playlists" => RunAction(() => ToggleWindow(LayoutService.PanelPlaylists)),
         "toggle-tracks" => RunAction(() => ToggleWindow(LayoutService.PanelTracks)),

@@ -22,7 +22,7 @@ public sealed class ToolbarButtonItem
 }
 
 /// <summary>Catalog definition for a customizable button action.</summary>
-public sealed record ButtonActionSpec(string ActionId, string LabelTr, string LabelEn, bool IsAccent = false, bool ShowText = false);
+public sealed record ButtonActionSpec(string ActionId, string LabelTr, string LabelEn, bool IsAccent = false, bool ShowText = false, string? BulkOperationKind = null);
 
 /// <summary>Named snapshot of window positions and toolbar zones saved inside LayoutConfig.json.</summary>
 public sealed class LayoutPresetSnapshot
@@ -174,12 +174,16 @@ public static class LayoutService
         ["repeat"] = new("repeat", "Tekrar", "Repeat"),
         ["ab-loop"] = new("ab-loop", "A-B Döngü", "A-B Loop", ShowText: true),
         ["mute"] = new("mute", "Sessiz", "Mute"),
-        ["add-files"] = new("add-files", "Dosya", "Files", ShowText: true),
-        ["add-folder"] = new("add-folder", "Klasör", "Folder", ShowText: true),
+        ["add-files"] = new("add-files", "Dosya", "Files", ShowText: true, BulkOperationKind: "ingest"),
+        ["add-folder"] = new("add-folder", "Klasör", "Folder", ShowText: true, BulkOperationKind: "ingest"),
         ["open-playlist"] = new("open-playlist", "Liste Aç", "Open List", ShowText: true),
         ["new-playlist"] = new("new-playlist", "Yeni Liste", "New List", ShowText: true),
-        ["repair-all"] = new("repair-all", "Onar", "Repair", ShowText: true),
-        ["dedup"] = new("dedup", "Temizle", "Dedup"),
+        ["repair-all"] = new("repair-all", "Onar", "Repair", ShowText: true, BulkOperationKind: "guid-repair"),
+        ["dedup"] = new("dedup", "Yinelenenleri Sil", "Deduplicate"),
+        ["shuffle-playlist"] = new("shuffle-playlist", "Listeyi Karıştır", "Shuffle List", ShowText: true),
+        ["redo-playlist"] = new("redo-playlist", "İleri Al", "Redo"),
+        ["toggle-notes"] = new("toggle-notes", "Not Defteri", "Notes"),
+        ["truncate-shuffle-future"] = new("truncate-shuffle-future", "Geleceği Kopar", "Clear Future"),
         ["export-m3u8"] = new("export-m3u8", "M3U8", "M3U8", ShowText: true),
         ["toggle-playlists"] = new("toggle-playlists", "Playlistler", "Playlists"),
         ["toggle-tracks"] = new("toggle-tracks", "Parçalar", "Tracks"),
@@ -202,10 +206,10 @@ public static class LayoutService
         ["history"] = new("history", "Geçmiş", "History"),
         ["queue-mgr"] = new("queue-mgr", "Kuyruk", "Up Next Queue", ShowText: true),
         ["named-bookmark"] = new("named-bookmark", "İsimli Yer İmi", "Named Bookmark"),
-        ["analyze-loudness"] = new("analyze-loudness", "Ses Dengele", "Level Loudness", ShowText: true),
+        ["analyze-loudness"] = new("analyze-loudness", "Ses Dengele", "Level Loudness", ShowText: true, BulkOperationKind: "loudness"),
         ["library-stats"] = new("library-stats", "Kütüphane Özeti", "Library Overview"),
         ["reverse-pl"] = new("reverse-pl", "Sırayı Ters Çevir", "Reverse Order"),
-        ["ab-wav"] = new("ab-wav", "A-B .wav", "Export A-B .wav", ShowText: true),
+        ["ab-wav"] = new("ab-wav", "A-B .wav", "Export A-B .wav", ShowText: true, BulkOperationKind: "wav-export"),
         ["random-active"] = new("random-active", "Listeden Rastgele", "Random in List"),
         ["dim"] = new("dim", "DIM %25", "Studio DIM", ShowText: true),
         ["eq-cycle"] = new("eq-cycle", "EQ Ön Ayar", "Cycle EQ", ShowText: true),

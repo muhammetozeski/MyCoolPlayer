@@ -406,7 +406,15 @@ public partial class Home
 
         if (ctrl && key is "z" or "Z")
         {
-            UndoLastPlaylistAction();
+            if (shift) RedoLastPlaylistAction();
+            else UndoLastPlaylistAction();
+            await InvokeAsync(StateHasChanged);
+            return;
+        }
+
+        if (ctrl && key is "y" or "Y")
+        {
+            RedoLastPlaylistAction();
             await InvokeAsync(StateHasChanged);
             return;
         }

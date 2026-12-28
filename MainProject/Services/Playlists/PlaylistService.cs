@@ -65,7 +65,6 @@ public static partial class PlaylistService
     static PlaylistDocument[] _playlistsSnapshot = [];
     static readonly HashSet<TrackItem> _selectedTracks = [];
     static TrackItem[] _selectedTracksSnapshot = [];
-    static readonly Stack<PlaylistUndoEntry> _undoStack = new();
     static readonly List<string> _recentSearches = [];
     static string[] _recentSearchesSnapshot = [];
 
@@ -190,18 +189,6 @@ public static partial class PlaylistService
 
     /// <summary>Gets the recent search queries recorded during this session.</summary>
     public static IReadOnlyList<string> RecentSearches => Volatile.Read(ref _recentSearchesSnapshot);
-
-    /// <summary>Gets whether at least one playlist undo snapshot is available.</summary>
-    public static bool CanUndo
-    {
-        get { lock (UndoLock) return _undoStack.Count > 0; }
-    }
-
-    /// <summary>Gets the human-readable label of the top undo action, if any.</summary>
-    public static string? LastUndoLabel
-    {
-        get { lock (UndoLock) return _undoStack.Count > 0 ? _undoStack.Peek().Label : null; }
-    }
 
     static readonly object BulkOperationLock = new();
     static CancellationTokenSource? _activeBulkCts;
@@ -602,49 +589,6 @@ public static partial class PlaylistService
         return cloned;
     }
 
-    static void PushUndo(PlaylistDocument playlist, string label)
-    {
-        var tracksSnapshot = playlist.GetTracksSnapshot();
-        List<TrackItem> clonedList = new(tracksSnapshot.Length);
-        for (int i = 0; i < tracksSnapshot.Length; i++)
-            clonedList.Add(CloneTrackItem(tracksSnapshot[i]));
-
-        lock (UndoLock)
-        {
-            if (_undoStack.Count >= MaxUndoEntries)
-            {
-                var kept = _undoStack.Take(MaxUndoEntries - 1).Reverse().ToList();
-                _undoStack.Clear();
-                foreach (var k in kept)
-                    _undoStack.Push(k);
-            }
-            _undoStack.Push(new PlaylistUndoEntry(playlist.Id, label, clonedList));
-        }
-    }
-
-    /// <summary>Restores the most recent undo snapshot and schedules an atomic background save.</summary>
-    /// <returns>Restored undo action label, or <see langword="null"/> if the stack is empty.</returns>
-    public static string? UndoLastAction()
-    {
-        PlaylistUndoEntry? entry;
-        lock (UndoLock)
-        {
-            if (_undoStack.Count == 0)
-                return null;
-            entry = _undoStack.Pop();
-        }
-
-        var pl = Playlists.FirstOrDefault(p => p.Id == entry.PlaylistId);
-        if (pl is null)
-            return null;
-
-        pl.ReplaceTracks([.. entry.TracksSnapshot]);
-        SchedulePlaylistSave(pl);
-        NotifyChanged();
-        NotifySelectionChanged();
-        return entry.Label;
-    }
-
     /// <summary>Starts non-blocking background initialization of playlists and the GUID index.</summary>
     public static void Initialize()
     {
@@ -935,6 +879,11 @@ public static partial class PlaylistService
     /// <summary>Removes <paramref name="playlist"/> from the collection and deletes its backing <c>.mcppl</c> file when at least two playlists exist.</summary>
     public static bool DeletePlaylist(PlaylistDocument playlist)
     {
+        if (Playlists.Count <= 1 || !Playlists.Contains(playlist))
+            return false;
+
+        PushLibraryUndo(LocManager.Current == "tr" ? $"Liste silme ({playlist.Name})" : $"Delete playlist ({playlist.Name})");
+
         lock (PlaylistsLock)
         {
             if (_playlists.Count <= 1)
@@ -987,6 +936,9 @@ public static partial class PlaylistService
             HotkeySlot = hotkeySlot
         };
 
+        if (_initialized)
+            PushLibraryUndo(LocManager.Current == "tr" ? $"Yeni liste ({cleanName})" : $"Create playlist ({cleanName})");
+
         List<PlaylistDocument> demoted = [];
         lock (PlaylistsLock)
         {
@@ -1018,6 +970,7 @@ public static partial class PlaylistService
     {
         if (string.IsNullOrWhiteSpace(newName))
             return;
+        PushLibraryUndo(LocManager.Current == "tr" ? $"Yeniden adlandırma ({playlist.Name})" : $"Rename ({playlist.Name})");
         playlist.Name = newName.Trim();
         playlist.TouchRevision();
         SchedulePlaylistSave(playlist);
@@ -1029,6 +982,7 @@ public static partial class PlaylistService
     /// <summary>Assigns or clears a 1..9 hotkey slot on <paramref name="playlist"/>.</summary>
     public static void SetHotkeySlot(PlaylistDocument playlist, int? slot)
     {
+        PushLibraryUndo(LocManager.Current == "tr" ? $"Slot değişikliği ({playlist.Name})" : $"Slot change ({playlist.Name})");
         if (slot is < 1 or > 9)
             slot = null;
 
@@ -1082,6 +1036,7 @@ public static partial class PlaylistService
     /// <summary>Sorts the playlist list by hotkey slot, alphabetical name, track count, total duration, play count, ratings, or missing tracks.</summary>
     public static void SortPlaylists(string mode)
     {
+        PushLibraryUndo(LocManager.Current == "tr" ? "Listeleri sıralama" : "Sort playlists");
         lock (PlaylistsLock)
         {
             if (_playlists.Count <= 1)
@@ -1226,6 +1181,7 @@ public static partial class PlaylistService
 
         var clone = PrepareTrackForPlaylist(track);
         clone.TrackGuid = candidateGuid;
+        PushUndo(playlist, LocManager.Current == "tr" ? $"Parça ekleme ({playlist.Name})" : $"Add track ({playlist.Name})");
         if (!playlist.TryAddTrack(clone, preventDuplicates))
             return false;
 
@@ -1258,6 +1214,7 @@ public static partial class PlaylistService
         if (prepared.Count == 0)
             return 0;
 
+        PushUndo(playlist, LocManager.Current == "tr" ? $"{prepared.Count} parça ekleme ({playlist.Name})" : $"Add {prepared.Count} tracks ({playlist.Name})");
         List<TrackItem> addedItems = new(prepared.Count);
         int added = playlist.AddTrackRange(prepared, preventDuplicates, addedItems);
         if (added > 0)
@@ -1293,7 +1250,8 @@ public static partial class PlaylistService
         IReadOnlyList<string> paths,
         PlaylistDocument? targetPlaylist = null,
         Action<TrackItem>? onFirstPlayableTrack = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        bool importNestedPlaylists = false)
     {
         if (paths is null || paths.Count == 0)
             return default;
@@ -1443,6 +1401,12 @@ public static partial class PlaylistService
                                 string ext = fi.Extension;
                                 if (SupportedPlaylistExtensions.Contains(ext))
                                 {
+                                    if (!importNestedPlaylists)
+                                    {
+                                        // Dropping a folder into a playlist adds only audio files; never silently import nested .m3u8/.pls playlists.
+                                        continue;
+                                    }
+
                                     FlushPendingBatch();
                                     try
                                     {
@@ -1470,6 +1434,7 @@ public static partial class PlaylistService
                                 FlushPendingBatch();
                                 try
                                 {
+                                    using var _plUndo = BeginUndoBatch(LocManager.Current == "tr" ? $"Liste içe aktarma ({Path.GetFileNameWithoutExtension(rawPath)})" : $"Import playlist ({Path.GetFileNameWithoutExtension(rawPath)})");
                                     var imported = ImportExternalPlaylist(rawPath);
                                     SetActivePlaylist(imported);
                                     importedPlaylists++;
@@ -3102,6 +3067,7 @@ public static partial class PlaylistService
     public static void SetTrackRating(TrackItem track, int rating)
     {
         int clamped = Math.Clamp(rating, 0, 5);
+        PushLibraryUndo(LocManager.Current == "tr" ? $"Puan değişikliği ({track.DisplayTitle})" : $"Rating change ({track.DisplayTitle})");
         track.Rating = clamped;
         foreach (var pl in Playlists)
         {
@@ -3130,6 +3096,7 @@ public static partial class PlaylistService
     public static void SetTrackNote(TrackItem track, string? note)
     {
         string? clean = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+        PushLibraryUndo(LocManager.Current == "tr" ? $"Not düzenleme ({track.DisplayTitle})" : $"Edit note ({track.DisplayTitle})");
         track.Note = clean;
         track.RebuildSearchKey();
         foreach (var pl in Playlists)
@@ -3160,6 +3127,7 @@ public static partial class PlaylistService
     /// <summary>Updates display Title and Artist across all playlists containing this track without altering the audio file.</summary>
     public static void SetTrackTitleAndArtist(TrackItem track, string? title, string? artist)
     {
+        PushLibraryUndo(LocManager.Current == "tr" ? $"Başlık/Sanatçı düzenleme ({track.DisplayTitle})" : $"Edit title/artist ({track.DisplayTitle})");
         string cleanTitle = string.IsNullOrWhiteSpace(title)
             ? Path.GetFileNameWithoutExtension(track.FilePath)
             : title.Trim();
@@ -4042,6 +4010,7 @@ public static partial class PlaylistService
             if (string.IsNullOrWhiteSpace(folderPath) || !Directory.Exists(folderPath))
                 return (0, 0);
 
+            using var _batchUndo = BeginUndoBatch(LocManager.Current == "tr" ? "Klasörden listeleri içe aktarma" : "Import playlists from folder");
             foreach (string file in Directory.EnumerateFiles(folderPath, "*", SearchOption.TopDirectoryOnly)
                 .OrderBy(static f => f, StringComparer.CurrentCultureIgnoreCase))
             {
@@ -4096,6 +4065,7 @@ public static partial class PlaylistService
             _ => ParseM3u(filePath, baseDir)
         };
 
+        using var _undoBatch = BeginUndoBatch(LocManager.Current == "tr" ? $"Liste içe aktarma ({name})" : $"Import playlist ({name})");
         var doc = CreatePlaylist(name);
         doc.ReplaceTracks(imported);
         SchedulePlaylistSave(doc);
@@ -4376,17 +4346,28 @@ public static partial class PlaylistService
 
     #region Move-Proof GUID Repair
     /// <summary>Repairs missing tracks inside <paramref name="playlist"/> off the UI thread using GUID lookup across known search folders, streaming each relocated row live.</summary>
-    public static async Task<PlaylistRepairReport> RepairPlaylistAsync(
+    public static Task<PlaylistRepairReport> RepairPlaylistAsync(
         PlaylistDocument playlist,
         IEnumerable<string> searchRoots,
-        CancellationToken ct = default)
+        CancellationToken ct = default) =>
+        RepairPlaylistCoreAsync(playlist, searchRoots, manageBulkScope: true, sharedProcessed: null, sharedTotal: 0, sharedRepaired: null, ct);
+
+    static async Task<PlaylistRepairReport> RepairPlaylistCoreAsync(
+        PlaylistDocument playlist,
+        IEnumerable<string> searchRoots,
+        bool manageBulkScope,
+        int[]? sharedProcessed,
+        int sharedTotal,
+        int[]? sharedRepaired,
+        CancellationToken ct)
     {
         Stopwatch sw = Stopwatch.StartNew();
         string[] rawRoots = searchRoots is null ? [] : [.. searchRoots];
         var tracks = playlist.GetTracksSnapshot();
         string opLabel = Strings.BulkOpGuidRepair;
-        var scope = BeginBulkOperationScope("guid-repair", opLabel, tracks.Length, ct);
-        CancellationToken linkedCt = scope.Token;
+        string opKind = manageBulkScope ? "guid-repair" : "guid-repair-all";
+        CancellationTokenSource? ownedScope = manageBulkScope ? BeginBulkOperationScope(opKind, opLabel, tracks.Length, ct) : null;
+        CancellationToken linkedCt = ownedScope?.Token ?? ct;
         int processed = 0;
         int missingBefore = 0;
         int repaired = 0;
@@ -4420,13 +4401,17 @@ public static partial class PlaylistService
                     if (linkedCt.IsCancellationRequested)
                         break;
                     processed = i + 1;
+                    int reportProcessed = sharedProcessed is not null ? Interlocked.Increment(ref sharedProcessed[0]) : processed;
+                    int reportTotal = sharedTotal > 0 ? sharedTotal : tracks.Length;
+                    int reportRepaired = sharedRepaired is not null ? Volatile.Read(ref sharedRepaired[0]) : repaired;
+
                     var track = tracks[i];
                     if (File.Exists(track.FilePath))
                     {
                         bool cleared = playlist.UpdateTrackMissingState(track, isMissing: false);
                         if (cleared || flushSw.ElapsedMilliseconds >= StreamingFlushIntervalMs)
                         {
-                            PublishBulkProgress(new BulkOperationProgress(true, "guid-repair", opLabel, processed, tracks.Length, repaired));
+                            PublishBulkProgress(new BulkOperationProgress(true, opKind, opLabel, reportProcessed, reportTotal, reportRepaired));
                             if (cleared) NotifyChanged();
                             flushSw.Restart();
                         }
@@ -4448,14 +4433,15 @@ public static partial class PlaylistService
                         playlist.NotifyTrackRelocated(track, located);
                         Events.MainEvents.NotifyTrackIdentityUpdated(located);
                         repaired++;
+                        int totalRepairedNow = sharedRepaired is not null ? Interlocked.Increment(ref sharedRepaired[0]) : repaired;
                         SchedulePlaylistSave(playlist);
-                        PublishBulkProgress(new BulkOperationProgress(true, "guid-repair", opLabel, processed, tracks.Length, repaired));
+                        PublishBulkProgress(new BulkOperationProgress(true, opKind, opLabel, reportProcessed, reportTotal, totalRepairedNow));
                         NotifyChanged();
                         flushSw.Restart();
                     }
                     else if (flushSw.ElapsedMilliseconds >= StreamingFlushIntervalMs)
                     {
-                        PublishBulkProgress(new BulkOperationProgress(true, "guid-repair", opLabel, processed, tracks.Length, repaired));
+                        PublishBulkProgress(new BulkOperationProgress(true, opKind, opLabel, reportProcessed, reportTotal, reportRepaired));
                         flushSw.Restart();
                     }
                 }
@@ -4464,31 +4450,45 @@ public static partial class PlaylistService
                     SchedulePlaylistSave(playlist);
 
                 NotifyChanged();
-                return new PlaylistRepairReport(tracks.Length, missingBefore, repaired, missingBefore - repaired);
+                return new PlaylistRepairReport(tracks.Length, missingBefore, repaired, Math.Max(0, missingBefore - repaired));
             }, CancellationToken.None).ConfigureAwait(false);
         }
         finally
         {
-            EndBulkOperationScope(scope, "guid-repair", opLabel, processed, tracks.Length, repaired);
+            if (ownedScope is not null)
+                EndBulkOperationScope(ownedScope, opKind, opLabel, processed, tracks.Length, repaired);
             sw.Stop();
-            Log($"RepairPlaylist finished; playlist={playlist.Name}; checked={tracks.Length}; missingBefore={missingBefore}; repaired={repaired}; elapsedMs={sw.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
+            Log($"RepairPlaylist finished; playlist={playlist.Name}; checked={tracks.Length}; missingBefore={missingBefore}; repaired={repaired}; canceled={linkedCt.IsCancellationRequested}; elapsedMs={sw.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
         }
     }
 
-    /// <summary>Repairs missing tracks across all playlists off the UI thread in one batch.</summary>
+    /// <summary>Repairs missing tracks across all playlists off the UI thread under a single cancellable bulk scope.</summary>
     public static async Task<PlaylistRepairReport> RepairAllPlaylistsAsync(
         IEnumerable<string> searchRoots,
         CancellationToken ct = default)
     {
         Stopwatch sw = Stopwatch.StartNew();
         string[] rawRoots = searchRoots is null ? [] : [.. searchRoots];
+        var playlists = Playlists;
+        int grandTotalTracks = 0;
+        for (int i = 0; i < playlists.Count; i++)
+            grandTotalTracks += playlists[i].TrackCount;
+
+        string opLabel = Strings.BulkOpGuidRepair;
+        var scope = BeginBulkOperationScope("guid-repair-all", opLabel, grandTotalTracks, ct);
+        CancellationToken linkedCt = scope.Token;
+        int[] sharedProcessed = [0];
+        int[] sharedRepaired = [0];
         int checkedTotal = 0, missingBefore = 0, repaired = 0, stillMissing = 0;
 
         try
         {
-            foreach (var pl in Playlists)
+            for (int i = 0; i < playlists.Count; i++)
             {
-                var r = await RepairPlaylistAsync(pl, rawRoots, ct).ConfigureAwait(false);
+                if (linkedCt.IsCancellationRequested)
+                    break;
+                var pl = playlists[i];
+                var r = await RepairPlaylistCoreAsync(pl, rawRoots, manageBulkScope: false, sharedProcessed, grandTotalTracks, sharedRepaired, linkedCt).ConfigureAwait(false);
                 checkedTotal += r.CheckedCount;
                 missingBefore += r.MissingBefore;
                 repaired += r.RepairedCount;
@@ -4498,8 +4498,9 @@ public static partial class PlaylistService
         }
         finally
         {
+            EndBulkOperationScope(scope, "guid-repair-all", opLabel, sharedProcessed[0], grandTotalTracks, sharedRepaired[0]);
             sw.Stop();
-            Log($"RepairAllPlaylists finished; checked={checkedTotal}; missingBefore={missingBefore}; repaired={repaired}; stillMissing={stillMissing}; elapsedMs={sw.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
+            Log($"RepairAllPlaylists finished; checked={checkedTotal}; missingBefore={missingBefore}; repaired={repaired}; stillMissing={stillMissing}; canceled={linkedCt.IsCancellationRequested}; elapsedMs={sw.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
         }
     }
     #endregion

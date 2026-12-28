@@ -143,7 +143,12 @@ public partial class Home
 
     async Task RepairActivePlaylistAsync()
     {
-        if (ActivePlaylist is not { } pl || IsRepairing) return;
+        if (IsRepairing)
+        {
+            CancelActiveBulkOperationFromUi();
+            return;
+        }
+        if (ActivePlaylist is not { } pl) return;
         IsRepairing = true;
         ShowToast(string.Format(Strings.ToastRepairingPlaylistFormat, pl.Name));
         try
@@ -1407,6 +1412,23 @@ public partial class Home
         ShowToast(undone is not null ? string.Format(Strings.ToastUndoneFormat, undone) : Strings.ToastNothingToUndo);
     }
 
+    void RedoLastPlaylistAction()
+    {
+        string? redone = PlaylistService.RedoLastAction();
+        if (redone is not null)
+            ShowToast(LocManager.Current == "tr" ? $"İleri alındı: {redone}" : $"Redone: {redone}");
+        else
+            ShowToast(LocManager.Current == "tr" ? "İleri alınacak işlem yok." : "Nothing to redo.");
+    }
+
+    async Task ShuffleActivePlaylistOrderAsync()
+    {
+        if (ActivePlaylist is not { } pl || pl.TrackCount < 2)
+            return;
+        await PlaylistService.SortTracksAsync(pl, "shuffle");
+        SafeUiInvoke(() => ShowToast(Strings.ToastListShuffledUndo));
+    }
+
     void CreatePlaylistFromSelectedTracks()
     {
         var list = PlaylistService.SelectedTracks.ToList();
@@ -2026,7 +2048,11 @@ public partial class Home
 
     async Task RepairAllPlaylistsAsync()
     {
-        if (IsRepairing) return;
+        if (IsRepairing || PlaylistService.IsOperationKindRunning("guid-repair"))
+        {
+            CancelActiveBulkOperationFromUi();
+            return;
+        }
         IsRepairing = true;
         ShowToast(Strings.ToastRepairingAllPlaylists);
         try
