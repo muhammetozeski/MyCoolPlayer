@@ -1312,8 +1312,8 @@ window.mcpVisualizer = (() => {
     function specHeatColor(palette, v) {
         const x = Math.max(0, Math.min(1, v));
         const r = palette.rgb;
-        if (x < 0.04) return rgbToCss(r.bg);
-        if (x < 0.30) return rgbToCss(mixRgb(r.bg, r.primary, (x - 0.04) / 0.26));
+        if (x < 0.04) return "rgba(0,0,0,0)";
+        if (x < 0.30) return rgbToCss(mixRgb(r.bg, r.primary, (x - 0.04) / 0.26), 0.72);
         if (x < 0.58) return rgbToCss(mixRgb(r.primary, r.secondary, (x - 0.30) / 0.28));
         if (x < 0.84) return rgbToCss(mixRgb(r.secondary, r.accent, (x - 0.58) / 0.26));
         return rgbToCss(mixRgb(r.accent, r.textPrimary, (x - 0.84) / 0.16));
@@ -1467,7 +1467,7 @@ window.mcpVisualizer = (() => {
             const midX = panelX + panelW * 0.5;
             const clampedCorr = Math.max(-1, Math.min(1, corr));
             const fillW = Math.abs(clampedCorr) * (panelW * 0.5);
-            ctx.fillStyle = clampedCorr < -0.15 ? palette.error : (clampedCorr < 0.25 ? palette.accent : palette.success);
+            ctx.fillStyle = clampedCorr < -0.15 ? palette.error : (clampedCorr < 0.25 ? palette.accent : palette.primary);
             if (clampedCorr >= 0) ctx.fillRect(midX, barY, fillW, barH);
             else ctx.fillRect(midX - fillW, barY, fillW, barH);
 

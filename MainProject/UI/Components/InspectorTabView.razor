@@ -120,7 +120,13 @@
 
             <div class="@InspectorTabViewClasses.Row">
                 <span class="@InspectorTabViewClasses.FieldLabel">GUID (⧇)</span>
-                @if (!string.IsNullOrEmpty(tr.TrackGuid))
+                @if (DockWidgetTemplate is not null)
+                {
+                    <StudioDockZone ZoneId="@MyCoolPlayer.MainProject.Services.Layout.LayoutService.DockInspectorMeta"
+                                    WidgetTemplate="@DockWidgetTemplate"
+                                    PlaceholderText="@(IsTr ? "Parça Bilgisi Yuvası" : "Inspector Dock")" />
+                }
+                else if (!string.IsNullOrEmpty(tr.TrackGuid))
                 {
                     string fullGuid = TrackIdentityService.FormatDelimitedGuid(tr.TrackGuid);
                     <CoreTooltip Text="@CopyTextLabel" Flat="true" ShowOnFocus="false">
@@ -305,6 +311,7 @@ else
 
 @code {
     [Parameter] public TrackItem? Track { get; set; }
+    [Parameter] public RenderFragment<string>? DockWidgetTemplate { get; set; }
     [Parameter] public string FileSummary { get; set; } = string.Empty;
     [Parameter] public TrackIdentityService.TrackGuidDiagnostics? GuidDiagnostics { get; set; }
     [Parameter] public bool CanStepTrack { get; set; }

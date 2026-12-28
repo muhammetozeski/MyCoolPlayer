@@ -1,0 +1,51 @@
+@namespace MyCoolPlayer.MainProject.UI.Components
+@inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
+@{
+    string accent = AppColors.Accent.ToRgbaHex(true);
+    string accentTint = AppColors.Accent.WithAlpha(0.10f).ToRgbaHex(true);
+    string textMuted = AppColors.TextMuted.ToRgbaHex(true);
+    string Fs(double px) => AppStyles.ScaleFontSize(px);
+}
+<style>
+    .StudioDockZone {
+        display: inline-flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 4px;
+        min-width: 0;
+    }
+
+    .StudioDockZoneEditing {
+        min-height: 24px;
+        min-width: 48px;
+        padding: 2px 5px;
+        border-radius: 5px;
+        border: 1px dashed @accent;
+        background: @accentTint;
+    }
+
+    .StudioDockPlaceholder {
+        font-size: @Fs(9.5);
+        color: @textMuted;
+        white-space: nowrap;
+        pointer-events: none;
+        padding: 0 4px;
+    }
+
+    .StudioDockItem {
+        display: inline-flex;
+        align-items: center;
+        min-width: 0;
+    }
+
+    .StudioDockItemEditing {
+        cursor: grab;
+        border-radius: 4px;
+        outline: 1px dashed @accent;
+        outline-offset: 1px;
+    }
+
+    .StudioDockItemEditing:active {
+        cursor: grabbing;
+    }
+</style>

@@ -37,6 +37,11 @@
                 ? Math.Clamp(bSec / DurationSeconds * 100.0, aPct, 100)
                 : Math.Min(100, aPct + 1.2);
             <div class="mcp-ab-band" style="left:@(aPct.ToString("F2", CultureInfo.InvariantCulture))%;width:@(Math.Max(0.8, bPct - aPct).ToString("F2", CultureInfo.InvariantCulture))%;"></div>
+            <span class="mcp-ab-pin" style="left:@(aPct.ToString("F2", CultureInfo.InvariantCulture))%;">A</span>
+            @if (LoopBSeconds.HasValue)
+            {
+                <span class="mcp-ab-pin" style="left:@(bPct.ToString("F2", CultureInfo.InvariantCulture))%;">B</span>
+            }
         }
         <CoreSlider Min="0"
                     Max="1000"

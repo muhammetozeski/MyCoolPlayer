@@ -1113,12 +1113,28 @@ public partial class Home
         });
     }
 
+    static string SanitizeTooltipTitle(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
+        Span<char> buf = raw.Length <= 256 ? stackalloc char[raw.Length] : new char[raw.Length];
+        int len = 0;
+        for (int i = 0; i < raw.Length; i++)
+        {
+            char c = raw[i];
+            var cat = System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c);
+            if (cat is System.Globalization.UnicodeCategory.Format or System.Globalization.UnicodeCategory.Control)
+                continue;
+            buf[len++] = c;
+        }
+        return new string(buf[..len]).Trim();
+    }
+
     static string BuildButtonTooltip(string actionId, string label)
     {
         string extra = actionId switch
         {
-            "next" when AudioEngine.PeekNextTrack() is { } nxt => $" ({nxt.DisplayTitle})",
-            "prev" when AudioEngine.PeekPreviousTrack() is { } prv => $" ({prv.DisplayTitle})",
+            "next" when AudioEngine.PeekNextTrack() is { } nxt && SanitizeTooltipTitle(nxt.DisplayTitle) is { Length: > 0 } nt => $" ({nt})",
+            "prev" when AudioEngine.PeekPreviousTrack() is { } prv && SanitizeTooltipTitle(prv.DisplayTitle) is { Length: > 0 } pt => $" ({pt})",
             "ab-loop" when AudioEngine.LoopA is { } a && AudioEngine.LoopB is { } b => $" ({TrackItem.FormatTime(a)}–{TrackItem.FormatTime(b)})",
             "ab-loop" when AudioEngine.LoopA is { } a => $" (A: {TrackItem.FormatTime(a)})",
             _ => string.Empty

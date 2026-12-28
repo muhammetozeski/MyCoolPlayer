@@ -1,0 +1,127 @@
+@namespace MyCoolPlayer.MainProject.UI.Components
+@inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
+@using MyCoolPlayer.MainProject.Infrastructure
+@using MyCoolPlayer.MainProject.UI.Elements.Core
+@using AppSettings = MyCoolPlayer.MainProject.Infrastructure.Settings
+
+<div class="@StudioToolPanelClasses.Panel">
+    <div class="@StudioToolPanelClasses.Head" style="padding:6px 10px 4px;justify-content:space-between;align-items:center;gap:6px;">
+        <span class="@StudioToolPanelClasses.Muted">
+            @LineCount @(IsTr ? "satır" : "lines") · @_text.Length @(IsTr ? "karakter" : "chars")
+        </span>
+        <div style="display:inline-flex;gap:4px;">
+            <CoreButton Appearance="ControlAppearance.Bare"
+                        CustomClass="@StudioToolPanelClasses.Button"
+                        OnClick="InsertTimestamp">+ @(IsTr ? "Tarih" : "Date")</CoreButton>
+            <CoreButton Appearance="ControlAppearance.Bare"
+                        CustomClass="@StudioToolPanelClasses.Button"
+                        Disabled="@(string.IsNullOrEmpty(_text))"
+                        OnClick="CopyAllAsync">@(IsTr ? "Kopyala" : "Copy")</CoreButton>
+            <CoreButton Appearance="ControlAppearance.Bare"
+                        CustomClass="@StudioToolPanelClasses.Button"
+                        Disabled="@(string.IsNullOrEmpty(_text))"
+                        OnClick="ClearNotes">@Strings.ClearLabel</CoreButton>
+        </div>
+    </div>
+
+    <div style="flex:1;min-height:0;padding:0 10px 10px;display:flex;flex-direction:column;">
+        <textarea class="StudioNotesEditor"
+                  value="@_text"
+                  placeholder="@PlaceholderText"
+                  @oninput="HandleInput"
+                  @onkeydown:stopPropagation="true"></textarea>
+    </div>
+</div>
+
+<style>
+    .StudioNotesEditor {
+        flex: 1;
+        width: 100%;
+        min-height: 140px;
+        resize: none;
+        padding: 8px 10px;
+        border-radius: 5px;
+        border: 1px solid @AppColors.GlassBorderDefault.ToRgbaHex(true);
+        background: @AppColors.BackgroundDeep.ToRgbaHex(true);
+        color: @AppColors.TextPrimary.ToRgbaHex(true);
+        font-family: @((MarkupString)AppStyles.BuildUiFontFamily());
+        font-size: @AppStyles.ScaleFontSize(12);
+        line-height: 1.48;
+        outline: none;
+    }
+
+    .StudioNotesEditor:focus {
+        border-color: @AppColors.Primary.ToRgbaHex(true);
+    }
+</style>
+
+@code {
+    [Parameter] public EventCallback<string> OnCopyText { get; set; }
+
+    string _text = string.Empty;
+    Timer? _saveDebounce;
+
+    static string NotesFilePath => Path.Combine(AppPaths.UserData, "QuickNotes.md");
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        try
+        {
+            if (File.Exists(NotesFilePath))
+                _text = File.ReadAllText(NotesFilePath, System.Text.Encoding.UTF8);
+            else
+                _text = AppSettings.QuickNotesText.Value ?? string.Empty;
+        }
+        catch
+        {
+            _text = AppSettings.QuickNotesText.Value ?? string.Empty;
+        }
+    }
+
+    void HandleInput(ChangeEventArgs e)
+    {
+        _text = e.Value?.ToString() ?? string.Empty;
+        SchedulePersist();
+    }
+
+    void InsertTimestamp()
+    {
+        string stamp = $"[{DateTime.Now:yyyy-MM-dd HH:mm}] ";
+        _text = string.IsNullOrEmpty(_text) ? stamp : (_text.EndsWith('\n') ? _text + stamp : _text + Environment.NewLine + stamp);
+        SchedulePersist();
+    }
+
+    Task CopyAllAsync() => OnCopyText.InvokeAsync(_text);
+
+    void ClearNotes()
+    {
+        _text = string.Empty;
+        SchedulePersist();
+    }
+
+    void SchedulePersist()
+    {
+        string snapshot = _text;
+        _saveDebounce?.Dispose();
+        _saveDebounce = new Timer(_ =>
+        {
+            try
+            {
+                Directory.CreateDirectory(AppPaths.UserData);
+                File.WriteAllText(NotesFilePath, snapshot, new System.Text.UTF8Encoding(false));
+                AppSettings.QuickNotesText.Value = snapshot.Length <= 4096 ? snapshot : string.Empty;
+            }
+            catch
+            {
+                // Keep UI smooth even if disk is temporarily busy
+            }
+        }, null, 350, Timeout.Infinite);
+    }
+
+    int LineCount => string.IsNullOrEmpty(_text) ? 0 : _text.Split('\n').Length;
+    bool IsTr => LocManager.Current == "tr";
+    string PlaceholderText => IsTr
+        ? "Temel eksikleri, yapılacakları veya müzik notlarını buraya yaz (otomatik kaydedilir)..."
+        : "Jot down quick notes, bugs, or track ideas here (auto-saved)...";
+}

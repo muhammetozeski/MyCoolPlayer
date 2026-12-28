@@ -44,7 +44,7 @@ public sealed class WorkspaceLayoutConfig
 /// <summary>
 /// Manages independent desktop panel window geometry and customizable drag-and-drop / clone-by-drag toolbar zones.
 /// </summary>
-public static class LayoutService
+public static partial class LayoutService
 {
     const bool IsLogEnabled = true;
 
@@ -95,6 +95,7 @@ public static class LayoutService
         PanelQueue,
         PanelPalette,
         PanelShortcuts,
+        PanelNotes,
         PanelDialog
     ];
 

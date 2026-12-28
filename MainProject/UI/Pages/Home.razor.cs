@@ -550,6 +550,7 @@ public partial class Home
         LayoutService.PanelCulture => (460, 300),
         LayoutService.PanelChipLab => (440, 280),
         LayoutService.PanelSettings => (400, 280),
+        LayoutService.PanelNotes => (340, 220),
         LayoutService.PanelDialog => (340, 175),
         _ => (380, 240)
     };
@@ -578,6 +579,7 @@ public partial class Home
         LayoutService.PanelQueue => Strings.PanelQueueTitle,
         LayoutService.PanelPalette => Strings.PanelPaletteTitle,
         LayoutService.PanelShortcuts => ToHeaderUpper(Strings.ShortcutsTitle),
+        LayoutService.PanelNotes => LocManager.Current == "tr" ? "NOT DEFTERİ" : "NOTES",
         LayoutService.PanelDialog => DialogWindowState.ActiveDialog switch
         {
             CompactDialogKind.MissingTrackRepair => ToHeaderUpper(Strings.MissingTrackTitle),
@@ -606,6 +608,7 @@ public partial class Home
         LayoutService.PanelQueue => AppIcons.ListMusic(13),
         LayoutService.PanelPalette => AppIcons.Bolt(13),
         LayoutService.PanelShortcuts => AppIcons.Bolt(13),
+        LayoutService.PanelNotes => AppIcons.Notes(13),
         LayoutService.PanelDialog => AppIcons.Edit(13),
         _ => AppIcons.Bolt(13)
     };
@@ -789,6 +792,7 @@ public partial class Home
         "dedup" => DeduplicateActivePlaylistAsync(),
         "shuffle-playlist" => ShuffleActivePlaylistOrderAsync(),
         "redo-playlist" => RunAction(RedoLastPlaylistAction),
+        "toggle-notes" => RunAction(() => ToggleWindow(LayoutService.PanelNotes)),
         "truncate-shuffle-future" => RunAction(TruncateShuffleFutureFromUi),
         "export-m3u8" => ExportPlaylistM3u8Async(ActivePlaylist),
         "toggle-playlists" => RunAction(() => ToggleWindow(LayoutService.PanelPlaylists)),

@@ -55,11 +55,45 @@
             </div>
         </CoreTooltip>
 
+        <div class="@PlayerPanelClasses.ShadeSeekWrap" data-no-drag="1">
+            <StudioSeekBar SliderValue="@SeekSliderValue"
+                           PositionSeconds="@DisplayPosition.TotalSeconds"
+                           DurationSeconds="@AudioEngine.Duration.TotalSeconds"
+                           Disabled="@(!AudioEngine.CanSeek || AudioEngine.Duration <= TimeSpan.Zero)"
+                           ShowWaveform="false"
+                           LoopASeconds="@AudioEngine.LoopA?.TotalSeconds"
+                           LoopBSeconds="@AudioEngine.LoopB?.TotalSeconds"
+                           Bookmarks="@AudioEngine.CurrentTrack?.Bookmarks"
+                           OnPointerDown="OnSeekPointerDown"
+                           OnInput="OnSeekInput"
+                           OnBookmarkClick="@(bm => AudioEngine.Seek(TimeSpan.FromSeconds(bm.Seconds)))"
+                           OnBookmarkContextMenu="OnBookmarkContextMenu" />
+        </div>
+
         <StudioButton CustomClass="@PlayerPanelClasses.TimeButton"
                       title="@ShadeTimeTooltip"
                       OnClick="@(_ => OnToggleRemainingTime.InvokeAsync())"
                       OnWheel="OnSeekWheel" PreventWheelDefault="true" StopWheelPropagation="true"
                       OnContextMenu="OnRightTimeContextMenu" PreventContextMenuDefault="true" StopContextMenuPropagation="true">@TrackItem.FormatTime(DisplayPosition) / @RightDurationText</StudioButton>
+
+        <div class="@PlayerPanelClasses.ShadeVolumeWrap" data-no-drag="1">
+            <CoreButton Appearance="ControlAppearance.Bare"
+                        CustomClass="@($"{PlayerPanelClasses.IconButton} {(AudioEngine.IsMuted ? PlayerPanelClasses.IconButtonMuted : string.Empty)}")"
+                        OnClick="OnToggleMute"
+                        title="@Strings.Mute"
+                        aria-label="@Strings.Mute">
+                @AppIcons.ForAction("mute", false, AudioEngine.IsMuted, AudioEngine.Volume)
+            </CoreButton>
+            <div class="@PlayerPanelClasses.VolumeWrap" style="width:54px;">
+                <span class="@PlayerPanelClasses.VolumeTick100" aria-hidden="true"></span>
+                <CoreSlider Min="0" Max="150" Step="1"
+                            Value="@(((int)Math.Round(AudioEngine.Volume * 100)).ToString(CultureInfo.InvariantCulture))"
+                            OnInput="OnVolumeInput"
+                            OnDoubleClick="OnResetVolumeQuick"
+                            title="@VolumeResetTooltip"
+                            CustomClass="@PlayerPanelClasses.VolumeSlider" />
+            </div>
+        </div>
 
         @if (AudioEngine.ActiveSidecarBundle is { HasAny: true } shSc)
         {
@@ -184,23 +218,56 @@ else
                 </div>
             </div>
 
-            <CoreTooltip Text="@VisualizerModesTooltip" Flat="true" ShowOnFocus="false">
-                <div class="@PlayerPanelClasses.VisualizerModes"
+            @if (AppSettings.ShowVisualizerModeBar.Value)
+            {
+                <CoreTooltip Text="@VisualizerModesTooltip" Flat="true" ShowOnFocus="false">
+                    <div class="@PlayerPanelClasses.VisualizerModes"
+                         @onwheel="OnVisualizerModesWheel"
+                         @onwheel:preventDefault="true"
+                         @oncontextmenu:preventDefault="true"
+                         @oncontextmenu:stopPropagation="true"
+                         @oncontextmenu="OnVisualizerContextMenu">
+                        @foreach (var vm in VisualizerModeOptions)
+                        {
+                            string id = vm.Id;
+                            <CoreButton @key="id"
+                                        Appearance="ControlAppearance.Bare"
+                                        CustomClass="@($"{PlayerPanelClasses.VisualizerMode} {(SelectedVisualizerMode == id ? PlayerPanelClasses.VisualizerModeOn : string.Empty)}")"
+                                        OnClick="@(() => OnSelectVisualizerMode.InvokeAsync(id))">@vm.Label()</CoreButton>
+                        }
+                    </div>
+                </CoreTooltip>
+            }
+            else
+            {
+                <div class="@PlayerPanelClasses.VisualizerDropdownWrap"
                      @onwheel="OnVisualizerModesWheel"
                      @onwheel:preventDefault="true"
                      @oncontextmenu:preventDefault="true"
                      @oncontextmenu:stopPropagation="true"
                      @oncontextmenu="OnVisualizerContextMenu">
-                    @foreach (var vm in VisualizerModeOptions)
+                    <CoreButton Appearance="ControlAppearance.Bare"
+                                CustomClass="@PlayerPanelClasses.VisualizerDropdownButton"
+                                title="@VisualizerModesTooltip"
+                                OnClick="ToggleVisualizerDropdown">
+                        <span>@ActiveVisualizerLabel</span>
+                        <span aria-hidden="true">▾</span>
+                    </CoreButton>
+                    @if (_vizMenuOpen)
                     {
-                        string id = vm.Id;
-                        <CoreButton @key="id"
-                                    Appearance="ControlAppearance.Bare"
-                                    CustomClass="@($"{PlayerPanelClasses.VisualizerMode} {(SelectedVisualizerMode == id ? PlayerPanelClasses.VisualizerModeOn : string.Empty)}")"
-                                    OnClick="@(() => OnSelectVisualizerMode.InvokeAsync(id))">@vm.Label()</CoreButton>
+                        <div class="@PlayerPanelClasses.VisualizerDropdownMenu" @onclick:stopPropagation="true">
+                            @foreach (var vm in VisualizerModeOptions)
+                            {
+                                string id = vm.Id;
+                                <CoreButton @key="id"
+                                            Appearance="ControlAppearance.Bare"
+                                            CustomClass="@($"{PlayerPanelClasses.VisualizerDropdownItem} {(SelectedVisualizerMode == id ? PlayerPanelClasses.VisualizerDropdownItemOn : string.Empty)}")"
+                                            OnClick="@(() => SelectVisualizerFromDropdownAsync(id))">@vm.Label()</CoreButton>
+                            }
+                        </div>
                     }
                 </div>
-            </CoreTooltip>
+            }
         </div>
 
         <CoreTooltip Text="@VisualizerCanvasTooltip" Flat="true" ShowOnFocus="false">
@@ -212,6 +279,20 @@ else
                  @oncontextmenu:preventDefault="true"
                  @oncontextmenu:stopPropagation="true"
                  @oncontextmenu="OnVisualizerContextMenu">
+                @{
+                    bool coverAboveAmbient = !string.Equals(AppSettings.CoverArtBackdropLayer.Value, "BehindAmbient", StringComparison.OrdinalIgnoreCase);
+                    int coverZ = coverAboveAmbient ? 2 : 1;
+                    int ambientZ = coverAboveAmbient ? 1 : 2;
+                }
+                <div class="@PlayerPanelClasses.AmbientGlow" style="z-index:@ambientZ;" aria-hidden="true"></div>
+                @if (AppSettings.ShowCoverArtBackdrop.Value && AudioEngine.ActiveArt is { DataUri.Length: > 0 } bgArt)
+                {
+                    <img class="@PlayerPanelClasses.CoverBackdrop"
+                         src="@bgArt.DataUri"
+                         alt=""
+                         aria-hidden="true"
+                         style="@BuildCoverBackdropStyle(coverZ)" />
+                }
                 <CoreCanvas @ref="VisualizerCanvas"
                             CanvasId="mcp-visualizer"
                             CustomClass="@PlayerPanelClasses.VisualizerCanvas"
@@ -219,6 +300,11 @@ else
                             PhaseVariant="@PlayerPhaseVariant"
                             ThemeConfig="@VisualizerThemeConfig"
                             OnChannelAction="OnCanvasChannelAction" />
+                <div class="@PlayerPanelClasses.StageDockOverlay" data-no-drag="1">
+                    <StudioDockZone ZoneId="@LayoutService.DockPlayerStage"
+                                    WidgetTemplate="@DockWidgetTemplate"
+                                    PlaceholderText="@StageDockPlaceholder" />
+                </div>
                 @if (!string.IsNullOrEmpty(AudioEngine.LastError))
                 {
                     <div class="@PlayerPanelClasses.ErrorBar">@AudioEngine.LastError</div>
@@ -292,39 +378,6 @@ else
                                       OnClick="@(_ => OnOpenSidecarBadge.InvokeAsync("lyrics"))">LYR</StudioButton>
                     }
 
-                    @if (AudioEngine.CurrentTrack is { TrackGuid: { Length: > 0 } g } curTrack)
-                    {
-                        string fullGuid = TrackIdentityService.FormatDelimitedGuid(g);
-                        string shortGuid = g.Length > 6 ? g[..6] : g;
-                        <StudioButton CustomClass="@PlayerPanelClasses.GuidChip"
-                                      title="@GuidChipTooltip(fullGuid)"
-                                      OnClick="@(_ => OnOpenTrackInspector.InvokeAsync(curTrack))"
-                                      OnMouseUp="@(e => OnGuidChipAuxClick.InvokeAsync((e, curTrack)))"
-                                      OnContextMenu="@(_ => OnCopyGuid.InvokeAsync(fullGuid))" PreventContextMenuDefault="true" StopContextMenuPropagation="true">⧇@shortGuid</StudioButton>
-                    }
-
-                    @if (!string.IsNullOrEmpty(PassportLabel) || !string.IsNullOrEmpty(ChipBadgeLabel))
-                    {
-                        <div class="@PlayerPanelClasses.PassportGroup">
-                            @if (!string.IsNullOrEmpty(PassportLabel))
-                            {
-                                <CoreTooltip Text="@Strings.PlayerPassportTooltip" Flat="true" ShowOnFocus="false">
-                                    <StudioButton CustomClass="@PlayerPanelClasses.PassportPill"
-                                                  aria-label="@Strings.PlayerPassportTooltip"
-                                                  OnClick="@(_ => OnOpenCultureOverview.InvokeAsync())">@PassportLabel</StudioButton>
-                                </CoreTooltip>
-                            }
-                            @if (!string.IsNullOrEmpty(ChipBadgeLabel))
-                            {
-                                <CoreTooltip Text="@Strings.PanelChipLabTitle" Flat="true" ShowOnFocus="false">
-                                    <StudioButton CustomClass="@PlayerPanelClasses.ChipBadge"
-                                                  aria-label="@Strings.PanelChipLabTitle"
-                                                  OnClick="@(_ => OnOpenChipLab.InvokeAsync())">@ChipBadgeLabel</StudioButton>
-                                </CoreTooltip>
-                            }
-                        </div>
-                    }
-
                     @if (AudioEngine.SubsongCount > 1)
                     {
                         <CoreTooltip Text="@SubsongTooltip" Flat="true" ShowOnFocus="false">
@@ -346,33 +399,6 @@ else
                                       OnClick="@(_ => OnToggleCulture.InvokeAsync())">@loopBadge.LoopStatusBadge</StudioButton>
                     }
 
-                    @if (AudioEngine.UpNextQueue.Count > 0)
-                    {
-                        <StudioButton CustomClass="@($"{PlayerPanelClasses.StatusPill} {PlayerPanelClasses.StatusPillQueue}")"
-                                      title="@UpNextTooltip"
-                                      OnClick="@(_ => OnOpenQueue.InvokeAsync())"
-                                      OnMouseUp="OnUpNextAuxClick"
-                                      OnContextMenu="OnUpNextContextMenu" PreventContextMenuDefault="true" StopContextMenuPropagation="true">Q:@AudioEngine.UpNextQueue.Count</StudioButton>
-                    }
-
-                    @if (MathF.Abs(AudioEngine.PlaybackSpeed - 1.0f) > 0.01f)
-                    {
-                        <StudioButton CustomClass="@PlayerPanelClasses.StatusPill"
-                                      title="@SpeedPillTooltip"
-                                      OnClick="@(_ => OnResetPlaybackSpeed.InvokeAsync())"
-                                      OnWheel="OnSpeedWheel" PreventWheelDefault="true"
-                                      OnContextMenu="OnSpeedContextMenu" PreventContextMenuDefault="true" StopContextMenuPropagation="true">@($"{AudioEngine.PlaybackSpeed:0.##}x")</StudioButton>
-                    }
-
-                    @if (AudioEngine.SleepTimerRemaining is { } rem)
-                    {
-                        <StudioButton CustomClass="@($"{PlayerPanelClasses.StatusPill} {PlayerPanelClasses.StatusPillWarn}")"
-                                      title="@SleepPillTooltip"
-                                      OnClick="@(_ => OnCancelSleepTimer.InvokeAsync())"
-                                      OnWheel="OnSleepTimerWheel" PreventWheelDefault="true"
-                                      OnContextMenu="@(_ => OnExtendSleepTimer.InvokeAsync())" PreventContextMenuDefault="true" StopContextMenuPropagation="true">@($"{(int)rem.TotalMinutes:D2}:{rem.Seconds:D2}")</StudioButton>
-                    }
-
                     @if (AudioEngine.StopAfterCurrentTrack)
                     {
                         <CoreButton Appearance="ControlAppearance.Bare"
@@ -381,6 +407,9 @@ else
                                     OnClick="@(() => { AudioEngine.StopAfterCurrentTrack = false; })">@(LocManager.Current == "tr" ? "Son" : "End")</CoreButton>
                     }
                 }
+                <StudioDockZone ZoneId="@LayoutService.DockTransportLeft"
+                                WidgetTemplate="@DockWidgetTemplate"
+                                PlaceholderText="@TransportDockPlaceholder" />
             </div>
 
             <StudioToolbarZone ZoneId="@LayoutService.ZoneTransport"
@@ -406,12 +435,15 @@ else
                                 aria-label="@Strings.Mute">
                         @AppIcons.ForAction("mute", false, AudioEngine.IsMuted, AudioEngine.Volume)
                     </CoreButton>
-                    <CoreSlider Min="0" Max="150" Step="1"
-                                Value="@(((int)Math.Round(AudioEngine.Volume * 100)).ToString(CultureInfo.InvariantCulture))"
-                                OnInput="OnVolumeInput"
-                                OnDoubleClick="OnResetVolumeQuick"
-                                title="@VolumeResetTooltip"
-                                CustomClass="@PlayerPanelClasses.VolumeSlider" />
+                    <div class="@PlayerPanelClasses.VolumeWrap">
+                        <span class="@PlayerPanelClasses.VolumeTick100" title="100%" aria-hidden="true"></span>
+                        <CoreSlider Min="0" Max="150" Step="1"
+                                    Value="@(((int)Math.Round(AudioEngine.Volume * 100)).ToString(CultureInfo.InvariantCulture))"
+                                    OnInput="OnVolumeInput"
+                                    OnDoubleClick="OnResetVolumeQuick"
+                                    title="@VolumeResetTooltip"
+                                    CustomClass="@PlayerPanelClasses.VolumeSlider" />
+                    </div>
                     <StudioButton CustomClass="@($"{PlayerPanelClasses.VolumePercent} {((AudioEngine.IsMuted || AudioEngine.IsDimmed) ? PlayerPanelClasses.VolumePercentMuted : (AudioEngine.Volume > 1.005f ? PlayerPanelClasses.VolumePercentBoost : string.Empty))}")"
                                   title="@VolumePctTooltip"
                                   OnClick="OnVolumePctClick">@($"{(int)Math.Round(AudioEngine.Volume * 100)}%")</StudioButton>
@@ -425,7 +457,55 @@ else
     /// <summary>Underlying 60 FPS visualizer canvas owned by the Player deck.</summary>
     public CoreCanvas? VisualizerCanvas { get; private set; }
 
+    [Parameter] public RenderFragment<string>? DockWidgetTemplate { get; set; }
     [Parameter] public bool IsShadeMode { get; set; }
+
+    bool _vizMenuOpen;
+
+    void ToggleVisualizerDropdown() => _vizMenuOpen = !_vizMenuOpen;
+
+    async Task SelectVisualizerFromDropdownAsync(string id)
+    {
+        _vizMenuOpen = false;
+        await OnSelectVisualizerMode.InvokeAsync(id);
+    }
+
+    string ActiveVisualizerLabel
+    {
+        get
+        {
+            for (int i = 0; i < VisualizerModeOptions.Count; i++)
+            {
+                if (string.Equals(VisualizerModeOptions[i].Id, SelectedVisualizerMode, StringComparison.OrdinalIgnoreCase))
+                    return VisualizerModeOptions[i].Label();
+            }
+            return SelectedVisualizerMode;
+        }
+    }
+
+    string StageDockPlaceholder => LocManager.Current == "tr" ? "Dijital Akış Yuvası (element sürükle-bırak)" : "Stage Dock (drop any element)";
+    string TransportDockPlaceholder => LocManager.Current == "tr" ? "Araç Yuvası" : "Tools Dock";
+
+    static string BuildCoverBackdropStyle(int zIndex)
+    {
+        float opacity = Math.Clamp(AppSettings.CoverArtBackdropOpacity.Value, 0.04f, 1.0f);
+        float blur = Math.Clamp(AppSettings.CoverArtBackdropBlurPx.Value, 0f, 32f);
+        float scale = Math.Clamp(AppSettings.CoverArtBackdropScale.Value, 0.4f, 2.5f);
+        float offX = Math.Clamp(AppSettings.CoverArtBackdropOffsetX.Value, -50f, 50f);
+        float offY = Math.Clamp(AppSettings.CoverArtBackdropOffsetY.Value, -50f, 50f);
+        string posSetting = (AppSettings.CoverArtBackdropPosition.Value ?? "center").Trim().ToLowerInvariant();
+        string fit = posSetting == "contain" ? "contain" : "cover";
+        string objPos = posSetting switch
+        {
+            "left" => "left center",
+            "right" => "right center",
+            "top" => "center top",
+            "bottom" => "center bottom",
+            _ => "center center"
+        };
+        return FormattableString.Invariant(
+            $"z-index:{zIndex};opacity:{opacity:0.###};object-fit:{fit};object-position:{objPos};filter:blur({blur:0.#}px);transform:translate({offX:0.#}%,{offY:0.#}%) scale({scale:0.###});");
+    }
     [Parameter] public bool IsCultureOpen { get; set; }
     [Parameter] public bool HasEmbeddedLyrics { get; set; }
     [Parameter] public TimeSpan DisplayPosition { get; set; }

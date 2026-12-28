@@ -1,0 +1,81 @@
+@namespace MyCoolPlayer.MainProject.UI.Components
+@inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
+@using MyCoolPlayer.MainProject.Services.Layout
+
+@{
+    var widgets = LayoutService.GetDockZoneWidgets(ZoneId);
+    bool isCustomizing = LayoutService.CustomizeMode;
+}
+
+@if (widgets.Count > 0 || isCustomizing)
+{
+    <div class="StudioDockZone @(isCustomizing ? "StudioDockZoneEditing" : string.Empty) @CustomClass"
+         data-dock-zone="@ZoneId"
+         @ondragover:preventDefault="true"
+         @ondrop="HandleZoneDrop">
+        @if (widgets.Count == 0 && isCustomizing)
+        {
+            <span class="StudioDockPlaceholder">@PlaceholderText</span>
+        }
+        @foreach (string wid in widgets)
+        {
+            string capturedId = wid;
+            <div @key="capturedId"
+                 class="StudioDockItem @(isCustomizing ? "StudioDockItemEditing" : string.Empty)"
+                 draggable="@(isCustomizing ? "true" : "false")"
+                 data-dock-widget="@capturedId"
+                 @ondragstart="@(() => HandleDragStart(capturedId))"
+                 @ondragend="HandleDragEnd"
+                 @ondragover:preventDefault="true"
+                 @ondrop:stopPropagation="true"
+                 @ondrop="@(() => HandleItemDrop(capturedId))">
+                @WidgetTemplate?.Invoke(capturedId)
+            </div>
+        }
+    </div>
+}
+
+@code {
+    /// <summary>Dock zone identifier (for example <see cref="LayoutService.DockPlayerStage"/>).</summary>
+    [Parameter, EditorRequired] public required string ZoneId { get; set; }
+
+    /// <summary>Additional CSS classes applied to the zone container.</summary>
+    [Parameter] public string CustomClass { get; set; } = string.Empty;
+
+    /// <summary>Placeholder hint displayed inside empty zones while Customize Mode is active.</summary>
+    [Parameter] public string PlaceholderText { get; set; } = "+";
+
+    /// <summary>Renderer supplied by the host page to render each widget ID inside its current snapped zone.</summary>
+    [Parameter] public RenderFragment<string>? WidgetTemplate { get; set; }
+
+    /// <summary>Optional callback invoked after a widget snaps into a zone.</summary>
+    [Parameter] public EventCallback<(string WidgetId, string TargetZoneId)> OnWidgetMoved { get; set; }
+
+    void HandleDragStart(string widgetId)
+    {
+        if (!LayoutService.CustomizeMode) return;
+        LayoutService.DraggingDockWidgetId = widgetId;
+    }
+
+    void HandleDragEnd() => LayoutService.DraggingDockWidgetId = null;
+
+    async Task HandleZoneDrop()
+    {
+        if (!LayoutService.CustomizeMode) return;
+        string? dragged = LayoutService.DraggingDockWidgetId;
+        LayoutService.DraggingDockWidgetId = null;
+        if (string.IsNullOrWhiteSpace(dragged)) return;
+        if (LayoutService.MoveDockWidget(dragged, ZoneId))
+            await OnWidgetMoved.InvokeAsync((dragged, ZoneId));
+    }
+
+    async Task HandleItemDrop(string targetWidgetId)
+    {
+        if (!LayoutService.CustomizeMode) return;
+        string? dragged = LayoutService.DraggingDockWidgetId;
+        LayoutService.DraggingDockWidgetId = null;
+        if (string.IsNullOrWhiteSpace(dragged) || string.Equals(dragged, targetWidgetId, StringComparison.OrdinalIgnoreCase)) return;
+        if (LayoutService.MoveDockWidget(dragged, ZoneId, insertBeforeWidgetId: targetWidgetId))
+            await OnWidgetMoved.InvokeAsync((dragged, ZoneId));
+    }
+}

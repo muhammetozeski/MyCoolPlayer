@@ -19,9 +19,21 @@ public static class PlayerPanelClasses
     public const string VisualizerModes = "PlayerPanelVisualizerModes";
     public const string VisualizerMode = "PlayerPanelVisualizerMode";
     public const string VisualizerModeOn = "PlayerPanelVisualizerModeOn";
+    public const string VisualizerDropdownWrap = "PlayerPanelVizDropdownWrap";
+    public const string VisualizerDropdownButton = "PlayerPanelVizDropdownButton";
+    public const string VisualizerDropdownMenu = "PlayerPanelVizDropdownMenu";
+    public const string VisualizerDropdownItem = "PlayerPanelVizDropdownItem";
+    public const string VisualizerDropdownItemOn = "PlayerPanelVizDropdownItemOn";
     public const string VisualizerWrap = "PlayerPanelVisualizerWrap";
+    public const string CoverBackdrop = "PlayerPanelCoverBackdrop";
+    public const string AmbientGlow = "PlayerPanelAmbientGlow";
+    public const string StageDockOverlay = "PlayerPanelStageDockOverlay";
     public const string VisualizerCanvas = "PlayerPanelVisualizerCanvas";
     public const string ErrorBar = "PlayerPanelErrorBar";
+    public const string VolumeWrap = "PlayerPanelVolumeWrap";
+    public const string VolumeTick100 = "PlayerPanelVolumeTick100";
+    public const string ShadeSeekWrap = "PlayerPanelShadeSeekWrap";
+    public const string ShadeVolumeWrap = "PlayerPanelShadeVolumeWrap";
 
     public const string SeekRow = "PlayerPanelSeekRow";
     public const string TimeButton = "PlayerPanelTimeButton";

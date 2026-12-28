@@ -1262,16 +1262,15 @@ public partial class Home
                 : (!string.IsNullOrWhiteSpace(live?.FormatKey)
                     ? live.FormatKey.Trim().ToUpperInvariant()
                     : (encyclopedia?.FormatKey.ToUpperInvariant() ?? string.Empty));
-            string eraYear = ExtractCompactEraYear(encyclopedia?.EraYear);
-            CompressionMiracleSummary? compression = BuildQuickCompressionSummary(cur, live, AudioEngine.Duration);
-            string ratioPart = compression is { Ratio: >= PassportCompressionRatioThreshold }
-                ? FormatCompactCompressionRatio(compression.Ratio)
-                : string.Empty;
 
+            // Show meaningful audio info only: never display WAV compression ratios (e.g. 11.4x) on the main deck
+            // and never show a sound-chip's invention year (e.g. 1982) as if it were the track's release year.
             List<string> parts = [];
             if (!string.IsNullOrEmpty(formatLabel)) parts.Add(formatLabel);
-            if (!string.IsNullOrEmpty(eraYear)) parts.Add(eraYear);
-            if (!string.IsNullOrEmpty(ratioPart)) parts.Add(ratioPart);
+            if (cur.BitrateKbps > 0)
+                parts.Add($"{cur.BitrateKbps}k");
+            else if (cur.Year is >= 1950 and <= 2100)
+                parts.Add(cur.Year.ToString(CultureInfo.InvariantCulture));
             if (parts.Count > 0)
                 passportLabel = string.Join(" · ", parts);
         }

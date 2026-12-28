@@ -69,6 +69,7 @@
                 {
                     case LayoutService.PanelPlayer:
                         <PlayerPanel @ref="_playerPanel"
+                                     DockWidgetTemplate="RenderDockWidget"
                                      IsShadeMode="@isShade"
                                      IsCultureOpen="@IsWindowOpen(LayoutService.PanelCulture)"
                                      HasEmbeddedLyrics="@(CurrentCultureModel is { HasLyrics: true })"
@@ -297,6 +298,7 @@
                                       OnOpenChipLab="@(() => OpenPanel(LayoutService.PanelChipLab))">
                             <InspectorContent>
                                 <InspectorTabView Track="@targetTrack"
+                                                  DockWidgetTemplate="RenderDockWidget"
                                                   FileSummary="@(targetTrack is not null ? BuildInspectedFileSummary(targetTrack) : string.Empty)"
                                                   GuidDiagnostics="@GetInspectedGuidDiagnostics(targetTrack)"
                                                   CanStepTrack="@(FilteredTracks.Count > 1)"
@@ -480,6 +482,10 @@
                         <ShortcutsPanel OnClose="@(() => ClosePanelWindow(LayoutService.PanelShortcuts))" />
                         break;
 
+                    case LayoutService.PanelNotes:
+                        <NotesPanel OnCopyText="@(txt => { WindowHostBridge.CopyTextToClipboard?.Invoke(txt); ShowToast(Strings.ToastCopiedToClipboard); })" />
+                        break;
+
                     case LayoutService.PanelDialog:
                         <CompactDialogPanel @ref="_dialogPanel"
                                             RenamePlaylistValue="@RenamePlaylistValue"
@@ -658,6 +664,92 @@
         }
 
         return null;
+    }
+
+    RenderFragment<string> RenderDockWidget => widgetId => builder =>
+    {
+        RenderFragment? frag = BuildDockWidgetFragment(widgetId);
+        if (frag is not null)
+            frag(builder);
+    };
+
+    RenderFragment? BuildDockWidgetFragment(string widgetId)
+    {
+        bool isTr = LocManager.Current == "tr";
+        return widgetId switch
+        {
+            LayoutService.WidgetGuid => @<text>
+                @{
+                    var guidTr = ResolveInspectedOrCurrentTrack();
+                    string? rawG = guidTr?.TrackGuid;
+                }
+                @if (!string.IsNullOrEmpty(rawG))
+                {
+                    string fullGuid = TrackIdentityService.FormatDelimitedGuid(rawG);
+                    <StudioButton CustomClass="@PlayerPanelClasses.GuidChip"
+                                  title="@($"{fullGuid} · {(isTr ? "Tıkla: Kopyala" : "Click: Copy")}")"
+                                  OnClick="@(_ => { WindowHostBridge.CopyTextToClipboard?.Invoke(fullGuid); ShowToast(string.Format(Strings.ToastGuidCopiedFormat, fullGuid)); })">⧇@(rawG.Length > 8 ? rawG[..8] : rawG)</StudioButton>
+                }
+                else
+                {
+                    <span class="@PlayerPanelClasses.GuidChip">@(isTr ? "GUID yok" : "No GUID")</span>
+                }
+            </text>,
+
+            LayoutService.WidgetPassport when !string.IsNullOrEmpty(CurrentPlayerPassport?.PassportLabel) => @<StudioButton CustomClass="@PlayerPanelClasses.PassportPill"
+                                                                                                                          title="@Strings.PlayerPassportTooltip"
+                                                                                                                          OnClick="@(_ => { MainEvents.RequestCultureTab("overview"); OpenPanel(LayoutService.PanelCulture); })">@CurrentPlayerPassport!.PassportLabel</StudioButton>,
+
+            LayoutService.WidgetChipBadge when !string.IsNullOrEmpty(CurrentPlayerPassport?.ChipBadgeLabel) => @<StudioButton CustomClass="@PlayerPanelClasses.ChipBadge"
+                                                                                                                            title="@Strings.PanelChipLabTitle"
+                                                                                                                            OnClick="@(_ => OpenPanel(LayoutService.PanelChipLab))">@CurrentPlayerPassport!.ChipBadgeLabel</StudioButton>,
+
+            LayoutService.WidgetSpeed => @<StudioButton CustomClass="@PlayerPanelClasses.StatusPill"
+                                                        title="@(isTr ? "Oynatma Hızı · Tekerlek: ±0.05x · Sağ Tık: Menü · Tıkla: 1.0x" : "Playback Speed · Wheel: ±0.05x · Right Click: Menu · Click: 1.0x")"
+                                                        OnClick="@(_ => SetPlaybackSpeed(1.0f))"
+                                                        OnWheel="OnSpeedWheel" PreventWheelDefault="true"
+                                                        OnContextMenu="OpenSpeedContextMenu" PreventContextMenuDefault="true" StopContextMenuPropagation="true">@($"{AudioEngine.PlaybackSpeed:0.##}x")</StudioButton>,
+
+            LayoutService.WidgetShuffleFuture => @<CoreButton Appearance="ControlAppearance.Bare"
+                                                              CustomClass="@($"{PlayerPanelClasses.StatusPill} {PlayerPanelClasses.StatusPillWarn}")"
+                                                              Disabled="@(!AudioEngine.HasShuffleFuture)"
+                                                              title="@(isTr ? $"Karışık gelecek dalını kopar ({AudioEngine.ShuffleFutureCount} parça)" : $"Clear shuffle future branch ({AudioEngine.ShuffleFutureCount} tracks)")"
+                                                              OnClick="TruncateShuffleFutureFromUi">@AppIcons.Scissors(11) <span>@(AudioEngine.ShuffleFutureCount)</span></CoreButton>,
+
+            LayoutService.WidgetQueue => @<StudioButton CustomClass="@($"{PlayerPanelClasses.StatusPill} {(AudioEngine.UpNextQueue.Count > 0 ? PlayerPanelClasses.StatusPillQueue : string.Empty)}")"
+                                                        title="@BuildUpNextTooltip()"
+                                                        OnClick="@(_ => OpenQueueWindow())"
+                                                        OnMouseUp="OnUpNextPillAuxClick"
+                                                        OnContextMenu="OpenUpNextContextMenu" PreventContextMenuDefault="true" StopContextMenuPropagation="true">@(AudioEngine.UpNextQueue.Count > 0 ? $"Q:{AudioEngine.UpNextQueue.Count}" : "Q")</StudioButton>,
+
+            LayoutService.WidgetHistory => @<CoreButton Appearance="ControlAppearance.Bare"
+                                                        CustomClass="@PlayerPanelClasses.IconButton"
+                                                        title="@(isTr ? "Son Çalınanlar Geçmişi (Ctrl+H)" : "Playback History (Ctrl+H)")"
+                                                        OnClick="OpenHistoryWindow">@AppIcons.Undo(12)</CoreButton>,
+
+            LayoutService.WidgetNotes => @<CoreButton Appearance="ControlAppearance.Bare"
+                                                      CustomClass="@($"{PlayerPanelClasses.IconButton} {(IsWindowOpen(LayoutService.PanelNotes) ? PlayerPanelClasses.IconButtonOn : string.Empty)}")"
+                                                      title="@(isTr ? "Not Defteri" : "Quick Notes")"
+                                                      OnClick="@(() => ToggleWindow(LayoutService.PanelNotes))">@AppIcons.Notes(12)</CoreButton>,
+
+            LayoutService.WidgetSleep => @<StudioButton CustomClass="@($"{PlayerPanelClasses.StatusPill} {(AudioEngine.SleepTimerRemaining is not null ? PlayerPanelClasses.StatusPillWarn : string.Empty)}")"
+                                                        title="@(isTr ? "Uyku Zamanlayıcı · Tıkla: Döngü / İptal · Tekerlek: ±5 dk" : "Sleep Timer · Click: Cycle / Cancel · Wheel: ±5m")"
+                                                        OnClick="@(_ => CycleSleepTimer())"
+                                                        OnWheel="OnSleepTimerWheel" PreventWheelDefault="true"
+                                                        OnContextMenu="@(_ => CycleSleepTimer(cancel: true))" PreventContextMenuDefault="true" StopContextMenuPropagation="true">@(AudioEngine.SleepTimerRemaining is { } rem ? $"⏱ {(int)rem.TotalMinutes:D2}:{rem.Seconds:D2}" : "⏱")</StudioButton>,
+
+            LayoutService.WidgetPalette => @<CoreButton Appearance="ControlAppearance.Bare"
+                                                        CustomClass="@PlayerPanelClasses.IconButton"
+                                                        title="@(isTr ? "Komut & Parça Paleti (Ctrl+K)" : "Command Palette (Ctrl+K)")"
+                                                        OnClick="OpenCommandPalette">@AppIcons.Bolt(12)</CoreButton>,
+
+            LayoutService.WidgetShortcuts => @<CoreButton Appearance="ControlAppearance.Bare"
+                                                          CustomClass="@PlayerPanelClasses.IconButton"
+                                                          title="@(isTr ? "Klavye Kısayolları (F1)" : "Keyboard Shortcuts (F1)")"
+                                                          OnClick="OpenShortcutsWindow">@AppIcons.Keyboard(12)</CoreButton>,
+
+            _ => null
+        };
     }
 
     string RenamePlaylistTooltip => Strings.RenamePlaylistDoubleClickHint;

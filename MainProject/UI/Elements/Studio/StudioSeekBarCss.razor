@@ -1,0 +1,130 @@
+@namespace MyCoolPlayer.MainProject.UI.Elements.Studio
+@inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
+@{
+    string primary = AppColors.Primary.ToRgbaHex(true);
+    string primaryLight = AppColors.PrimaryLight.ToRgbaHex(true);
+    string primarySoft = AppColors.Primary.WithAlpha(0.32f).ToRgbaHex(true);
+    string accent = AppColors.Accent.ToRgbaHex(true);
+    string accentFill = AppColors.Accent.WithAlpha(0.28f).ToRgbaHex(true);
+    string waveIdle = AppColors.TextMuted.WithAlpha(0.36f).ToRgbaHex(true);
+    string wavePlayed = AppColors.Primary.WithAlpha(0.82f).ToRgbaHex(true);
+    string borderTop = AppColors.GlassBorderTop.ToRgbaHex(true);
+    string textOnBright = AppColors.TextOnBrightAccent.ToRgbaHex(true);
+}
+<style>
+    .mcp-seek-track-wrap {
+        position: relative;
+        flex: 1;
+        min-width: 60px;
+        height: 22px;
+        display: flex;
+        align-items: center;
+    }
+
+    .mcp-seek-wave {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 1px;
+        bottom: 1px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1px;
+        pointer-events: none;
+        z-index: 1;
+        padding: 0 2px;
+    }
+
+    .mcp-wf-bar {
+        flex: 1;
+        min-width: 1px;
+        background: @waveIdle;
+        border-radius: 1px;
+        transition: background 0.08s linear;
+    }
+
+    .mcp-wf-bar.played {
+        background: @wavePlayed;
+    }
+
+    .mcp-ab-band {
+        position: absolute;
+        top: 2px;
+        bottom: 2px;
+        background: @accentFill;
+        border-left: 2px solid @accent;
+        border-right: 2px solid @accent;
+        border-radius: 2px;
+        pointer-events: none;
+        z-index: 2;
+    }
+
+    .mcp-ab-pin {
+        position: absolute;
+        top: -2px;
+        transform: translateX(-50%);
+        padding: 0 3px;
+        border-radius: 2px;
+        background: @accent;
+        color: @textOnBright;
+        font-size: 8px;
+        font-weight: 800;
+        line-height: 11px;
+        pointer-events: none;
+        z-index: 4;
+    }
+
+    .mcp-seek-track-wrap .core-slider {
+        position: relative;
+        z-index: 3;
+        width: 100%;
+    }
+
+    .mcp-seek-track-wrap .mcp-seek-has-wave {
+        opacity: 0.72;
+    }
+
+    .mcp-cue-mark {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        width: 8px;
+        transform: translateX(-50%);
+        padding: 0;
+        border: none;
+        background: transparent;
+        cursor: pointer;
+        z-index: 5;
+        display: inline-flex;
+        align-items: flex-start;
+        justify-content: center;
+    }
+
+    .mcp-cue-mark::before {
+        content: "";
+        position: absolute;
+        top: 1px;
+        width: 7px;
+        height: 7px;
+        border-radius: 2px 2px 50% 50%;
+        background: @primaryLight;
+        border: 1px solid @borderTop;
+        box-shadow: 0 0 4px @primarySoft;
+    }
+
+    .mcp-cue-mark::after {
+        content: "";
+        position: absolute;
+        top: 7px;
+        bottom: 1px;
+        width: 2px;
+        background: @primary;
+        opacity: 0.9;
+    }
+
+    .mcp-cue-mark:hover::before {
+        background: @accent;
+        transform: scale(1.22);
+    }
+</style>
