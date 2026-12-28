@@ -99,7 +99,7 @@ public static class WindowsShellIntegrationService
         using (var open = Registry.CurrentUser.CreateSubKey(ProgKey + @"\shell\open\command"))
             open.SetValue(null, cmd);
 
-        string menuLabel = LocManager.Current == "tr" ? "MyCoolPlayer ile Çal" : "Play with MyCoolPlayer";
+        string menuLabel = Strings.ShellPlayWithApp;
         foreach (string shellKey in new[] { AudioShellKey, DirShellKey })
         {
             using var sk = Registry.CurrentUser.CreateSubKey(shellKey);

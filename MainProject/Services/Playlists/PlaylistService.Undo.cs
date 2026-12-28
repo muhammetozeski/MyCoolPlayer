@@ -90,7 +90,7 @@ public static partial class PlaylistService
         return new UndoBatchHandle();
     }
 
-    static void PushUndo(PlaylistDocument playlist, string label)
+    internal static void PushUndo(PlaylistDocument playlist, string label)
     {
         lock (UndoLock)
         {

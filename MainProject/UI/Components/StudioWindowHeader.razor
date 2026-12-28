@@ -150,20 +150,14 @@
     /// <summary>Invoked when the drag strip is double-clicked (for example toggling Player Shade mode).</summary>
     [Parameter] public EventCallback OnDragDoubleClick { get; set; }
 
-    string DragTooltip => LocManager.Current == "tr"
-        ? "Sürükle: Taşı · Orta Tık: Her Zaman Üstte"
-        : "Drag: Move · Middle Click: Always on Top";
+    static string DragTooltip => Strings.WindowHeaderDragTooltip;
 
-    string CustomizeTooltip => LocManager.Current == "tr"
-        ? "Özelleştir: Butonları sürükleyerek taşı veya Alt+Sürükle ile kopyala"
-        : "Customize: Drag buttons to move or Alt+Drag to clone";
+    static string CustomizeTooltip => Strings.WindowHeaderCustomizeTooltip;
 
-    string CloneTooltip => LocManager.Current == "tr"
-        ? "Sürüklenen butonu taşımak yerine kopyalar"
-        : "Clones dragged buttons instead of moving them";
+    static string CloneTooltip => Strings.WindowHeaderCloneTooltip;
 
-    string CopyLabel => LocManager.Current == "tr" ? "Kopyala" : "Copy";
-    string MoveLabel => LocManager.Current == "tr" ? "Taşı" : "Move";
+    static string CopyLabel => Strings.WindowHeaderCopyLabel;
+    static string MoveLabel => Strings.WindowHeaderMoveLabel;
 
     bool IsWindowOpen(string panelId) => CheckWindowOpen?.Invoke(panelId) ?? LayoutService.IsPanelOpen(panelId);
 }

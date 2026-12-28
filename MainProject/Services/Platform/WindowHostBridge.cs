@@ -50,6 +50,9 @@ public static class WindowHostBridge
     public const uint HitBottomLeft = 16;
     public const uint HitBottomRight = 17;
 
+    /// <summary>Gets the active typed native stage host contract attached during platform startup.</summary>
+    public static IPlatformStageHost? Host { get; private set; }
+
     /// <summary>True when hosted inside the Windows per-pixel transparent frameless stage (<c>0x00000000</c> root background).</summary>
     public static bool IsFramelessTransparentStage { get; set; }
 
@@ -59,25 +62,25 @@ public static class WindowHostBridge
     /// <summary>Height of the desktop stage viewport in CSS pixels.</summary>
     public static int StageCssHeight { get; set; } = 900;
 
-    public static Action<string>? OpenPanelWindow { get; set; }
-    public static Action<string>? ClosePanelWindow { get; set; }
-    public static Action<string>? TogglePanelWindow { get; set; }
-    public static Func<string, bool>? IsPanelWindowOpen { get; set; }
+    public static Action<string>? OpenPanelWindow { get; private set; }
+    public static Action<string>? ClosePanelWindow { get; private set; }
+    public static Action<string>? TogglePanelWindow { get; private set; }
+    public static Func<string, bool>? IsPanelWindowOpen { get; private set; }
 
-    public static Action<string, uint>? BeginPanelInteraction { get; set; }
-    public static Action? EndPanelInteraction { get; set; }
+    public static Action<string, uint>? BeginPanelInteraction { get; private set; }
+    public static Action? EndPanelInteraction { get; private set; }
 
     /// <summary>Locks or unlocks <c>WS_EX_TRANSPARENT</c> during pointer-captured HTML window drag, resize, or item drag.</summary>
-    public static Action<bool>? SetStageInteractionLock { get; set; }
+    public static Action<bool>? SetStageInteractionLock { get; private set; }
 
     /// <summary>Updates the live <see cref="byte"/> minimum clickable alpha threshold on <c>PixelHitTestEngine</c>.</summary>
-    public static Action<byte>? SetMinimumClickableAlpha { get; set; }
+    public static Action<byte>? SetMinimumClickableAlpha { get; private set; }
 
     /// <summary>Reads the latest cursor GPU alpha snapshot from <c>PixelHitTestEngine</c>.</summary>
-    public static Func<StageAlphaSnapshot>? GetStageAlphaSnapshot { get; set; }
+    public static Func<StageAlphaSnapshot>? GetStageAlphaSnapshot { get; private set; }
 
     /// <summary>Programmatically moves a panel (and its magnetically snapped group when groupDrag is true).</summary>
-    public static Action<string, int, int, bool>? MovePanelByDelta { get; set; }
+    public static Action<string, int, int, bool>? MovePanelByDelta { get; private set; }
 
     /// <summary>Starts pointer-tracked drag-and-drop across panels on the stage.</summary>
     public static Action<CrossWindowDragPayload>? BeginCrossWindowDrag { get; set; }
@@ -88,49 +91,97 @@ public static class WindowHostBridge
     /// <summary>Simulates a real pointer drop at exact CSS coordinates in any open panel for Debug API testing.</summary>
     public static Func<CrossWindowDragPayload, string, double, double, bool, Task<string>>? SimulateCrossWindowDropAsync { get; set; }
 
-    public static Action? MinimizeAllWindows { get; set; }
-    public static Action? HideToTray { get; set; }
-    public static Action? RestoreFromTray { get; set; }
-    public static Func<bool>? IsHiddenToTray { get; set; }
+    public static Action? MinimizeAllWindows { get; private set; }
+    public static Action? HideToTray { get; private set; }
+    public static Action? RestoreFromTray { get; private set; }
+    public static Func<bool>? IsHiddenToTray { get; private set; }
     /// <summary>Returns true when the desktop stage is visible on screen (neither minimized nor hidden to tray).</summary>
-    public static Func<bool>? IsStageVisible { get; set; }
-    public static Func<bool>? IsTrayIconActive { get; set; }
-    public static Func<bool>? IsSmtcActive { get; set; }
-    public static Action<string, string, int>? UpdateMediaSessionMetadata { get; set; }
-    public static Action<byte[]?>? UpdateMediaSessionThumbnail { get; set; }
-    public static Action? CloseAllWindows { get; set; }
-    public static Action? ArrangeDefaultWindows { get; set; }
-    public static Action<bool>? SetAlwaysOnTopAll { get; set; }
-    public static Action? TogglePlayerShadeMode { get; set; }
+    public static Func<bool>? IsStageVisible { get; private set; }
+    public static Func<bool>? IsTrayIconActive { get; private set; }
+    public static Func<bool>? IsSmtcActive { get; private set; }
+    public static Action<string, string, int>? UpdateMediaSessionMetadata { get; private set; }
+    public static Action<byte[]?>? UpdateMediaSessionThumbnail { get; private set; }
+    public static Action? CloseAllWindows { get; private set; }
+    public static Action? ArrangeDefaultWindows { get; private set; }
+    public static Action<bool>? SetAlwaysOnTopAll { get; private set; }
+    public static Action? TogglePlayerShadeMode { get; private set; }
     public static bool IsPlayerShadeMode { get; set; }
-    public static Action? ApplySavedLayoutToWindows { get; set; }
-    public static Action<bool>? SetGlobalMediaKeysEnabled { get; set; }
-    public static Action? BringAllToFront { get; set; }
+    public static Action? ApplySavedLayoutToWindows { get; private set; }
+    public static Action<bool>? SetGlobalMediaKeysEnabled { get; private set; }
+    public static Action? BringAllToFront { get; private set; }
 
     /// <summary>Updates Windows taskbar title and ITaskbarList3 progress indicator (state: 0=None, 1=Normal, 2=Paused).</summary>
-    public static Action<string, double, int>? UpdateTaskbarStatus { get; set; }
+    public static Action<string, double, int>? UpdateTaskbarStatus { get; private set; }
 
-    public static Action<string>? OpenInExplorer { get; set; }
-    public static Action<string>? CopyTextToClipboard { get; set; }
-    public static Func<Task<string>>? ReadClipboardTextAsync { get; set; }
-    public static Func<Task<string[]>>? ReadClipboardPathsAsync { get; set; }
+    public static Action<string>? OpenInExplorer { get; private set; }
+    public static Action<string>? CopyTextToClipboard { get; private set; }
+    public static Func<Task<string>>? ReadClipboardTextAsync { get; private set; }
+    public static Func<Task<string[]>>? ReadClipboardPathsAsync { get; private set; }
 
-    public static Func<Task<string[]>>? PickAudioFilesAsync { get; set; }
-    public static Func<Task<string?>>? PickPlaylistFileAsync { get; set; }
-    public static Func<Task<string?>>? PickFolderAsync { get; set; }
-    public static Func<string, string, Task<string?>>? PickSaveFileAsync { get; set; }
+    public static Func<Task<string[]>>? PickAudioFilesAsync { get; private set; }
+    public static Func<Task<string?>>? PickPlaylistFileAsync { get; private set; }
+    public static Func<Task<string?>>? PickFolderAsync { get; private set; }
+    public static Func<string, string, Task<string?>>? PickSaveFileAsync { get; private set; }
 
     /// <summary>Captures an in-app PNG of the stage or a specific panel via WebView2 without touching desktop focus.</summary>
-    public static Func<string, string, Task<bool>>? CapturePanelScreenshotAsync { get; set; }
+    public static Func<string, string, Task<bool>>? CapturePanelScreenshotAsync { get; private set; }
 
     /// <summary>Evaluates JS inside the stage WebView2 for automated self-testing.</summary>
-    public static Func<string, string, Task<string?>>? EvalInPanelJsAsync { get; set; }
+    public static Func<string, string, Task<string?>>? EvalInPanelJsAsync { get; private set; }
 
     /// <summary>Dispatches a real Chromium DevTools Protocol mouse click at CSS viewport coordinates for hidden-desktop testing.</summary>
-    public static Func<double, double, bool, Task<bool>>? DispatchMouseClickAsync { get; set; }
+    public static Func<double, double, bool, Task<bool>>? DispatchMouseClickAsync { get; private set; }
 
     /// <summary>Lists all open floating studio windows and their screen coordinates.</summary>
-    public static Func<OpenPanelWindowInfo[]>? GetOpenWindowsInfo { get; set; }
+    public static Func<OpenPanelWindowInfo[]>? GetOpenWindowsInfo { get; private set; }
+
+    /// <summary>Attaches a strongly typed <see cref="IPlatformStageHost"/> implementation and caches its invocation delegates once.</summary>
+    /// <param name="host">Native platform host instance.</param>
+    public static void AttachHost(IPlatformStageHost host)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+        Host = host;
+        OpenPanelWindow = host.OpenPanelWindow;
+        ClosePanelWindow = host.ClosePanelWindow;
+        TogglePanelWindow = host.TogglePanelWindow;
+        IsPanelWindowOpen = host.IsPanelWindowOpen;
+        BeginPanelInteraction = host.BeginPanelInteraction;
+        EndPanelInteraction = host.EndPanelInteraction;
+        SetStageInteractionLock = host.SetStageInteractionLock;
+        SetMinimumClickableAlpha = host.SetMinimumClickableAlpha;
+        GetStageAlphaSnapshot = host.GetStageAlphaSnapshot;
+        MovePanelByDelta = host.MovePanelByDelta;
+        MinimizeAllWindows = host.MinimizeAllWindows;
+        HideToTray = host.HideToTray;
+        RestoreFromTray = host.RestoreFromTray;
+        IsHiddenToTray = host.IsHiddenToTray;
+        IsStageVisible = host.IsStageVisible;
+        IsTrayIconActive = host.IsTrayIconActive;
+        IsSmtcActive = host.IsSmtcActive;
+        UpdateMediaSessionMetadata = host.UpdateMediaSessionMetadata;
+        UpdateMediaSessionThumbnail = host.UpdateMediaSessionThumbnail;
+        CloseAllWindows = host.CloseAllWindows;
+        ArrangeDefaultWindows = host.ArrangeDefaultWindows;
+        SetAlwaysOnTopAll = host.SetAlwaysOnTopAll;
+        TogglePlayerShadeMode = host.TogglePlayerShadeMode;
+        ApplySavedLayoutToWindows = host.ApplySavedLayoutToWindows;
+        SetGlobalMediaKeysEnabled = host.SetGlobalMediaKeysEnabled;
+        BringAllToFront = host.BringAllToFront;
+        UpdateTaskbarStatus = host.UpdateTaskbarStatus;
+        OpenInExplorer = host.OpenInExplorer;
+        CopyTextToClipboard = host.CopyTextToClipboard;
+        ReadClipboardTextAsync = host.ReadClipboardTextAsync;
+        ReadClipboardPathsAsync = host.ReadClipboardPathsAsync;
+        PickAudioFilesAsync = host.PickAudioFilesAsync;
+        PickPlaylistFileAsync = host.PickPlaylistFileAsync;
+        PickFolderAsync = host.PickFolderAsync;
+        PickSaveFileAsync = host.PickSaveFileAsync;
+        CapturePanelScreenshotAsync = host.CapturePanelScreenshotAsync;
+        EvalInPanelJsAsync = host.EvalInPanelJsAsync;
+        DispatchMouseClickAsync = host.DispatchMouseClickAsync;
+        GetOpenWindowsInfo = host.GetOpenWindowsInfo;
+        Log($"Attached platform stage host: {host.GetType().FullName}", isRun: IsLogEnabled);
+    }
 
     public static event Action<string[]>? NativeFilesDropped;
     public static event Action<string[]>? ExternalOpenPathsReceived;

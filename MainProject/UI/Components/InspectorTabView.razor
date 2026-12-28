@@ -69,11 +69,11 @@
                     <CoreButton Appearance="ControlAppearance.Bare"
                                 CustomClass="@InspectorTabViewClasses.ModeButton"
                                 title="@Strings.EditTitleArtistTitle"
-                                OnClick="@(() => OnEditMetadata.InvokeAsync(tr))">@(IsTr ? "Ad" : "Title")</CoreButton>
+                                OnClick="@(() => OnEditMetadata.InvokeAsync(tr))">@Strings.InspectorTitleAction</CoreButton>
                     <CoreButton Appearance="ControlAppearance.Bare"
                                 CustomClass="@InspectorTabViewClasses.ModeButton"
                                 title="@Strings.NotesTagsTitle"
-                                OnClick="@(() => OnEditNote.InvokeAsync(tr))">@(IsTr ? "Not" : "Note")</CoreButton>
+                                OnClick="@(() => OnEditNote.InvokeAsync(tr))">@Strings.InspectorNoteAction</CoreButton>
                     <StudioButton CustomClass="@($"{PlayerPanelClasses.FormatTag} {PlayerPanelClasses.CategoryClass((int)tr.Category)}")"
                                   title="@tr.FormatBadge"
                                   OnClick="@(e => OnFormatBadgeClick.InvokeAsync((e, tr)))">@tr.FormatBadge</StudioButton>
@@ -83,28 +83,28 @@
 
         <div class="@InspectorTabViewClasses.Grid">
             <div class="@InspectorTabViewClasses.Row">
-                <span class="@InspectorTabViewClasses.FieldLabel">@(IsTr ? "Kategori & Kültür" : "Category & Culture")</span>
+                <span class="@InspectorTabViewClasses.FieldLabel">@Strings.InspectorCategoryCulture</span>
                 <span class="@InspectorTabViewClasses.FieldValue">
-                    <strong>@FormatCatalog.GetCategoryDisplayName(tr.Category)</strong> · @(IsTr ? desc.CultureNoteTr : desc.CultureNoteEn)
+                    <strong>@FormatCatalog.GetCategoryDisplayName(tr.Category)</strong> · @(LocManager.Current == "tr" ? desc.CultureNoteTr : desc.CultureNoteEn)
                 </span>
             </div>
 
             <div class="@InspectorTabViewClasses.Row">
-                <span class="@InspectorTabViewClasses.FieldLabel">@(IsTr ? "Boyut / Süre / Bitrate" : "Size / Duration / Bitrate")</span>
+                <span class="@InspectorTabViewClasses.FieldLabel">@Strings.InspectorSizeDurationBitrate</span>
                 <span class="@InspectorTabViewClasses.FieldValue">
-                    <strong>@FileSummary · @tr.Bookmarks.Count @(IsTr ? "yer imi" : "bookmarks")</strong>
+                    <strong>@FileSummary · @tr.Bookmarks.Count @Strings.InspectorBookmarksCountSuffix</strong>
                     @if (tr.PlayCount > 0)
                     {
                         <CoreButton Appearance="ControlAppearance.Bare"
                                     CustomClass="@InspectorTabViewClasses.InlineLink"
                                     title="@ResetPlaysTooltip"
-                                    OnClick="@(() => OnResetPlayCount.InvokeAsync(tr))"> · @tr.PlayCount× @(IsTr ? "çalma" : "plays")</CoreButton>
+                                    OnClick="@(() => OnResetPlayCount.InvokeAsync(tr))"> · @tr.PlayCount× @Strings.InspectorPlaysCountSuffix</CoreButton>
                     }
                 </span>
             </div>
 
             <div class="@($"{InspectorTabViewClasses.Row} {InspectorTabViewClasses.RowSpan2}")">
-                <span class="@InspectorTabViewClasses.FieldLabel">@(IsTr ? "Dosya Yolu" : "File Path")</span>
+                <span class="@InspectorTabViewClasses.FieldLabel">@Strings.InspectorFilePath</span>
                 <div class="@InspectorTabViewClasses.Badges">
                     @if (!string.IsNullOrWhiteSpace(tr.FolderName))
                     {
@@ -135,7 +135,7 @@
                 }
                 else
                 {
-                    <code class="@InspectorTabViewClasses.PathCode">@(IsTr ? "Henüz damgalanmadı" : "Not stamped yet")</code>
+                    <code class="@InspectorTabViewClasses.PathCode">@Strings.InspectorGuidNotStamped</code>
                 }
             </div>
 
@@ -144,7 +144,7 @@
                      @onwheel="@(e => OnGainWheel.InvokeAsync((e, tr)))"
                      @onwheel:preventDefault="true"
                      @ondblclick="@(() => OnSetGainDb.InvokeAsync((tr, 0f)))">
-                    <span class="@InspectorTabViewClasses.FieldLabel">@(IsTr ? "Ses Telafisi" : "Track Gain") (@($"{tr.GainDb:+0.#;-0.#;0} dB"))</span>
+                    <span class="@InspectorTabViewClasses.FieldLabel">@Strings.InspectorTrackGain (@($"{tr.GainDb:+0.#;-0.#;0} dB"))</span>
                     <div class="@InspectorTabViewClasses.Badges">
                         @foreach (float gDb in new[] { -6f, -3f, 0f, 3f, 6f })
                         {
@@ -159,7 +159,7 @@
                                       HideWhenDisabled="false"
                                       StopDoubleClickPropagation="true"
                                       title="@MeasureRmsTooltip"
-                                      OnClick="@(_ => OnMeasureLoudness.InvokeAsync(tr))">@(IsAnalyzingLoudness ? "…" : (IsTr ? "Ölç" : "RMS"))</StudioButton>
+                                      OnClick="@(_ => OnMeasureLoudness.InvokeAsync(tr))">@(IsAnalyzingLoudness ? "…" : Strings.InspectorMeasureRms)</StudioButton>
                     </div>
                 </div>
             </CoreTooltip>
@@ -187,7 +187,7 @@
                     {
                         <CoreButton Appearance="ControlAppearance.Bare"
                                     CustomClass="@InspectorTabViewClasses.ModeButton"
-                                    OnClick="@(() => OnEditNote.InvokeAsync(tr))">+ @(IsTr ? "Not / #Etiket Ekle" : "Add Note / #Tag")</CoreButton>
+                                    OnClick="@(() => OnEditNote.InvokeAsync(tr))">+ @Strings.InspectorAddNoteTag</CoreButton>
                     }
                 </div>
             </div>
@@ -195,7 +195,7 @@
             @if (tr.Bookmarks.Count > 0)
             {
                 <div class="@InspectorTabViewClasses.Row">
-                    <span class="@InspectorTabViewClasses.FieldLabel">@(IsTr ? "Yer İmleri" : "Bookmarks") (@tr.Bookmarks.Count)</span>
+                    <span class="@InspectorTabViewClasses.FieldLabel">@Strings.InspectorBookmarksHeading (@tr.Bookmarks.Count)</span>
                     <div class="@InspectorTabViewClasses.Badges">
                         @foreach (var bm in tr.Bookmarks.ToList())
                         {
@@ -283,23 +283,23 @@
             {
                 <div class="@InspectorTabViewClasses.Badges">
                     <span class="@($"{InspectorTabViewClasses.StatPill} {(dg.AdsGuid is not null ? InspectorTabViewClasses.StatPillOk : string.Empty)}")">ADS: @(dg.AdsGuid is not null ? "✓" : "—")</span>
-                    <span class="@($"{InspectorTabViewClasses.StatPill} {(dg.CommentGuid is not null ? InspectorTabViewClasses.StatPillOk : string.Empty)}")">@(IsTr ? "Etiket" : "Tag"): @(dg.CommentGuid is not null ? "✓" : "—")</span>
-                    <span class="@($"{InspectorTabViewClasses.StatPill} {(dg.IndexedGuid is not null ? InspectorTabViewClasses.StatPillOk : string.Empty)}")">@(IsTr ? "İndeks" : "Index"): @(dg.IndexedGuid is not null ? "✓" : "—")</span>
+                    <span class="@($"{InspectorTabViewClasses.StatPill} {(dg.CommentGuid is not null ? InspectorTabViewClasses.StatPillOk : string.Empty)}")">@Strings.InspectorDiagTag: @(dg.CommentGuid is not null ? "✓" : "—")</span>
+                    <span class="@($"{InspectorTabViewClasses.StatPill} {(dg.IndexedGuid is not null ? InspectorTabViewClasses.StatPillOk : string.Empty)}")">@Strings.InspectorDiagIndex: @(dg.IndexedGuid is not null ? "✓" : "—")</span>
                 </div>
             }
             <div class="@InspectorTabViewClasses.FooterActions">
                 <CoreButton Appearance="ControlAppearance.Bare"
                             CustomClass="@InspectorTabViewClasses.ActionButton"
-                            OnClick="@(() => OnExportWav.InvokeAsync(tr))">.wav @(IsTr ? "Aktar" : "Export")</CoreButton>
+                            OnClick="@(() => OnExportWav.InvokeAsync(tr))">.wav @Strings.InspectorExportWavSuffix</CoreButton>
                 <CoreButton Appearance="ControlAppearance.Bare"
                             CustomClass="@InspectorTabViewClasses.ActionButton"
-                            OnClick="@(() => OnRefreshTags.InvokeAsync(tr))">@(IsTr ? "Etiketleri Yenile" : "Refresh Tags")</CoreButton>
+                            OnClick="@(() => OnRefreshTags.InvokeAsync(tr))">@Strings.InspectorRefreshTags</CoreButton>
                 <CoreButton Appearance="ControlAppearance.Bare"
                             CustomClass="@InspectorTabViewClasses.ActionButton"
-                            OnClick="@(() => OnRestampGuid.InvokeAsync(tr))">GUID @(IsTr ? "Damgala" : "Stamp")</CoreButton>
+                            OnClick="@(() => OnRestampGuid.InvokeAsync(tr))">GUID @Strings.InspectorGuidStampSuffix</CoreButton>
                 <CoreButton Appearance="ControlAppearance.Bare"
                             CustomClass="@InspectorTabViewClasses.ActionButton"
-                            OnClick="@(() => OnRevealPath.InvokeAsync(tr.FilePath))">@(IsTr ? "Klasörde Göster" : "Show in Explorer")</CoreButton>
+                            OnClick="@(() => OnRevealPath.InvokeAsync(tr.FilePath))">@Strings.InspectorShowInExplorer</CoreButton>
             </div>
         </div>
     </div>
@@ -403,13 +403,12 @@ else
         MainEvents.PlaylistsChanged -= HandlePlaylistsChanged;
     }
 
-    bool IsTr => LocManager.Current == "tr";
-    string CopyTextLabel => IsTr ? "Kopyala" : "Copy";
-    string WheelStepTooltip => IsTr ? "Fare Tekerleği: Önceki / Sonraki parçayı incele" : "Mouse Wheel: Step previous / next track";
-    string TitleCopyTooltip => IsTr ? "Sol Tık: Parça adını kopyala · Shift+Tık: Teknik özeti kopyala" : "Click: Copy title · Shift+Click: Copy technical summary";
-    string QueueTooltip => IsTr ? "Sol Tık: Kuyruğa ekle · Shift+Tık: Hemen Sonraki" : "Click: Enqueue · Shift+Click: Play Next";
-    string RatingTooltip => IsTr ? "Tıkla veya Tekerlek: ★0–★5 puan ver" : "Click or Wheel: Set ★0–★5 rating";
-    string ResetPlaysTooltip => IsTr ? "Tıkla: Çalma sayacını sıfırla" : "Click: Reset play count";
-    string GainWheelTooltip => IsTr ? "Tekerlek: ±0.5 dB · Çift Tık: 0 dB" : "Wheel: ±0.5 dB · Double Click: 0 dB";
-    string MeasureRmsTooltip => IsTr ? "RMS/Tepe sesini ölçüp otomatik ideal dB telafisi uygula" : "Measure RMS/Peak loudness and apply auto gain";
+    static string CopyTextLabel => Strings.InspectorCopyText;
+    static string WheelStepTooltip => Strings.InspectorWheelStepTooltip;
+    static string TitleCopyTooltip => Strings.InspectorTitleCopyTooltip;
+    static string QueueTooltip => Strings.InspectorQueueTooltip;
+    static string RatingTooltip => Strings.InspectorRatingTooltip;
+    static string ResetPlaysTooltip => Strings.InspectorResetPlaysTooltip;
+    static string GainWheelTooltip => Strings.InspectorGainWheelTooltip;
+    static string MeasureRmsTooltip => Strings.InspectorMeasureRmsTooltip;
 }

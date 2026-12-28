@@ -16,7 +16,7 @@
     @if (AudioEngine.HistoryEntries.Count == 0)
     {
         <div class="@StudioToolPanelClasses.Scroll">
-            <p class="@StudioToolPanelClasses.Muted">@(IsTr ? "Bu oturumda henüz parça çalınmadı." : "No tracks played in this session yet.")</p>
+            <p class="@StudioToolPanelClasses.Muted">@Strings.HistoryEmptyHint</p>
         </div>
     }
     else
@@ -60,12 +60,12 @@
     }
 
     <div class="@StudioToolPanelClasses.Actions">
-        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(AudioEngine.HistoryEntries.Count == 0)" OnClick="OnEnqueueAll">@(IsTr ? "Hepsini Kuyruğa Ekle" : "Enqueue All")</CoreButton>
+        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(AudioEngine.HistoryEntries.Count == 0)" OnClick="OnEnqueueAll">@Strings.HistoryEnqueueAll</CoreButton>
         @if (ActivePlaylist is not null)
         {
-            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(AudioEngine.HistoryEntries.Count == 0)" OnClick="OnAddAllToActive">@(IsTr ? "Aktif Listeye Ekle" : "Add to Active")</CoreButton>
+            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(AudioEngine.HistoryEntries.Count == 0)" OnClick="OnAddAllToActive">@Strings.HistoryAddAllToActive</CoreButton>
         }
-        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(AudioEngine.HistoryEntries.Count == 0)" OnClick="OnCreatePlaylist">@(IsTr ? "Geçmişten Playlist" : "New Playlist")</CoreButton>
+        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(AudioEngine.HistoryEntries.Count == 0)" OnClick="OnCreatePlaylist">@Strings.HistoryNewPlaylist</CoreButton>
         <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(AudioEngine.HistoryEntries.Count == 0)" OnClick="OnClearHistory">@Strings.ClearLabel</CoreButton>
         <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"{StudioToolPanelClasses.Button} {StudioToolPanelClasses.ButtonPrimary}")" OnClick="OnClose">@Strings.Close</CoreButton>
     </div>
@@ -85,7 +85,6 @@
     [Parameter] public EventCallback OnClearHistory { get; set; }
     [Parameter] public EventCallback OnClose { get; set; }
 
-    bool IsTr => LocManager.Current == "tr";
-    string SearchPlaceholder => IsTr ? "Geçmişte ara (Enter: çal)..." : "Filter history (Enter: play)...";
-    string ItemTooltip => IsTr ? "Sol Tık: Çal · Orta Tık: Kuyruğa ekle" : "Click: Play · Middle Click: Enqueue";
+    static string SearchPlaceholder => Strings.HistorySearchPlaceholder;
+    static string ItemTooltip => Strings.HistoryItemTooltip;
 }

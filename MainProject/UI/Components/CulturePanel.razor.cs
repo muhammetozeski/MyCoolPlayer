@@ -6,16 +6,20 @@ using MyCoolPlayer.MainProject.Localization;
 using MyCoolPlayer.MainProject.Services.Audio;
 using MyCoolPlayer.MainProject.Services.Audio.Capabilities;
 using MyCoolPlayer.MainProject.Services.Culture;
+using MyCoolPlayer.MainProject.Services.Layout;
+using MyCoolPlayer.MainProject.Services.Platform;
 using MyCoolPlayer.MainProject.UI.Layout.Architecture;
+using MyCoolPlayer.MainProject.UI.Studio;
 
 namespace MyCoolPlayer.MainProject.UI.Components;
 
 /// <summary>
-/// Unified Track Info, Audio Tags, Format Culture, Multi-NFO (<c>CP437</c>/<c>UTF-8</c>), and Synchronized Lyrics window component.
-/// Eliminates separate Inspector and Sidecar windows while allowing direct external tab targeting via <see cref="MainEvents.CultureTabRequested"/>.
+/// Unified Track Info, Audio Tags, Format Culture, Multi-NFO (<c>CP437</c>/<c>UTF-8</c>), and Synchronized Lyrics panel
+/// owning its own model caching and a lightweight 180 ms tick active only while lyrics or looping formats are playing.
 /// </summary>
-public partial class CulturePanel : ThemeComponent, IDisposable
+public partial class CulturePanel : ThemeComponent, IAsyncDisposable
 {
+    const bool IsLogEnabled = true;
     const int MinTargetLoops = 1;
     const int MaxTargetLoops = 16;
     const int MinMaxMinutes = 1;
@@ -26,6 +30,9 @@ public partial class CulturePanel : ThemeComponent, IDisposable
     const double SignificantCompressionRatio = 1.05;
     const int MaxSpotlightLines = 4;
 
+    CancellationTokenSource? _loopCts;
+    Task? _loopTask;
+    bool _disposed;
     CultureTab activeTab = CultureTab.Overview;
     bool wrapNotepadText = true;
     bool wrapNfoText = true;
@@ -36,59 +43,26 @@ public partial class CulturePanel : ThemeComponent, IDisposable
     string? lastTrackFilePath;
     string? lastActiveNfoPath;
 
-    #region Parameters
+    CulturePanelViewModel? Model { get; set; }
+    LoopPolicyConfig? LoopPolicy { get; set; }
+    AudioEngine.LoopPolicyStateSnapshot? _loopState;
+    string? LoopStatusBadge => _loopState?.LoopStatusBadge;
+    bool NaturallyLoops => _loopState?.NaturallyLoops ?? false;
+    bool IsFadingOut => _loopState?.IsFadingOut ?? false;
+    TimeSpan CurrentPosition { get; set; }
+    int ActiveSubsongIndex => AudioEngine.CurrentSubsong;
 
-    /// <summary>Aggregated cultural encyclopedia, live metadata, compression, notepad, cover art, and sidecar bundle model.</summary>
-    [Parameter] public CulturePanelViewModel? Model { get; set; }
+    EventCallback OnOpenChipLab;
+    EventCallback OnMarkerSeek;
+    EventCallback OnLyricBookmarkRequested;
+    EventCallback<string> OnCopyText;
+    EventCallback<string> OnRevealPath;
 
-    /// <summary>Optional compact quick-action bar rendered in the header (previous/next track, play, queue, star rating).</summary>
+    /// <summary>Optional compact quick-action bar rendered in the header.</summary>
     [Parameter] public RenderFragment? HeaderActions { get; set; }
 
-    /// <summary>Optional interactive track inspector cards (file path, loudness trim, notes/tags, bookmarks, playlists, GUID status) rendered in the Track &amp; Tags tab.</summary>
+    /// <summary>Optional interactive track inspector cards rendered inside the Track &amp; Tags tab.</summary>
     [Parameter] public RenderFragment? InspectorContent { get; set; }
-
-    /// <summary>Current loop termination policy configuration for naturally looping formats.</summary>
-    [Parameter] public LoopPolicyConfig? LoopPolicy { get; set; }
-
-    /// <summary>Live human-readable status badge reported by the active <see cref="ILoopPolicyStream"/>.</summary>
-    [Parameter] public string? LoopStatusBadge { get; set; }
-
-    /// <summary>True when the current track loops structurally rather than ending naturally.</summary>
-    [Parameter] public bool NaturallyLoops { get; set; }
-
-    /// <summary>True while the active stream is currently fading out at the end of its loop policy.</summary>
-    [Parameter] public bool IsFadingOut { get; set; }
-
-    /// <summary>Current playback position used to highlight synchronized lyrics and active section markers.</summary>
-    [Parameter] public TimeSpan CurrentPosition { get; set; }
-
-    /// <summary>Zero-based index of the currently playing subsong inside a multi-tune container.</summary>
-    [Parameter] public int ActiveSubsongIndex { get; set; }
-
-    /// <summary>Invoked when the user updates any loop policy mode or numeric threshold.</summary>
-    [Parameter] public EventCallback<LoopPolicyConfig> OnLoopPolicyChanged { get; set; }
-
-    /// <summary>Invoked when the user selects a subsong chip.</summary>
-    [Parameter] public EventCallback<int> OnSubsongSelected { get; set; }
-
-    /// <summary>Invoked when the user clicks a section marker or synchronized lyric timestamp to seek.</summary>
-    [Parameter] public EventCallback<TimeSpan> OnMarkerSeek { get; set; }
-
-    /// <summary>Invoked on Shift+Click of a synchronized lyric line to add a named bookmark at that timestamp.</summary>
-    [Parameter] public EventCallback<(double Seconds, string Label)> OnLyricBookmarkRequested { get; set; }
-
-    /// <summary>Invoked when the user copies NFO, notepad, or lyric text to the clipboard.</summary>
-    [Parameter] public EventCallback<string> OnCopyText { get; set; }
-
-    /// <summary>Invoked when the user clicks Show in Explorer on a sidecar file.</summary>
-    [Parameter] public EventCallback<string> OnRevealPath { get; set; }
-
-    /// <summary>Invoked when the user requests opening the companion Chip &amp; Math Wave Lab panel.</summary>
-    [Parameter] public EventCallback OnOpenChipLab { get; set; }
-
-    #endregion
-
-    #region State & Lifecycle
 
     /// <summary>Selectable top-level tabs inside <see cref="CulturePanel"/>.</summary>
     enum CultureTab
@@ -112,12 +86,82 @@ public partial class CulturePanel : ThemeComponent, IDisposable
 
     protected override void OnInitialized()
     {
+        OnOpenChipLab = EventCallback.Factory.Create(this, static () => StudioStageController.OpenPanel(LayoutService.PanelChipLab));
+        OnMarkerSeek = EventCallback.Factory.Create(this, static () => { });
+        OnLyricBookmarkRequested = EventCallback.Factory.Create(this, static () => { });
+        OnCopyText = EventCallback.Factory.Create<string>(this, static txt =>
+        {
+            WindowHostBridge.CopyTextToClipboard?.Invoke(txt);
+            StudioStageController.ShowToast(Strings.ToastCopiedToClipboard);
+        });
+        OnRevealPath = EventCallback.Factory.Create<string>(this, static p => WindowHostBridge.OpenInExplorer?.Invoke(p));
+
+        RefreshCultureModel(forceRebuild: true);
+
         MainEvents.CultureTabRequested += HandleExternalTabRequested;
+        MainEvents.TrackMetadataUpdated += HandleTrackPathUpdated;
+        MainEvents.TrackMediaEnriched += HandleTrackPathUpdated;
+        MainEvents.OnDataChanged += HandleAppEvent;
+        AudioEngine.TrackStarted += HandleTrackStarted;
+        AudioEngine.StateChanged += HandleDiscreteStateChanged;
+        StudioStageController.InspectedTrackChanged += HandleInspectedTrackChanged;
+        DialogWindowState.StateChanged += HandleDiscreteStateChanged;
+        LocManager.LanguageChanged += HandleLanguageChanged;
+
         if (MainEvents.ConsumePendingCultureTab() is { } initialTab)
             ApplyRequestedTabKey(initialTab);
     }
 
-    protected override void OnParametersSet()
+    protected override Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && !_disposed)
+        {
+            _loopCts = new CancellationTokenSource();
+            _loopTask = RunRealtimeLoopAsync(_loopCts.Token);
+        }
+        return Task.CompletedTask;
+    }
+
+    async Task RunRealtimeLoopAsync(CancellationToken ct)
+    {
+        using PeriodicTimer timer = new(TimeSpan.FromMilliseconds(180));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(ct))
+            {
+                if (_disposed) break;
+                if (!AudioEngine.IsPlaying || !(WindowHostBridge.IsStageVisible?.Invoke() ?? true))
+                    continue;
+
+                bool needsLyricsOrLoop = (Model?.HasLyrics == true) || NaturallyLoops;
+                if (!needsLyricsOrLoop)
+                    continue;
+
+                CurrentPosition = AudioEngine.Position;
+                _loopState = AudioEngine.GetLoopPolicyState();
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Expected when CulturePanel closes or stage shuts down.
+        }
+        catch (Exception ex)
+        {
+            Log($"CulturePanel realtime loop stopped: {ex.Message}", isRun: IsLogEnabled);
+        }
+    }
+
+    void RefreshCultureModel(bool forceRebuild)
+    {
+        LoopPolicy = AudioEngine.BuildLoopPolicyFromSettings();
+        _loopState = AudioEngine.GetLoopPolicyState();
+        CurrentPosition = AudioEngine.Position;
+        Model = StudioAudioController.GetOrBuildCultureModel(forceRebuild);
+        SyncActiveDocumentAndTab();
+    }
+
+    void SyncActiveDocumentAndTab()
     {
         string? curPath = Model?.Track?.FilePath ?? Model?.TrackTitle;
         if (!string.Equals(lastTrackFilePath, curPath, StringComparison.OrdinalIgnoreCase))
@@ -144,10 +188,63 @@ public partial class CulturePanel : ThemeComponent, IDisposable
             activeTab = CultureTab.Overview;
     }
 
-    /// <summary>Unsubscribes from <see cref="MainEvents.CultureTabRequested"/>.</summary>
-    public void Dispose()
+    protected override void OnParametersSet()
     {
+        SyncActiveDocumentAndTab();
+    }
+
+    void HandleTrackStarted(DataModels.TrackItem _) => SafeRefresh(forceRebuild: true);
+    void HandleTrackPathUpdated(string _) => SafeRefresh(forceRebuild: true);
+    void HandleInspectedTrackChanged() => SafeRefresh(forceRebuild: true);
+    void HandleLanguageChanged() => SafeRefresh(forceRebuild: true);
+    void HandleDiscreteStateChanged() => SafeRefresh(forceRebuild: false);
+
+    void HandleAppEvent(string name, object? _)
+    {
+        if (name == "OnAppStateSynced")
+            SafeRefresh(forceRebuild: false);
+    }
+
+    void SafeRefresh(bool forceRebuild)
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(() =>
+        {
+            if (_disposed) return;
+            try
+            {
+                RefreshCultureModel(forceRebuild);
+                StateHasChanged();
+            }
+            catch (Exception ex)
+            {
+                Log($"CulturePanel refresh failed: {ex.Message}", isRun: IsLogEnabled);
+            }
+        });
+    }
+
+    /// <summary>Stops the 180 ms tick loop and detaches event subscriptions on unmount.</summary>
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
         MainEvents.CultureTabRequested -= HandleExternalTabRequested;
+        MainEvents.TrackMetadataUpdated -= HandleTrackPathUpdated;
+        MainEvents.TrackMediaEnriched -= HandleTrackPathUpdated;
+        MainEvents.OnDataChanged -= HandleAppEvent;
+        AudioEngine.TrackStarted -= HandleTrackStarted;
+        AudioEngine.StateChanged -= HandleDiscreteStateChanged;
+        StudioStageController.InspectedTrackChanged -= HandleInspectedTrackChanged;
+        DialogWindowState.StateChanged -= HandleDiscreteStateChanged;
+        LocManager.LanguageChanged -= HandleLanguageChanged;
+
+        _loopCts?.Cancel();
+        if (_loopTask is not null)
+        {
+            try { await _loopTask; }
+            catch (Exception ex) { Log($"CulturePanel loop join skipped: {ex.Message}", isRun: IsLogEnabled); }
+        }
+        _loopCts?.Dispose();
+        _loopCts = null;
     }
 
     void HandleExternalTabRequested(string tabKey)
@@ -199,12 +296,12 @@ public partial class CulturePanel : ThemeComponent, IDisposable
             preferNfoCp437 = doc.IsDefaultCp437;
         }
     }
+
     static bool ShouldShowSpotlight(CulturePanelViewModel vm, SpotlightPreview spotlight)
     {
         string ext = (vm.Track?.Extension ?? string.Empty).ToLowerInvariant();
         if (ext is ".mid" or ".midi" or ".rmi" or ".kar" or ".spc" or ".rsn")
         {
-            // Never display bare SoundFont filenames or single-word broken "Title" stubs as Demoscene/NFO spotlights
             if (spotlight.PreviewLines.Count <= 1)
             {
                 string line = spotlight.PreviewLines.Count == 1 ? spotlight.PreviewLines[0].Trim() : string.Empty;
@@ -228,63 +325,78 @@ public partial class CulturePanel : ThemeComponent, IDisposable
     void ToggleNfoWrap() => wrapNfoText = !wrapNfoText;
     void ToggleNfoEncoding() => preferNfoCp437 = !preferNfoCp437;
 
-    #endregion
-
-    #region Event Handlers
-
     Task HandleOpenChipLabAsync() => OnOpenChipLab.InvokeAsync();
 
-    Task HandleLoopModeAsync(LoopPolicyConfig policy, LoopPolicyMode mode) =>
-        OnLoopPolicyChanged.InvokeAsync(policy with { Mode = mode });
+    Task HandleLoopModeAsync(LoopPolicyConfig policy, LoopPolicyMode mode)
+    {
+        StudioAudioController.HandleLoopPolicyChanged(policy with { Mode = mode });
+        RefreshCultureModel(forceRebuild: false);
+        return Task.CompletedTask;
+    }
 
-    Task HandlePreferEmbeddedFadeChangedAsync(LoopPolicyConfig policy, bool preferEmbeddedFade) =>
-        OnLoopPolicyChanged.InvokeAsync(policy with { PreferEmbeddedFade = preferEmbeddedFade });
+    Task HandlePreferEmbeddedFadeChangedAsync(LoopPolicyConfig policy, bool preferEmbeddedFade)
+    {
+        StudioAudioController.HandleLoopPolicyChanged(policy with { PreferEmbeddedFade = preferEmbeddedFade });
+        RefreshCultureModel(forceRebuild: false);
+        return Task.CompletedTask;
+    }
 
     Task HandleTargetLoopsInputAsync(LoopPolicyConfig policy, ChangeEventArgs args)
     {
         if (!int.TryParse(args.Value?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int loops))
             return Task.CompletedTask;
-        return OnLoopPolicyChanged.InvokeAsync(policy with { TargetLoops = Math.Clamp(loops, MinTargetLoops, MaxTargetLoops) });
+        StudioAudioController.HandleLoopPolicyChanged(policy with { TargetLoops = Math.Clamp(loops, MinTargetLoops, MaxTargetLoops) });
+        RefreshCultureModel(forceRebuild: false);
+        return Task.CompletedTask;
     }
 
     Task HandleMaxMinutesInputAsync(LoopPolicyConfig policy, ChangeEventArgs args)
     {
         if (!int.TryParse(args.Value?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int minutes))
             return Task.CompletedTask;
-        int clampedSeconds = Math.Clamp(minutes, MinMaxMinutes, MaxMaxMinutes) * SecondsPerMinute;
-        return OnLoopPolicyChanged.InvokeAsync(policy with { MaxDurationSeconds = clampedSeconds });
+        StudioAudioController.HandleLoopPolicyChanged(policy with { MaxDurationSeconds = Math.Clamp(minutes, MinMaxMinutes, MaxMaxMinutes) * SecondsPerMinute });
+        RefreshCultureModel(forceRebuild: false);
+        return Task.CompletedTask;
     }
 
     Task HandleFadeSecondsInputAsync(LoopPolicyConfig policy, ChangeEventArgs args)
     {
         if (!int.TryParse(args.Value?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int seconds))
             return Task.CompletedTask;
-        return OnLoopPolicyChanged.InvokeAsync(policy with { FadeOutSeconds = Math.Clamp(seconds, MinFadeSeconds, MaxFadeSeconds) });
+        StudioAudioController.HandleLoopPolicyChanged(policy with { FadeOutSeconds = Math.Clamp(seconds, MinFadeSeconds, MaxFadeSeconds) });
+        RefreshCultureModel(forceRebuild: false);
+        return Task.CompletedTask;
     }
 
-    Task HandleSubsongSelectedAsync(int subsongIndex) => OnSubsongSelected.InvokeAsync(subsongIndex);
+    Task HandleSubsongSelectedAsync(int subsongIndex)
+    {
+        StudioAudioController.HandleCultureSubsongSelected(subsongIndex);
+        RefreshCultureModel(forceRebuild: true);
+        return Task.CompletedTask;
+    }
 
-    Task HandleMarkerSeekAsync(TimeSpan targetTime) => OnMarkerSeek.InvokeAsync(targetTime);
+    Task HandleMarkerSeekAsync(TimeSpan targetTime)
+    {
+        StudioAudioController.HandleCultureMarkerSeek(targetTime);
+        CurrentPosition = AudioEngine.Position;
+        return Task.CompletedTask;
+    }
 
     Task HandleLyricLineClickAsync(MouseEventArgs e, TimeSpan targetTime, string lineText)
     {
-        if (e.ShiftKey && OnLyricBookmarkRequested.HasDelegate)
-            return OnLyricBookmarkRequested.InvokeAsync((targetTime.TotalSeconds, lineText));
-        return OnMarkerSeek.HasDelegate ? OnMarkerSeek.InvokeAsync(targetTime) : Task.CompletedTask;
+        if (e.ShiftKey)
+        {
+            StudioAudioController.HandleCultureLyricBookmark((targetTime.TotalSeconds, lineText));
+            return Task.CompletedTask;
+        }
+        return HandleMarkerSeekAsync(targetTime);
     }
-
-    #endregion
-
-    #region Capability & View Helpers
 
     static IReadOnlyList<TrackSidecarDocument> ResolveNfoDocuments(CulturePanelViewModel vm) =>
         vm.SidecarBundle?.NfoAndTextDocuments ?? [];
 
-    static TrackSidecarDocument? ResolveActiveNfoDocument(IReadOnlyList<TrackSidecarDocument> docs, int index)
-    {
-        if (docs.Count == 0) return null;
-        return docs[Math.Clamp(index, 0, docs.Count - 1)];
-    }
+    static TrackSidecarDocument? ResolveActiveNfoDocument(IReadOnlyList<TrackSidecarDocument> docs, int index) =>
+        docs.Count == 0 ? null : docs[Math.Clamp(index, 0, docs.Count - 1)];
 
     static string ResolveActiveNfoText(CulturePanelViewModel vm, TrackSidecarDocument? activeDoc, bool preferCp437, string query)
     {
@@ -349,10 +461,7 @@ public partial class CulturePanel : ThemeComponent, IDisposable
         string plainLyrics,
         bool hasInspectorSlot)
     {
-        List<CultureTabDescriptor> tabs =
-        [
-            new(CultureTab.Overview, Strings.CultureTabOverview, 0)
-        ];
+        List<CultureTabDescriptor> tabs = [new(CultureTab.Overview, Strings.CultureTabOverview, 0)];
 
         int liveCount = (vm.LiveMetadata?.Fields.Count ?? 0) + (vm.LiveMetadata?.Sections.Count ?? 0);
         if (hasInspectorSlot || vm.Track is not null || liveCount > 0)
@@ -397,24 +506,17 @@ public partial class CulturePanel : ThemeComponent, IDisposable
 
     static string FormatPassportSubtitle(FormatCultureEntry? enc)
     {
-        if (enc is null)
-            return string.Empty;
-
+        if (enc is null) return string.Empty;
         string creator = enc.Creator.Trim();
         string hardware = enc.TargetHardware.Trim();
-
-        if (creator.Length > 0 && hardware.Length > 0)
-            return $"{creator} · {hardware}";
-
+        if (creator.Length > 0 && hardware.Length > 0) return $"{creator} · {hardware}";
         return creator.Length > 0 ? creator : hardware;
     }
 
     static DemosceneNotepadData? ResolveNotepad(CulturePanelViewModel? vm)
     {
-        if (vm is null)
-            return null;
-        if (vm.Notepad is { Lines.Count: > 0 })
-            return vm.Notepad;
+        if (vm is null) return null;
+        if (vm.Notepad is { Lines.Count: > 0 }) return vm.Notepad;
         if (vm.LiveMetadata is { DemosceneNotes.Count: > 0 } live)
             return new DemosceneNotepadData(Strings.CultureDemosceneNotepadTitle, live.DemosceneNotes, HasAsciiArt: false);
         return null;
@@ -427,9 +529,7 @@ public partial class CulturePanel : ThemeComponent, IDisposable
             (List<string> preview, int totalNonEmpty) = TakeFirstNonEmptyLines(notepad.Lines, MaxSpotlightLines);
             if (preview.Count > 0)
             {
-                string source = !string.IsNullOrWhiteSpace(notepad.SourceLabel)
-                    ? notepad.SourceLabel
-                    : Strings.CultureTabNotepad;
+                string source = !string.IsNullOrWhiteSpace(notepad.SourceLabel) ? notepad.SourceLabel : Strings.CultureTabNotepad;
                 return new SpotlightPreview(source, CultureTab.Notepad, preview, totalNonEmpty, notepad.HasAsciiArt);
             }
         }
@@ -437,13 +537,10 @@ public partial class CulturePanel : ThemeComponent, IDisposable
         if (!string.IsNullOrWhiteSpace(sidecarNfoText))
         {
             string normalized = sidecarNfoText.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
-            string[] nfoLines = normalized.Split('\n');
-            (List<string> preview, int totalNonEmpty) = TakeFirstNonEmptyLines(nfoLines, MaxSpotlightLines);
+            (List<string> preview, int totalNonEmpty) = TakeFirstNonEmptyLines(normalized.Split('\n'), MaxSpotlightLines);
             if (preview.Count > 0)
             {
-                string source = !string.IsNullOrWhiteSpace(sidecarNfoName)
-                    ? sidecarNfoName
-                    : Strings.CultureTabNfo;
+                string source = !string.IsNullOrWhiteSpace(sidecarNfoName) ? sidecarNfoName : Strings.CultureTabNfo;
                 return new SpotlightPreview(source, CultureTab.Nfo, preview, totalNonEmpty, IsMonospaceArt: true);
             }
         }
@@ -455,18 +552,13 @@ public partial class CulturePanel : ThemeComponent, IDisposable
     {
         List<string> preview = new(maxLines);
         int totalNonEmpty = 0;
-
         for (int i = 0; i < sourceLines.Count; i++)
         {
             string line = sourceLines[i];
-            if (string.IsNullOrWhiteSpace(line))
-                continue;
-
+            if (string.IsNullOrWhiteSpace(line)) continue;
             totalNonEmpty++;
-            if (preview.Count < maxLines)
-                preview.Add(line.TrimEnd());
+            if (preview.Count < maxLines) preview.Add(line.TrimEnd());
         }
-
         return (preview, totalNonEmpty);
     }
 
@@ -475,28 +567,22 @@ public partial class CulturePanel : ThemeComponent, IDisposable
 
     static string ResolveLoopBadgeClass(bool naturallyLoops, bool isFadingOut)
     {
-        if (isFadingOut)
-            return $"{CulturePanelClasses.StatusBadge} {CulturePanelClasses.StatusBadgeFading}";
-        if (!naturallyLoops)
-            return $"{CulturePanelClasses.StatusBadge} {CulturePanelClasses.StatusBadgeNatural}";
+        if (isFadingOut) return $"{CulturePanelClasses.StatusBadge} {CulturePanelClasses.StatusBadgeFading}";
+        if (!naturallyLoops) return $"{CulturePanelClasses.StatusBadge} {CulturePanelClasses.StatusBadgeNatural}";
         return CulturePanelClasses.StatusBadge;
     }
 
     static double ComputeEncodedBarPercent(long originalBytes, long estimatedPcmBytes, double ratio)
     {
-        if (ratio >= 1.0 && double.IsFinite(ratio))
-            return Math.Clamp(100.0 / ratio, 2.0, 100.0);
-        if (originalBytes > 0 && estimatedPcmBytes > 0)
-            return Math.Clamp((originalBytes * 100.0) / estimatedPcmBytes, 2.0, 100.0);
+        if (ratio >= 1.0 && double.IsFinite(ratio)) return Math.Clamp(100.0 / ratio, 2.0, 100.0);
+        if (originalBytes > 0 && estimatedPcmBytes > 0) return Math.Clamp((originalBytes * 100.0) / estimatedPcmBytes, 2.0, 100.0);
         return 10.0;
     }
 
     static string ResolveLoopBadgeText(string? loopStatusBadge, bool naturallyLoops, bool isFadingOut)
     {
-        if (isFadingOut)
-            return Strings.LoopFadingBadge;
-        if (!string.IsNullOrWhiteSpace(loopStatusBadge))
-            return loopStatusBadge;
+        if (isFadingOut) return Strings.LoopFadingBadge;
+        if (!string.IsNullOrWhiteSpace(loopStatusBadge)) return loopStatusBadge;
         return naturallyLoops ? Strings.LoopModeInfinite : Strings.LoopNaturalEndBadge;
     }
 
@@ -504,7 +590,6 @@ public partial class CulturePanel : ThemeComponent, IDisposable
     {
         List<(string GroupName, List<CultureField> Fields)> ordered = [];
         Dictionary<string, List<CultureField>> lookup = new(StringComparer.OrdinalIgnoreCase);
-
         foreach (CultureField field in fields)
         {
             string key = string.IsNullOrWhiteSpace(field.Group) ? defaultGroup : field.Group.Trim();
@@ -516,7 +601,6 @@ public partial class CulturePanel : ThemeComponent, IDisposable
             }
             bucket.Add(field);
         }
-
         return ordered;
     }
 
@@ -525,11 +609,8 @@ public partial class CulturePanel : ThemeComponent, IDisposable
 
     static IReadOnlyList<string> ResolveSectionLines(CultureSection section)
     {
-        if (section.Lines.Count > 0)
-            return section.Lines;
-        if (string.IsNullOrWhiteSpace(section.Content))
-            return [];
-        return section.Content.Split('\n');
+        if (section.Lines.Count > 0) return section.Lines;
+        return string.IsNullOrWhiteSpace(section.Content) ? [] : section.Content.Split('\n');
     }
 
     static int FindActiveMarkerIndex(IReadOnlyList<TrackSectionMarker> markers, TimeSpan position)
@@ -537,8 +618,7 @@ public partial class CulturePanel : ThemeComponent, IDisposable
         int active = -1;
         for (int i = 0; i < markers.Count; i++)
         {
-            if (markers[i].Time <= position)
-                active = i;
+            if (markers[i].Time <= position) active = i;
         }
         return active;
     }
@@ -548,10 +628,8 @@ public partial class CulturePanel : ThemeComponent, IDisposable
         int active = -1;
         for (int i = 0; i < lyrics.Count; i++)
         {
-            if (lyrics[i].Time <= position)
-                active = i;
-            else
-                break;
+            if (lyrics[i].Time <= position) active = i;
+            else break;
         }
         return active;
     }
@@ -560,30 +638,24 @@ public partial class CulturePanel : ThemeComponent, IDisposable
     {
         List<LyricVisualLine> lines = [];
         LyricVisualLine? current = null;
-
         for (int i = 0; i < lyrics.Count; i++)
         {
             SyncedLyricLine entry = lyrics[i];
-            bool startNew = current is null || entry.IsNewLine || entry.IsParagraph;
-            if (startNew)
+            if (current is null || entry.IsNewLine || entry.IsParagraph)
             {
                 current = new LyricVisualLine(entry.Time, entry.IsParagraph && lines.Count > 0, []);
                 lines.Add(current);
             }
-            current!.Fragments.Add((i, entry));
+            current.Fragments.Add((i, entry));
         }
-
         return lines;
     }
 
     static string GetActiveLyricPreview(IReadOnlyList<SyncedLyricLine> lyrics, TimeSpan position)
     {
         int activeIdx = FindActiveLyricFragmentIndex(lyrics, position);
-        if (activeIdx < 0)
-            return string.Empty;
-
-        List<LyricVisualLine> lines = BuildLyricVisualLines(lyrics);
-        foreach (LyricVisualLine line in lines)
+        if (activeIdx < 0) return string.Empty;
+        foreach (LyricVisualLine line in BuildLyricVisualLines(lyrics))
         {
             if (activeIdx >= line.Fragments[0].GlobalIndex && activeIdx <= line.Fragments[^1].GlobalIndex)
                 return string.Concat(line.Fragments.Select(static item => item.Entry.Text)).Trim();
@@ -593,12 +665,9 @@ public partial class CulturePanel : ThemeComponent, IDisposable
 
     static string FormatTimestamp(TimeSpan time)
     {
-        if (time < TimeSpan.Zero)
-            time = TimeSpan.Zero;
+        if (time < TimeSpan.Zero) time = TimeSpan.Zero;
         return time.TotalHours >= 1.0
             ? time.ToString(@"h\:mm\:ss", CultureInfo.InvariantCulture)
             : time.ToString(@"mm\:ss", CultureInfo.InvariantCulture);
     }
-
-    #endregion
 }

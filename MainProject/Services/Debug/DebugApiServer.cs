@@ -1015,7 +1015,7 @@ public static class DebugApiServer
         int uncategorized = 0;
         try
         {
-            var res = await PlaylistService.FindUncategorizedTracksInFolderAsync(folder).ConfigureAwait(false);
+            var res = await PlaylistCurationService.FindUncategorizedTracksInFolderAsync(folder).ConfigureAwait(false);
             scanned = res.ScannedFiles;
             uncategorized = res.UncategorizedCount;
             return new { ok = true, scanned = res.ScannedFiles, uncategorized = res.UncategorizedCount, playlist = res.CreatedPlaylist?.Name };
@@ -1034,7 +1034,7 @@ public static class DebugApiServer
         int newlyStamped = 0;
         try
         {
-            var res = await PlaylistService.BatchStampAllPlaylistsAsync().ConfigureAwait(false);
+            var res = await PlaylistCurationService.BatchStampAllPlaylistsAsync().ConfigureAwait(false);
             totalChecked = res.TotalChecked;
             newlyStamped = res.NewlyStamped;
             return new { ok = true, res.TotalChecked, res.NewlyStamped, res.AlreadyStamped, res.Missing };
@@ -1108,7 +1108,7 @@ public static class DebugApiServer
         int fileCount = 0;
         try
         {
-            (zipPath, fileCount) = PlaylistService.CreateWorkspaceBackupZip();
+            (zipPath, fileCount) = PlaylistExportService.CreateWorkspaceBackupZip();
             return new { ok = File.Exists(zipPath), zipPath, fileCount };
         }
         finally

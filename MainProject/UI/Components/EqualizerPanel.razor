@@ -271,13 +271,12 @@
         _ => preset
     };
 
-    bool IsTr => LocManager.Current == "tr";
-    string BypassTooltip => IsTr ? "A/B Bypass: EQ ayarlarını kaybetmeden ham sesle karşılaştır" : "A/B Bypass: Compare with raw audio";
-    string SavePresetTooltip => IsTr ? "Mevcut EQ eğrisini özel ön ayar olarak kaydet" : "Save current EQ curve as custom preset";
-    string SavePlaceholder => IsTr ? "Özel EQ adı..." : "Custom EQ name...";
-    string CurveTooltip => IsTr ? "Canlı 10-Band Eğri · Sol Tık: A/B · Shift+Tık: Otomatik Headroom · Çift Tık: Flat" : "Live 10-Band Curve · Click: A/B · Shift+Click: Auto Headroom · DblClick: Flat";
-    string BandResetTooltip => IsTr ? "Çift Tık: 0 dB · Tekerlek: ±0.5 dB" : "Double Click: 0 dB · Wheel: ±0.5 dB";
-    string PreampValueTooltip => IsTr ? "Sol Tık: 0 dB · Sağ Tık: Otomatik Headroom" : "Click: 0 dB · Right Click: Auto Headroom";
-    string BalanceResetTooltip => IsTr ? "Tıkla: Merkez (C) · Tekerlek: ±5%" : "Click: Center (C) · Wheel: ±5%";
-    string StereoWidthTooltip => IsTr ? "Stereo Genişlik / Amiga Crossfeed · Tekerlek: Değiştir · Çift Tık: %100" : "Stereo Width / Amiga Crossfeed · Wheel: Cycle · DblClick: 100%";
+    static string BypassTooltip => Strings.EqBypassTooltip;
+    static string SavePresetTooltip => Strings.EqSavePresetTooltip;
+    static string SavePlaceholder => Strings.EqSavePlaceholder;
+    static string CurveTooltip => Strings.EqCurveTooltip;
+    static string BandResetTooltip => Strings.EqBandResetTooltip;
+    static string PreampValueTooltip => Strings.EqPreampValueTooltip;
+    static string BalanceResetTooltip => Strings.EqBalanceResetTooltip;
+    static string StereoWidthTooltip => Strings.EqStereoWidthTooltip;
 }

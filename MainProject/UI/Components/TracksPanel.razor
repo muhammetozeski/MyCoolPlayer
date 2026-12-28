@@ -10,12 +10,13 @@
 @using MyCoolPlayer.MainProject.Services.Playlists
 @using MyCoolPlayer.MainProject.UI.Elements.Core
 @using MyCoolPlayer.MainProject.UI.Elements.Studio
+@using MyCoolPlayer.MainProject.UI.Studio
 @using AppSettings = MyCoolPlayer.MainProject.Infrastructure.Settings
 
 <TracksPanelCss />
 
 @{
-    var visibleCols = PlaylistService.GetVisibleTrackColumns();
+    var visibleCols = TrackTableColumns.GetVisibleColumns();
     string gridTemplate = BuildGridTemplate(visibleCols);
     int selectedCount = PlaylistService.SelectedTracks.Count;
 }
@@ -64,17 +65,17 @@
                            OnDismiss="CloseColumnPicker"
                            Role="menu"
                            SurfaceClass="@TracksPanelClasses.ColumnPickerMenu">
-                    @foreach (var col in PlaylistService.AllTrackColumns)
+                    @foreach (var col in TrackTableColumns.AllColumns)
                     {
-                        if (string.IsNullOrEmpty(col.LabelTr) && col.Id == "actions") continue;
+                        string label = col.Label();
+                        if (string.IsNullOrEmpty(label) && col.Id == "actions") continue;
                         string cid = col.Id;
-                        bool isVis = PlaylistService.IsTrackColumnVisible(cid);
-                        string cName = IsTr ? col.LabelTr : col.LabelEn;
+                        bool isVis = TrackTableColumns.IsColumnVisible(cid);
                         <CoreButton @key="cid"
                                     Appearance="ControlAppearance.Bare"
                                     CustomClass="@TracksPanelClasses.ColumnPickerItem"
                                     OnClick="@(() => ToggleColumnVisibility(cid))">
-                            <span>@cName</span>
+                            <span>@label</span>
                             <span>@(isVis ? "✓" : "")</span>
                         </CoreButton>
                     }
@@ -186,7 +187,7 @@
                     @if (col.Sortable)
                     {
                         <StudioButton CustomClass="@($"{TracksPanelClasses.ColumnButton} {alignClass} {(isActiveSort ? TracksPanelClasses.ColumnButtonOn : string.Empty)}")"
-                                      title="@string.Format(Strings.TracksColumnHeaderTooltipFormat, IsTr ? col.LabelTr : col.LabelEn)"
+                                      title="@string.Format(Strings.TracksColumnHeaderTooltipFormat, col.Label())"
                                       OnClick="@(_ => OnSortColumn.InvokeAsync(cid))">@headerText</StudioButton>
                     }
                     else
@@ -244,7 +245,7 @@
                      data-dnd-id="@(ActivePlaylist?.Id ?? string.Empty)"
                      data-dnd-index="@row.Index"
                      data-dnd-path="@track.FilePath"
-                     data-dnd-label="@(isSelected && PlaylistService.SelectedTracks.Count > 1 ? $"{PlaylistService.SelectedTracks.Count} {(IsTr ? "parça" : "tracks")}" : track.DisplayTitle)"
+                     data-dnd-label="@(isSelected && PlaylistService.SelectedTracks.Count > 1 ? string.Format(Strings.TracksDragCountFormat, PlaylistService.SelectedTracks.Count) : track.DisplayTitle)"
                      @onclick="@(e => OnRowClick.InvokeAsync((e, track)))"
                      @ondblclick="@(e => OnRowDoubleClick.InvokeAsync((e, track)))"
                      @onmouseup="@(e => OnRowAuxClick.InvokeAsync((e, track)))"
@@ -510,7 +511,7 @@
 
     void ToggleColumnVisibility(string colId)
     {
-        PlaylistService.ToggleTrackColumn(colId);
+        TrackTableColumns.ToggleColumn(colId);
         _forceNextRender = true;
     }
 
@@ -523,7 +524,7 @@
 
     void ResetColumnsToDefault()
     {
-        PlaylistService.ResetTrackColumns();
+        TrackTableColumns.ResetColumns();
         _forceNextRender = true;
     }
 
@@ -533,7 +534,7 @@
         _draggingColId = null;
         if (string.IsNullOrWhiteSpace(dragged) || string.Equals(dragged, targetColId, StringComparison.OrdinalIgnoreCase))
             return;
-        PlaylistService.ReorderTrackColumn(dragged, targetColId);
+        TrackTableColumns.ReorderColumn(dragged, targetColId);
         _forceNextRender = true;
     }
 
@@ -569,7 +570,7 @@
 
     string FormatColumnHeaderLabel(TrackColumnSpec col)
     {
-        string baseLbl = IsTr ? col.LabelTr : col.LabelEn;
+        string baseLbl = col.Label();
         if (string.IsNullOrEmpty(baseLbl)) return string.Empty;
         string arrow = col.Id switch
         {
@@ -707,20 +708,16 @@
         MainEvents.TrackStarted -= HandleTrackStarted;
     }
 
-    bool IsTr => LocManager.Current == "tr";
-    string ClearFiltersText => IsTr ? "Filtreleri Temizle" : "Clear Filters";
-    string FocusPlayingTooltip => IsTr ? "Çalan parçaya odaklan" : "Scroll to playing track";
-    string SearchOperatorTooltip => IsTr ? "Akıllı arama: #etiket · >4 (puan) · min:3 · ext:opus · !missing" : "Smart search: #tag · >4 (rating) · min:3 · ext:opus · !missing";
-    string GainBadgeTooltip => IsTr ? "Tekerlek: ±0.5 dB · Orta Tık: 0 dB" : "Wheel: ±0.5 dB · Middle Click: 0 dB";
-    string MoveUpText => IsTr ? "Yukarı taşı" : "Move up";
-    string MoveDownText => IsTr ? "Aşağı taşı" : "Move down";
-    string RemoveText => IsTr ? "Listeden kaldır" : "Remove from playlist";
+    static string ClearFiltersText => Strings.TracksClearFilters;
+    static string FocusPlayingTooltip => Strings.TracksFocusPlayingTooltip;
+    static string SearchOperatorTooltip => Strings.TracksSearchOperatorTooltip;
+    static string GainBadgeTooltip => Strings.TracksGainBadgeTooltip;
+    static string MoveUpText => Strings.TracksMoveUp;
+    static string MoveDownText => Strings.TracksMoveDown;
+    static string RemoveText => Strings.TracksRemoveFromPlaylist;
 
-    string FilteredEmptyMessage(int total) => IsTr
-        ? $"Filtreye uyan parça yok (toplam {total} parça)."
-        : $"No tracks match the filter ({total} total tracks).";
+    static string FilteredEmptyMessage(int total) => string.Format(Strings.TracksFilteredEmptyFormat, total);
 
-    string FormatBadgeTooltip(TrackItem tr) => IsTr
-        ? $"Tıkla: {FormatCatalog.GetCategoryDisplayName(tr.Category)} · Shift+Tık: .{tr.FormatBadge} · Alt+Tık: Yeni playlist"
-        : $"Click: {FormatCatalog.GetCategoryDisplayName(tr.Category)} · Shift+Click: .{tr.FormatBadge} · Alt+Click: New playlist";
+    static string FormatBadgeTooltip(TrackItem tr) =>
+        string.Format(Strings.TracksFormatBadgeTooltipFormat, FormatCatalog.GetCategoryDisplayName(tr.Category), tr.FormatBadge);
 }

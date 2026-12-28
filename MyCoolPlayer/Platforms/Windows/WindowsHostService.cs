@@ -469,10 +469,17 @@ internal static class WindowsHostService
 
     static void WireBridge(Microsoft.UI.Xaml.Window mainNative)
     {
-        WindowHostBridge.OpenPanelWindow = panelId =>
+        WindowHostBridge.AttachHost(new WindowsPlatformStageHost(mainNative));
+        WindowHostBridge.ApplyInStagePointerDrop = ApplyPointerDrop;
+        WindowHostBridge.SimulateCrossWindowDropAsync = SimulateCrossWindowDropInternalAsync;
+    }
+
+    sealed class WindowsPlatformStageHost(Microsoft.UI.Xaml.Window mainNative) : IPlatformStageHost
+    {
+        public void OpenPanelWindow(string panelId) =>
             mainNative.DispatcherQueue.TryEnqueue(() => LayoutService.SetPanelOpen(panelId, true));
 
-        WindowHostBridge.ClosePanelWindow = panelId =>
+        public void ClosePanelWindow(string panelId) =>
             mainNative.DispatcherQueue.TryEnqueue(() =>
             {
                 if (panelId.Equals(LayoutService.PanelPlayer, StringComparison.OrdinalIgnoreCase))
@@ -483,35 +490,35 @@ internal static class WindowsHostService
                 LayoutService.SetPanelOpen(panelId, false);
             });
 
-        WindowHostBridge.TogglePanelWindow = panelId =>
+        public void TogglePanelWindow(string panelId) =>
             mainNative.DispatcherQueue.TryEnqueue(() =>
             {
                 bool currentlyOpen = LayoutService.IsPanelOpen(panelId);
                 LayoutService.SetPanelOpen(panelId, !currentlyOpen);
             });
 
-        WindowHostBridge.IsPanelWindowOpen = LayoutService.IsPanelOpen;
+        public bool IsPanelWindowOpen(string panelId) => LayoutService.IsPanelOpen(panelId);
 
-        WindowHostBridge.SetStageInteractionLock = locked => _hitTestEngine?.SetInteractionLock(locked);
-        WindowHostBridge.SetMinimumClickableAlpha = alpha =>
+        public void BeginPanelInteraction(string panelId, uint hitCode) => _hitTestEngine?.SetInteractionLock(true);
+
+        public void EndPanelInteraction() => _hitTestEngine?.SetInteractionLock(false);
+
+        public void SetStageInteractionLock(bool locked) => _hitTestEngine?.SetInteractionLock(locked);
+
+        public void SetMinimumClickableAlpha(byte alpha)
         {
             Settings.MinimumClickableAlpha.Value = alpha;
             if (_hitTestEngine is not null)
                 _hitTestEngine.MinimumClickableAlpha = alpha;
-        };
-        WindowHostBridge.GetStageAlphaSnapshot = () =>
+        }
+
+        public StageAlphaSnapshot GetStageAlphaSnapshot() =>
             _hitTestEngine?.GetSnapshot() ?? new StageAlphaSnapshot(0, 0, 255, Settings.MinimumClickableAlpha.Value, false);
 
-        WindowHostBridge.BeginPanelInteraction = (_, _) => _hitTestEngine?.SetInteractionLock(true);
-        WindowHostBridge.EndPanelInteraction = () => _hitTestEngine?.SetInteractionLock(false);
+        public void MovePanelByDelta(string panelId, int deltaX, int deltaY, bool groupDrag) =>
+            mainNative.DispatcherQueue.TryEnqueue(() => MovePanelByDeltaInternal(panelId, deltaX, deltaY, groupDrag));
 
-        WindowHostBridge.MovePanelByDelta = (panelId, dx, dy, groupDrag) =>
-            mainNative.DispatcherQueue.TryEnqueue(() => MovePanelByDeltaInternal(panelId, dx, dy, groupDrag));
-
-        WindowHostBridge.ApplyInStagePointerDrop = ApplyPointerDrop;
-        WindowHostBridge.SimulateCrossWindowDropAsync = SimulateCrossWindowDropInternalAsync;
-
-        WindowHostBridge.MinimizeAllWindows = () =>
+        public void MinimizeAllWindows() =>
             mainNative.DispatcherQueue.TryEnqueue(() =>
             {
                 if (Settings.MinimizeToTray.Value)
@@ -523,22 +530,28 @@ internal static class WindowsHostService
                     ShowWindow(_hwnd, SwMinimize);
             });
 
-        WindowHostBridge.HideToTray = () => mainNative.DispatcherQueue.TryEnqueue(HideToTrayInternal);
-        WindowHostBridge.RestoreFromTray = () => mainNative.DispatcherQueue.TryEnqueue(RestoreFromTrayInternal);
-        WindowHostBridge.IsHiddenToTray = () => _hiddenToTray;
-        WindowHostBridge.IsStageVisible = () => !_hiddenToTray && (_hwnd == IntPtr.Zero || !IsIconic(_hwnd));
-        WindowHostBridge.IsTrayIconActive = () => WindowsTrayService.IsActive;
-        WindowHostBridge.IsSmtcActive = () => WindowsSmtcService.IsActive;
+        public void HideToTray() => mainNative.DispatcherQueue.TryEnqueue(HideToTrayInternal);
 
-        WindowHostBridge.UpdateMediaSessionMetadata = (title, artist, state) =>
+        public void RestoreFromTray() => mainNative.DispatcherQueue.TryEnqueue(RestoreFromTrayInternal);
+
+        public bool IsHiddenToTray() => _hiddenToTray;
+
+        public bool IsStageVisible() => !_hiddenToTray && (_hwnd == IntPtr.Zero || !IsIconic(_hwnd));
+
+        public bool IsTrayIconActive() => WindowsTrayService.IsActive;
+
+        public bool IsSmtcActive() => WindowsSmtcService.IsActive;
+
+        public void UpdateMediaSessionMetadata(string title, string artist, int state) =>
             mainNative.DispatcherQueue.TryEnqueue(() => WindowsSmtcService.UpdateMetadata(title, artist, state));
-        WindowHostBridge.UpdateMediaSessionThumbnail = bytes =>
-            mainNative.DispatcherQueue.TryEnqueue(() => _ = WindowsSmtcService.UpdateThumbnailAsync(bytes));
 
-        WindowHostBridge.CloseAllWindows = () =>
+        public void UpdateMediaSessionThumbnail(byte[]? imageBytes) =>
+            mainNative.DispatcherQueue.TryEnqueue(() => _ = WindowsSmtcService.UpdateThumbnailAsync(imageBytes));
+
+        public void CloseAllWindows() =>
             mainNative.DispatcherQueue.TryEnqueue(() => _nativeWindow?.Close());
 
-        WindowHostBridge.ArrangeDefaultWindows = () =>
+        public void ArrangeDefaultWindows() =>
             mainNative.DispatcherQueue.TryEnqueue(() =>
             {
                 RefreshStageWorkAreaAndDpi();
@@ -548,14 +561,14 @@ internal static class WindowsHostService
                 WindowHostBridge.RaiseOpenWindowsChanged();
             });
 
-        WindowHostBridge.SetAlwaysOnTopAll = top =>
+        public void SetAlwaysOnTopAll(bool alwaysOnTop) =>
             mainNative.DispatcherQueue.TryEnqueue(() =>
             {
                 if (_presenter is not null)
-                    _presenter.IsAlwaysOnTop = top;
+                    _presenter.IsAlwaysOnTop = alwaysOnTop;
             });
 
-        WindowHostBridge.TogglePlayerShadeMode = () =>
+        public void TogglePlayerShadeMode() =>
             mainNative.DispatcherQueue.TryEnqueue(() =>
             {
                 var p = LayoutService.GetPanel(LayoutService.PanelPlayer);
@@ -621,7 +634,7 @@ internal static class WindowsHostService
                 WindowHostBridge.RaiseOpenWindowsChanged();
             });
 
-        WindowHostBridge.ApplySavedLayoutToWindows = () =>
+        public void ApplySavedLayoutToWindows() =>
             mainNative.DispatcherQueue.TryEnqueue(() =>
             {
                 WindowHostBridge.IsPlayerShadeMode = false;
@@ -629,10 +642,10 @@ internal static class WindowsHostService
                 WindowHostBridge.RaiseOpenWindowsChanged();
             });
 
-        WindowHostBridge.SetGlobalMediaKeysEnabled = enabled =>
+        public void SetGlobalMediaKeysEnabled(bool enabled) =>
             mainNative.DispatcherQueue.TryEnqueue(() => ApplyGlobalMediaKeys(_hwnd, enabled));
 
-        WindowHostBridge.BringAllToFront = () =>
+        public void BringAllToFront() =>
             mainNative.DispatcherQueue.TryEnqueue(() =>
             {
                 if (_hiddenToTray)
@@ -645,7 +658,7 @@ internal static class WindowsHostService
                 _nativeWindow?.Activate();
             });
 
-        WindowHostBridge.UpdateTaskbarStatus = (title, ratio, state) =>
+        public void UpdateTaskbarStatus(string title, double progressRatio, int state) =>
             mainNative.DispatcherQueue.TryEnqueue(() =>
             {
                 if (_hwnd == IntPtr.Zero) return;
@@ -660,7 +673,7 @@ internal static class WindowsHostService
                 EnsureTaskbarList();
                 if (_taskbarList is null) return;
                 int tbp = state == 1 ? 0x2 : (state == 2 ? 0x8 : 0x0);
-                ulong completedVal = (ulong)Math.Clamp(ratio * 1000.0, 0, 1000);
+                ulong completedVal = (ulong)Math.Clamp(progressRatio * 1000.0, 0, 1000);
                 try
                 {
                     _taskbarList.SetProgressState(_hwnd, tbp);
@@ -693,7 +706,7 @@ internal static class WindowsHostService
                 }
             });
 
-        WindowHostBridge.OpenInExplorer = path =>
+        public void OpenInExplorer(string path)
         {
             if (string.IsNullOrWhiteSpace(path)) return;
             try
@@ -709,15 +722,15 @@ internal static class WindowsHostService
             {
                 Log($"OpenInExplorer failed for '{path}': {ex.Message}", isRun: IsLogEnabled);
             }
-        };
+        }
 
-        WindowHostBridge.CopyTextToClipboard = text =>
+        public void CopyTextToClipboard(string text) =>
             mainNative.DispatcherQueue.TryEnqueue(async () =>
             {
                 await WriteClipboardTextResilientAsync(text ?? string.Empty);
             });
 
-        WindowHostBridge.ReadClipboardTextAsync = () =>
+        public Task<string> ReadClipboardTextAsync()
         {
             var tcs = new TaskCompletionSource<string>();
             bool queued = mainNative.DispatcherQueue.TryEnqueue(async () =>
@@ -727,9 +740,9 @@ internal static class WindowsHostService
             });
             if (!queued) tcs.TrySetResult(string.Empty);
             return tcs.Task;
-        };
+        }
 
-        WindowHostBridge.ReadClipboardPathsAsync = () =>
+        public Task<string[]> ReadClipboardPathsAsync()
         {
             var tcs = new TaskCompletionSource<string[]>();
             bool queued = mainNative.DispatcherQueue.TryEnqueue(async () =>
@@ -739,9 +752,9 @@ internal static class WindowsHostService
             });
             if (!queued) tcs.TrySetResult([]);
             return tcs.Task;
-        };
+        }
 
-        WindowHostBridge.GetOpenWindowsInfo = () =>
+        public OpenPanelWindowInfo[] GetOpenWindowsInfo()
         {
             bool hasWv = _stageWebView is not null;
             return LayoutService.GetOpenPanelIds().Select(id =>
@@ -765,9 +778,9 @@ internal static class WindowsHostService
                     hasWv,
                     true);
             }).ToArray();
-        };
+        }
 
-        WindowHostBridge.CapturePanelScreenshotAsync = (_, pngPath) =>
+        public Task<bool> CapturePanelScreenshotAsync(string panelId, string pngPath)
         {
             if (_nativeWindow is null) return Task.FromResult(false);
             return RunOnUiAsync(_nativeWindow, async () =>
@@ -786,19 +799,19 @@ internal static class WindowsHostService
                 await File.WriteAllBytesAsync(pngPath, bytes);
                 return true;
             });
-        };
+        }
 
-        WindowHostBridge.EvalInPanelJsAsync = (_, js) =>
+        public Task<string?> EvalInPanelJsAsync(string panelId, string javascript)
         {
             if (_nativeWindow is null) return Task.FromResult<string?>(null);
             return RunOnUiAsync(_nativeWindow, async () =>
             {
                 if (_stageWebView is null) return (string?)null;
-                return await _stageWebView.ExecuteScriptAsync(js);
+                return await _stageWebView.ExecuteScriptAsync(javascript);
             });
-        };
+        }
 
-        WindowHostBridge.DispatchMouseClickAsync = (x, y, rightButton) =>
+        public Task<bool> DispatchMouseClickAsync(double cssX, double cssY, bool rightButton)
         {
             if (_nativeWindow is null) return Task.FromResult(false);
             return RunOnUiAsync(_nativeWindow, async () =>
@@ -806,8 +819,8 @@ internal static class WindowsHostService
                 if (_stageWebView is null) return false;
                 string btn = rightButton ? "right" : "left";
                 int btns = rightButton ? 2 : 1;
-                string ix = x.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                string iy = y.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                string ix = cssX.ToString(CultureInfo.InvariantCulture);
+                string iy = cssY.ToString(CultureInfo.InvariantCulture);
                 await _stageWebView.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",
                     $"{{\"type\":\"mouseMoved\",\"x\":{ix},\"y\":{iy},\"button\":\"none\",\"buttons\":0}}");
                 await _stageWebView.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",
@@ -816,9 +829,9 @@ internal static class WindowsHostService
                     $"{{\"type\":\"mouseReleased\",\"x\":{ix},\"y\":{iy},\"button\":\"{btn}\",\"buttons\":0,\"clickCount\":1}}");
                 return true;
             });
-        };
+        }
 
-        WindowHostBridge.PickAudioFilesAsync = () => RunOnUiAsync(mainNative, async () =>
+        public Task<string[]> PickAudioFilesAsync() => RunOnUiAsync(mainNative, async () =>
         {
             var picker = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.MusicLibrary };
             picker.FileTypeFilter.Add("*");
@@ -827,7 +840,7 @@ internal static class WindowsHostService
             return files is null ? Array.Empty<string>() : files.Select(static f => f.Path).ToArray();
         });
 
-        WindowHostBridge.PickPlaylistFileAsync = () => RunOnUiAsync(mainNative, async () =>
+        public Task<string?> PickPlaylistFileAsync() => RunOnUiAsync(mainNative, async () =>
         {
             var picker = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.MusicLibrary };
             picker.FileTypeFilter.Add(".mcppl");
@@ -841,7 +854,7 @@ internal static class WindowsHostService
             return file?.Path;
         });
 
-        WindowHostBridge.PickFolderAsync = () => RunOnUiAsync(mainNative, async () =>
+        public Task<string?> PickFolderAsync() => RunOnUiAsync(mainNative, async () =>
         {
             var picker = new FolderPicker { SuggestedStartLocation = PickerLocationId.MusicLibrary };
             picker.FileTypeFilter.Add("*");
@@ -850,14 +863,14 @@ internal static class WindowsHostService
             return folder?.Path;
         });
 
-        WindowHostBridge.PickSaveFileAsync = (suggestedName, ext) => RunOnUiAsync(mainNative, async () =>
+        public Task<string?> PickSaveFileAsync(string suggestedName, string extension) => RunOnUiAsync(mainNative, async () =>
         {
             var picker = new FileSavePicker
             {
                 SuggestedStartLocation = PickerLocationId.MusicLibrary,
                 SuggestedFileName = suggestedName
             };
-            picker.FileTypeChoices.Add($"Playlist ({ext})", [ext]);
+            picker.FileTypeChoices.Add($"Playlist ({extension})", [extension]);
             InitializeWithWindow.Initialize(picker, _hwnd);
             var file = await picker.PickSaveFileAsync();
             return file?.Path;

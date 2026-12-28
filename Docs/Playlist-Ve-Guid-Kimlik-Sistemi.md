@@ -12,7 +12,9 @@
   - Dosya değiştirilme tarihini geri yazmak için ekstra G/Ç maliyeti yapılmaz.
 - Tüm GUID kayıtları kalıcı olarak `UserData\IdentityData\TrackIdentityIndex.json` içinde saklanır ve taramalarda silinmez.
 
-## Eksik Parça Onarımı
+## Eksik Parça Onarımı ve Servis Ayrımı
+
+- Playlist sorumlulukları üç odaklı servise ayrılmıştır: `PlaylistService` (durum, kilitler, kalıcılık, `Channel<T>` kayıt kuyruğu), `PlaylistCurationService` (akıllı listeler, küme/bölme/birleştirme işlemleri, klasör tarayıcıları, toplu GUID doğrulama ve onarım) ve `PlaylistExportService` (`.mcppl`, `.m3u8`, `.pls`, `.dpl`, HTML, JSON, CSV, Markdown, taşınabilir paket ve çalışma alanı yedek `.zip` dışa aktarımları).
 
 - Konumda olmayan bir parça oynatıldığında kullanıcıya `CoreModal` ile onarım sorulur; onaylandığında önce diğer playlistlerdeki yaşayan aynı GUID/dosya kayıtlarıyla `~0.1 ms` çapraz-playlist ön-onarımı, ardından `TrackIdentityIndex.json` ve bilinen klasörlerde NTFS ADS + Comment GUID taraması (son çare dosya adı eşleşmesi) yapılır.
 - Tek playlist veya tüm playlistler topluca onarılabilir (`PlaylistService.RepairPlaylistAsync` / `RepairAllPlaylistsAsync`), eksik parça özel seçilen başka bir klasörde GUID ile aranabilir (*"Başka Klasörde GUID ile Onar..."*) ve tek tıkla topluca GUID damgalanıp doğrulanabilir (`BatchStampAllPlaylistsAsync`).

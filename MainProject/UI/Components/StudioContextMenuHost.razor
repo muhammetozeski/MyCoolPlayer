@@ -1,0 +1,98 @@
+@namespace MyCoolPlayer.MainProject.UI.Components
+@inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
+@implements IDisposable
+@using MyCoolPlayer.MainProject.UI.Elements.Core
+@using MyCoolPlayer.MainProject.UI.Studio
+@using AppSettings = MyCoolPlayer.MainProject.Infrastructure.Settings
+
+<CorePopup IsVisible="@(StudioContextMenuService.Active is not null)"
+           DismissOnOutside="true"
+           Point="@StudioContextMenuService.Active?.AnchorPoint"
+           Id="mcp-ctx-menu"
+           Role="menu"
+           SurfaceClass="StudioContextMenu"
+           OnDismiss="StudioContextMenuService.Dismiss">
+    @if (StudioContextMenuService.Active is { } menu)
+    {
+        string menuStyle = AppSettings.ContextMenuStyle.Value ?? "Grouped";
+        bool useGroups = !string.Equals(menuStyle, "Flat", StringComparison.OrdinalIgnoreCase);
+        bool collapseAll = string.Equals(menuStyle, "Collapsible", StringComparison.OrdinalIgnoreCase);
+
+        @if (!string.IsNullOrEmpty(menu.Header))
+        {
+            <div class="StudioContextHeader">@menu.Header</div>
+        }
+        bool sectionExpanded = true;
+        int sectionCounter = 0;
+        @for (int mi = 0; mi < menu.Items.Count; mi++)
+        {
+            StudioMenuItem item = menu.Items[mi];
+            if (item.IsSeparator)
+            {
+                if (sectionExpanded)
+                {
+                    <div @key="@($"sep-{mi}")" class="StudioContextSeparator" role="separator"></div>
+                }
+            }
+            else if (item.IsSectionTitle)
+            {
+                sectionCounter++;
+                string secKey = $"sec-{sectionCounter}-{item.Label}";
+                if (useGroups)
+                {
+                    int secItemCount = 0;
+                    for (int sj = mi + 1; sj < menu.Items.Count && !menu.Items[sj].IsSectionTitle && !menu.Items[sj].IsSeparator; sj++)
+                        secItemCount++;
+                    bool defaultOpen = !collapseAll && secItemCount <= 6 && !item.Label.Contains("(+", StringComparison.Ordinal);
+                    sectionExpanded = StudioContextMenuService.IsSectionExpanded(secKey, defaultOpen);
+                    string capturedSecKey = secKey;
+                    <CoreButton @key="@secKey"
+                                Appearance="ControlAppearance.Bare"
+                                CustomClass="StudioContextSection StudioContextSectionToggle"
+                                OnClick="@(() => StudioContextMenuService.ToggleSection(capturedSecKey, defaultOpen))">
+                        <span>@item.Label @(secItemCount > 0 ? $"({secItemCount})" : string.Empty)</span>
+                        <span>@(sectionExpanded ? "▾" : "▸")</span>
+                    </CoreButton>
+                }
+                else
+                {
+                    sectionExpanded = true;
+                    <div @key="@secKey" class="StudioContextSection">@item.Label</div>
+                }
+            }
+            else if (sectionExpanded)
+            {
+                StudioMenuItem captured = item;
+                <CoreButton @key="@($"mi-{mi}-{captured.Label}")"
+                            Appearance="ControlAppearance.Bare"
+                            CustomClass="@($"StudioContextItem {(captured.IsDanger ? "StudioContextItemDanger" : string.Empty)} {(captured.IsChecked ? "StudioContextItemChecked" : string.Empty)}")"
+                            Disabled="@captured.IsDisabled"
+                            role="menuitem"
+                            aria-checked="@(captured.IsChecked ? "true" : null)"
+                            OnClick="@(() => StudioContextMenuService.InvokeItemAsync(captured))">
+                    <span class="StudioContextLabel">@captured.Label</span>
+                    @if (!string.IsNullOrEmpty(captured.Shortcut))
+                    {
+                        <span class="StudioContextKey">@captured.Shortcut</span>
+                    }
+                </CoreButton>
+            }
+        }
+    }
+</CorePopup>
+
+@code {
+    /// <summary>Subscribes to central context menu updates so opening or toggling a menu never re-renders unrelated panels.</summary>
+    protected override void OnInitialized()
+    {
+        StudioContextMenuService.StateChanged += HandleMenuStateChanged;
+    }
+
+    void HandleMenuStateChanged() => _ = InvokeAsync(StateHasChanged);
+
+    /// <summary>Releases context menu state subscriptions on unmount.</summary>
+    public void Dispose()
+    {
+        StudioContextMenuService.StateChanged -= HandleMenuStateChanged;
+    }
+}

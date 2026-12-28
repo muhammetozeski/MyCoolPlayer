@@ -102,7 +102,7 @@
         if (_disposed || !_bound || string.IsNullOrWhiteSpace(itemSelector)) return;
         try
         {
-            await ElementJavaScript.InvokeVoidAsync("eval", $"document.querySelector({JsonSerializer.Serialize(itemSelector)})?.scrollIntoView({{ block: 'nearest' }})");
+            await ElementJavaScript.InvokeVoidAsync("mcpStage.scrollSelectorIntoView", itemSelector);
         }
         catch (Exception ex) when (ex is JSDisconnectedException or TaskCanceledException or ObjectDisposedException) { }
     }

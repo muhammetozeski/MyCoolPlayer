@@ -20,7 +20,9 @@
 
 ## Tek DOM Sahnesi, Manyetik Grup Sürükleme ve 8-Yönlü Boyutlandırma (`CoreSurfaceHost` & `StudioWindow`)
 
-- Tüm pencereler aynı Blazor devresinde (`Home.razor` → `<StudioWindow>`) bulunduğundan pencere açma/kapatma `0 ms` DOM ekleme/çıkarma ile gerçekleşir; her pencere açıldığında `mcpStage` otomatik olarak `z-index` değerini en üste taşır (`bumpWindowZ`).
+- Tüm pencereler aynı Blazor devresinde (`Home.razor` → `<StudioWindow>`) bulunduğundan pencere açma/kapatma `0 ms` DOM ekleme/çıkarma ile gerçekleşir; `Home` (`0 Hz`) hiçbir periyodik telemetri döngüsü çalıştırmaz, gerçek zamanlı döngüler ilgili panellerde (`PlayerPanel`, `TrackerPanel`, `ChipLabPanel`, `CulturePanel`) izole tutulur. Sağ-tık menüleri tekil `<StudioContextMenuHost />` + `StudioContextMenuService` üzerinden yayınlandığından menü açıp kapatmak ilgisiz panelleri yeniden çizmez.
+- Yerel Windows sahne entegrasyonu `WindowHostBridge.Host` üzerindeki derleme zamanı `IPlatformStageHost` sözleşmesiyle `WindowsHostService` tarafından uygulanır.
+- Her pencere açıldığında `mcpStage` otomatik olarak `z-index` değerini en üste taşır (`bumpWindowZ`).
 - `StudioWindow`, başlık ve boyutlandırma tutamaçlarını sarmalar; konum ve boyut değerlerini Blazor `style` ezmesi yaşamadan `data-init-*` ve `data-min-*` öznitelikleriyle `mcpStage`'e devreder. Böylece Oynatıcı başlığına çift tıklandığında 44 px **Kompakt Şerit Modu (Shade Mode)** mevcut `(X, Y, Width)` konumunu sıfırlamadan açılıp kapanır.
 - Sürükleme işleminde `setPointerCapture` yalnız `2 px` hareket eşiği aşıldıktan sonra alınır; başlık çift-tık (`ondblclick`) ve orta-tık (`AlwaysOnTop`) olayları kesintisiz çalışır.
 - Ana Oynatıcı başlığından (`Alt` basılı değilken) sürüklendiğinde kenar mesafesi `<= 16 px` olan kenetli pencereler BFS ile toplanır ve aynı DOM karesinde birlikte hareket eder; `Alt + Sürükle` Oynatıcıyı gruptan ayırır; ikincil pencereler `14 px` eşik ve `6 px` boşlukla mıknatıslı kenetlenir. Düzen `SchemaVersion = 3` CSS sahne koordinatlarıyla `UserData\LayoutData\LayoutConfig.json` içine kaydedilir.

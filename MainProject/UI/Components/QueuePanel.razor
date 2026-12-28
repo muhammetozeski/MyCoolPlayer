@@ -16,7 +16,7 @@
     @if (AudioEngine.UpNextQueue.Count == 0)
     {
         <div class="@StudioToolPanelClasses.Scroll">
-            <p class="@StudioToolPanelClasses.Muted">@(IsTr ? "Sıradaki çal kuyruğu boş. Parça seçip Q tuşuna bas veya sağ tıkla." : "Up Next queue is empty. Select a track and press Q or right-click.")</p>
+            <p class="@StudioToolPanelClasses.Muted">@Strings.QueueEmptyHint</p>
         </div>
     }
     else
@@ -68,11 +68,11 @@
 
     <div class="@StudioToolPanelClasses.Actions">
         <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(AudioEngine.UpNextQueue.Count < 2)" OnClick="OnShuffleQueue">@Strings.Shuffle</CoreButton>
-        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(AudioEngine.UpNextQueue.Count < 2)" OnClick="OnReverseQueue">@(IsTr ? "Tersine Çevir" : "Reverse")</CoreButton>
-        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(AudioEngine.UpNextQueue.Count < 2)" OnClick="OnSortByRating">★ @(IsTr ? "Sırala" : "Sort")</CoreButton>
-        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(AudioEngine.UpNextQueue.Count < 2)" OnClick="OnSortByDuration">@(IsTr ? "Süre ↑" : "Time ↑")</CoreButton>
-        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(AudioEngine.UpNextQueue.Count < 2)" OnClick="OnDeduplicateQueue">@(IsTr ? "Tekilleştir" : "Deduplicate")</CoreButton>
-        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(AudioEngine.UpNextQueue.Count == 0)" OnClick="OnCreatePlaylist">@(IsTr ? "Playliste Dönüştür" : "To Playlist")</CoreButton>
+        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(AudioEngine.UpNextQueue.Count < 2)" OnClick="OnReverseQueue">@Strings.QueueReverse</CoreButton>
+        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(AudioEngine.UpNextQueue.Count < 2)" OnClick="OnSortByRating">★ @Strings.QueueSortByRating</CoreButton>
+        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(AudioEngine.UpNextQueue.Count < 2)" OnClick="OnSortByDuration">@Strings.QueueSortByDuration</CoreButton>
+        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(AudioEngine.UpNextQueue.Count < 2)" OnClick="OnDeduplicateQueue">@Strings.QueueDeduplicate</CoreButton>
+        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(AudioEngine.UpNextQueue.Count == 0)" OnClick="OnCreatePlaylist">@Strings.QueueToPlaylist</CoreButton>
         @if (ActivePlaylist is not null)
         {
             <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(AudioEngine.UpNextQueue.Count == 0)" OnClick="OnAddAllToActive">@Strings.QueueAddToActive</CoreButton>
@@ -105,6 +105,5 @@
     [Parameter] public EventCallback OnClearQueue { get; set; }
     [Parameter] public EventCallback OnClose { get; set; }
 
-    bool IsTr => LocManager.Current == "tr";
-    string ItemTooltip => IsTr ? "Sol Tık: Hemen çal · Orta Tık: Kuyruktan çıkar" : "Click: Play now · Middle Click: Remove";
+    static string ItemTooltip => Strings.QueueItemTooltip;
 }

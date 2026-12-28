@@ -15,13 +15,13 @@
             <h3 class="@StudioToolPanelClasses.Heading">@string.Format(Strings.StatsTitleFormat, spl.Name)</h3>
             <div class="@StudioToolPanelClasses.StatsGrid">
                 <div class="@StudioToolPanelClasses.StatBox">
-                    <span class="@StudioToolPanelClasses.StatLabel">@(IsTr ? "Parça" : "Tracks")</span>
+                    <span class="@StudioToolPanelClasses.StatLabel">@Strings.PlaylistStatsTracks</span>
                     <strong>@st.TotalTracks</strong>
                 </div>
                 <CoreButton Appearance="ControlAppearance.Bare"
                             CustomClass="@($"{StudioToolPanelClasses.StatBox} {StudioToolPanelClasses.StatBoxClickable}")"
                             OnClick="@(() => OnFilterUnguided.InvokeAsync(spl))">
-                    <span class="@StudioToolPanelClasses.StatLabel">@(IsTr ? "GUID Kapsamı" : "GUID Coverage")</span>
+                    <span class="@StudioToolPanelClasses.StatLabel">@Strings.PlaylistStatsGuidCoverage</span>
                     <strong>@(st.TotalTracks > 0 ? $"{(int)Math.Round(100.0 * st.GuidStampedTracks / st.TotalTracks)}%" : "0%")</strong>
                 </CoreButton>
                 <CoreButton Appearance="ControlAppearance.Bare"
@@ -29,11 +29,11 @@
                             Disabled="@(st.MissingTracks == 0)"
                             HideWhenDisabled="false"
                             OnClick="@(() => OnFilterMissing.InvokeAsync(spl))">
-                    <span class="@StudioToolPanelClasses.StatLabel">@(IsTr ? "Eksik" : "Missing")</span>
+                    <span class="@StudioToolPanelClasses.StatLabel">@Strings.PlaylistStatsMissing</span>
                     <strong>@st.MissingTracks</strong>
                 </CoreButton>
                 <div class="@StudioToolPanelClasses.StatBox">
-                    <span class="@StudioToolPanelClasses.StatLabel">@(IsTr ? "Süre & Boyut" : "Duration & Size")</span>
+                    <span class="@StudioToolPanelClasses.StatLabel">@Strings.PlaylistStatsDurationSize</span>
                     <strong>@(st.TotalDuration.TotalHours >= 1 ? st.TotalDuration.ToString(@"hh\:mm\:ss") : st.TotalDuration.ToString(@"mm\:ss"))@(st.TotalBytes > 0 && FormatBytes is not null ? $" · {FormatBytes(st.TotalBytes)}" : string.Empty)</strong>
                 </div>
             </div>
@@ -86,9 +86,9 @@
             {
                 <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" OnClick="@(() => OnRepairPlaylist.InvokeAsync(spl))">@Strings.FindAndRepair</CoreButton>
             }
-            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(spl.TrackCount == 0)" OnClick="@(() => OnEnqueueAll.InvokeAsync(spl))">@(IsTr ? "Kuyruğa Ekle" : "Enqueue All")</CoreButton>
-            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(spl.TrackCount == 0)" OnClick="@(() => OnCopyPaths.InvokeAsync(spl))">@(IsTr ? "Yolları Kopyala" : "Copy Paths")</CoreButton>
-            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(spl.TrackCount == 0)" OnClick="@(() => OnCopySummary.InvokeAsync(spl))">@(IsTr ? "Özeti Kopyala" : "Copy Summary")</CoreButton>
+            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(spl.TrackCount == 0)" OnClick="@(() => OnEnqueueAll.InvokeAsync(spl))">@Strings.PlaylistStatsEnqueueAll</CoreButton>
+            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(spl.TrackCount == 0)" OnClick="@(() => OnCopyPaths.InvokeAsync(spl))">@Strings.PlaylistStatsCopyPaths</CoreButton>
+            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(spl.TrackCount == 0)" OnClick="@(() => OnCopySummary.InvokeAsync(spl))">@Strings.PlaylistStatsCopySummary</CoreButton>
             <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" OnClick="@(() => OnCopyMarkdown.InvokeAsync(spl))">Markdown</CoreButton>
             <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"{StudioToolPanelClasses.Button} {StudioToolPanelClasses.ButtonPrimary}")" OnClick="OnClose">@Strings.Ok</CoreButton>
         </div>
@@ -188,6 +188,4 @@
         MainEvents.PlaylistsChanged -= MarkDirty;
         MainEvents.TrackIdentityUpdated -= MarkDirtyByPath;
     }
-
-    bool IsTr => LocManager.Current == "tr";
 }

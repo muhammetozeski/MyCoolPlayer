@@ -2375,6 +2375,12 @@ window.mcpStage = (() => {
         finishInteraction(null);
     }
 
+    function scrollSelectorIntoView(selector) {
+        if (!selector) return;
+        const el = document.querySelector(selector);
+        if (el && el.scrollIntoView) el.scrollIntoView({ block: "nearest" });
+    }
+
     function init(ref) {
         dotNetRef = ref;
         hydrateWindowBoxes(document, false);
@@ -2392,5 +2398,5 @@ window.mcpStage = (() => {
         dotNetRef = null;
     }
 
-    return { init, syncBounds, bringToFront, endInteractionFromHost, dispose };
+    return { init, syncBounds, bringToFront, endInteractionFromHost, scrollSelectorIntoView, dispose };
 })();

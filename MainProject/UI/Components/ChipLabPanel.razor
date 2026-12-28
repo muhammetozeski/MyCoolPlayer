@@ -1,23 +1,26 @@
 @namespace MyCoolPlayer.MainProject.UI.Components
 @inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
+@using System.Globalization
 @using MyCoolPlayer.MainProject.Localization
 @using MyCoolPlayer.MainProject.Services.Audio.Capabilities
+@using MyCoolPlayer.MainProject.Services.Layout
+@using MyCoolPlayer.MainProject.UI.Studio
 
 <ChipLabPanelCss />
 
 @{
-    string headerEngine = !string.IsNullOrWhiteSpace(Telemetry?.EngineLabel)
-        ? Telemetry.EngineLabel
+    string headerEngine = !string.IsNullOrWhiteSpace(_liveMathTelemetry?.EngineLabel)
+        ? _liveMathTelemetry.EngineLabel
         : (!string.IsNullOrWhiteSpace(FormatKey) ? FormatKey.ToUpperInvariant() : Strings.PanelChipLabTitle);
     bool showVisual = viewMode is LabViewMode.Visual or LabViewMode.Split;
     bool showTable = viewMode is LabViewMode.Table or LabViewMode.Split;
-    bool hasVisualBlocks = Telemetry is { VisualBlocks.Count: > 0 };
-    bool hasFormantSpeech = Telemetry?.VisualBlocks.Any(static block => block is FormantResonatorVisualBlock) == true;
-    bool hasTable = Telemetry is { Table.Columns.Count: > 0 };
-    bool hasChannels = Channels is { Count: > 0 };
-    bool hasHardwarePresets = HardwarePresets is { Count: > 0 };
-    bool hasHardwareOptions = HardwareOptions is { Count: > 0 };
-    int liveChannelCount = Channels?.Count ?? ActiveVoiceCount;
+    bool hasVisualBlocks = _liveMathTelemetry is { VisualBlocks.Count: > 0 };
+    bool hasFormantSpeech = _liveMathTelemetry?.VisualBlocks.Any(static block => block is FormantResonatorVisualBlock) == true;
+    bool hasTable = _liveMathTelemetry is { Table.Columns.Count: > 0 };
+    bool hasChannels = _liveChipChannels.Count > 0;
+    bool hasHardwarePresets = _liveHardwarePresets.Count > 0;
+    bool hasHardwareOptions = _liveHardwareOptions.Count > 0;
+    int liveChannelCount = hasChannels ? _liveChipChannels.Count : _liveActiveVoiceCount;
 }
 
 <div class="@ChipLabPanelClasses.Root">
@@ -34,25 +37,22 @@
             }
         </div>
         <div class="@ChipLabPanelClasses.HeaderControls">
-            @if (ActiveVoiceCount > 0 || hasChannels)
+            @if (_liveActiveVoiceCount > 0 || hasChannels)
             {
-                <span class="@ChipLabPanelClasses.VoiceBadge">@string.Format(Strings.ChipLabActiveVoicesFormat, ActiveVoiceCount)</span>
+                <span class="@ChipLabPanelClasses.VoiceBadge">@string.Format(Strings.ChipLabActiveVoicesFormat, _liveActiveVoiceCount)</span>
             }
             <div class="@ChipLabPanelClasses.ViewSwitch">
                 @RenderViewModeButton(LabViewMode.Visual, Strings.ChipLabViewVisual)
                 @RenderViewModeButton(LabViewMode.Table, Strings.ChipLabViewTable)
                 @RenderViewModeButton(LabViewMode.Split, Strings.ChipLabViewSplit)
             </div>
-            @if (OnOpenCulture.HasDelegate)
-            {
-                <CoreTooltip Text="@Strings.PanelCultureTitle" Flat="true">
-                    <StudioButton CustomClass="@ChipLabPanelClasses.ActionButton"
-                                  aria-label="@Strings.PanelCultureTitle"
-                                  OnClick="@(() => OnOpenCulture.InvokeAsync())">
-                        @Strings.ChipLabCultureShort
-                    </StudioButton>
-                </CoreTooltip>
-            }
+            <CoreTooltip Text="@Strings.PanelCultureTitle" Flat="true">
+                <StudioButton CustomClass="@ChipLabPanelClasses.ActionButton"
+                              aria-label="@Strings.PanelCultureTitle"
+                              OnClick="@(() => StudioStageController.OpenPanel(LayoutService.PanelCulture))">
+                    @Strings.ChipLabCultureShort
+                </StudioButton>
+            </CoreTooltip>
         </div>
     </div>
 
@@ -61,21 +61,20 @@
             @if (showVisual)
             {
                 <div class="@ChipLabPanelClasses.CanvasHost">
-                    @if (CanvasSlot is not null)
-                    {
-                        @CanvasSlot
-                    }
-                    else
-                    {
-                        <StudioMathCanvas @ref="_fallbackCanvas" CanvasId="@CanvasId" Mode="@CanvasMode"
-                                          PhaseVariant="@CanvasPhaseVariant" ThemeConfig="@CanvasThemeConfig"
-                                          FormatKey="@FormatKey" HasFormantSpeech="@hasFormantSpeech"
-                                          ActiveChannelCount="@liveChannelCount"
-                                          IsStereo="@IsStereo" ShowToolbar="true" ShowGeometryDecoder="true"
-                                          OnModeChanged="HandleFallbackCanvasModeChangedAsync"
-                                          OnPhaseVariantChanged="HandleFallbackCanvasPhaseVariantChangedAsync"
-                                          OnChannelAction="OnCanvasChannelAction" />
-                    }
+                    <StudioMathCanvas @ref="_fallbackCanvas"
+                                      CanvasId="chiplab-canvas"
+                                      Mode="@CanvasMode"
+                                      PhaseVariant="@CanvasPhaseVariant"
+                                      ThemeConfig="@_visualizerThemeConfig"
+                                      FormatKey="@FormatKey"
+                                      HasFormantSpeech="@hasFormantSpeech"
+                                      ActiveChannelCount="@liveChannelCount"
+                                      IsStereo="@IsStereo"
+                                      ShowToolbar="true"
+                                      ShowGeometryDecoder="true"
+                                      OnModeChanged="StudioAudioController.HandleChipLabCanvasModeChangedAsync"
+                                      OnPhaseVariantChanged="StudioAudioController.HandleChipLabPhaseVariantChangedAsync"
+                                      OnChannelAction="StudioAudioController.HandleCanvasChannelActionAsync" />
                 </div>
             }
 
@@ -84,13 +83,13 @@
                 <div class="@ChipLabPanelClasses.EraPresetBar">
                     <span class="@ChipLabPanelClasses.EraPresetLabel">@Strings.ChipLabEraPresetsTitle</span>
                     <div class="@ChipLabPanelClasses.EraPresetPills">
-                        @foreach (HardwarePresetSpec preset in HardwarePresets!)
+                        @foreach (HardwarePresetSpec preset in _liveHardwarePresets)
                         {
                             string presetId = preset.Id;
-                            bool presetActive = IsPresetActive(preset, HardwareOptions);
+                            bool presetActive = IsPresetActive(preset, _liveHardwareOptions);
                             string pillClass = $"{ChipLabPanelClasses.EraPresetButton} {(presetActive ? ChipLabPanelClasses.EraPresetButtonActive : string.Empty)}".Trim();
                             <CoreTooltip @key="presetId" Text="@preset.Description" Flat="true" IsActive="@(!string.IsNullOrWhiteSpace(preset.Description))">
-                                <StudioButton CustomClass="@pillClass" OnClick="@(() => OnHardwarePresetApplied.InvokeAsync(presetId))">
+                                <StudioButton CustomClass="@pillClass" OnClick="@(() => StudioAudioController.HandleHardwarePresetAppliedAsync(presetId))">
                                     @preset.Label
                                 </StudioButton>
                             </CoreTooltip>
@@ -99,36 +98,36 @@
                 </div>
             }
 
-            @if (showVisual && hasVisualBlocks && Telemetry is not null)
+            @if (showVisual && hasVisualBlocks && _liveMathTelemetry is not null)
             {
-                <ChipTelemetryVisuals Blocks="@Telemetry.VisualBlocks" />
+                <ChipTelemetryVisuals Blocks="@_liveMathTelemetry.VisualBlocks" />
             }
 
-            @if (showTable && hasTable && Telemetry is not null)
+            @if (showTable && hasTable && _liveMathTelemetry is not null)
             {
                 <div class="@ChipLabPanelClasses.SectionCard">
                     <div class="@ChipLabPanelClasses.SectionHeader">
                         <span class="@ChipLabPanelClasses.SectionTitle">@Strings.ChipLabTelemetryMatrixTitle</span>
-                        @if (!string.IsNullOrWhiteSpace(Telemetry.Table.Subtitle))
+                        @if (!string.IsNullOrWhiteSpace(_liveMathTelemetry.Table.Subtitle))
                         {
-                            <span class="@ChipLabPanelClasses.SectionSubtitle">@Telemetry.Table.Subtitle</span>
+                            <span class="@ChipLabPanelClasses.SectionSubtitle">@_liveMathTelemetry.Table.Subtitle</span>
                         }
                     </div>
                     <CoreScrollContainer CustomClass="@ChipLabPanelClasses.TableScroll">
                         <table class="@ChipLabPanelClasses.TelemetryTable">
                             <thead>
                                 <tr>
-                                    @foreach (string col in Telemetry.Table.Columns)
+                                    @foreach (string col in _liveMathTelemetry.Table.Columns)
                                     {
                                         <th>@col</th>
                                     }
                                 </tr>
                             </thead>
                             <tbody>
-                                @foreach (IReadOnlyList<string> row in Telemetry.Table.Rows)
+                                @foreach (IReadOnlyList<string> row in _liveMathTelemetry.Table.Rows)
                                 {
                                     <tr>
-                                        @for (int c = 0; c < Telemetry.Table.Columns.Count; c++)
+                                        @for (int c = 0; c < _liveMathTelemetry.Table.Columns.Count; c++)
                                         {
                                             <td>@(c < row.Count ? row[c] : string.Empty)</td>
                                         }
@@ -154,26 +153,20 @@
                     <div class="@ChipLabPanelClasses.SectionHeader">
                         <div class="@ChipLabPanelClasses.BadgeRow">
                             <span class="@ChipLabPanelClasses.SectionTitle">@Strings.ChipLabChannelMixerTitle</span>
-                            <span class="@ChipLabPanelClasses.BadgeCyan">@Channels!.Count</span>
+                            <span class="@ChipLabPanelClasses.BadgeCyan">@_liveChipChannels.Count</span>
                         </div>
                         <div class="@ChipLabPanelClasses.SectionActions">
-                            @if (OnInvertMutes.HasDelegate)
-                            {
-                                <StudioButton CustomClass="@ChipLabPanelClasses.SmallActionButton" OnClick="@(() => OnInvertMutes.InvokeAsync())">
-                                    @Strings.ChipLabInvertMutes
-                                </StudioButton>
-                            }
-                            @if (OnResetMutes.HasDelegate)
-                            {
-                                <StudioButton CustomClass="@ChipLabPanelClasses.SmallActionButton" OnClick="@(() => OnResetMutes.InvokeAsync())">
-                                    @Strings.ChipLabResetMutes
-                                </StudioButton>
-                            }
+                            <StudioButton CustomClass="@ChipLabPanelClasses.SmallActionButton" OnClick="@(_ => StudioAudioController.HandleChipInvertMutes())">
+                                @Strings.ChipLabInvertMutes
+                            </StudioButton>
+                            <StudioButton CustomClass="@ChipLabPanelClasses.SmallActionButton" OnClick="@(_ => StudioAudioController.HandleChipResetMutes())">
+                                @Strings.ChipLabResetMutes
+                            </StudioButton>
                         </div>
                     </div>
 
                     <div class="@ChipLabPanelClasses.MixerList">
-                        @foreach (ChipChannelInfo ch in Channels!)
+                        @foreach (ChipChannelInfo ch in _liveChipChannels)
                         {
                             int chIdx = ch.Index;
                             bool nextMuted = !ch.Muted;
@@ -197,9 +190,9 @@
                                 </div>
                                 <div class="@ChipLabPanelClasses.SectionActions">
                                     <StudioButton CustomClass="@($"{ChipLabPanelClasses.MixerButton} {(ch.Muted ? ChipLabPanelClasses.MixerButtonMuteOn : string.Empty)}")"
-                                                  OnClick="@(() => OnChannelMuteChanged.InvokeAsync((chIdx, nextMuted)))">@Strings.ChipLabMuteShort</StudioButton>
+                                                  OnClick="@(() => StudioAudioController.HandleChipChannelMuteChanged((chIdx, nextMuted)))">@Strings.ChipLabMuteShort</StudioButton>
                                     <StudioButton CustomClass="@($"{ChipLabPanelClasses.MixerButton} {(ch.Soloed ? ChipLabPanelClasses.MixerButtonSoloOn : string.Empty)}")"
-                                                  OnClick="@(() => OnChannelSoloToggled.InvokeAsync(chIdx))">@Strings.ChipLabSoloShort</StudioButton>
+                                                  OnClick="@(() => StudioAudioController.HandleChipChannelSoloToggled(chIdx))">@Strings.ChipLabSoloShort</StudioButton>
                                 </div>
                             </div>
                         }
@@ -214,100 +207,93 @@
                         <span class="@ChipLabPanelClasses.SectionTitle">@Strings.ChipLabHardwareTimeMachineTitle</span>
                     </div>
 
-                    @if (!hasHardwareOptions)
-                    {
-                        <div class="@ChipLabPanelClasses.EmptyHint">@Strings.ChipLabNoHardwareOptionsHint</div>
-                    }
-                    else
-                    {
-                        <div class="@ChipLabPanelClasses.HardwareGroups">
-                            @foreach ((string groupName, List<HardwareOptionSpec> groupSpecs) in GroupHardwareOptions(HardwareOptions!, Strings.ChipLabHardwareTimeMachineTitle))
-                            {
-                                <div class="@ChipLabPanelClasses.HardwareGroup">
-                                    <div class="@ChipLabPanelClasses.HardwareGroupTitle">@groupName</div>
-                                    @foreach (HardwareOptionSpec spec in groupSpecs)
-                                    {
-                                        string specId = spec.Id;
-                                        string tooltipText = BuildOptionTooltip(spec);
-                                        <div class="@ChipLabPanelClasses.HardwareRow">
-                                            <div class="@ChipLabPanelClasses.HardwareLabelCol">
-                                                @if (!string.IsNullOrWhiteSpace(tooltipText))
-                                                {
-                                                    <CoreTooltip Text="@tooltipText" Flat="true">
-                                                        <span class="@ChipLabPanelClasses.HardwareLabel">@spec.Label</span>
-                                                    </CoreTooltip>
-                                                }
-                                                else
-                                                {
+                    <div class="@ChipLabPanelClasses.HardwareGroups">
+                        @foreach ((string groupName, List<HardwareOptionSpec> groupSpecs) in GroupHardwareOptions(_liveHardwareOptions, Strings.ChipLabHardwareTimeMachineTitle))
+                        {
+                            <div class="@ChipLabPanelClasses.HardwareGroup">
+                                <div class="@ChipLabPanelClasses.HardwareGroupTitle">@groupName</div>
+                                @foreach (HardwareOptionSpec spec in groupSpecs)
+                                {
+                                    string specId = spec.Id;
+                                    string tooltipText = BuildOptionTooltip(spec);
+                                    <div class="@ChipLabPanelClasses.HardwareRow">
+                                        <div class="@ChipLabPanelClasses.HardwareLabelCol">
+                                            @if (!string.IsNullOrWhiteSpace(tooltipText))
+                                            {
+                                                <CoreTooltip Text="@tooltipText" Flat="true">
                                                     <span class="@ChipLabPanelClasses.HardwareLabel">@spec.Label</span>
-                                                }
-                                                @if (spec.RequiresRestart)
-                                                {
-                                                    <CoreTooltip Text="@Strings.ChipLabRestartHint" Flat="true">
-                                                        <span class="@ChipLabPanelClasses.RestartBadge">↻</span>
-                                                    </CoreTooltip>
-                                                }
-                                            </div>
-                                            <div class="@ChipLabPanelClasses.HardwareControlCol">
-                                                @switch (spec.Kind)
-                                                {
-                                                    case HardwareOptionKind.Toggle:
-                                                        <CoreCheckBox Checked="@IsTruthy(spec.CurrentValue)"
-                                                                      CheckedChanged="@(next => OnHardwareOptionChanged.InvokeAsync((specId, next ? "true" : "false")))"
-                                                                      data-tooltip="@tooltipText" />
-                                                        break;
-                                                    case HardwareOptionKind.Choice when spec.Choices.Count <= MaxChoicePills:
-                                                        <div class="@ChipLabPanelClasses.ChoicePills">
-                                                            @foreach (HardwareOptionChoice choice in spec.Choices)
-                                                            {
-                                                                bool selected = string.Equals(choice.Value, spec.CurrentValue, StringComparison.OrdinalIgnoreCase);
-                                                                string choiceVal = choice.Value;
-                                                                <StudioButton CustomClass="@($"{ChipLabPanelClasses.ChoicePill} {(selected ? ChipLabPanelClasses.ChoicePillActive : string.Empty)}")"
-                                                                              data-tooltip="@tooltipText"
-                                                                              OnClick="@(() => OnHardwareOptionChanged.InvokeAsync((specId, choiceVal)))">
-                                                                    @choice.Label
-                                                                </StudioButton>
-                                                            }
-                                                        </div>
-                                                        break;
-                                                    case HardwareOptionKind.Choice:
-                                                        <CoreSelect class="@ChipLabPanelClasses.HardwareSelect" Value="@spec.CurrentValue"
-                                                                    ValueChanged="@(next => OnHardwareOptionChanged.InvokeAsync((specId, next ?? string.Empty)))"
-                                                                    data-tooltip="@tooltipText">
-                                                            @foreach (HardwareOptionChoice choice in spec.Choices)
-                                                            {
-                                                                <option value="@choice.Value">@choice.Label</option>
-                                                            }
-                                                        </CoreSelect>
-                                                        break;
-                                                    case HardwareOptionKind.Range:
-                                                        string minStr = spec.Min.ToString(CultureInfo.InvariantCulture);
-                                                        string maxStr = spec.Max.ToString(CultureInfo.InvariantCulture);
-                                                        string stepStr = (spec.Step > 0 ? spec.Step : 1.0).ToString(CultureInfo.InvariantCulture);
-                                                        <div class="@ChipLabPanelClasses.RangeRow">
-                                                            @if (spec.RequiresRestart)
-                                                            {
-                                                                <CoreSlider CustomClass="@CoreSliderClasses.Flex" Min="@minStr" Max="@maxStr" Step="@stepStr"
-                                                                            Value="@spec.CurrentValue" data-tooltip="@tooltipText"
-                                                                            OnChange="@(e => HandleRangeOptionChangedAsync(specId, e))" />
-                                                            }
-                                                            else
-                                                            {
-                                                                <CoreSlider CustomClass="@CoreSliderClasses.Flex" Min="@minStr" Max="@maxStr" Step="@stepStr"
-                                                                            Value="@spec.CurrentValue" data-tooltip="@tooltipText"
-                                                                            OnInput="@(e => HandleRangeOptionChangedAsync(specId, e))" />
-                                                            }
-                                                            <span class="@ChipLabPanelClasses.RangeReadout">@FormatRangeReadout(spec.CurrentValue, spec.Unit)</span>
-                                                        </div>
-                                                        break;
-                                                }
-                                            </div>
+                                                </CoreTooltip>
+                                            }
+                                            else
+                                            {
+                                                <span class="@ChipLabPanelClasses.HardwareLabel">@spec.Label</span>
+                                            }
+                                            @if (spec.RequiresRestart)
+                                            {
+                                                <CoreTooltip Text="@Strings.ChipLabRestartHint" Flat="true">
+                                                    <span class="@ChipLabPanelClasses.RestartBadge">↻</span>
+                                                </CoreTooltip>
+                                            }
                                         </div>
-                                    }
-                                </div>
-                            }
-                        </div>
-                    }
+                                        <div class="@ChipLabPanelClasses.HardwareControlCol">
+                                            @switch (spec.Kind)
+                                            {
+                                                case HardwareOptionKind.Toggle:
+                                                    <CoreCheckBox Checked="@IsTruthy(spec.CurrentValue)"
+                                                                  CheckedChanged="@(next => StudioAudioController.HandleHardwareOptionChanged((specId, next ? "true" : "false")))"
+                                                                  data-tooltip="@tooltipText" />
+                                                    break;
+                                                case HardwareOptionKind.Choice when spec.Choices.Count <= MaxChoicePills:
+                                                    <div class="@ChipLabPanelClasses.ChoicePills">
+                                                        @foreach (HardwareOptionChoice choice in spec.Choices)
+                                                        {
+                                                            bool selected = string.Equals(choice.Value, spec.CurrentValue, StringComparison.OrdinalIgnoreCase);
+                                                            string choiceVal = choice.Value;
+                                                            <StudioButton CustomClass="@($"{ChipLabPanelClasses.ChoicePill} {(selected ? ChipLabPanelClasses.ChoicePillActive : string.Empty)}")"
+                                                                          data-tooltip="@tooltipText"
+                                                                          OnClick="@(() => StudioAudioController.HandleHardwareOptionChanged((specId, choiceVal)))">
+                                                                @choice.Label
+                                                            </StudioButton>
+                                                        }
+                                                    </div>
+                                                    break;
+                                                case HardwareOptionKind.Choice:
+                                                    <CoreSelect class="@ChipLabPanelClasses.HardwareSelect" Value="@spec.CurrentValue"
+                                                                ValueChanged="@(next => StudioAudioController.HandleHardwareOptionChanged((specId, next ?? string.Empty)))"
+                                                                data-tooltip="@tooltipText">
+                                                        @foreach (HardwareOptionChoice choice in spec.Choices)
+                                                        {
+                                                            <option value="@choice.Value">@choice.Label</option>
+                                                        }
+                                                    </CoreSelect>
+                                                    break;
+                                                case HardwareOptionKind.Range:
+                                                    string minStr = spec.Min.ToString(CultureInfo.InvariantCulture);
+                                                    string maxStr = spec.Max.ToString(CultureInfo.InvariantCulture);
+                                                    string stepStr = (spec.Step > 0 ? spec.Step : 1.0).ToString(CultureInfo.InvariantCulture);
+                                                    <div class="@ChipLabPanelClasses.RangeRow">
+                                                        @if (spec.RequiresRestart)
+                                                        {
+                                                            <CoreSlider CustomClass="@CoreSliderClasses.Flex" Min="@minStr" Max="@maxStr" Step="@stepStr"
+                                                                        Value="@spec.CurrentValue" data-tooltip="@tooltipText"
+                                                                        OnChange="@(e => HandleRangeOptionChangedAsync(specId, e))" />
+                                                        }
+                                                        else
+                                                        {
+                                                            <CoreSlider CustomClass="@CoreSliderClasses.Flex" Min="@minStr" Max="@maxStr" Step="@stepStr"
+                                                                        Value="@spec.CurrentValue" data-tooltip="@tooltipText"
+                                                                        OnInput="@(e => HandleRangeOptionChangedAsync(specId, e))" />
+                                                        }
+                                                        <span class="@ChipLabPanelClasses.RangeReadout">@FormatRangeReadout(spec.CurrentValue, spec.Unit)</span>
+                                                    </div>
+                                                    break;
+                                            }
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
                 </div>
             }
         </div>
@@ -315,147 +301,7 @@
 </div>
 
 @code {
-    const int MaxChoicePills = 5;
-
-    LabViewMode viewMode = LabViewMode.Split;
-    StudioMathCanvas? _fallbackCanvas;
-
-    /// <summary>Display title of the active track shown in the Chip Lab header.</summary>
-    [Parameter] public string TrackTitle { get; set; } = string.Empty;
-    /// <summary>Canonical format key identifying the active audio format.</summary>
-    [Parameter] public string FormatKey { get; set; } = string.Empty;
-    /// <summary>Self-describing hardware emulation controls exposed by <see cref="IChipHardwareOptions"/>.</summary>
-    [Parameter] public IReadOnlyList<HardwareOptionSpec>? HardwareOptions { get; set; }
-    /// <summary>Optional one-click era or acoustic hardware presets exposed by <see cref="IChipHardwareOptions.GetHardwarePresets"/>.</summary>
-    [Parameter] public IReadOnlyList<HardwarePresetSpec>? HardwarePresets { get; set; }
-    /// <summary>Live hardware sound channels exposed by <see cref="IChipChannelStream"/>.</summary>
-    [Parameter] public IReadOnlyList<ChipChannelInfo>? Channels { get; set; }
-    /// <summary>Current number of simultaneous hardware or NNA polyphonic voices.</summary>
-    [Parameter] public int ActiveVoiceCount { get; set; }
-    /// <summary>Live tabular and visual block telemetry snapshot from <see cref="IMathWaveTelemetry"/>.</summary>
-    [Parameter] public MathWaveTelemetrySnapshot? Telemetry { get; set; }
-    /// <summary>Optional external canvas slot; when omitted, <see cref="StudioMathCanvas"/> renders automatically.</summary>
-    [Parameter] public RenderFragment? CanvasSlot { get; set; }
-    /// <summary>DOM identifier used by the built-in fallback <see cref="StudioMathCanvas"/> when <see cref="CanvasSlot"/> is null.</summary>
-    [Parameter] public string CanvasId { get; set; } = "chiplab-canvas";
-    /// <summary>Active math visualizer mode for the built-in fallback <see cref="StudioMathCanvas"/>.</summary>
-    [Parameter] public string CanvasMode { get; set; } = StudioMathCanvas.ModePhaseAttractor;
-    /// <summary>Active phase-attractor variant for the built-in fallback <see cref="StudioMathCanvas"/>.</summary>
-    [Parameter] public string CanvasPhaseVariant { get; set; } = StudioMathCanvas.VariantDelay;
-    /// <summary>Optional JS theme token payload forwarded to the built-in fallback <see cref="StudioMathCanvas"/>.</summary>
-    [Parameter] public object? CanvasThemeConfig { get; set; }
-    /// <summary>Indicates whether the current audio output is stereo for the built-in <see cref="StudioMathCanvas"/> geometry cues.</summary>
-    [Parameter] public bool IsStereo { get; set; } = true;
-    /// <summary>Invoked when the user changes a hardware option value.</summary>
-    [Parameter] public EventCallback<(string OptionId, string Value)> OnHardwareOptionChanged { get; set; }
-    /// <summary>Invoked when the user selects a one-click era A/B hardware preset.</summary>
-    [Parameter] public EventCallback<string> OnHardwarePresetApplied { get; set; }
-    /// <summary>Invoked when the user toggles a channel mute button.</summary>
-    [Parameter] public EventCallback<(int ChannelIndex, bool Muted)> OnChannelMuteChanged { get; set; }
-    /// <summary>Invoked when the user toggles a channel solo button.</summary>
-    [Parameter] public EventCallback<int> OnChannelSoloToggled { get; set; }
-    /// <summary>Invoked when the user clicks the Invert Mutes toolbar button.</summary>
-    [Parameter] public EventCallback OnInvertMutes { get; set; }
-    /// <summary>Invoked when the user clicks the Reset Mutes toolbar button.</summary>
-    [Parameter] public EventCallback OnResetMutes { get; set; }
-    /// <summary>Invoked when the user requests switching to the companion Format &amp; Culture panel.</summary>
-    [Parameter] public EventCallback OnOpenCulture { get; set; }
-    /// <summary>Invoked when the user changes mode on the built-in fallback <see cref="StudioMathCanvas"/>.</summary>
-    [Parameter] public EventCallback<string> OnCanvasModeChanged { get; set; }
-    /// <summary>Invoked when the user changes phase projection variant on the built-in fallback <see cref="StudioMathCanvas"/>.</summary>
-    [Parameter] public EventCallback<string> OnCanvasPhaseVariantChanged { get; set; }
-    /// <summary>Invoked when the user clicks or right-clicks a Corrscope channel lane on the built-in fallback <see cref="StudioMathCanvas"/>.</summary>
-    [Parameter] public EventCallback<CoreCanvas.CanvasChannelAction> OnCanvasChannelAction { get; set; }
-
-    /// <summary>Reference to the built-in fallback <see cref="StudioMathCanvas"/> when <see cref="CanvasSlot"/> is null.</summary>
-    public StudioMathCanvas? MathCanvas => _fallbackCanvas;
-
-    /// <summary>Three-way workspace layout mode for the Chip &amp; Math Wave Lab.</summary>
-    enum LabViewMode { Visual = 0, Table = 1, Split = 2 }
-
     RenderFragment RenderViewModeButton(LabViewMode mode, string label) => @<StudioButton
         CustomClass="@($"{ChipLabPanelClasses.ViewButton} {(viewMode == mode ? ChipLabPanelClasses.ViewButtonActive : string.Empty)}")"
         OnClick="@(() => viewMode = mode)">@label</StudioButton>;
-
-    Task HandleRangeOptionChangedAsync(string optionId, ChangeEventArgs args)
-        => args.Value?.ToString() is { } value ? OnHardwareOptionChanged.InvokeAsync((optionId, value)) : Task.CompletedTask;
-
-    async Task HandleFallbackCanvasModeChangedAsync(string modeId)
-    {
-        CanvasMode = modeId;
-        if (OnCanvasModeChanged.HasDelegate)
-            await OnCanvasModeChanged.InvokeAsync(modeId);
-    }
-
-    async Task HandleFallbackCanvasPhaseVariantChangedAsync(string variantId)
-    {
-        CanvasPhaseVariant = variantId;
-        if (OnCanvasPhaseVariantChanged.HasDelegate)
-            await OnCanvasPhaseVariantChanged.InvokeAsync(variantId);
-    }
-
-    /// <summary>Returns true when every option value declared by <paramref name="preset"/> matches the active <paramref name="options"/>.</summary>
-    static bool IsPresetActive(HardwarePresetSpec preset, IReadOnlyList<HardwareOptionSpec>? options)
-    {
-        if (options is null || options.Count == 0 || preset.Values is null || preset.Values.Count == 0)
-            return false;
-
-        foreach (KeyValuePair<string, string> pair in preset.Values)
-        {
-            bool matched = false;
-            for (int i = 0; i < options.Count; i++)
-            {
-                if (!string.Equals(options[i].Id, pair.Key, StringComparison.OrdinalIgnoreCase))
-                    continue;
-                matched = string.Equals(options[i].CurrentValue, pair.Value, StringComparison.OrdinalIgnoreCase);
-                break;
-            }
-            if (!matched)
-                return false;
-        }
-        return true;
-    }
-
-    /// <summary>Groups hardware option specifications by their <see cref="HardwareOptionSpec.Group"/> preserving encounter order.</summary>
-    static List<(string GroupName, List<HardwareOptionSpec> Specs)> GroupHardwareOptions(IReadOnlyList<HardwareOptionSpec> options, string defaultGroup)
-    {
-        List<(string GroupName, List<HardwareOptionSpec> Specs)> ordered = [];
-        Dictionary<string, List<HardwareOptionSpec>> lookup = new(StringComparer.OrdinalIgnoreCase);
-        foreach (HardwareOptionSpec spec in options)
-        {
-            string key = string.IsNullOrWhiteSpace(spec.Group) ? defaultGroup : spec.Group.Trim();
-            if (!lookup.TryGetValue(key, out List<HardwareOptionSpec>? bucket))
-            {
-                bucket = [];
-                lookup[key] = bucket;
-                ordered.Add((key, bucket));
-            }
-            bucket.Add(spec);
-        }
-        return ordered;
-    }
-
-    /// <summary>Builds a concise tooltip combining an option's description and instant/restart apply hint.</summary>
-    static string BuildOptionTooltip(HardwareOptionSpec spec)
-    {
-        string hint = spec.RequiresRestart ? Strings.ChipLabRestartHint : Strings.ChipLabApplyHint;
-        return string.IsNullOrWhiteSpace(spec.Description) ? hint : $"{spec.Description} ({hint})";
-    }
-
-    /// <summary>Parses an invariant string option value into a boolean toggle state.</summary>
-    static bool IsTruthy(string? value)
-        => string.Equals(value, "true", StringComparison.OrdinalIgnoreCase)
-           || string.Equals(value, "1", StringComparison.Ordinal)
-           || string.Equals(value, "on", StringComparison.OrdinalIgnoreCase);
-
-    /// <summary>Formats a numeric hardware range value with its optional unit suffix.</summary>
-    static string FormatRangeReadout(string value, string unit)
-        => string.IsNullOrWhiteSpace(unit) ? value : $"{value} {unit}";
-
-    /// <summary>Formats a normalized <c>0..1</c> meter level as an invariant CSS percentage string.</summary>
-    static string FormatPercent(float normalized)
-    {
-        float clamped = float.IsFinite(normalized) ? Math.Clamp(normalized, 0f, 1f) : 0f;
-        return $"{(clamped * 100f).ToString("0.#", CultureInfo.InvariantCulture)}%";
-    }
 }

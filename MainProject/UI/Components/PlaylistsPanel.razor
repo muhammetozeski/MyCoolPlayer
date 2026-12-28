@@ -276,14 +276,12 @@
         return list;
     }
 
-    bool IsTr => LocManager.Current == "tr";
+    static string SearchPlaceholderText => Strings.PlaylistsSearchPlaceholder;
+    static string SlotTooltip => Strings.PlaylistsSlotTooltip;
 
-    string SearchPlaceholderText => IsTr ? "Playlist ara (Enter: aç)..." : "Filter playlists (Enter: open)...";
-    string SlotTooltip => IsTr ? "Sol Tık / Tekerlek: 1–9 slot · Sağ Tık: Doğrudan seç" : "Click / Wheel: 1–9 slot · Right Click: Pick slot";
-
-    string QuickAddTooltip(PlaylistDocument pl, int multiCnt, bool isMember) => multiCnt > 1
-        ? (IsTr ? $"Seçili {multiCnt} parçayı '{pl.Name}' listesine ekle" : $"Add {multiCnt} selected tracks to '{pl.Name}'")
+    static string QuickAddTooltip(PlaylistDocument pl, int multiCnt, bool isMember) => multiCnt > 1
+        ? string.Format(Strings.PlaylistsQuickAddMultiTooltipFormat, multiCnt, pl.Name)
         : (isMember
-            ? (IsTr ? "Bu playlistte zaten var · Tıkla: Çıkar" : "Already in playlist · Click: Remove")
-            : (IsTr ? "Çalan veya seçili parçayı bu playliste ekle" : "Add playing or selected track to this playlist"));
+            ? Strings.PlaylistsQuickAddMemberTooltip
+            : Strings.PlaylistsQuickAddDefaultTooltip);
 }
