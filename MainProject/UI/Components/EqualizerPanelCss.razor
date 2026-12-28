@@ -198,18 +198,19 @@
     .@EqualizerPanelClasses.Footer {
         display: flex;
         align-items: center;
-        gap: 10px;
+        flex-wrap: wrap;
+        gap: 6px 10px;
         padding-top: 6px;
         border-top: 1px solid @borderDef;
         flex-shrink: 0;
     }
 
     .@EqualizerPanelClasses.ControlGroup {
-        flex: 1;
+        flex: 1 1 135px;
         display: flex;
         align-items: center;
         gap: 5px;
-        min-width: 0;
+        min-width: 130px;
     }
 
     .@EqualizerPanelClasses.ControlLabel {

@@ -149,7 +149,13 @@ public static partial class AudioEngine
         get => Settings.Shuffle.Value;
         set
         {
+            bool changed = Settings.Shuffle.Value != value;
             Settings.Shuffle.Value = value;
+            if (value && changed && CurrentTrack is { } cur)
+            {
+                lock (ShuffleHistoryLock)
+                    ResetShuffleSessionLocked(_activeQueuePlaylistId, cur);
+            }
             NotifyStateChanged();
         }
     }

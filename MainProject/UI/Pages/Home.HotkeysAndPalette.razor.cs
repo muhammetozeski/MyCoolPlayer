@@ -187,8 +187,21 @@ public partial class Home
             commands.Add(new(Strings.PaletteBadgeProfile, pn, Strings.PaletteLoadProfileSub, () => { LoadLayoutPreset(pn); return Task.CompletedTask; }));
         }
 
+        // Commands ALWAYS appear first so playlists/tracks never bury actions
+        int cmdCap = q.Length == 0 ? 10 : 14;
+        int cmdAdded = 0;
+        foreach (var cmd in commands)
+        {
+            if (cmdAdded >= cmdCap) break;
+            if (Matches(cmd.Title, cmd.Subtitle))
+            {
+                results.Add(cmd);
+                cmdAdded++;
+            }
+        }
+
         // Playlists (capped so 400+ playlists never bury commands on initial open)
-        int maxPlaylistsInPalette = q.Length == 0 ? 5 : 14;
+        int maxPlaylistsInPalette = q.Length == 0 ? 5 : 10;
         int plAdded = 0;
         IEnumerable<PlaylistDocument> plSource = q.Length == 0
             ? PlaylistService.GetQuickAccessPlaylists(AudioEngine.CurrentTrack, maxPlaylistsInPalette, out _)
@@ -214,7 +227,7 @@ public partial class Home
             }
         }
 
-        // Tracks across playlists (up to 14 matches; supports all smart operators like fmt:, cat:, r>=4, #tag)
+        // Tracks across playlists (up to 10 matches; supports all smart operators like fmt:, cat:, r>=4, #tag)
         var compiled = TrackSearchService.CompileQuery(q);
         int trackHits = 0;
         HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
@@ -223,7 +236,7 @@ public partial class Home
             var tracks = pl.GetTracksSnapshot();
             for (int ti = 0; ti < tracks.Length; ti++)
             {
-                if (trackHits >= 14) break;
+                if (trackHits >= 10) break;
                 var t = tracks[ti];
                 if (!seen.Add(t.FilePath)) continue;
                 if (compiled.IsEmpty || compiled.Matches(t))
@@ -237,12 +250,7 @@ public partial class Home
                     trackHits++;
                 }
             }
-            if (trackHits >= 14) break;
-        }
-
-        foreach (var cmd in commands)
-        {
-            if (Matches(cmd.Title, cmd.Subtitle)) results.Add(cmd);
+            if (trackHits >= 10) break;
         }
 
         _cachedPaletteEntries = results.Take(24).ToList();

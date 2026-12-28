@@ -720,10 +720,18 @@
     }
 
     .@PlayerPanelClasses.ShadeSeekWrap {
-        width: 110px;
+        width: 118px;
+        min-width: 90px;
         flex-shrink: 0;
         display: inline-flex;
         align-items: center;
+        overflow: hidden;
+        margin-right: 6px;
+    }
+
+    .@PlayerPanelClasses.ShadeSeekWrap > * {
+        width: 100%;
+        min-width: 0;
     }
 
     .@PlayerPanelClasses.ShadeVolumeWrap {

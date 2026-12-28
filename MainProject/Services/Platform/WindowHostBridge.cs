@@ -126,6 +126,9 @@ public static class WindowHostBridge
     /// <summary>Evaluates JS inside the stage WebView2 for automated self-testing.</summary>
     public static Func<string, string, Task<string?>>? EvalInPanelJsAsync { get; set; }
 
+    /// <summary>Dispatches a real Chromium DevTools Protocol mouse click at CSS viewport coordinates for hidden-desktop testing.</summary>
+    public static Func<double, double, bool, Task<bool>>? DispatchMouseClickAsync { get; set; }
+
     /// <summary>Lists all open floating studio windows and their screen coordinates.</summary>
     public static Func<OpenPanelWindowInfo[]>? GetOpenWindowsInfo { get; set; }
 

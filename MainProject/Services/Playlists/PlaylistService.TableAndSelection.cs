@@ -41,7 +41,7 @@ public static partial class PlaylistService
         new("bitrate", "Bitrate", "Bitrate", "62px", DefaultVisible: false, Align: "right", Sortable: true),
         new("size", "Boyut", "Size", "66px", DefaultVisible: false, Align: "right", Sortable: true),
         new("plays", "Çalma", "Plays", "48px", DefaultVisible: false, Align: "right", Sortable: true),
-        new("rating", "★ Puan", "★ Rating", "82px", DefaultVisible: true, Align: "center", Sortable: true),
+        new("rating", "★ Puan", "★ Rating", "106px", DefaultVisible: true, Align: "center", Sortable: true),
         new("actions", "", "", "44px", DefaultVisible: true, Align: "right", Sortable: false)
     ];
 

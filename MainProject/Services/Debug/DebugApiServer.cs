@@ -229,6 +229,7 @@ public static class DebugApiServer
                 "/mute" => HandleMute(body),
                 "/key" => HandleKey(body),
                 "/click" => await HandleClickAsync(panel, body).ConfigureAwait(false),
+                "/mouse-click" => await HandleMouseClickAsync(body).ConfigureAwait(false),
                 "/eval" => await HandleEvalAsync(panel, body).ConfigureAwait(false),
                 "/panel/toggle" => HandlePanelToggle(body),
                 "/panel/arrange" => HandleArrange(),
@@ -899,6 +900,18 @@ public static class DebugApiServer
         bool clicked = res?.Contains("CLICKED", StringComparison.Ordinal) == true;
         Log($"Debug API synthetic click executed; panel={panel}; selector='{selector}'; clicked={clicked}; result='{res}'", isRun: IsLogEnabled);
         return new { ok = clicked, panel, result = res };
+    }
+
+    static async Task<object> HandleMouseClickAsync(string body)
+    {
+        using var doc = JsonDocument.Parse(body);
+        double x = doc.RootElement.GetProperty("x").GetDouble();
+        double y = doc.RootElement.GetProperty("y").GetDouble();
+        bool right = doc.RootElement.TryGetProperty("right", out var rEl) && rEl.GetBoolean();
+        bool ok = WindowHostBridge.DispatchMouseClickAsync is not null
+            && await WindowHostBridge.DispatchMouseClickAsync(x, y, right).ConfigureAwait(false);
+        Log($"Debug API CDP mouse click; x={x:F1}; y={y:F1}; right={right}; ok={ok}", isRun: IsLogEnabled);
+        return new { ok, x, y, right };
     }
 
     static async Task<object> HandleEvalAsync(string panel, string body)

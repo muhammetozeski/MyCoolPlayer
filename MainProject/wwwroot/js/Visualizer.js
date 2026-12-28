@@ -1766,6 +1766,11 @@ window.mcpVisualizer = (() => {
                 dotNetRef.invokeMethodAsync("HandleGlobalKey", "KeyF", e.key, true, e.shiftKey).catch(() => {});
                 return;
             }
+            if (e.code === "Escape" && (hasModalPanel || document.querySelector(".StudioContextMenu"))) {
+                e.preventDefault();
+                dotNetRef.invokeMethodAsync("HandleGlobalKey", "Escape", "Escape", false, false).catch(() => {});
+                return;
+            }
             if (isTextEntry) return;
             if (hasModalPanel && e.code !== "Escape") return;
             const isDigit = e.key >= "0" && e.key <= "9" && !e.ctrlKey && !e.altKey;

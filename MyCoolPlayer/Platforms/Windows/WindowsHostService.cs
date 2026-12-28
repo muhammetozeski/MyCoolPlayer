@@ -764,6 +764,26 @@ internal static class WindowsHostService
             });
         };
 
+        WindowHostBridge.DispatchMouseClickAsync = (x, y, rightButton) =>
+        {
+            if (_nativeWindow is null) return Task.FromResult(false);
+            return RunOnUiAsync(_nativeWindow, async () =>
+            {
+                if (_stageWebView is null) return false;
+                string btn = rightButton ? "right" : "left";
+                int btns = rightButton ? 2 : 1;
+                string ix = x.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                string iy = y.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                await _stageWebView.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",
+                    $"{{\"type\":\"mouseMoved\",\"x\":{ix},\"y\":{iy},\"button\":\"none\",\"buttons\":0}}");
+                await _stageWebView.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",
+                    $"{{\"type\":\"mousePressed\",\"x\":{ix},\"y\":{iy},\"button\":\"{btn}\",\"buttons\":{btns},\"clickCount\":1}}");
+                await _stageWebView.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",
+                    $"{{\"type\":\"mouseReleased\",\"x\":{ix},\"y\":{iy},\"button\":\"{btn}\",\"buttons\":0,\"clickCount\":1}}");
+                return true;
+            });
+        };
+
         WindowHostBridge.PickAudioFilesAsync = () => RunOnUiAsync(mainNative, async () =>
         {
             var picker = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.MusicLibrary };
