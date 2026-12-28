@@ -375,6 +375,16 @@ public partial class Home
             return;
         }
 
+        if ((IsWindowOpen(LayoutService.PanelDialog) || IsWindowOpen(LayoutService.PanelPalette)) && key != "Escape" && code != "Escape")
+            return;
+
+        if (HotkeyRegistry.TryMatchCustomBinding(code, key, ctrl, shift, out string customActionId))
+        {
+            await ExecuteHotkeyActionAsync(customActionId, shift);
+            await InvokeAsync(StateHasChanged);
+            return;
+        }
+
         if (ctrl && key is "f" or "F")
         {
             if (TracksSearchBox is not null)
@@ -477,6 +487,9 @@ public partial class Home
         switch (code)
         {
             case "F1": ToggleEphemeralWindow(LayoutService.PanelShortcuts, OpenShortcutsWindow); break;
+            case "F6": AudioEngine.SetLoopAHere(); ShowToast(string.Format(Strings.ToastLoopPointAFormat, TrackItem.FormatTime(AudioEngine.Position))); break;
+            case "F7": AudioEngine.SetLoopBHere(); ShowToast(string.Format(Strings.ToastLoopPointBFormat, TrackItem.FormatTime(AudioEngine.Position))); break;
+            case "F8": AudioEngine.ClearAbLoop(); ShowToast(Strings.ToastAbLoopCleared); break;
             case "F2":
                 if (ActivePlaylist is { } plToRename && !IsWindowOpen(LayoutService.PanelDialog) && !IsWindowOpen(LayoutService.PanelPalette))
                     StartRenamePlaylist(plToRename);
@@ -606,6 +619,9 @@ public partial class Home
             case "AltKeyN":
                 ToggleAutoNormalizeLoudness();
                 break;
+            case "AltKeyR":
+                await PlayRandomInActivePlaylistAsync();
+                break;
             case "Minus":
                 SetPlaybackSpeed(MathF.Round(Math.Clamp(AudioEngine.PlaybackSpeed - (shift ? 0.10f : 0.05f), 0.5f, 2.0f), 2));
                 break;
@@ -667,7 +683,11 @@ public partial class Home
                 else if (key is "r" or "R")
                 {
                     if (shift) await PlayRandomInActivePlaylistAsync();
-                    else await PlayRandomDiscoveryAsync();
+                    else { CycleRepeat(); ShowToast(AudioEngine.Repeat switch { RepeatMode.All => Strings.RepeatAll, RepeatMode.One => Strings.RepeatOne, _ => Strings.RepeatOff }); }
+                }
+                else if (key is "d" or "D" && shift)
+                {
+                    await PlayRandomDiscoveryAsync();
                 }
                 else if (key is "j" or "J") await StepSelectedTrackAsync(+1, extendSelection: shift);
                 else if (key is "k" or "K") await StepSelectedTrackAsync(-1, extendSelection: shift);
@@ -754,6 +774,64 @@ public partial class Home
                 break;
         }
         await InvokeAsync(StateHasChanged);
+    }
+
+    async Task ExecuteHotkeyActionAsync(string actionId, bool shift)
+    {
+        switch (actionId)
+        {
+            case "play-pause": TogglePlayPause(); break;
+            case "restart-track": RestartCurrentTrack(); break;
+            case "next-track": await NextTrackAsync(); break;
+            case "prev-track": await PreviousTrackAsync(); break;
+            case "shuffle": ToggleShuffle(); ShowToast(AudioEngine.Shuffle ? Strings.ToastShuffleOn : Strings.ToastShuffleOff); break;
+            case "repeat": CycleRepeat(); ShowToast(AudioEngine.Repeat switch { RepeatMode.All => Strings.RepeatAll, RepeatMode.One => Strings.RepeatOne, _ => Strings.RepeatOff }); break;
+            case "mute": ToggleMute(); break;
+            case "dim": ToggleDim(); break;
+            case "speed-reset": AudioEngine.PlaybackSpeed = 1.0f; ApplicationServices.SaveSettings(); ShowToast(Strings.ToastPlaybackSpeedReset100); break;
+            case "random-discovery": await PlayRandomDiscoveryAsync(); break;
+            case "random-active": await PlayRandomInActivePlaylistAsync(); break;
+            case "ab-set-a": AudioEngine.SetLoopAHere(); ShowToast(string.Format(Strings.ToastLoopPointAFormat, TrackItem.FormatTime(AudioEngine.Position))); break;
+            case "ab-set-b": AudioEngine.SetLoopBHere(); ShowToast(string.Format(Strings.ToastLoopPointBFormat, TrackItem.FormatTime(AudioEngine.Position))); break;
+            case "ab-clear": AudioEngine.ClearAbLoop(); ShowToast(Strings.ToastAbLoopCleared); break;
+            case "bookmark-add": AddCurrentTrackBookmark(); break;
+            case "bookmark-named": OpenNamedBookmarkDialog(); break;
+            case "palette": ToggleEphemeralWindow(LayoutService.PanelPalette, OpenCommandPalette); break;
+            case "history": ToggleEphemeralWindow(LayoutService.PanelHistory, OpenHistoryWindow); break;
+            case "queue-window": ToggleEphemeralWindow(LayoutService.PanelQueue, OpenQueueWindow); break;
+            case "shade-mode": TogglePlayerShadeMode(); break;
+            case "toggle-eq": ToggleWindow(LayoutService.PanelEq); break;
+            case "toggle-tracker": ToggleWindow(LayoutService.PanelTracker); break;
+            case "toggle-culture":
+                if (IsWindowOpen(LayoutService.PanelCulture)) CloseTrackInspector();
+                else if ((SelectedTrack ?? AudioEngine.CurrentTrack) is { } ti) OpenTrackInspector(ti);
+                else ToggleWindow(LayoutService.PanelCulture);
+                break;
+            case "toggle-sidecar":
+                if (AudioEngine.ActiveSidecarBundle is { HasAny: true } scb) DialogWindowState.OpenSidecar(scb.HasNfo ? "nfo" : "lyrics");
+                else ToggleWindow(LayoutService.PanelCulture);
+                break;
+            case "cycle-vis":
+                int cIdx = Array.FindIndex(VisualizerModes, m => string.Equals(m.Id, SelectedVisualizerMode, StringComparison.OrdinalIgnoreCase));
+                if (cIdx < 0) cIdx = 0;
+                var nxt = VisualizerModes[(cIdx + (shift ? -1 : 1) + VisualizerModes.Length) % VisualizerModes.Length];
+                await SelectVisualizerModeAsync(nxt.Id);
+                ShowToast(string.Format(Strings.ToastVisualizerModeFormat, nxt.Label()));
+                break;
+            case "arrange-windows": ArrangeWindows(); break;
+            case "eq-cycle": CycleEqPreset(shift ? -1 : 1); break;
+            case "shortcuts-help": ToggleEphemeralWindow(LayoutService.PanelShortcuts, OpenShortcutsWindow); break;
+            case "search-tracks": if (TracksSearchBox is not null) await TracksSearchBox.FocusAndSelectAsync(); break;
+            case "focus-playing": await ScrollToPlayingTrackAsync(); break;
+            case "enqueue-selected": EnqueueSelectedToUpNext(); break;
+            case "edit-note":
+                if (PlaylistService.SelectedTracks.Count > 1) StartBatchEditTrackNotes(PlaylistService.SelectedTracks.ToList());
+                else if ((SelectedTrack ?? AudioEngine.CurrentTrack) is { } tn) StartEditTrackNote(tn);
+                break;
+            case "rename-playlist": if (ActivePlaylist is { } plR) StartRenamePlaylist(plR); break;
+            case "undo": UndoLastPlaylistAction(); break;
+            case "redo": RedoLastPlaylistAction(); break;
+        }
     }
     #endregion
 }

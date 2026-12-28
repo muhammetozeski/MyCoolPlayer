@@ -1156,8 +1156,13 @@ public partial class Home
             _pendingInputFocus = true;
         }
 
-        if (IsWindowOpen(LayoutService.PanelDialog))
+        if (DialogWindowState.ActiveDialog != CompactDialogKind.None)
         {
+            RenamePlaylistValue = string.Empty;
+            NoteEditValue = string.Empty;
+            MetaEditTitle = string.Empty;
+            MetaEditArtist = string.Empty;
+            NamedBookmarkLabel = string.Empty;
             switch (DialogWindowState.ActiveDialog)
             {
                 case CompactDialogKind.RenamePlaylist:

@@ -1741,39 +1741,51 @@ window.mcpVisualizer = (() => {
     // -------------------------------------------------------------------------
     // Global Deck Keyboard Bridge (Shared Window Surface)
     // -------------------------------------------------------------------------
+    function isTextEntryElement(el) {
+        if (!el || !el.tagName) return false;
+        const tag = el.tagName.toLowerCase();
+        if (tag === "textarea" || tag === "select" || el.isContentEditable) return true;
+        if (tag === "input") {
+            const t = (el.type || "text").toLowerCase();
+            return t !== "range" && t !== "checkbox" && t !== "radio" && t !== "button" && t !== "submit";
+        }
+        return !!(el.closest && el.closest('[data-hotkey-capture="true"], [contenteditable="true"]'));
+    }
+
     function bindKeys(dotNetRef) {
         unbindKeys();
         keyHandler = (e) => {
+            if (document.querySelector('[data-hotkey-capture="true"]')) return;
             const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : "";
-            const inputType = tag === "input" ? (e.target.type || "text").toLowerCase() : "";
-            const isTextEntry = (tag === "input" && inputType !== "range" && inputType !== "checkbox" && inputType !== "radio" && inputType !== "button")
-                || tag === "textarea"
-                || tag === "select"
-                || !!(e.target && e.target.isContentEditable);
+            const isTextEntry = isTextEntryElement(e.target) || isTextEntryElement(document.activeElement);
+            const hasModalPanel = !!(document.querySelector('[data-panel-id="dialog"]') || document.querySelector('[data-panel-id="palette"]'));
 
             if (e.ctrlKey && !e.altKey && (e.key === "f" || e.key === "F")) {
+                if (hasModalPanel) return;
                 e.preventDefault();
                 dotNetRef.invokeMethodAsync("HandleGlobalKey", "KeyF", e.key, true, e.shiftKey).catch(() => {});
                 return;
             }
             if (isTextEntry) return;
+            if (hasModalPanel && e.code !== "Escape") return;
             const isDigit = e.key >= "0" && e.key <= "9" && !e.ctrlKey && !e.altKey;
             const isRatingKey = e.ctrlKey && !e.altKey && e.key >= "0" && e.key <= "5";
             const hasTextSel = !!(window.getSelection && window.getSelection().toString());
             const isCopyKey = e.ctrlKey && !e.altKey && (e.key === "c" || e.key === "C") && (!hasTextSel || e.shiftKey);
-            const isCtrlShortcut = isCopyKey || (e.ctrlKey && !e.altKey && (e.key === "a" || e.key === "A" || e.key === "z" || e.key === "Z" || e.key === "k" || e.key === "K" || e.key === "h" || e.key === "H" || e.key === "v" || e.key === "V"));
+            const isCtrlShortcut = isCopyKey || (e.ctrlKey && !e.altKey && (e.key === "a" || e.key === "A" || e.key === "z" || e.key === "Z" || e.key === "y" || e.key === "Y" || e.key === "k" || e.key === "K" || e.key === "h" || e.key === "H" || e.key === "v" || e.key === "V"));
             const isAbKey = (!e.ctrlKey && !e.altKey && (e.key === "[" || e.key === "]" || e.key === "{" || e.key === "}" || e.key === "\\" || e.key === "," || e.key === "." || e.key === "<" || e.key === ">" || e.code === "BracketLeft" || e.code === "BracketRight"))
                 || (e.ctrlKey && !e.altKey && (e.code === "BracketLeft" || e.code === "BracketRight"));
             const isNavEnter = e.code === "Enter" && !e.ctrlKey && !e.altKey && tag !== "button" && tag !== "a";
-            const isSingleKey = !e.ctrlKey && !e.altKey && "cCmMnNpPbBgGrRjJkKqQsSlLiIeEvVtTxX".includes(e.key) && e.key.length === 1;
+            const isSingleKey = !e.ctrlKey && !e.altKey && e.key.length === 1 && /[a-zA-Z]/.test(e.key);
             const isSpeedKey = !e.ctrlKey && !e.altKey && (e.code === "Minus" || e.code === "Equal");
-            const isAltMove = e.altKey && !e.ctrlKey && (e.code === "ArrowUp" || e.code === "ArrowDown" || e.code === "ArrowLeft" || e.code === "ArrowRight" || e.code === "Enter" || e.code === "KeyX" || e.code === "KeyT" || e.code === "KeyS" || e.code === "KeyA" || e.code === "KeyW" || e.code === "KeyL" || e.code === "KeyF" || e.code === "KeyZ" || e.code === "KeyV" || e.code === "KeyP" || e.code === "KeyN");
+            const isFnKey = !e.ctrlKey && !e.altKey && /^F([1-9]|1[0-2])$/.test(e.code);
+            const isAltMove = e.altKey && !e.ctrlKey && (e.code === "ArrowUp" || e.code === "ArrowDown" || e.code === "ArrowLeft" || e.code === "ArrowRight" || e.code === "Enter" || e.code.startsWith("Key") || e.code.startsWith("Digit"));
             if (isAltMove) {
                 e.preventDefault();
                 dotNetRef.invokeMethodAsync("HandleGlobalKey", "Alt" + e.code, e.key, false, e.shiftKey).catch(() => {});
                 return;
             }
-            if (isDigit || isRatingKey || isCtrlShortcut || isAbKey || isNavEnter || isSingleKey || isSpeedKey || e.code === "F1" || e.code === "F2" || e.code === "Space" || e.code === "Delete" || e.code === "Backspace" || e.code === "Escape" || e.code === "Home" || e.code === "End" || e.code === "PageUp" || e.code === "PageDown" || e.code === "ArrowRight" || e.code === "ArrowLeft" || e.code === "ArrowUp" || e.code === "ArrowDown") {
+            if (isDigit || isRatingKey || isCtrlShortcut || isAbKey || isNavEnter || isSingleKey || isSpeedKey || isFnKey || e.code === "Space" || e.code === "Delete" || e.code === "Backspace" || e.code === "Escape" || e.code === "Home" || e.code === "End" || e.code === "PageUp" || e.code === "PageDown" || e.code === "ArrowRight" || e.code === "ArrowLeft" || e.code === "ArrowUp" || e.code === "ArrowDown") {
                 e.preventDefault();
                 dotNetRef.invokeMethodAsync("HandleGlobalKey", e.code, e.key, e.ctrlKey, e.shiftKey).catch(() => {});
             }

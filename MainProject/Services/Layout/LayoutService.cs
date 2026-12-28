@@ -141,7 +141,7 @@ public static partial class LayoutService
     /// <param name="id">Panel window identifier.</param>
     public static (int Width, int Height) GetDefaultPanelSize(string id) => id.ToLowerInvariant() switch
     {
-        PanelPlayer => (980, 266),
+        PanelPlayer => (1000, 312),
         PanelPlaylists => (310, 440),
         PanelTracks => (664, 440),
         PanelTracker => (860, 400),
@@ -155,7 +155,8 @@ public static partial class LayoutService
         PanelQueue => (580, 460),
         PanelInspector => (660, 540),
         PanelPalette => (560, 450),
-        PanelShortcuts => (700, 440),
+        PanelShortcuts => (660, 560),
+        PanelNotes => (440, 420),
         PanelSidecar => (580, 500),
         PanelDialog => (460, 240),
         _ => (480, 340)
@@ -389,15 +390,15 @@ public static partial class LayoutService
 
         if (IsEphemeralPanel(norm))
         {
+            bool hadSaved = HasSavedPanel(norm);
             bool changed = open ? OpenEphemeralPanels.Add(norm) : OpenEphemeralPanels.Remove(norm);
-            if (open && !HasSavedPanel(norm))
+            if (open)
             {
                 var p = GetPanel(norm);
-                p.X = Math.Max(20, (Platform.WindowHostBridge.StageCssWidth - p.Width) / 2.0);
-                p.Y = Math.Max(20, (Platform.WindowHostBridge.StageCssHeight - p.Height) / 2.0);
-            }
-            if (open)
+                if (!hadSaved || OverlapsExistingOpenPanel(norm, p.X, p.Y))
+                    PlacePanelWithoutOverlap(p, norm);
                 Platform.WindowHostBridge.RequestBringPanelToFront(norm);
+            }
             if (changed)
             {
                 NotifyChanged();
@@ -406,6 +407,14 @@ public static partial class LayoutService
             return;
         }
 
+        bool hadSavedPersistent = HasSavedPanel(norm);
+        bool wasVisible = GetPanel(norm).Visible;
+        if (open && !wasVisible && !IsCorePanel(norm))
+        {
+            var p = GetPanel(norm);
+            if (!hadSavedPersistent || OverlapsExistingOpenPanel(norm, p.X, p.Y))
+                PlacePanelWithoutOverlap(p, norm);
+        }
         SetPanelVisible(norm, open);
         if (open)
             Platform.WindowHostBridge.RequestBringPanelToFront(norm);
@@ -601,6 +610,67 @@ public static partial class LayoutService
         NotifyChanged();
     }
 
+    static bool IsCorePanel(string id) =>
+        id.Equals(PanelPlayer, StringComparison.OrdinalIgnoreCase) ||
+        id.Equals(PanelPlaylists, StringComparison.OrdinalIgnoreCase) ||
+        id.Equals(PanelTracks, StringComparison.OrdinalIgnoreCase);
+
+    static bool OverlapsExistingOpenPanel(string targetId, double x, double y)
+    {
+        foreach (string otherId in GetOpenPanelIds())
+        {
+            if (otherId.Equals(targetId, StringComparison.OrdinalIgnoreCase)) continue;
+            var o = GetPanel(otherId);
+            if (Math.Abs(o.X - x) < 28 && Math.Abs(o.Y - y) < 28)
+                return true;
+        }
+        return false;
+    }
+
+    static void PlacePanelWithoutOverlap(PanelBoxLayout panel, string panelId)
+    {
+        int stageW = Math.Max(800, Platform.WindowHostBridge.StageCssWidth);
+        int stageH = Math.Max(600, Platform.WindowHostBridge.StageCssHeight);
+        double maxX = Math.Max(16, stageW - panel.Width - 16);
+        double maxY = Math.Max(16, stageH - panel.Height - 16);
+
+        if (panelId.Equals(PanelDialog, StringComparison.OrdinalIgnoreCase) ||
+            panelId.Equals(PanelPalette, StringComparison.OrdinalIgnoreCase))
+        {
+            panel.X = Math.Clamp(Math.Round((stageW - panel.Width) / 2.0), 16, maxX);
+            panel.Y = Math.Clamp(Math.Round((stageH - panel.Height) / 2.6), 16, maxY);
+            return;
+        }
+
+        var player = GetPanel(PanelPlayer);
+        double rightSlotX = player.X + player.Width + 10;
+        List<(double X, double Y)> candidates = [];
+        if (rightSlotX + panel.Width <= stageW - 12)
+        {
+            candidates.Add((rightSlotX, Math.Clamp(player.Y, 16, maxY)));
+            candidates.Add((rightSlotX, Math.Clamp(player.Y + 260, 16, maxY)));
+        }
+        double baseCx = Math.Clamp((stageW - panel.Width) / 2.0, 20, maxX);
+        double baseCy = Math.Clamp((stageH - panel.Height) / 2.0, 20, maxY);
+        for (int step = 0; step < 8; step++)
+        {
+            candidates.Add((Math.Clamp(baseCx + step * 34, 16, maxX), Math.Clamp(baseCy + step * 30, 16, maxY)));
+            candidates.Add((Math.Clamp(baseCx - step * 34, 16, maxX), Math.Clamp(baseCy + step * 30, 16, maxY)));
+        }
+
+        foreach (var cand in candidates)
+        {
+            if (!OverlapsExistingOpenPanel(panelId, cand.X, cand.Y))
+            {
+                panel.X = Math.Round(cand.X);
+                panel.Y = Math.Round(cand.Y);
+                return;
+            }
+        }
+        panel.X = Math.Round(baseCx);
+        panel.Y = Math.Round(baseCy);
+    }
+
     /// <summary>Computes crisp, aligned desktop coordinates for all modular OS windows inside the monitor work area.</summary>
     public static void ResetPanelsForWorkArea(int workX, int workY, int workW, int workH, bool resetZones = false)
     {
@@ -609,6 +679,84 @@ public static partial class LayoutService
         _config.Panels = fresh.Panels;
         if (resetZones || _config.Zones.Count < 3)
             _config.Zones = fresh.Zones;
+        Save();
+        NotifyChanged();
+    }
+
+    /// <summary>Tiles and arranges every currently open panel inside the monitor work area without closing or overlapping auxiliary windows.</summary>
+    public static void ArrangeOpenPanelsForWorkArea(int workX, int workY, int workW, int workH)
+    {
+        const int gap = 8;
+        const int margin = 14;
+        int usableW = Math.Max(640, workW - margin * 2);
+        int usableH = Math.Max(480, workH - margin * 2);
+
+        List<string> openAux = GetOpenPanelIds()
+            .Where(id => !IsCorePanel(id)
+                && !id.Equals(PanelDialog, StringComparison.OrdinalIgnoreCase)
+                && !id.Equals(PanelPalette, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        bool playlistsOpen = IsPanelOpen(PanelPlaylists);
+        bool tracksOpen = IsPanelOpen(PanelTracks);
+
+        int mainW = openAux.Count == 0
+            ? Math.Clamp((int)(usableW * 0.68), 860, Math.Min(1160, usableW))
+            : Math.Clamp((int)(usableW * (openAux.Count >= 4 ? 0.50 : 0.56)), 640, Math.Max(640, usableW - 340));
+        int playerH = Math.Clamp(312, 260, Math.Max(260, usableH / 2));
+        int lowerH = Math.Clamp(usableH - playerH - gap, 260, Math.Max(320, usableH - playerH - gap));
+        int totalMainH = (playlistsOpen || tracksOpen) ? (playerH + gap + lowerH) : playerH;
+        int originX = openAux.Count == 0 ? workX + margin + Math.Max(0, (usableW - mainW) / 2) : workX + margin;
+        int originY = workY + margin + Math.Max(0, (usableH - totalMainH) / 2);
+
+        var player = GetPanel(PanelPlayer);
+        player.X = originX;
+        player.Y = originY;
+        player.Width = mainW;
+        player.Height = playerH;
+        player.Visible = true;
+
+        int lowerY = originY + playerH + gap;
+        if (playlistsOpen && tracksOpen)
+        {
+            int plW = Math.Clamp((int)(mainW * 0.30), 250, 330);
+            var pl = GetPanel(PanelPlaylists);
+            pl.X = originX; pl.Y = lowerY; pl.Width = plW; pl.Height = lowerH; pl.Visible = true;
+            var tr = GetPanel(PanelTracks);
+            tr.X = originX + plW + gap; tr.Y = lowerY; tr.Width = Math.Max(320, mainW - plW - gap); tr.Height = lowerH; tr.Visible = true;
+        }
+        else if (playlistsOpen)
+        {
+            var pl = GetPanel(PanelPlaylists);
+            pl.X = originX; pl.Y = lowerY; pl.Width = mainW; pl.Height = lowerH; pl.Visible = true;
+        }
+        else if (tracksOpen)
+        {
+            var tr = GetPanel(PanelTracks);
+            tr.X = originX; tr.Y = lowerY; tr.Width = mainW; tr.Height = lowerH; tr.Visible = true;
+        }
+
+        if (openAux.Count > 0)
+        {
+            int auxX = originX + mainW + gap;
+            int auxW = Math.Max(280, workX + workW - margin - auxX);
+            int cols = openAux.Count >= 4 && auxW >= 620 ? 2 : 1;
+            int rows = (int)Math.Ceiling(openAux.Count / (double)cols);
+            int cellW = Math.Max(260, (auxW - gap * (cols - 1)) / cols);
+            int cellH = Math.Max(200, (usableH - gap * (rows - 1)) / rows);
+
+            for (int i = 0; i < openAux.Count; i++)
+            {
+                int col = i % cols;
+                int row = i / cols;
+                var aux = GetPanel(openAux[i]);
+                aux.X = auxX + col * (cellW + gap);
+                aux.Y = workY + margin + row * (cellH + gap);
+                aux.Width = cellW;
+                aux.Height = cellH;
+            }
+        }
+
         Save();
         NotifyChanged();
     }
@@ -747,7 +895,7 @@ public static partial class LayoutService
     {
         const int gap = 6;
         int deckW = Math.Clamp((int)(workW * 0.64), 900, 1140);
-        int playerH = 266;
+        int playerH = 312;
         int lowerH = Math.Clamp((int)(workH * 0.50), 390, 480);
         int totalH = playerH + gap + lowerH;
 

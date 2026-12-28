@@ -139,7 +139,9 @@ internal static class WindowsHostService
     static IntPtr _hwnd;
     static RectInt32 _workArea = new(0, 0, 1920, 1032);
     static double _dpiScale = 1.0;
-    static int _expandedPlayerHeight = 266;
+    static int _expandedPlayerHeight = 312;
+    static bool _hasPreShadeBounds;
+    static double _preShadeX, _preShadeY, _preShadeWidth, _preShadeHeight;
     static string _lastTaskbarTitle = string.Empty;
     static bool _attached;
     static bool _closingAll;
@@ -540,7 +542,7 @@ internal static class WindowsHostService
             {
                 RefreshStageWorkAreaAndDpi();
                 WindowHostBridge.IsPlayerShadeMode = false;
-                LayoutService.ResetPanelsForWorkArea(0, 0, WindowHostBridge.StageCssWidth, WindowHostBridge.StageCssHeight, resetZones: false);
+                LayoutService.ArrangeOpenPanelsForWorkArea(0, 0, WindowHostBridge.StageCssWidth, WindowHostBridge.StageCssHeight);
                 WindowHostBridge.RequestSyncStageLayout(null);
                 WindowHostBridge.RaiseOpenWindowsChanged();
             });
@@ -558,16 +560,28 @@ internal static class WindowsHostService
                 var p = LayoutService.GetPanel(LayoutService.PanelPlayer);
                 if (!WindowHostBridge.IsPlayerShadeMode)
                 {
-                    if (p.Height > ShadePlayerHeight + 20)
+                    if (p.Height > ShadePlayerHeight + 24)
+                    {
+                        _preShadeX = p.X;
+                        _preShadeY = p.Y;
+                        _preShadeWidth = p.Width;
+                        _preShadeHeight = p.Height;
+                        _hasPreShadeBounds = true;
                         _expandedPlayerHeight = (int)Math.Round(p.Height);
+                    }
                     WindowHostBridge.IsPlayerShadeMode = true;
                     LayoutService.UpdatePanelBounds(LayoutService.PanelPlayer, p.X, p.Y, p.Width, ShadePlayerHeight, save: false);
                 }
                 else
                 {
                     WindowHostBridge.IsPlayerShadeMode = false;
-                    int restoreH = Math.Max(220, _expandedPlayerHeight);
-                    LayoutService.UpdatePanelBounds(LayoutService.PanelPlayer, p.X, p.Y, p.Width, restoreH, save: true);
+                    double restoreW = _hasPreShadeBounds && _preShadeWidth >= 360 ? _preShadeWidth : p.Width;
+                    double restoreH = _hasPreShadeBounds && _preShadeHeight >= 220 ? _preShadeHeight : Math.Max(312, _expandedPlayerHeight);
+                    double maxX = Math.Max(0, WindowHostBridge.StageCssWidth - restoreW);
+                    double maxY = Math.Max(0, WindowHostBridge.StageCssHeight - restoreH);
+                    double restoreX = Math.Clamp(p.X, 0, maxX);
+                    double restoreY = Math.Clamp(p.Y, 0, maxY);
+                    LayoutService.UpdatePanelBounds(LayoutService.PanelPlayer, restoreX, restoreY, restoreW, restoreH, save: true);
                 }
                 WindowHostBridge.RequestSyncStageLayout(LayoutService.PanelPlayer);
                 WindowHostBridge.RaiseOpenWindowsChanged();

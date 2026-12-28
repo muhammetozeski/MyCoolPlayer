@@ -208,9 +208,9 @@ public static class DialogWindowState
 
     static void BumpAndOpen(string panelId)
     {
+        WindowHostBridge.OpenPanelWindow?.Invoke(panelId);
         Revision++;
         NotifyChanged();
-        WindowHostBridge.OpenPanelWindow?.Invoke(panelId);
     }
 
     static void ClearCompactTargets()

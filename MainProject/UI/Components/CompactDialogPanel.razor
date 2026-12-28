@@ -42,7 +42,8 @@
         case CompactDialogKind.RenamePlaylist when DialogWindowState.RenamingPlaylist is not null:
             <div class="@StudioToolPanelClasses.Scroll">
                 <h3 class="@StudioToolPanelClasses.Heading">@Strings.RenamePlaylistTitle</h3>
-                <CoreInput @ref="PrimaryInput"
+                <CoreInput @key="@($"dlg-ren-{DialogWindowState.Revision}")"
+                           @ref="PrimaryInput"
                            IsGrouped="false"
                            Value="@RenamePlaylistValue"
                            ValueChanged="RenamePlaylistValueChanged"
@@ -59,7 +60,8 @@
             <div class="@StudioToolPanelClasses.Scroll">
                 <h3 class="@StudioToolPanelClasses.Heading">@(DialogWindowState.TargetTracks is { Count: > 1 } nt ? BatchNoteTitle(nt.Count) : Strings.NotesTagsTitle)</h3>
                 <p class="@StudioToolPanelClasses.Muted">@(DialogWindowState.TargetTracks is { Count: > 1 } ? BatchNoteHint : DialogWindowState.TargetTrack?.DisplayTitle)</p>
-                <CoreInput @ref="PrimaryInput"
+                <CoreInput @key="@($"dlg-note-{DialogWindowState.Revision}")"
+                           @ref="PrimaryInput"
                            IsGrouped="false"
                            Placeholder="#keygen #boss-theme #drop-1:20"
                            Value="@NoteEditValue"
@@ -77,14 +79,16 @@
             <div class="@StudioToolPanelClasses.Scroll">
                 <h3 class="@StudioToolPanelClasses.Heading">@Strings.EditTitleArtistTitle</h3>
                 <p class="@StudioToolPanelClasses.Muted">@metaTr.FileName</p>
-                <CoreInput @ref="PrimaryInput"
+                <CoreInput @key="@($"dlg-meta1-{DialogWindowState.Revision}")"
+                           @ref="PrimaryInput"
                            IsGrouped="false"
                            Placeholder="@TitlePlaceholder"
                            Value="@MetaEditTitle"
                            ValueChanged="MetaEditTitleChanged"
                            CustomClass="@StudioToolPanelClasses.RawInput"
                            @onkeydown="OnMetaEditKeyDown" />
-                <CoreInput IsGrouped="false"
+                <CoreInput @key="@($"dlg-meta2-{DialogWindowState.Revision}")"
+                           IsGrouped="false"
                            Placeholder="@ArtistPlaceholder"
                            Value="@MetaEditArtist"
                            ValueChanged="MetaEditArtistChanged"
@@ -101,7 +105,8 @@
             <div class="@StudioToolPanelClasses.Scroll">
                 <h3 class="@StudioToolPanelClasses.Heading">@string.Format(Strings.NamedBookmarkTitleFormat, TrackItem.FormatTime(TimeSpan.FromSeconds(DialogWindowState.BookmarkSeconds)))</h3>
                 <p class="@StudioToolPanelClasses.Muted">@bmTr.DisplayTitle</p>
-                <CoreInput @ref="PrimaryInput"
+                <CoreInput @key="@($"dlg-bm-{DialogWindowState.Revision}")"
+                           @ref="PrimaryInput"
                            IsGrouped="false"
                            Placeholder="Drop, Solo, Chorus, Pattern 12"
                            Value="@NamedBookmarkLabel"
