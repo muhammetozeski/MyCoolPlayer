@@ -26,7 +26,7 @@ public enum RepeatMode
 /// Keeps one continuous WASAPI (or WaveOut fallback) device alive so switching tracks is instantaneous.
 /// Guarantees at most one end-of-stream notification per active stream so skip storms cannot occur.
 /// </summary>
-public static class AudioEngine
+public static partial class AudioEngine
 {
     const bool IsLogEnabled = true;
     const int AudclntEDeviceInvalidated = unchecked((int)0x88890004);
@@ -164,8 +164,14 @@ public static class AudioEngine
         }
     }
 
-    public static TimeSpan Duration => _activeStream?.Duration ?? TimeSpan.Zero;
-    public static TimeSpan Position => _activeStream?.Position ?? TimeSpan.Zero;
+    public static TimeSpan Duration => _activeStream is { Duration.Ticks: > 0 } s
+        ? s.Duration
+        : (CurrentTrack is { DurationSeconds: > 0.05 } tr ? TimeSpan.FromSeconds(tr.DurationSeconds) : TimeSpan.Zero);
+    public static TimeSpan Position => _activeStream is not null
+        ? _activeStream.Position
+        : (CurrentTrack is not null && string.Equals(CurrentTrack.FilePath, _restoredPausedPath, StringComparison.OrdinalIgnoreCase)
+            ? _restoredPausedPosition
+            : TimeSpan.Zero);
     public static bool CanSeek => _activeStream?.CanSeek ?? false;
     public static int SubsongCount => _activeStream?.SubsongCount ?? 1;
     public static int CurrentSubsong => _activeStream?.CurrentSubsong ?? 0;
@@ -1159,14 +1165,18 @@ public static class AudioEngine
     }
 
     /// <summary>Sets the active playback queue and starts playing the selected track immediately.</summary>
-    public static Task PlayFromListAsync(IReadOnlyList<TrackItem> list, TrackItem track)
+    public static Task PlayFromListAsync(IReadOnlyList<TrackItem> list, TrackItem track, string? playlistId = null)
     {
-        _queue = [.. list];
-        _queueIndex = _queue.FindIndex(t => string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase));
-        if (_queueIndex < 0)
+        lock (ShuffleHistoryLock)
         {
-            _queue.Insert(0, track);
-            _queueIndex = 0;
+            RecordManualTrackSelectionInShuffle(list, track, playlistId);
+            _queue = [.. list];
+            _queueIndex = _queue.FindIndex(t => string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase));
+            if (_queueIndex < 0)
+            {
+                _queue.Insert(0, track);
+                _queueIndex = 0;
+            }
         }
         return PlayTrackAsync(track);
     }
@@ -1213,6 +1223,11 @@ public static class AudioEngine
         }
 
         CurrentTrack = track;
+        if (!string.Equals(_restoredPausedPath, track.FilePath, StringComparison.OrdinalIgnoreCase))
+        {
+            _restoredPausedPosition = TimeSpan.Zero;
+            _restoredPausedPath = null;
+        }
         IsLoading = true;
         if (!useCrossfade) IsPlaying = false;
         LastError = null;
@@ -1497,16 +1512,6 @@ public static class AudioEngine
         ApplicationServices.SaveSettings();
     }
 
-    /// <summary>Restores the last session's track (paused at its last timestamp) when ResumeLastSession is enabled.</summary>
-    public static void RestoreLastSessionIfAvailable()
-    {
-        if (!Settings.ResumeLastSession.Value || CurrentTrack is not null) return;
-        string last = Settings.LastTrackPath.Value;
-        if (string.IsNullOrWhiteSpace(last) || !File.Exists(last)) return;
-        CurrentTrack = TrackItem.FromFilePath(last);
-        NotifyStateChanged();
-    }
-
     public static void SeekNormalized(double ratio)
     {
         if (Duration <= TimeSpan.Zero) return;
@@ -1535,23 +1540,27 @@ public static class AudioEngine
 
         if (_queue.Count == 0) return Task.CompletedTask;
 
-        int nextIdx;
-        if (Shuffle && _queue.Count > 1)
+        if (Shuffle)
         {
-            nextIdx = RandomNumberGenerator.GetInt32(_queue.Count);
-            if (nextIdx == _queueIndex) nextIdx = (nextIdx + 1) % _queue.Count;
-        }
-        else
-        {
-            nextIdx = _queueIndex + 1;
-            if (nextIdx >= _queue.Count)
+            TrackItem? nextShuffle;
+            lock (ShuffleHistoryLock)
+                nextShuffle = ResolveNextShuffleTrackLocked();
+            if (nextShuffle is null)
             {
-                if (Repeat == RepeatMode.All) nextIdx = 0;
-                else
-                {
-                    Stop();
-                    return Task.CompletedTask;
-                }
+                Stop();
+                return Task.CompletedTask;
+            }
+            return PlayTrackAsync(nextShuffle);
+        }
+
+        int nextIdx = _queueIndex + 1;
+        if (nextIdx >= _queue.Count)
+        {
+            if (Repeat == RepeatMode.All) nextIdx = 0;
+            else
+            {
+                Stop();
+                return Task.CompletedTask;
             }
         }
 
@@ -1568,6 +1577,17 @@ public static class AudioEngine
             return Task.CompletedTask;
         }
 
+        if (Shuffle)
+        {
+            TrackItem? prevShuffle;
+            lock (ShuffleHistoryLock)
+                prevShuffle = ResolvePreviousShuffleTrackLocked();
+            if (prevShuffle is not null)
+                return PlayTrackAsync(prevShuffle);
+            Seek(TimeSpan.Zero);
+            return Task.CompletedTask;
+        }
+
         _queueIndex = _queueIndex <= 0 ? _queue.Count - 1 : _queueIndex - 1;
         return PlayTrackAsync(_queue[_queueIndex]);
     }
@@ -1579,7 +1599,16 @@ public static class AudioEngine
     public static TrackItem? PeekNextTrack()
     {
         if (_upNext.Count > 0) return _upNext[0];
-        if (_queue.Count == 0 || Shuffle) return null;
+        if (_queue.Count == 0) return null;
+        if (Shuffle)
+        {
+            lock (ShuffleHistoryLock)
+            {
+                if (_shuffleCursor >= 0 && _shuffleCursor < _shuffleHistory.Count - 1)
+                    return _shuffleHistory[_shuffleCursor + 1];
+            }
+            return null;
+        }
         int nextIdx = _queueIndex + 1;
         if (nextIdx >= _queue.Count)
             return Repeat == RepeatMode.All ? _queue[0] : null;
@@ -1589,6 +1618,15 @@ public static class AudioEngine
     public static TrackItem? PeekPreviousTrack()
     {
         if (_queue.Count == 0) return null;
+        if (Shuffle)
+        {
+            lock (ShuffleHistoryLock)
+            {
+                if (_shuffleCursor > 0 && _shuffleCursor < _shuffleHistory.Count)
+                    return _shuffleHistory[_shuffleCursor - 1];
+            }
+            return null;
+        }
         int prevIdx = _queueIndex <= 0 ? _queue.Count - 1 : _queueIndex - 1;
         return prevIdx >= 0 && prevIdx < _queue.Count ? _queue[prevIdx] : null;
     }

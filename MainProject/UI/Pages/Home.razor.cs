@@ -307,7 +307,10 @@ public partial class Home
         {
             SafeUiInvoke(() =>
             {
-                AudioEngine.RestoreLastSessionIfAvailable();
+                AudioEngine.RestoreLastSessionIfAvailable(ActivePlaylist);
+                RefreshPlayerPassportState(forceRebuild: true);
+                if (IsWindowOpen(LayoutService.PanelCulture))
+                    RefreshCultureState(forceRebuild: true);
                 StateHasChanged();
             });
             return;
@@ -786,6 +789,7 @@ public partial class Home
         "dedup" => DeduplicateActivePlaylistAsync(),
         "shuffle-playlist" => ShuffleActivePlaylistOrderAsync(),
         "redo-playlist" => RunAction(RedoLastPlaylistAction),
+        "truncate-shuffle-future" => RunAction(TruncateShuffleFutureFromUi),
         "export-m3u8" => ExportPlaylistM3u8Async(ActivePlaylist),
         "toggle-playlists" => RunAction(() => ToggleWindow(LayoutService.PanelPlaylists)),
         "toggle-tracks" => RunAction(() => ToggleWindow(LayoutService.PanelTracks)),
@@ -1121,12 +1125,27 @@ public partial class Home
         });
     }
 
+    string? _lastSyncedAudioTrackPath;
+
     void HandleAudioStateChanged() => SafeUiInvoke(() =>
     {
         _playerCanvasAtRest = false;
         _chipLabCanvasAtRest = false;
         DisplayPosition = AudioEngine.Position;
         CurrentLoopState = AudioEngine.GetLoopPolicyState();
+
+        string? curPath = AudioEngine.CurrentTrack?.FilePath;
+        if (!string.Equals(_lastSyncedAudioTrackPath, curPath, StringComparison.OrdinalIgnoreCase))
+        {
+            _lastSyncedAudioTrackPath = curPath;
+            if (AudioEngine.CurrentTrack is { } activeTr)
+            {
+                InspectedTrack = activeTr;
+                DialogWindowState.SetInspectedTrack(activeTr);
+                LoadInspectedTrackDetails(activeTr);
+            }
+        }
+
         RefreshPlayerPassportState(forceRebuild: false);
         if (IsWindowOpen(LayoutService.PanelCulture))
             RefreshCultureState(forceRebuild: false);
@@ -1137,6 +1156,15 @@ public partial class Home
         SyncTaskbarIndicator();
         StateHasChanged();
     });
+
+    void TruncateShuffleFutureFromUi()
+    {
+        int removed = AudioEngine.TruncateShuffleFuture();
+        if (removed > 0)
+            ShowToast(LocManager.Current == "tr"
+                ? $"Karışık gelecek dalı koparıldı ({removed} parça temizlendi)."
+                : $"Shuffle future branch cleared ({removed} tracks discarded).");
+    }
 
     void HandleTrackMetadataUpdated(string filePath) => SafeUiInvoke(() =>
     {
@@ -1358,7 +1386,13 @@ public partial class Home
         => AudioEngine.PlayAuditionNote(args.InstrumentIndex, args.MidiNote);
     #endregion
 
-    void HandlePlaylistsChanged() => SafeUiInvoke(() => { RefreshFilteredTracks(); StateHasChanged(); });
+    void HandlePlaylistsChanged() => SafeUiInvoke(() =>
+    {
+        if (ActivePlaylist is { } ap)
+            AudioEngine.SyncQueueWithActivePlaylist(ap.GetTracksSnapshot(), ap.Id);
+        RefreshFilteredTracks();
+        StateHasChanged();
+    });
     void HandleActiveSelectionChanged() => SafeUiInvoke(() =>
     {
         ActiveTrackSortKey = string.Empty;

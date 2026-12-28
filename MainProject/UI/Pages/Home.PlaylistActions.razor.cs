@@ -1991,10 +1991,45 @@ public partial class Home
 
     #region GUID Missing Track Repair
     void HandleMissingTrackEncountered(TrackItem missing) =>
-        _ = InvokeAsync(() => DialogWindowState.OpenMissingTrackDialog(missing));
+        _ = InvokeAsync(() =>
+        {
+            InspectedTrack = missing;
+            DialogWindowState.SetInspectedTrack(missing);
+            _playerCanvasAtRest = false;
+            _chipLabCanvasAtRest = false;
+            RefreshPlayerPassportState(forceRebuild: true);
+            RefreshCultureState(forceRebuild: true);
+            RefreshChipLabState(forceOptions: true);
+            DialogWindowState.OpenMissingTrackDialog(missing);
+            StateHasChanged();
+        });
 
     static void PromptRepairTrack(TrackItem track) => DialogWindowState.OpenMissingTrackDialog(track);
     static void CloseMissingModal() => DialogWindowState.CloseCompactDialog();
+
+    async Task SkipMissingTrackAndPlayNextAsync()
+    {
+        CloseMissingModal();
+        await AudioEngine.NextAsync();
+    }
+
+    void RemoveMissingTrackFromList()
+    {
+        var missing = DialogWindowState.MissingTrack;
+        CloseMissingModal();
+        if (missing is null) return;
+        if (ActivePlaylist is { } ap && ap.ContainsTrack(missing))
+        {
+            PlaylistService.RemoveTracks(ap, [missing]);
+            ShowToast(string.Format(Strings.ToastTrackRemovedUndoFormat, missing.DisplayTitle));
+        }
+        else
+        {
+            int removed = PlaylistService.RemoveTrackFromAllPlaylists(missing);
+            if (removed > 0)
+                ShowToast(string.Format(Strings.ToastTrackRemovedUndoFormat, missing.DisplayTitle));
+        }
+    }
 
     IEnumerable<string> BuildRepairSearchRoots()
     {

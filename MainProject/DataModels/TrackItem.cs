@@ -15,6 +15,16 @@ public sealed class TrackItem
     public string FormatBadge { get; set; } = string.Empty;
     public long FileSizeBytes { get; set; }
     public double DurationSeconds { get; set; }
+    /// <summary>Embedded track number from audio tags (e.g. Vorbis TRACKNUMBER / ID3 TRCK / yt-dlp playlist index), independent of playlist order.</summary>
+    public int TrackNumber { get; set; }
+    /// <summary>Embedded release year from audio tags.</summary>
+    public int Year { get; set; }
+    /// <summary>Embedded album name from audio tags.</summary>
+    public string Album { get; set; } = string.Empty;
+    /// <summary>Cached audio bitrate in kbps when probed.</summary>
+    public int BitrateKbps { get; set; }
+    /// <summary>UTC timestamp when the track was added to the playlist.</summary>
+    public DateTimeOffset AddedUtc { get; set; } = DateTimeOffset.UtcNow;
     public string? TrackGuid { get; set; }
     public bool IsMissing { get; set; }
     public int PlayCount { get; set; }

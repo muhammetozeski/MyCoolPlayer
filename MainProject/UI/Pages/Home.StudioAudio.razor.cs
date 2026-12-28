@@ -791,9 +791,11 @@ public partial class Home
     Task PlayTrackFromActivePlaylistAsync(TrackItem track)
     {
         PlaylistService.SetSelectedTrack(track);
+        if (ActivePlaylist is { } ap)
+            PlaylistService.RecordPlaylistUsage(ap.Id);
         IReadOnlyList<TrackItem> list = FilteredTracks.Count > 0 ? FilteredTracks : (ActivePlaylist?.GetTracksSnapshot() ?? [track]);
         Log($"PlayTrackFromActivePlaylist requested; file='{track.FileName}'; contextCount={list.Count}; playlist='{ActivePlaylist?.Name}'", isRun: IsLogEnabled);
-        return AudioEngine.PlayFromListAsync(list, track);
+        return AudioEngine.PlayFromListAsync(list, track, ActivePlaylist?.Id);
     }
 
     async Task PlayTrackAtFirstBookmarkAsync(TrackItem track)
@@ -811,10 +813,18 @@ public partial class Home
     Task PlayPlaylistFromStartAsync(PlaylistDocument pl)
     {
         PlaylistService.SetActivePlaylist(pl);
+        PlaylistService.RecordPlaylistUsage(pl.Id);
         var snapshot = pl.GetTracksSnapshot();
         if (snapshot.Length == 0) return Task.CompletedTask;
-        Log($"PlayPlaylistFromStart requested; playlist='{pl.Name}'; trackCount={snapshot.Length}; firstTrack='{snapshot[0].FileName}'", isRun: IsLogEnabled);
-        return AudioEngine.PlayFromListAsync(snapshot, snapshot[0]);
+        TrackItem firstPick = snapshot[0];
+        if (AudioEngine.Shuffle && snapshot.Length > 1)
+        {
+            var candidates = snapshot.Where(static t => !t.IsMissing).ToArray();
+            if (candidates.Length == 0) candidates = snapshot;
+            firstPick = candidates[RandomNumberGenerator.GetInt32(candidates.Length)];
+        }
+        Log($"PlayPlaylistFromStart requested; playlist='{pl.Name}'; shuffle={AudioEngine.Shuffle}; trackCount={snapshot.Length}; pick='{firstPick.FileName}'", isRun: IsLogEnabled);
+        return AudioEngine.PlayFromListAsync(snapshot, firstPick, pl.Id);
     }
 
     void TogglePlayPause()
@@ -1016,7 +1026,7 @@ public partial class Home
             if (candidates.Length == 0) candidates = snapshot;
             pick = candidates[RandomNumberGenerator.GetInt32(candidates.Length)];
             Log($"ShuffleAndPlayPlaylist starting; playlist='{pl.Name}'; candidateCount={candidates.Length}; picked='{pick.FileName}'", isRun: IsLogEnabled);
-            await AudioEngine.PlayFromListAsync(snapshot, pick);
+            await AudioEngine.PlayFromListAsync(snapshot, pick, pl.Id);
             ShowToast(string.Format(Strings.ToastShufflePlayingPlaylistFormat, pl.Name));
         }
         finally

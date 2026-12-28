@@ -493,6 +493,8 @@
                                             NamedBookmarkLabel="@NamedBookmarkLabel"
                                             NamedBookmarkLabelChanged="@(v => NamedBookmarkLabel = v ?? string.Empty)"
                                             OnCancelMissing="CloseMissingModal"
+                                            OnSkipMissing="SkipMissingTrackAndPlayNextAsync"
+                                            OnRemoveMissing="RemoveMissingTrackFromList"
                                             OnBrowseRepairMissing="BrowseAndRepairMissingTrackAsync"
                                             OnConfirmRepairMissing="ConfirmRepairMissingTrackAsync"
                                             OnRenameKeyDown="OnRenameKeyDown"

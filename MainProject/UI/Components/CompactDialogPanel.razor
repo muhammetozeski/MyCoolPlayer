@@ -2,6 +2,7 @@
 @inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
 @using MyCoolPlayer.MainProject.DataModels
 @using MyCoolPlayer.MainProject.Services.Platform
+@using MyCoolPlayer.MainProject.Services.Playlists
 @using MyCoolPlayer.MainProject.UI.Elements.Core
 
 
@@ -9,16 +10,32 @@
     @switch (DialogWindowState.ActiveDialog)
     {
         case CompactDialogKind.MissingTrackRepair when DialogWindowState.MissingTrack is { } missingItem:
+            bool hasGuid = !string.IsNullOrWhiteSpace(missingItem.TrackGuid);
+            bool inAnyPlaylist = PlaylistService.GetPlaylistsContaining(missingItem).Count > 0;
             <div class="@StudioToolPanelClasses.Scroll">
                 <h3 class="@StudioToolPanelClasses.Heading">@Strings.MissingTrackTitle</h3>
                 <div class="@StudioToolPanelClasses.Subheading">@missingItem.DisplayTitle</div>
                 <code class="@StudioToolPanelClasses.PathCode">@missingItem.FilePath</code>
-                <p class="@StudioToolPanelClasses.Muted">@Strings.MissingTrackPrompt</p>
+                <p class="@StudioToolPanelClasses.Muted">
+                    @(hasGuid && inAnyPlaylist
+                        ? Strings.MissingTrackPrompt
+                        : (IsTr
+                            ? "Bu dosya diskteki kayıtlı konumunda bulunamadı. Yeni konumunu elle seçebilir, sıradaki parçaya geçebilir veya listeden kaldırabilirsiniz."
+                            : "This file could not be found at its recorded path. You can browse for its new location, skip to the next track, or remove it from the playlist."))
+                </p>
             </div>
             <div class="@StudioToolPanelClasses.Actions">
                 <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" OnClick="OnCancelMissing">@Strings.Cancel</CoreButton>
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" OnClick="OnSkipMissing">@(IsTr ? "Atla / Sonraki" : "Skip / Next")</CoreButton>
+                @if (inAnyPlaylist)
+                {
+                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" OnClick="OnRemoveMissing">@(IsTr ? "Listeden Kaldır" : "Remove from List")</CoreButton>
+                }
                 <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" OnClick="OnBrowseRepairMissing">@Strings.BrowseAndRepair</CoreButton>
-                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"{StudioToolPanelClasses.Button} {StudioToolPanelClasses.ButtonPrimary}")" OnClick="OnConfirmRepairMissing">@Strings.FindAndRepair</CoreButton>
+                @if (hasGuid && inAnyPlaylist)
+                {
+                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"{StudioToolPanelClasses.Button} {StudioToolPanelClasses.ButtonPrimary}")" OnClick="OnConfirmRepairMissing">@Strings.FindAndRepair</CoreButton>
+                }
             </div>
             break;
 
@@ -122,6 +139,8 @@
     [Parameter] public EventCallback<string> NamedBookmarkLabelChanged { get; set; }
 
     [Parameter] public EventCallback OnCancelMissing { get; set; }
+    [Parameter] public EventCallback OnSkipMissing { get; set; }
+    [Parameter] public EventCallback OnRemoveMissing { get; set; }
     [Parameter] public EventCallback OnBrowseRepairMissing { get; set; }
     [Parameter] public EventCallback OnConfirmRepairMissing { get; set; }
 
