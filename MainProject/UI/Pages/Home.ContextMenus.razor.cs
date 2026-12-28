@@ -19,6 +19,7 @@ public partial class Home
     #region Context Menus (Powered by Template CorePopup + PopupPoint)
     void OpenContextMenu(MouseEventArgs e, string? header, List<ContextMenuItem> items)
     {
+        _contextSectionStates.Clear();
         ActiveContextMenu = new ContextMenuState
         {
             AnchorPoint = new PopupPoint(e.ClientX, e.ClientY),
@@ -97,7 +98,7 @@ public partial class Home
         }
 
         items.Add(ContextMenuItem.Sep());
-        items.Add(ContextMenuItem.Cmd(Strings.MenuResetSensitivity165, ResetVisualizerSensitivity, disabled: MathF.Abs(VisualizerSensitivity - 1.65f) < 0.02f));
+        items.Add(ContextMenuItem.Cmd($"{Strings.Sensitivity}: {VisualizerSensitivity:F2}x → {Strings.MenuResetSensitivity165}", ResetVisualizerSensitivity, disabled: MathF.Abs(VisualizerSensitivity - 1.65f) < 0.02f));
         items.Add(ContextMenuItem.Section(Strings.PlaybackSpeedLabel));
         foreach (float sp in new[] { 0.75f, 1.0f, 1.25f, 1.5f, 2.0f })
         {
@@ -431,7 +432,9 @@ public partial class Home
         var memberLists = PlaylistService.GetPlaylistsContaining(track);
         HashSet<string> memberIds = memberLists.Select(p => p.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var pl in PlaylistService.Playlists)
+        int quickLimit = Math.Clamp(AppSettings.QuickPlaylistChipCount.Value, 1, 30);
+        var quickTargetLists = PlaylistService.GetQuickAccessPlaylists(selected is null ? track : null, quickLimit, out int hiddenPlCount);
+        foreach (var pl in quickTargetLists)
         {
             var targetPl = pl;
             string? hk = pl.HotkeySlot.HasValue ? $"[{pl.HotkeySlot.Value}]" : null;
@@ -439,6 +442,7 @@ public partial class Home
             {
                 items.Add(ContextMenuItem.Cmd($"+ {pl.Name}", () =>
                 {
+                    PlaylistService.RecordPlaylistUsage(targetPl.Id);
                     int n = PlaylistService.AddTracks(targetPl, selected);
                     ShowToast(n > 0 ? string.Format(Strings.ToastTracksAddedToPlCountFormat, n, targetPl.Name) : string.Format(Strings.ToastSelectedAlreadyInPlFormat, targetPl.Name));
                 }, hk));
@@ -446,7 +450,37 @@ public partial class Home
             else
             {
                 bool inPl = memberIds.Contains(pl.Id);
-                items.Add(ContextMenuItem.Cmd(pl.Name, () => ToggleSpecificTrackInPlaylist(track, targetPl), hk, isChecked: inPl));
+                items.Add(ContextMenuItem.Cmd(pl.Name, () =>
+                {
+                    PlaylistService.RecordPlaylistUsage(targetPl.Id);
+                    ToggleSpecificTrackInPlaylist(track, targetPl);
+                }, hk, isChecked: inPl));
+            }
+        }
+        if (hiddenPlCount > 0)
+        {
+            items.Add(ContextMenuItem.Section(LocManager.Current == "tr" ? $"Diğer Listeler (+{hiddenPlCount})" : $"Other Playlists (+{hiddenPlCount})"));
+            foreach (var pl in PlaylistService.GetRemainingPlaylists(quickTargetLists, null, 40, out _))
+            {
+                var targetPl = pl;
+                if (selected is not null)
+                {
+                    items.Add(ContextMenuItem.Cmd($"+ {pl.Name}", () =>
+                    {
+                        PlaylistService.RecordPlaylistUsage(targetPl.Id);
+                        int n = PlaylistService.AddTracks(targetPl, selected);
+                        ShowToast(n > 0 ? string.Format(Strings.ToastTracksAddedToPlCountFormat, n, targetPl.Name) : string.Format(Strings.ToastSelectedAlreadyInPlFormat, targetPl.Name));
+                    }));
+                }
+                else
+                {
+                    bool inPl = memberIds.Contains(pl.Id);
+                    items.Add(ContextMenuItem.Cmd(pl.Name, () =>
+                    {
+                        PlaylistService.RecordPlaylistUsage(targetPl.Id);
+                        ToggleSpecificTrackInPlaylist(track, targetPl);
+                    }, isChecked: inPl));
+                }
             }
         }
 
@@ -823,12 +857,24 @@ public partial class Home
             ContextMenuItem.Sep(),
             ContextMenuItem.Section(Strings.MenuPlaylistMembershipSection)
         ];
-        foreach (var pl in PlaylistService.Playlists)
+        int curQuickLimit = Math.Clamp(AppSettings.QuickPlaylistChipCount.Value, 1, 30);
+        var curQuickLists = PlaylistService.GetQuickAccessPlaylists(cur, curQuickLimit, out int curHiddenPlCount);
+        foreach (var pl in curQuickLists)
         {
             var dst = pl;
             bool inPl = PlaylistService.ContainsTrack(dst, cur);
             string? hk = pl.HotkeySlot.HasValue ? $"[{pl.HotkeySlot.Value}]" : null;
-            items.Add(ContextMenuItem.Cmd(pl.Name, () => ToggleCurrentTrackInPlaylist(dst), hk, isChecked: inPl));
+            items.Add(ContextMenuItem.Cmd(pl.Name, () => { PlaylistService.RecordPlaylistUsage(dst.Id); ToggleCurrentTrackInPlaylist(dst); }, hk, isChecked: inPl));
+        }
+        if (curHiddenPlCount > 0)
+        {
+            items.Add(ContextMenuItem.Section(LocManager.Current == "tr" ? $"Diğer Listeler (+{curHiddenPlCount})" : $"Other Playlists (+{curHiddenPlCount})"));
+            foreach (var pl in PlaylistService.GetRemainingPlaylists(curQuickLists, null, 40, out _))
+            {
+                var dst = pl;
+                bool inPl = PlaylistService.ContainsTrack(dst, cur);
+                items.Add(ContextMenuItem.Cmd(pl.Name, () => { PlaylistService.RecordPlaylistUsage(dst.Id); ToggleCurrentTrackInPlaylist(dst); }, isChecked: inPl));
+            }
         }
         items.Add(ContextMenuItem.Sep());
         items.Add(ContextMenuItem.Cmd(Strings.MenuCopyTrackName, CopyCurrentTrackTitle));
@@ -1004,8 +1050,11 @@ public partial class Home
             {
                 var fi = new FileInfo(tr.FilePath);
                 long len = fi.Length;
-                string br = tr.DurationSeconds > 1 ? $" · {(int)Math.Round(len * 8.0 / tr.DurationSeconds / 1000.0)} kbps" : string.Empty;
-                return $"{FormatFileSize(len)} · {tr.FormattedDuration}{br} · {fi.LastWriteTime:yyyy-MM-dd}";
+                int kbps = tr.BitrateKbps > 0
+                    ? tr.BitrateKbps
+                    : (tr.DurationSeconds > 1 ? (int)Math.Round(len * 8.0 / tr.DurationSeconds / 1000.0) : 0);
+                string br = kbps > 0 ? $" · {kbps} kbps" : string.Empty;
+                return $"{FormatFileSize(len)} · {tr.FormattedDuration}{br}";
             }
         }
         catch (Exception ex)
@@ -1019,9 +1068,27 @@ public partial class Home
     {
         InspectedTrack = track;
         InspectedFileSummary = BuildInspectedFileSummary(track);
-        InspectedGuidDiag = TrackIdentityService.InspectFileGuidStatus(track.FilePath);
-        _inspectedCoverArt = TrackArtService.LoadArt(track.FilePath);
+        _inspectedCoverArt = TrackArtService.TryGetCached(track.FilePath, out bool artWasCached);
         InspectedCoverDataUri = _inspectedCoverArt?.DataUri;
+
+        string targetPath = track.FilePath;
+        _ = Task.Run(async () =>
+        {
+            var diag = TrackIdentityService.InspectFileGuidStatus(targetPath);
+            TrackCoverArt? art = artWasCached ? _inspectedCoverArt : await TrackArtService.LoadArtAsync(targetPath).ConfigureAwait(false);
+            if (_disposed) return;
+            SafeUiInvoke(() =>
+            {
+                if (InspectedTrack is not null && string.Equals(InspectedTrack.FilePath, targetPath, StringComparison.OrdinalIgnoreCase))
+                {
+                    InspectedGuidDiag = diag;
+                    _inspectedCoverArt = art;
+                    InspectedCoverDataUri = art?.DataUri;
+                    RefreshCultureState(forceRebuild: true);
+                    StateHasChanged();
+                }
+            });
+        });
 
         bool isPlayingTrack = AudioEngine.CurrentTrack is not null &&
             string.Equals(AudioEngine.CurrentTrack.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase);

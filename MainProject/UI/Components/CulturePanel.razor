@@ -37,7 +37,7 @@
         bool hasNfo = nfoDocs.Count > 0 || !string.IsNullOrWhiteSpace(vm.SidecarNfoText);
         bool hasNotepad = notepad is { Lines.Count: > 0 };
         bool hasLiveData = fields.Count > 0 || sections.Count > 0 || InspectorContent is not null || vm.Track is not null;
-        string displayTitle = !string.IsNullOrWhiteSpace(live?.Title) ? live.Title : vm.TrackTitle;
+        string displayTitle = !string.IsNullOrWhiteSpace(vm.TrackTitle) ? vm.TrackTitle : (live?.Title ?? string.Empty);
         string displayArtist = !string.IsNullOrWhiteSpace(live?.Artist) ? live.Artist : (vm.Track?.Artist ?? string.Empty);
         string formatBadgeText = enc?.DisplayName ?? (string.IsNullOrWhiteSpace(vm.FormatKey) ? Strings.FormatLabel : vm.FormatKey.ToUpperInvariant());
         string passportSubtitle = FormatPassportSubtitle(enc);
@@ -138,6 +138,48 @@
                 @switch (activeTab)
                 {
                     case CultureTab.Overview:
+                        bool isModernDigitalTrack = vm.Track is { Category: AudioFormatCategory.Digital or AudioFormatCategory.Lossless };
+                        bool isTrLang = LocManager.Current == "tr";
+                        @if (vm.Track is { } ovTr)
+                        {
+                            <div class="@CulturePanelClasses.Card">
+                                <div class="@CulturePanelClasses.CardHeader">
+                                    <span class="@CulturePanelClasses.CardTitle">@(isTrLang ? "Parça Genel Bakışı" : "Track Overview")</span>
+                                    <span class="@CulturePanelClasses.MetaBadge">@ovTr.FormatBadge</span>
+                                </div>
+                                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:6px 12px;font-size:0.95em;">
+                                    <div><span class="@CulturePanelClasses.CardSubtitle">@(isTrLang ? "Başlık" : "Title")</span><div style="font-weight:700;">@displayTitle</div></div>
+                                    @if (!string.IsNullOrWhiteSpace(displayArtist))
+                                    {
+                                        <div><span class="@CulturePanelClasses.CardSubtitle">@(isTrLang ? "Sanatçı" : "Artist")</span><div style="font-weight:600;">@displayArtist</div></div>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(ovTr.Album))
+                                    {
+                                        <div><span class="@CulturePanelClasses.CardSubtitle">@(isTrLang ? "Albüm" : "Album")</span><div>@ovTr.Album</div></div>
+                                    }
+                                    @if (ovTr.Year > 0)
+                                    {
+                                        <div><span class="@CulturePanelClasses.CardSubtitle">@(isTrLang ? "Yapım Yılı" : "Year")</span><div>@ovTr.Year</div></div>
+                                    }
+                                    @if (ovTr.TrackNumber > 0)
+                                    {
+                                        <div><span class="@CulturePanelClasses.CardSubtitle">@(isTrLang ? "Parça No" : "Track #")</span><div>#@ovTr.TrackNumber</div></div>
+                                    }
+                                    @if (ovTr.DurationSeconds > 0.1)
+                                    {
+                                        <div><span class="@CulturePanelClasses.CardSubtitle">@(isTrLang ? "Süre" : "Duration")</span><div>@ovTr.FormattedDuration</div></div>
+                                    }
+                                    @if (ovTr.BitrateKbps > 0)
+                                    {
+                                        <div><span class="@CulturePanelClasses.CardSubtitle">Bitrate</span><div>@ovTr.BitrateKbps kbps</div></div>
+                                    }
+                                    @if (ovTr.Rating > 0)
+                                    {
+                                        <div><span class="@CulturePanelClasses.CardSubtitle">@(isTrLang ? "Puan" : "Rating")</span><div>@(new string('★', ovTr.Rating))</div></div>
+                                    }
+                                </div>
+                            </div>
+                        }
                         @if (lyrics.Count > 0)
                         {
                             string activePreview = GetActiveLyricPreview(lyrics, CurrentPosition);
@@ -153,7 +195,7 @@
                             }
                         }
 
-                        @if (ShouldShowCompressionMiracle(vm.Compression))
+                        @if (!isModernDigitalTrack && ShouldShowCompressionMiracle(vm.Compression))
                         {
                             CompressionMiracleSummary comp = vm.Compression!;
                             double encodedPercent = ComputeEncodedBarPercent(comp.OriginalBytes, comp.EstimatedPcmBytes, comp.Ratio);
@@ -183,12 +225,12 @@
                             </div>
                         }
 
-                        @if (BuildSpotlightPreview(notepad, vm.SidecarNfoText, vm.SidecarNfoName) is { } spotlight)
+                        @if (BuildSpotlightPreview(notepad, vm.SidecarNfoText, vm.SidecarNfoName) is { } spotlight && ShouldShowSpotlight(vm, spotlight))
                         {
                             <div class="@($"{CulturePanelClasses.Card} {CulturePanelClasses.CardSpotlight}")">
                                 <div class="@CulturePanelClasses.CardHeader">
                                     <div class="@CulturePanelClasses.MetaRow">
-                                        <span class="@CulturePanelClasses.CardTitle">@Strings.CultureDemosceneSpotlightTitle</span>
+                                        <span class="@CulturePanelClasses.CardTitle">@(isModernDigitalTrack ? (isTrLang ? "Parça Yorumu & Notlar" : "Track Comment & Notes") : Strings.CultureDemosceneSpotlightTitle)</span>
                                         <CoreTooltip Text="@spotlight.SourceLabel" Flat="true">
                                             <span class="@CulturePanelClasses.SpotlightMeta">@spotlight.SourceLabel</span>
                                         </CoreTooltip>
@@ -206,7 +248,7 @@
                             </div>
                         }
 
-                        @if (LoopPolicy is { } policy)
+                        @if (NaturallyLoops && LoopPolicy is { } policy)
                         {
                             string badgeClass = ResolveLoopBadgeClass(NaturallyLoops, IsFadingOut);
                             string badgeText = ResolveLoopBadgeText(LoopStatusBadge, NaturallyLoops, IsFadingOut);
@@ -561,10 +603,10 @@
                             <div class="@CulturePanelClasses.Card">
                                 <div class="@CulturePanelClasses.PreToolbar">
                                     <div class="@CulturePanelClasses.MetaRow">
-                                        <span class="@CulturePanelClasses.CardTitle">@Strings.CultureDemosceneNotepadTitle</span>
+                                        <span class="@CulturePanelClasses.CardTitle">@(vm.Track is { Category: AudioFormatCategory.Digital or AudioFormatCategory.Lossless } ? (LocManager.Current == "tr" ? "Parça Yorumu & Notlar" : "Track Comment & Notes") : Strings.CultureDemosceneNotepadTitle)</span>
                                         @if (!string.IsNullOrWhiteSpace(notepad.SourceLabel))
                                         {
-                                            <span class="@CulturePanelClasses.MetaBadge">@notepad.SourceLabel</span>
+                                            <span class="@CulturePanelClasses.MetaBadge">@LocalizeNotepadSource(notepad.SourceLabel)</span>
                                         }
                                     </div>
                                     <div class="@CulturePanelClasses.ToolbarRightGroup">
@@ -577,7 +619,7 @@
                                         }
                                         <StudioButton CustomClass="@($"{CulturePanelClasses.ModeButton} {(!wrapNotepadText ? CulturePanelClasses.ModeButtonActive : string.Empty)}")"
                                                       OnClick="ToggleNotepadWrap">
-                                            @(wrapNotepadText ? "WRAP" : "CP437 / ASCII")
+                                            @(wrapNotepadText ? (LocManager.Current == "tr" ? "Satır Sar: Açık" : "Wrap: ON") : (LocManager.Current == "tr" ? "Satır Sar: Kapalı" : "Wrap: OFF"))
                                         </StudioButton>
                                     </div>
                                 </div>

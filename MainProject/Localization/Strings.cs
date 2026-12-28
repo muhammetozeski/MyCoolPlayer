@@ -78,7 +78,7 @@ public static class Strings
     public static string PanelPlaylistsTitle = "PLAYLİSTLER";
     public static string PanelTracksTitle = "PARÇALAR";
     public static string PanelTrackerTitle = "KEYGEN TRACKER";
-    public static string PanelEqTitle = "10-BAND EQUALIZER";
+    public static string PanelEqTitle = "10-BANT EKOLAYZIR";
     public static string PanelSettingsTitle = "AYARLAR";
     public static string TabAppearanceSpeed = "Görünüm";
     public static string TabAudioMidiGuid = "Ses & GUID";
@@ -232,7 +232,7 @@ public static class Strings
     public static string VizPhaseModeStereoXyShort = "L / R";
     public static string VizCorrscopeHint = "Sol Tık: Sustur · Sağ Tık: Solo";
 
-    public static string CultureFloppyScaleFormat = "1,44 MB'lık 1994 disketine ~{0} adet sığar — sıkıştırılmamış PCM WAV'a kıyasla {1}× daha küçük.";
+    public static string CultureFloppyScaleFormat = "1,44 MB'lık diskete ~{0} adet sığar — sıkıştırılmamış PCM WAV'a kıyasla {1}× daha küçük.";
     public static string CultureCompactScaleFormat = "~{0} kbps ortalama akış — 1.411 kbps CD WAV'a kıyasla {1}× tasarruf.";
     public static string CultureReadAll = "Tamamını Oku →";
     public static string CultureNaturalEndNotice = "Bu parça doğal olarak sona erer; sonsuz döngü ve akıllı fade yalnızca doğal döngülü parçalarda etkindir.";
@@ -968,7 +968,7 @@ public static class Strings
     public static string MenuHideThisWindow = "Bu Pencereyi Gizle";
     public static string MenuHideWindowShort = "Pencereyi Gizle";
     public static string MenuVisualizerModeSection = "Görselleştirici Modu";
-    public static string MenuResetSensitivity165 = "Hassasiyeti Sıfırla (1.65x)";
+    public static string MenuResetSensitivity165 = "Hassasiyeti Sıfırla (1,65x)";
     public static string MenuRecentTracksSection = "Son Çalınanlar";
     public static string MenuVisualizerAudioSection = "Görselleştirici & Ses";
     public static string MenuPeakHold = "Tepe Tutma (Peak-Hold)";

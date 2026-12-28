@@ -10,35 +10,40 @@
 
 <EqualizerPanelCss />
 
+@{
+    bool eqActive = AudioEngine.Equalizer.Enabled && !AudioEngine.Equalizer.Bypassed;
+}
+
 <div class="@EqualizerPanelClasses.Root"
+     style="@(eqActive ? null : "opacity:0.78;")"
      @oncontextmenu:preventDefault="true"
      @oncontextmenu:stopPropagation="true"
      @oncontextmenu="OnContextMenu">
     <div class="@EqualizerPanelClasses.TopBar">
         <CoreButton Appearance="ControlAppearance.Bare"
-                    CustomClass="@($"{EqualizerPanelClasses.PowerButton} {(AudioEngine.Equalizer.Enabled && !AudioEngine.Equalizer.Bypassed ? EqualizerPanelClasses.PowerButtonOn : string.Empty)}")"
+                    CustomClass="@($"{EqualizerPanelClasses.PowerButton} {(eqActive ? EqualizerPanelClasses.PowerButtonOn : string.Empty)}")"
                     OnClick="ToggleEqPower">
             @(AudioEngine.Equalizer.Enabled ? Strings.EqOn : Strings.EqOff)
         </CoreButton>
         <CoreButton Appearance="ControlAppearance.Bare"
                     CustomClass="@($"{EqualizerPanelClasses.ModeChip} {(AudioEngine.Equalizer.Bypassed ? EqualizerPanelClasses.ModeChipOn : string.Empty)}")"
                     title="@BypassTooltip"
-                    OnClick="OnToggleBypass">@(AudioEngine.Equalizer.Bypassed ? (IsTr ? "A/B: HAM" : "A/B: RAW") : "A/B")</CoreButton>
+                    OnClick="OnToggleBypass">@(AudioEngine.Equalizer.Bypassed ? (IsTr ? "Karşılaştır: HAM" : "Compare: RAW") : (IsTr ? "EQ/Ham" : "EQ/Raw"))</CoreButton>
 
         @foreach (string preset in EqualizerDsp.Presets.Keys)
         {
             string pr = preset;
-            bool active = AudioEngine.Equalizer.ActivePreset == pr;
+            bool active = eqActive && AudioEngine.Equalizer.ActivePreset == pr;
             <CoreButton @key="pr"
                         Appearance="ControlAppearance.Bare"
                         CustomClass="@($"{EqualizerPanelClasses.ModeChip} {(active ? EqualizerPanelClasses.ModeChipOn : string.Empty)}")"
-                        OnClick="@(() => OnApplyPreset.InvokeAsync(pr))">@pr</CoreButton>
+                        OnClick="@(() => OnApplyPreset.InvokeAsync(pr))">@LocalizePresetName(pr)</CoreButton>
         }
 
         @foreach (var cp in AudioEngine.Equalizer.CustomPresets)
         {
             string cpName = cp.Name;
-            bool active = string.Equals(AudioEngine.Equalizer.ActivePreset, cpName, StringComparison.OrdinalIgnoreCase);
+            bool active = eqActive && string.Equals(AudioEngine.Equalizer.ActivePreset, cpName, StringComparison.OrdinalIgnoreCase);
             <StudioRemovableChip @key="cpName"
                                  ActionClass="@($"{EqualizerPanelClasses.PresetLoad} {(active ? EqualizerPanelClasses.PresetLoadOn : string.Empty)}")"
                                  RemoveTooltip="@Strings.Close"
@@ -74,13 +79,18 @@
             @{
                 var curve = BuildEqCurveSvg();
             }
-            <svg viewBox="0 0 460 26" preserveAspectRatio="none">
-                <line x1="0" y1="13" x2="460" y2="13" class="@EqualizerPanelClasses.CurveZero" />
+            <svg viewBox="0 0 460 56" preserveAspectRatio="none" style="height:48px;width:100%;display:block;">
+                <line x1="28" y1="6" x2="454" y2="6" stroke="currentColor" stroke-opacity="0.12" stroke-dasharray="3 3" />
+                <line x1="28" y1="28" x2="454" y2="28" class="@EqualizerPanelClasses.CurveZero" />
+                <line x1="28" y1="50" x2="454" y2="50" stroke="currentColor" stroke-opacity="0.12" stroke-dasharray="3 3" />
+                <text x="2" y="10" font-size="8" fill="currentColor" opacity="0.65">+12</text>
+                <text x="8" y="31" font-size="8" fill="currentColor" opacity="0.65">0</text>
+                <text x="2" y="53" font-size="8" fill="currentColor" opacity="0.65">-12</text>
                 <path d="@curve.AreaPath" class="@EqualizerPanelClasses.CurveArea" />
                 <path d="@curve.LinePath" class="@EqualizerPanelClasses.CurveLine" />
                 @foreach (var pt in curve.Points)
                 {
-                    <circle cx="@pt.X" cy="@pt.Y" r="2.6" class="@EqualizerPanelClasses.CurveDot" />
+                    <circle cx="@pt.X" cy="@pt.Y" r="3" class="@EqualizerPanelClasses.CurveDot" />
                 }
             </svg>
         </div>
@@ -235,9 +245,9 @@
         List<(string X, string Y)> pts = new(10);
         for (int i = 0; i < 10; i++)
         {
-            float x = 14f + i * (432f / 9f);
+            float x = 34f + i * (414f / 9f);
             float gain = Math.Clamp(AudioEngine.Equalizer.GetGain(i), -12f, 12f);
-            float y = 13f - (gain / 12f) * 10.5f;
+            float y = 28f - (gain / 12f) * 21f;
             string xs = x.ToString("0.#", CultureInfo.InvariantCulture);
             string ys = y.ToString("0.#", CultureInfo.InvariantCulture);
             pts.Add((xs, ys));
@@ -245,9 +255,23 @@
         }
 
         string linePath = line.ToString();
-        string areaPath = $"{linePath} L {pts[^1].X} 13 L {pts[0].X} 13 Z";
+        string areaPath = $"{linePath} L {pts[^1].X} 28 L {pts[0].X} 28 Z";
         return (linePath, areaPath, pts);
     }
+
+    string LocalizePresetName(string preset) => !IsTr ? preset : preset switch
+    {
+        "Flat" => "Düz",
+        "Bass Boost" => "Bas Güçlendir",
+        "Treble Boost" => "Tiz Güçlendir",
+        "Vocal" => "Vokal",
+        "Rock" => "Rock",
+        "Electronic" => "Elektronik",
+        "Classical" => "Klasik",
+        "Chiptune" => "Chiptune",
+        "Night" => "Gece",
+        _ => preset
+    };
 
     bool IsTr => LocManager.Current == "tr";
     string BypassTooltip => IsTr ? "A/B Bypass: EQ ayarlarını kaybetmeden ham sesle karşılaştır" : "A/B Bypass: Compare with raw audio";

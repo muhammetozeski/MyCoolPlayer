@@ -3,7 +3,7 @@
 {
     @if (IsModal || DismissOnOutside)
     {
-        <div class="core-popup-layer @(IsModal ? "is-modal" : "is-transient") @LayerClass" @onclick="Outside">
+        <div class="core-popup-layer @(IsModal ? "is-modal" : "is-transient") @LayerClass" @onpointerdown="Outside" @onclick="Outside">
             @Surface()
         </div>
     }
@@ -68,15 +68,18 @@
     string ComputePosition(ElementBounds? trigger,PopupPoint? point,ElementBounds panel)
     {
         double gap=AppMeasures.Space.Px8,inset=AppMeasures.Space.Px12;
+        double effectiveH=Math.Min(panel.Height,Math.Max(60,panel.ViewportHeight-inset*2));
+        double effectiveW=Math.Min(panel.Width,Math.Max(80,panel.ViewportWidth-inset*2));
         double rawX=point is { } pt
-            ? (FastTrack ? pt.X - panel.Width / 2.0 : pt.X + gap)
-            : (trigger is { Width: > 0 } ? trigger.X + (trigger.Width - panel.Width) / 2.0 : inset);
-        double x=Math.Clamp(rawX,inset,Math.Max(inset,panel.ViewportWidth-panel.Width-inset));
+            ? (FastTrack ? pt.X - effectiveW / 2.0 : pt.X + gap)
+            : (trigger is { Width: > 0 } ? trigger.X + (trigger.Width - effectiveW) / 2.0 : inset);
+        double x=Math.Clamp(rawX,inset,Math.Max(inset,panel.ViewportWidth-effectiveW-inset));
         double anchorTop=point?.Y ?? trigger?.Y ?? inset;
         double anchorBottom=point?.Y ?? trigger?.Bottom ?? inset;
-        double below=anchorBottom+gap,above=anchorTop-panel.Height-gap;
-        double y=PreferAbove && above>=inset ? above : below+panel.Height<=panel.ViewportHeight-inset ? below : Math.Max(inset,above);
-        return FormattableString.Invariant($"left:{x}px;top:{y}px");
+        double below=anchorBottom+gap,above=anchorTop-effectiveH-gap;
+        double rawY=PreferAbove && above>=inset ? above : (below+effectiveH<=panel.ViewportHeight-inset ? below : (above>=inset ? above : panel.ViewportHeight-effectiveH-inset));
+        double y=Math.Clamp(rawY,inset,Math.Max(inset,panel.ViewportHeight-effectiveH-inset));
+        return FormattableString.Invariant($"left:{x}px;top:{y}px;max-height:{Math.Max(120,panel.ViewportHeight-inset*2):0}px");
     }
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -97,13 +100,13 @@
             await OnDismiss.InvokeAsync();
         }
     }
-    async Task Outside(MouseEventArgs args)
+    async Task Outside(EventArgs args)
     {
         await OnDismiss.InvokeAsync();
-        if(!IsModal && ParentPopup is {IsVisible:true} parent)
+        if(!IsModal && ParentPopup is {IsVisible:true} parent && args is MouseEventArgs mArgs)
         {
             var bounds=await parent.GetBoundsAsync();
-            if(!bounds.Contains(args.ClientX,args.ClientY))await parent.OnDismiss.InvokeAsync();
+            if(!bounds.Contains(mArgs.ClientX,mArgs.ClientY))await parent.OnDismiss.InvokeAsync();
         }
     }
     async Task KeyDown(KeyboardEventArgs args){if(args.Key=="Escape")await OnDismiss.InvokeAsync();await OnKeyDown.InvokeAsync(args);}

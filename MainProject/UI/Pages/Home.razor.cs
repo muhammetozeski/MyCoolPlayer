@@ -614,10 +614,31 @@ public partial class Home
     };
 
     static bool IsWindowOpen(string panelId) => WindowHostBridge.IsPanelWindowOpen?.Invoke(panelId) ?? LayoutService.IsPanelOpen(panelId);
-    static void OpenPanel(string panelId) => WindowHostBridge.OpenPanelWindow?.Invoke(panelId);
-    static void ClosePanelWindow(string panelId) => WindowHostBridge.ClosePanelWindow?.Invoke(panelId);
+    readonly Dictionary<string, bool> _contextSectionStates = new(StringComparer.Ordinal);
+
+    bool IsContextSectionExpanded(string key, bool defaultOpen) =>
+        _contextSectionStates.TryGetValue(key, out bool open) ? open : defaultOpen;
+
+    void ToggleContextSection(string key, bool defaultOpen)
+    {
+        bool cur = IsContextSectionExpanded(key, defaultOpen);
+        _contextSectionStates[key] = !cur;
+        StateHasChanged();
+    }
+
+    void OpenPanel(string panelId)
+    {
+        ActiveContextMenu = null;
+        WindowHostBridge.OpenPanelWindow?.Invoke(panelId);
+    }
+
+    void ClosePanelWindow(string panelId)
+    {
+        ActiveContextMenu = null;
+        WindowHostBridge.ClosePanelWindow?.Invoke(panelId);
+    }
     void ToggleWindow(string panelId) => WindowHostBridge.TogglePanelWindow?.Invoke(panelId);
-    static void ToggleEphemeralWindow(string panelId, Action openAction)
+    void ToggleEphemeralWindow(string panelId, Action openAction)
     {
         if (IsWindowOpen(panelId))
             ClosePanelWindow(panelId);

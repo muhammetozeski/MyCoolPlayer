@@ -622,8 +622,8 @@ public static class FormatCultureCatalog
             }
 
             return resolvedLang == EnglishLanguageCode
-                ? string.Format(culture, "~{0} files fit on a single 1.44 MB 1994 floppy — {1}× smaller than uncompressed PCM WAV.", formattedCount, formattedRatio)
-                : string.Format(culture, "1,44 MB'lık 1994 disketine ~{0} adet sığar — sıkıştırılmamış PCM WAV'a kıyasla {1}× daha küçük.", formattedCount, formattedRatio);
+                ? string.Format(culture, "~{0} files fit on a single 1.44 MB floppy — {1}× smaller than uncompressed PCM WAV.", formattedCount, formattedRatio)
+                : string.Format(culture, "1,44 MB'lık diskete ~{0} adet sığar — sıkıştırılmamış PCM WAV'a kıyasla {1}× daha küçük.", formattedCount, formattedRatio);
         }
 
         if (referenceSeconds > 0.0)

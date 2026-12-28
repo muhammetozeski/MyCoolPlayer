@@ -27,7 +27,18 @@
                 int idx = qi;
                 var qt = AudioEngine.UpNextQueue[idx];
                 var capQt = qt;
-                <div @key="@($"{idx}_{qt.FilePath}")" class="@StudioToolPanelClasses.ItemRow">
+                <div @key="@($"{idx}_{qt.FilePath}")"
+                     class="@StudioToolPanelClasses.ItemRow"
+                     draggable="true"
+                     @ondragstart="@(() => _draggingQueueIdx = idx)"
+                     @ondragend="@(() => _draggingQueueIdx = -1)"
+                     @ondragover:preventDefault="true"
+                     @ondrop="@(() => HandleQueueDrop(idx))">
+                    <CoreButton Appearance="ControlAppearance.Bare"
+                                CustomClass="@StudioToolPanelClasses.TinyButton"
+                                title="@Strings.Play"
+                                aria-label="@Strings.Play"
+                                OnClick="@(async () => await AudioEngine.PlayFromUpNextAtAsync(idx))">@AppIcons.Play(11)</CoreButton>
                     <StudioButton CustomClass="@StudioToolPanelClasses.ItemButton"
                                   title="@ItemTooltip"
                                   OnClick="@(async e => await AudioEngine.PlayFromUpNextAtAsync(idx))"
@@ -67,11 +78,20 @@
             <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(AudioEngine.UpNextQueue.Count == 0)" OnClick="OnAddAllToActive">@(IsTr ? "Aktif Listeye Ekle" : "Add to Active")</CoreButton>
         }
         <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(AudioEngine.UpNextQueue.Count == 0)" OnClick="OnClearQueue">@Strings.ClearLabel</CoreButton>
-        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"{StudioToolPanelClasses.Button} {StudioToolPanelClasses.ButtonPrimary}")" OnClick="OnClose">@Strings.Close</CoreButton>
+        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" OnClick="OnClose">@Strings.Close</CoreButton>
     </div>
 </div>
 
 @code {
+    int _draggingQueueIdx = -1;
+
+    void HandleQueueDrop(int targetIdx)
+    {
+        int from = _draggingQueueIdx;
+        _draggingQueueIdx = -1;
+        if (from < 0 || from == targetIdx) return;
+        AudioEngine.MoveUpNext(from, targetIdx);
+    }
     [Parameter] public PlaylistDocument? ActivePlaylist { get; set; }
     [Parameter] public string TotalDurationText { get; set; } = string.Empty;
     [Parameter] public EventCallback<(TrackItem Track, PlaylistDocument Playlist)> OnAddTrackToPlaylist { get; set; }

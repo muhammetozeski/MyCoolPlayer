@@ -187,13 +187,20 @@ public partial class Home
             commands.Add(new(Strings.PaletteBadgeProfile, pn, Strings.PaletteLoadProfileSub, () => { LoadLayoutPreset(pn); return Task.CompletedTask; }));
         }
 
-        // Playlists
-        foreach (var pl in PlaylistService.Playlists)
+        // Playlists (capped so 400+ playlists never bury commands on initial open)
+        int maxPlaylistsInPalette = q.Length == 0 ? 5 : 14;
+        int plAdded = 0;
+        IEnumerable<PlaylistDocument> plSource = q.Length == 0
+            ? PlaylistService.GetQuickAccessPlaylists(AudioEngine.CurrentTrack, maxPlaylistsInPalette, out _)
+            : PlaylistService.Playlists;
+        foreach (var pl in plSource)
         {
+            if (plAdded >= maxPlaylistsInPalette) break;
             if (Matches(pl.Name, "playlist"))
             {
                 var targetPl = pl;
                 results.Add(new(Strings.PaletteBadgePlaylist, pl.Name, string.Format(Strings.TracksCount, pl.TrackCount), () => { PlaylistService.SetActivePlaylist(targetPl); return Task.CompletedTask; }));
+                plAdded++;
             }
         }
 
@@ -361,6 +368,13 @@ public partial class Home
 
     async Task HandleGlobalKey(string code, string key, bool ctrl, bool shift)
     {
+        if (key == "Escape" && ActiveContextMenu is not null)
+        {
+            ActiveContextMenu = null;
+            await InvokeAsync(StateHasChanged);
+            return;
+        }
+
         if (ctrl && key is "f" or "F")
         {
             if (TracksSearchBox is not null)

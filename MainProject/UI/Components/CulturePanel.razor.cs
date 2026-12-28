@@ -27,8 +27,8 @@ public partial class CulturePanel : ThemeComponent, IDisposable
     const int MaxSpotlightLines = 4;
 
     CultureTab activeTab = CultureTab.Overview;
-    bool wrapNotepadText;
-    bool wrapNfoText;
+    bool wrapNotepadText = true;
+    bool wrapNfoText = true;
     bool preferNfoCp437;
     int selectedNfoIndex;
     string nfoSearchQuery = string.Empty;
@@ -199,6 +199,35 @@ public partial class CulturePanel : ThemeComponent, IDisposable
             preferNfoCp437 = doc.IsDefaultCp437;
         }
     }
+    static bool ShouldShowSpotlight(CulturePanelViewModel vm, SpotlightPreview spotlight)
+    {
+        string ext = (vm.Track?.Extension ?? string.Empty).ToLowerInvariant();
+        if (ext is ".mid" or ".midi" or ".rmi" or ".kar" or ".spc" or ".rsn")
+        {
+            // Never display bare SoundFont filenames or single-word broken "Title" stubs as Demoscene/NFO spotlights
+            if (spotlight.PreviewLines.Count <= 1)
+            {
+                string line = spotlight.PreviewLines.Count == 1 ? spotlight.PreviewLines[0].Trim() : string.Empty;
+                if (line.Length < 12 || line.Equals("Title", StringComparison.OrdinalIgnoreCase) || line.EndsWith(".sf2", StringComparison.OrdinalIgnoreCase))
+                    return false;
+            }
+        }
+        return true;
+    }
+
+    static string LocalizeNotepadSource(string source)
+    {
+        if (LocManager.Current != "tr") return source;
+        return source switch
+        {
+            "Song Message" => "Parça Mesajı",
+            "Comment" => "Yorum",
+            "Instruments" => "Enstrümanlar",
+            "Samples" => "Örnekler",
+            _ => source
+        };
+    }
+
     void ToggleNotepadWrap() => wrapNotepadText = !wrapNotepadText;
     void ToggleNfoWrap() => wrapNfoText = !wrapNfoText;
     void ToggleNfoEncoding() => preferNfoCp437 = !preferNfoCp437;

@@ -544,22 +544,56 @@
            OnDismiss="CloseContextMenu">
     @if (ActiveContextMenu is { } menu)
     {
+        string menuStyle = AppSettings.ContextMenuStyle.Value ?? "Grouped";
+        bool useGroups = !string.Equals(menuStyle, "Flat", StringComparison.OrdinalIgnoreCase);
+        bool collapseAll = string.Equals(menuStyle, "Collapsible", StringComparison.OrdinalIgnoreCase);
+
         @if (!string.IsNullOrEmpty(menu.Header))
         {
             <div class="StudioContextHeader">@menu.Header</div>
         }
+        string? activeSectionKey = null;
+        bool sectionExpanded = true;
+        int sectionCounter = 0;
         @for (int mi = 0; mi < menu.Items.Count; mi++)
         {
             var item = menu.Items[mi];
             if (item.IsSeparator)
             {
-                <div @key="@($"sep-{mi}")" class="StudioContextSeparator" role="separator"></div>
+                if (sectionExpanded)
+                {
+                    <div @key="@($"sep-{mi}")" class="StudioContextSeparator" role="separator"></div>
+                }
             }
             else if (item.IsSectionTitle)
             {
-                <div @key="@($"sec-{mi}")" class="StudioContextSection">@item.Label</div>
+                sectionCounter++;
+                string secKey = $"sec-{sectionCounter}-{item.Label}";
+                activeSectionKey = secKey;
+                if (useGroups)
+                {
+                    // Count items in this section to decide default collapse state
+                    int secItemCount = 0;
+                    for (int sj = mi + 1; sj < menu.Items.Count && !menu.Items[sj].IsSectionTitle && !menu.Items[sj].IsSeparator; sj++)
+                        secItemCount++;
+                    bool defaultOpen = !collapseAll && secItemCount <= 6 && !item.Label.Contains("(+", StringComparison.Ordinal);
+                    sectionExpanded = IsContextSectionExpanded(secKey, defaultOpen);
+                    string capturedSecKey = secKey;
+                    <CoreButton @key="@secKey"
+                                Appearance="ControlAppearance.Bare"
+                                CustomClass="StudioContextSection StudioContextSectionToggle"
+                                OnClick="@(() => ToggleContextSection(capturedSecKey, defaultOpen))">
+                        <span>@item.Label @(secItemCount > 0 ? $"({secItemCount})" : string.Empty)</span>
+                        <span>@(sectionExpanded ? "▾" : "▸")</span>
+                    </CoreButton>
+                }
+                else
+                {
+                    sectionExpanded = true;
+                    <div @key="@secKey" class="StudioContextSection">@item.Label</div>
+                }
             }
-            else
+            else if (sectionExpanded)
             {
                 var captured = item;
                 <CoreButton @key="@($"mi-{mi}-{captured.Label}")"

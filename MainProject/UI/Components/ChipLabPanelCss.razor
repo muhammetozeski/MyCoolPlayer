@@ -258,7 +258,7 @@
 
     .@(ChipLabPanelClasses.BlocksGrid) {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(@(AppMeasures.Size.Px260)px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, @(AppMeasures.Size.Px260)px), 1fr));
         gap: @(AppMeasures.Space.Px8)px;
     }
 
@@ -339,6 +339,7 @@
     .@(ChipLabPanelClasses.PListScroll) {
         max-height: @(AppMeasures.Size.Px110)px;
         overflow-y: auto;
+        overflow-x: auto;
         border-radius: @(AppMeasures.Radius.Px6)px;
         background: @surfDark;
         border: @(AppMeasures.Border.Thin)px solid @borderDef;
@@ -794,14 +795,13 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
-        flex-wrap: nowrap;
+        flex-wrap: wrap;
         gap: @(AppMeasures.Space.Px6)px;
         min-height: @(AppMeasures.Size.Px28)px;
         padding: @(AppMeasures.Space.Px4)px @(AppMeasures.Space.Px8)px;
         border-radius: @(AppMeasures.Radius.Px6)px;
         background: @surfDark;
         border: @(AppMeasures.Border.Thin)px solid @cyanBorder;
-        overflow: hidden;
     }
 
     .@(ChipLabPanelClasses.EraPresetLabel) {
@@ -815,12 +815,9 @@
     .@(ChipLabPanelClasses.EraPresetPills) {
         display: flex;
         align-items: center;
-        flex-wrap: nowrap;
+        flex-wrap: wrap;
         gap: @(AppMeasures.Space.Px4)px;
         min-width: 0;
-        overflow-x: auto;
-        overflow-y: hidden;
-        scrollbar-width: none;
     }
 
     .@(ChipLabPanelClasses.EraPresetPills)::-webkit-scrollbar {

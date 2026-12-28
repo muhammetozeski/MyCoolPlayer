@@ -148,17 +148,14 @@
                 </div>
             }
 
-            <div class="@ChipLabPanelClasses.SectionCard">
-                <div class="@ChipLabPanelClasses.SectionHeader">
-                    <div class="@ChipLabPanelClasses.BadgeRow">
-                        <span class="@ChipLabPanelClasses.SectionTitle">@Strings.ChipLabChannelMixerTitle</span>
-                        @if (hasChannels)
-                        {
+            @if (hasChannels)
+            {
+                <div class="@ChipLabPanelClasses.SectionCard">
+                    <div class="@ChipLabPanelClasses.SectionHeader">
+                        <div class="@ChipLabPanelClasses.BadgeRow">
+                            <span class="@ChipLabPanelClasses.SectionTitle">@Strings.ChipLabChannelMixerTitle</span>
                             <span class="@ChipLabPanelClasses.BadgeCyan">@Channels!.Count</span>
-                        }
-                    </div>
-                    @if (hasChannels)
-                    {
+                        </div>
                         <div class="@ChipLabPanelClasses.SectionActions">
                             @if (OnInvertMutes.HasDelegate)
                             {
@@ -173,15 +170,8 @@
                                 </StudioButton>
                             }
                         </div>
-                    }
-                </div>
+                    </div>
 
-                @if (!hasChannels)
-                {
-                    <div class="@ChipLabPanelClasses.EmptyHint">@Strings.ChipLabNoChannelsHint</div>
-                }
-                else
-                {
                     <div class="@ChipLabPanelClasses.MixerList">
                         @foreach (ChipChannelInfo ch in Channels!)
                         {
@@ -214,10 +204,10 @@
                             </div>
                         }
                     </div>
-                }
-            </div>
+                </div>
+            }
 
-            @if (hasHardwareOptions || !hasHardwarePresets)
+            @if (hasHardwareOptions)
             {
                 <div class="@ChipLabPanelClasses.SectionCard">
                     <div class="@ChipLabPanelClasses.SectionHeader">

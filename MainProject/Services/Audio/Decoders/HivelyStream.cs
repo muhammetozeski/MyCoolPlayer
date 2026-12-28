@@ -948,7 +948,6 @@ public sealed class HivelyStream :
             int chans = Math.Clamp((int)_info.Channels, 1, MaxChannels);
             List<IReadOnlyList<string>> rows = new(chans);
             List<TelemetryVisualBlock> activeBlocks = new(chans);
-            TelemetryVisualBlock? fallbackIdleBlock = null;
 
             for (int c = 0; c < chans; c++)
             {
@@ -1011,15 +1010,10 @@ public sealed class HivelyStream :
                     PListCursor: v.PListLen > 0 ? Math.Clamp((int)v.PListPos, 0, Math.Max(0, plistRows.Length - 1)) : -1,
                     Caption: Strings.ChipLabCaptionWavetable);
 
-                if (hasWaveSignal)
-                    activeBlocks.Add(block);
-                else
-                    fallbackIdleBlock ??= block;
+                activeBlocks.Add(block);
             }
 
-            List<TelemetryVisualBlock> blocks = activeBlocks.Count > 0
-                ? activeBlocks
-                : (fallbackIdleBlock is not null ? [fallbackIdleBlock] : []);
+            List<TelemetryVisualBlock> blocks = activeBlocks;
 
             int ciaHz = 50 * Math.Max(1, (int)_info.SpeedMultiplier);
             string subtitle = $"Pos {state.Pos:D2}/{_info.Positions:D2} Row {state.Row:D2} | Spd {state.Tempo} | CIA {ciaHz} Hz | Sep {_stereoLevel * 25}%";

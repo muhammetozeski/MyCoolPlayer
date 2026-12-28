@@ -1001,7 +1001,9 @@ public sealed class SidStream :
                     Caption: Strings.ChipLabCaptionFilter));
             }
 
-            string subtitle = $"{modelShort} · {speedLabel} · Track {_currentSubsong + 1}/{_subsongCount} · Filter {(_analogFilter ? "ON" : "BYPASS")}";
+            bool anyFilterActive = blocks.OfType<FilterResponseVisualBlock>().Any(static b => !string.Equals(b.FilterModeLabel, "OFF", StringComparison.OrdinalIgnoreCase) && !string.Equals(b.RoutedVoicesLabel, "None", StringComparison.OrdinalIgnoreCase));
+            string liveFilterWord = !_analogFilter ? "BYPASS" : (anyFilterActive ? "ACTIVE" : "IDLE/OFF");
+            string subtitle = $"{modelShort} · {speedLabel} · Track {_currentSubsong + 1}/{_subsongCount} · Filter {liveFilterWord}";
             var table = new LiveTelemetryTable(
                 Subtitle: subtitle,
                 Columns: ["Voice", "Addr", "Note / Freq", "Wave / Mod", "PW Duty", "ADSR", "Live Env", "State"],
