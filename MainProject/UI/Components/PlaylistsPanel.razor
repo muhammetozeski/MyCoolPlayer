@@ -1,5 +1,6 @@
 @namespace MyCoolPlayer.MainProject.UI.Components
 @inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
+@using Microsoft.AspNetCore.Components.Web.Virtualization
 @using MyCoolPlayer.MainProject.DataModels
 @using MyCoolPlayer.MainProject.Services.Audio
 @using MyCoolPlayer.MainProject.Services.Layout
@@ -9,9 +10,10 @@
 @using AppSettings = MyCoolPlayer.MainProject.Infrastructure.Settings
 
 @{
-    var playlists = PlaylistService.Playlists;
+    var filteredPlaylists = GetFilteredPlaylists();
     var candidateTrack = AudioEngine.CurrentTrack ?? SelectedTrack;
     int multiCnt = PlaylistService.SelectedTracks.Count;
+    float rowHeightPx = AppStyles.PlaylistRowHeightPx;
 }
 
 <PlaylistsPanelCss />
@@ -41,7 +43,7 @@
         </div>
     }
 
-    @if (playlists.Count >= 4)
+    @if (PlaylistService.Playlists.Count >= 4)
     {
         <div class="@PlaylistsPanelClasses.InlineBar">
             <StudioSearchBox Placeholder="@SearchPlaceholderText"
@@ -56,15 +58,13 @@
     <div class="@PlaylistsPanelClasses.Scroll"
          @oncontextmenu:preventDefault="true"
          @oncontextmenu="OnEmptyContextMenu">
-        @for (int i = 0; i < playlists.Count; i++)
-        {
-            int plIdx = i;
-            var pl = playlists[plIdx];
-            if (!string.IsNullOrWhiteSpace(PlaylistSearchQuery) && !pl.Name.Contains(PlaylistSearchQuery.Trim(), StringComparison.OrdinalIgnoreCase))
-                continue;
-            bool active = ActivePlaylist == pl;
-            bool isMember = multiCnt <= 1 && PlaylistService.ContainsTrack(pl, candidateTrack);
-
+        <Virtualize Items="@filteredPlaylists" Context="entry" ItemSize="@rowHeightPx" OverscanCount="6">
+            @{
+                int plIdx = entry.Index;
+                var pl = entry.Playlist;
+                bool active = ActivePlaylist == pl;
+                bool isMember = multiCnt <= 1 && PlaylistService.ContainsTrack(pl, candidateTrack);
+            }
             <div @key="pl.Id"
                  class="@($"{PlaylistsPanelClasses.Row} {(active ? PlaylistsPanelClasses.RowActive : string.Empty)}")"
                  data-dnd-kind="playlist"
@@ -107,7 +107,7 @@
                               StopMouseUpPropagation="true"
                               OnClick="@(_ => OnToggleTrackInPlaylist.InvokeAsync(pl))">@(isMember ? "✓" : "+")</StudioButton>
             </div>
-        }
+        </Virtualize>
     </div>
 </div>
 
@@ -204,6 +204,23 @@
             }
         }
         return hash.ToHashCode();
+    }
+
+    readonly record struct IndexedPlaylist(int Index, PlaylistDocument Playlist);
+
+    List<IndexedPlaylist> GetFilteredPlaylists()
+    {
+        var all = PlaylistService.Playlists;
+        string trimmed = PlaylistSearchQuery?.Trim() ?? string.Empty;
+        var list = new List<IndexedPlaylist>(all.Count);
+        for (int i = 0; i < all.Count; i++)
+        {
+            var pl = all[i];
+            if (trimmed.Length > 0 && !pl.Name.Contains(trimmed, StringComparison.OrdinalIgnoreCase))
+                continue;
+            list.Add(new IndexedPlaylist(i, pl));
+        }
+        return list;
     }
 
     bool IsTr => LocManager.Current == "tr";

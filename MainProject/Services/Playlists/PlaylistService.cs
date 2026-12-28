@@ -2,6 +2,8 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO.Compression;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -1797,12 +1799,7 @@ public static partial class PlaylistService
     static List<TrackItem> ShuffleArray(IReadOnlyList<TrackItem> src)
     {
         List<TrackItem> copy = [.. src];
-        var rng = Random.Shared;
-        for (int i = copy.Count - 1; i > 0; i--)
-        {
-            int j = rng.Next(i + 1);
-            (copy[i], copy[j]) = (copy[j], copy[i]);
-        }
+        RandomNumberGenerator.Shuffle(CollectionsMarshal.AsSpan(copy));
         return copy;
     }
 

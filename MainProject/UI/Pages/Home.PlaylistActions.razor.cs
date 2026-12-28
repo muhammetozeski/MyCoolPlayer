@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Security.Cryptography;
 using Microsoft.AspNetCore.Components.Web;
 using MyCoolPlayer.MainProject.DataModels;
 using MyCoolPlayer.MainProject.Events;
@@ -873,7 +874,7 @@ public partial class Home
     void SeekRandomPosition()
     {
         if (!AudioEngine.CanSeek || AudioEngine.Duration <= TimeSpan.FromSeconds(4)) return;
-        double ratio = 0.10 + Random.Shared.NextDouble() * 0.75;
+        double ratio = RandomNumberGenerator.GetInt32(10, 86) / 100.0;
         AudioEngine.SeekNormalized(ratio);
         ShowToast(string.Format(Strings.ToastRandomSeekPosFormat, TrackItem.FormatTime(AudioEngine.Position), (int)Math.Round(ratio * 100)));
     }
@@ -1013,7 +1014,7 @@ public partial class Home
         if (pool.Count == 0) { ShowToast(Strings.ToastNoPlayableInActive); return; }
         if (pool.Count > 1 && AudioEngine.CurrentTrack is { } cur)
             pool.RemoveAll(t => string.Equals(t.FilePath, cur.FilePath, StringComparison.OrdinalIgnoreCase));
-        var pick = pool[Random.Shared.Next(pool.Count)];
+        var pick = pool[RandomNumberGenerator.GetInt32(pool.Count)];
         await PlayTrackFromActivePlaylistAsync(pick);
         ShowToast(string.Format(Strings.ToastRandomFromListFormat, pick.DisplayTitle));
     }
@@ -1712,7 +1713,7 @@ public partial class Home
         var recent = AudioEngine.History.Take(5).Select(static t => t.FilePath).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var fresh = pool.Where(t => !recent.Contains(t.FilePath)).ToList();
         var pickFrom = fresh.Count > 0 ? fresh : pool;
-        var chosen = pickFrom[Random.Shared.Next(pickFrom.Count)];
+        var chosen = pickFrom[RandomNumberGenerator.GetInt32(pickFrom.Count)];
         await AudioEngine.PlayFromListAsync(pool, chosen);
         ShowToast(string.Format(Strings.ToastDiscoveryFormat, chosen.DisplayTitle));
     }

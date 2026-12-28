@@ -1,14 +1,18 @@
 @inherits CoreElement
-@if(NeedsTooltip(AdditionalAttributes))
+@using AppSettings = MyCoolPlayer.MainProject.Infrastructure.Settings
+@if (!IsSuppressedByDisabledPolicy)
 {
-    <CoreTooltip Text="@Description(AdditionalAttributes)" Anchor="@DomElement" Flat="true" Id="@DescriptionId">@Button()</CoreTooltip>
+    @if(NeedsTooltip(AdditionalAttributes))
+    {
+        <CoreTooltip Text="@Description(AdditionalAttributes)" Anchor="@DomElement" Flat="true" Id="@DescriptionId">@Button()</CoreTooltip>
+    }
+    else { @Button() }
 }
-else { @Button() }
-<CoreButtonCss />
 @code {
     [Parameter] public RenderFragment? ChildContent { get; set; }
     [Parameter] public EventCallback OnClick { get; set; }
     [Parameter] public bool Disabled { get; set; }
+    [Parameter] public bool HideWhenDisabled { get; set; } = true;
     [Parameter] public bool IsFullWidth { get; set; }
     [Parameter] public string CustomClass { get; set; } = "";
     [Parameter] public string Type { get; set; } = "button";
@@ -26,12 +30,16 @@ else { @Button() }
     [Parameter(CaptureUnmatchedValues=true)] public IReadOnlyDictionary<string,object>? AdditionalAttributes { get; set; }
     const bool IsLogEnabled = false;
 
+    bool IsDebugShowingHidden => AppSettings.ShowDebugSettings.Value && AppSettings.ShowDisabledHiddenButtons.Value;
+    bool IsSuppressedByDisabledPolicy => Disabled && HideWhenDisabled && !IsDebugShowingHidden;
+
     RenderFragment Button()=>@<button @attributes="HtmlAttributes(AdditionalAttributes)" @ref="NativeElement" type="@Type" class="@CssClass" style="@WithPosition(ComputedStyle)" disabled="@Disabled" @onclick="OnClick">@ChildContent</button>;
     string CssClass
     {
         get
         {
-            string classes = $"{CoreButtonClasses.Base} {CoreButtonClasses.Appearance(Appearance)}{(IsFullWidth ? " "+CoreButtonClasses.Full : "")} {CustomClass}";
+            string debugClass = Disabled && HideWhenDisabled && IsDebugShowingHidden ? " " + CoreButtonClasses.DebugHidden : "";
+            string classes = $"{CoreButtonClasses.Base} {CoreButtonClasses.Appearance(Appearance)}{(IsFullWidth ? " "+CoreButtonClasses.Full : "")}{debugClass} {CustomClass}";
             Log($"CoreButton class built (IsFullWidth={IsFullWidth}, CustomClass='{CustomClass}', Appearance={Appearance})",Run:IsLogEnabled);
             return classes;
         }

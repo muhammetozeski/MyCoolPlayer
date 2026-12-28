@@ -1,6 +1,5 @@
 @inject IJSRuntime JavaScript
 @implements IAsyncDisposable
-<InfoPopoverCss />
 <span class="info-popover @CustomClass" @ref="Trigger">
     <span class="info-popover-trigger" @onclick="Toggle" @onclick:stopPropagation>@ChildContent</span>
 </span>

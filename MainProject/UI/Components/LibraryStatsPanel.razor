@@ -7,7 +7,6 @@
 @using MyCoolPlayer.MainProject.Services.Playlists
 @using MyCoolPlayer.MainProject.UI.Elements.Core
 
-<StudioToolPanelCss />
 
 @{
     var lib = GetCachedStats();
@@ -33,6 +32,7 @@
             <CoreButton Appearance="ControlAppearance.Bare"
                         CustomClass="@($"{StudioToolPanelClasses.StatBox} {StudioToolPanelClasses.StatBoxClickable}")"
                         Disabled="@(lib.TotalPlays == 0)"
+                        HideWhenDisabled="false"
                         title="@MostPlayedTooltip"
                         OnClick="OnJumpMostPlayed">
                 <span class="@StudioToolPanelClasses.StatLabel">@(IsTr ? "Toplam Çalma" : "Total Plays")</span>
@@ -41,6 +41,7 @@
             <CoreButton Appearance="ControlAppearance.Bare"
                         CustomClass="@($"{StudioToolPanelClasses.StatBox} {StudioToolPanelClasses.StatBoxClickable}")"
                         Disabled="@(lib.HighRatedCount == 0)"
+                        HideWhenDisabled="false"
                         title="@HighRatedTooltip"
                         OnClick="OnJumpHighRated">
                 <span class="@StudioToolPanelClasses.StatLabel">★4+ @(IsTr ? "Favori" : "Favorites")</span>

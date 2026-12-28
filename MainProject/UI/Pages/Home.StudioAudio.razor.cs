@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
@@ -1012,7 +1014,7 @@ public partial class Home
             AudioEngine.Shuffle = true;
             var candidates = snapshot.Where(static t => !t.IsMissing).ToArray();
             if (candidates.Length == 0) candidates = snapshot;
-            pick = candidates[Random.Shared.Next(candidates.Length)];
+            pick = candidates[RandomNumberGenerator.GetInt32(candidates.Length)];
             Log($"ShuffleAndPlayPlaylist starting; playlist='{pl.Name}'; candidateCount={candidates.Length}; picked='{pick.FileName}'", isRun: IsLogEnabled);
             await AudioEngine.PlayFromListAsync(snapshot, pick);
             ShowToast(string.Format(Strings.ToastShufflePlayingPlaylistFormat, pl.Name));
@@ -1030,11 +1032,7 @@ public partial class Home
         var pool = snapshot.Where(static t => !t.IsMissing).ToList();
         if (pool.Count == 0) pool = snapshot.ToList();
         if (pool.Count == 0) return;
-        for (int i = pool.Count - 1; i > 0; i--)
-        {
-            int j = Random.Shared.Next(i + 1);
-            (pool[i], pool[j]) = (pool[j], pool[i]);
-        }
+        RandomNumberGenerator.Shuffle(CollectionsMarshal.AsSpan(pool));
         var chosen = pool.Take(Math.Min(maxCount, pool.Count)).ToList();
         AudioEngine.EnqueueUpNextRange(chosen);
         Log($"Enqueued random tracks from playlist; playlist='{pl.Name}'; requestedMax={maxCount}; enqueuedCount={chosen.Count}", isRun: IsLogEnabled);

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text.Json;
 using MyCoolPlayer.MainProject.DataModels;
 using MyCoolPlayer.MainProject.Services.Audio.Capabilities;
@@ -52,7 +53,6 @@ public static class AudioEngine
     static readonly List<TrackItem> _upNext = [];
     static readonly List<TrackItem> _history = [];
     static readonly List<PlaybackHistoryEntry> _historyEntries = [];
-    static readonly Random Rng = new();
     static DateTimeOffset? _sleepDeadlineUtc;
     static bool _stopAfterCurrentTrack;
     static float? _preDimVolume;
@@ -1538,7 +1538,7 @@ public static class AudioEngine
         int nextIdx;
         if (Shuffle && _queue.Count > 1)
         {
-            nextIdx = Rng.Next(_queue.Count);
+            nextIdx = RandomNumberGenerator.GetInt32(_queue.Count);
             if (nextIdx == _queueIndex) nextIdx = (nextIdx + 1) % _queue.Count;
         }
         else
@@ -1687,12 +1687,7 @@ public static class AudioEngine
             NotifyStateChanged();
             return;
         }
-        var rng = Random.Shared;
-        for (int i = _upNext.Count - 1; i > 0; i--)
-        {
-            int j = rng.Next(i + 1);
-            (_upNext[i], _upNext[j]) = (_upNext[j], _upNext[i]);
-        }
+        RandomNumberGenerator.Shuffle(CollectionsMarshal.AsSpan(_upNext));
         NotifyStateChanged();
     }
 

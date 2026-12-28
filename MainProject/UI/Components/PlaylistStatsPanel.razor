@@ -6,7 +6,6 @@
 @using MyCoolPlayer.MainProject.Services.Playlists
 @using MyCoolPlayer.MainProject.UI.Elements.Core
 
-<StudioToolPanelCss />
 
 <div class="@StudioToolPanelClasses.Panel">
     @if (Playlist is { } spl)
@@ -28,6 +27,7 @@
                 <CoreButton Appearance="ControlAppearance.Bare"
                             CustomClass="@($"{StudioToolPanelClasses.StatBox} {StudioToolPanelClasses.StatBoxClickable}")"
                             Disabled="@(st.MissingTracks == 0)"
+                            HideWhenDisabled="false"
                             OnClick="@(() => OnFilterMissing.InvokeAsync(spl))">
                     <span class="@StudioToolPanelClasses.StatLabel">@(IsTr ? "Eksik" : "Missing")</span>
                     <strong>@st.MissingTracks</strong>

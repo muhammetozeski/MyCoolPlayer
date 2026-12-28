@@ -8,4 +8,5 @@
     .@(CoreButtonClasses.Full){display:flex;width:@(AppMeasures.Percent.Full)%}
     .@(CoreButtonClasses.Standard):active:not(:disabled){transform:scale(0.98)}
     :where(.@(CoreButtonClasses.Base)):disabled{cursor:default;opacity:@AppMeasures.Opacity.Disabled}
+    button.@(CoreButtonClasses.Base).@(CoreButtonClasses.DebugHidden):disabled{outline:1px dashed @AppColors.Warning.ToRgbaHex(true);opacity:0.42}
 </style>

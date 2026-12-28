@@ -1,16 +1,18 @@
 @implements IAsyncDisposable
 @implements IHandleEvent
 @inject IJSRuntime JavaScript
-<CoreTooltipCss />
 <span class="core-tooltip-anchor @(Flat ? "core-tooltip-flat" : "") @CustomClass"
     @onpointerenter="PointerEntered" @onpointermove="PointerMoved" @onpointerleave="Leave" @onpointerdown="HandlePointerDown" @onfocusin="Focused" @onfocusout="Leave" @onkeydown="KeyDown"
     aria-describedby="@(Open?TooltipId:null)" style="@AnchorStyle" @ref="Trigger">
     <CascadingValue Value="this" IsFixed="true">@ChildContent</CascadingValue>
 </span>
-<CorePopup IsVisible="@Open" Anchor="@Target" Point="@OpeningPoint" PreferAbove="@PreferAbove" FastTrack="@TrackPointer" Role="tooltip" SurfaceStyle="@PopupSurfaceStyle" Id="@TooltipId" SurfaceClass="@PopupSurfaceClass"
-    OnDismiss="Hide" OnPointerEnter="Retain" OnPointerLeave="Leave">
-    @if(Content is not null){@Content}else{@Text}
-</CorePopup>
+@if (Open)
+{
+    <CorePopup IsVisible="true" Anchor="@Target" Point="@OpeningPoint" PreferAbove="@PreferAbove" FastTrack="@TrackPointer" Role="tooltip" SurfaceStyle="@PopupSurfaceStyle" Id="@TooltipId" SurfaceClass="@PopupSurfaceClass"
+        OnDismiss="Hide" OnPointerEnter="Retain" OnPointerLeave="Leave">
+        @if(Content is not null){@Content}else{@Text}
+    </CorePopup>
+}
 @code {
     const bool IsLogEnabled=false;
     [CascadingParameter] public PopupScope? Scope {get;set;}

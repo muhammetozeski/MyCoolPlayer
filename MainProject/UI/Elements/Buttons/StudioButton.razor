@@ -1,14 +1,17 @@
 @namespace MyCoolPlayer.MainProject.UI.Elements.Buttons
 @inherits CoreElement
-@if (NeedsTooltip(AdditionalAttributes))
+@using AppSettings = MyCoolPlayer.MainProject.Infrastructure.Settings
+@if (!IsSuppressedByDisabledPolicy)
 {
-    <CoreTooltip Text="@Description(AdditionalAttributes)" Anchor="@DomElement" Flat="true" Id="@DescriptionId">@Button()</CoreTooltip>
+    @if (NeedsTooltip(AdditionalAttributes))
+    {
+        <CoreTooltip Text="@Description(AdditionalAttributes)" Anchor="@DomElement" Flat="true" Id="@DescriptionId">@Button()</CoreTooltip>
+    }
+    else
+    {
+        @Button()
+    }
 }
-else
-{
-    @Button()
-}
-<CoreButtonCss />
 @code {
     /// <summary>
     /// Desktop studio button built above CoreElement and CoreButtonClasses/CoreButtonCss,
@@ -31,11 +34,15 @@ else
     [Parameter] public bool PreventWheelDefault { get; set; }
     [Parameter] public bool StopWheelPropagation { get; set; }
     [Parameter] public bool Disabled { get; set; }
+    [Parameter] public bool HideWhenDisabled { get; set; } = true;
     [Parameter] public string CustomClass { get; set; } = "";
     [Parameter] public string? Style { get; set; }
     [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
 
-    string CssClass => $"{CoreButtonClasses.Base} {CoreButtonClasses.Appearance(ControlAppearance.Bare)} {CustomClass}";
+    bool IsDebugShowingHidden => AppSettings.ShowDebugSettings.Value && AppSettings.ShowDisabledHiddenButtons.Value;
+    bool IsSuppressedByDisabledPolicy => Disabled && HideWhenDisabled && !IsDebugShowingHidden;
+
+    string CssClass => $"{CoreButtonClasses.Base} {CoreButtonClasses.Appearance(ControlAppearance.Bare)}{(Disabled && HideWhenDisabled && IsDebugShowingHidden ? " " + CoreButtonClasses.DebugHidden : "")} {CustomClass}";
 
     RenderFragment Button() => @<button @attributes="HtmlAttributes(AdditionalAttributes, stripStyle: true)"
                                         @ref="NativeElement"

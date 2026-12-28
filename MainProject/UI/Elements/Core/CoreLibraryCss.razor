@@ -1,0 +1,47 @@
+@namespace MyCoolPlayer.MainProject.UI.Elements.Core
+@using MyCoolPlayer.MainProject.UI.Components
+@using MyCoolPlayer.MainProject.UI.Elements.Buttons
+@using MyCoolPlayer.MainProject.UI.Elements.Structure
+@using MyCoolPlayer.MainProject.UI.Elements.Studio
+
+@* Centralized single-instance stylesheet host for all reusable Core, Structure, Button, Studio, and tool panel controls. *@
+<CoreButtonCss />
+<CoreCardCss />
+<CoreCheckBoxCss />
+<CoreChipCss />
+<CoreInputCss />
+<CoreModalCss />
+<CorePopupCss />
+<CoreSliderCss />
+<CoreTooltipCss />
+<InfoPopoverCss />
+<IconButtonCss />
+<StackCss />
+<StudioCoverArtCss />
+<StudioMathCanvasCss />
+<StudioSearchBoxCss />
+<StudioWindowCss />
+<StudioToolbarZoneCss />
+<StudioWindowHeaderCss />
+<StudioToolPanelCss />
+
+<style>
+    .core-spinner {
+        display: inline-block;
+        box-sizing: border-box;
+        border-radius: @(AppMeasures.Radius.Circular)%;
+        animation: core-spin @(AppMeasures.Spinner.SpinDurationMs)ms linear infinite;
+    }
+
+    @@keyframes core-spin {
+        to {
+            transform: rotate(360deg);
+        }
+    }
+
+    .core-back-button {
+        width: @(AppMeasures.Size.Px40)px;
+        height: @(AppMeasures.Size.Px40)px;
+        flex-shrink: 0;
+    }
+</style>

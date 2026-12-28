@@ -1,20 +1,5 @@
 <span class="core-spinner" style="@_computedStyle"></span>
 
-<style>
-    .core-spinner {
-        display: inline-block;
-        box-sizing: border-box;
-        border-radius: @(AppMeasures.Radius.Circular)%;
-        animation: core-spin @(AppMeasures.Spinner.SpinDurationMs)ms linear infinite;
-    }
-
-    @@keyframes core-spin {
-        to {
-            transform: rotate(360deg);
-        }
-    }
-</style>
-
 @code {
     // Every loader in the app reads the same AppMeasures.Spinner tokens so the throbber
     // stays one consistent design. Callers only override when a specific spot needs a

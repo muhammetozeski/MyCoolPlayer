@@ -92,6 +92,66 @@ public static class Settings
 
     /// <summary>Persisted per-decoder hardware emulation options serialized as a JSON dictionary keyed by <c>scopeKey.optionId</c>.</summary>
     public static readonly Setting<string> DecoderHardwareOptionsJson = new("{}", isOptional: true);
+
+    /// <summary>Enables advanced diagnostic and debug settings in the Settings UI (disabled by default).</summary>
+    public static readonly Setting<bool> ShowDebugSettings = new(false);
+
+    /// <summary>When <see cref="ShowDebugSettings"/> is also enabled, displays disabled action buttons that are normally hidden.</summary>
+    public static readonly Setting<bool> ShowDisabledHiddenButtons = new(false);
+
+    /// <summary>Number of most-frequently used playlists shown directly for one-click membership and context-menu actions.</summary>
+    public static readonly Setting<int> QuickPlaylistChipCount = new(5);
+
+    /// <summary>Context menu presentation mode: Grouped, Collapsible, or Flat.</summary>
+    public static readonly Setting<string> ContextMenuStyle = new("Grouped");
+
+    /// <summary>Renders the playing track's album cover behind the visualizer on the main stage.</summary>
+    public static readonly Setting<bool> ShowCoverArtBackdrop = new(true);
+
+    /// <summary>Opacity (0.05..1.0) of the main stage album cover backdrop.</summary>
+    public static readonly Setting<float> CoverArtBackdropOpacity = new(0.28f);
+
+    /// <summary>Gaussian blur radius in pixels (0..32) for the main stage album cover backdrop.</summary>
+    public static readonly Setting<float> CoverArtBackdropBlurPx = new(6f);
+
+    /// <summary>Scale multiplier (0.5..2.0) of the main stage album cover backdrop.</summary>
+    public static readonly Setting<float> CoverArtBackdropScale = new(1.04f);
+
+    /// <summary>Anchor/fit preset for the main stage album cover backdrop: center, left, right, top, bottom, contain.</summary>
+    public static readonly Setting<string> CoverArtBackdropPosition = new("center");
+
+    /// <summary>Horizontal offset percentage (-50..50) of the main stage album cover backdrop.</summary>
+    public static readonly Setting<float> CoverArtBackdropOffsetX = new(0f);
+
+    /// <summary>Vertical offset percentage (-50..50) of the main stage album cover backdrop.</summary>
+    public static readonly Setting<float> CoverArtBackdropOffsetY = new(0f);
+
+    /// <summary>Layer ordering relative to the ambient glow: BehindAmbient or AboveAmbient (always behind visualizer lines).</summary>
+    public static readonly Setting<string> CoverArtBackdropLayer = new("AboveAmbient");
+
+    /// <summary>Writes rating, comment, title, artist, and track number edits back to supported audio file tags.</summary>
+    public static readonly Setting<bool> WriteMetadataToAudioFiles = new(true);
+
+    /// <summary>Serialized ordered list of visible Tracks table columns.</summary>
+    public static readonly Setting<string> TracksVisibleColumnsJson = new("", isOptional: true);
+
+    /// <summary>Shows optional inline up/down reorder buttons on each track row in addition to drag-and-drop.</summary>
+    public static readonly Setting<bool> ShowTrackRowReorderButtons = new(false);
+
+    /// <summary>Serialized user hotkey overrides mapping action id to key chord string.</summary>
+    public static readonly Setting<string> CustomHotkeysJson = new("{}", isOptional: true);
+
+    /// <summary>Serialized cross-panel widget docking layout for Customize Mode.</summary>
+    public static readonly Setting<string> UiDockLayoutJson = new("{}", isOptional: true);
+
+    /// <summary>When true, displays the full horizontal visualizer mode bar instead of the compact dropdown menu.</summary>
+    public static readonly Setting<bool> ShowVisualizerModeBar = new(false);
+
+    /// <summary>Serialized playlist usage frequency map used to rank quick-access playlists.</summary>
+    public static readonly Setting<string> PlaylistUsageCountsJson = new("{}", isOptional: true);
+
+    /// <summary>Persisted text content of the built-in quick scratchpad / notes panel.</summary>
+    public static readonly Setting<string> QuickNotesText = new("", isOptional: true);
 }
 
 public interface ISetting

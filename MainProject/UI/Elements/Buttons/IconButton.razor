@@ -1,7 +1,6 @@
 <CoreButton @attributes="AdditionalAttributes" Appearance="Appearance" Background="@(Background ?? AppColors.Surface)" Gradient="Gradient" TextColor="@(TextColor ?? AppColors.TextPrimary)" BorderRadius="@(AppMeasures.Radius.Circular + "%")" Padding="0" Shadow="Shadow" Disabled="Disabled" OnClick="OnClick" CustomClass="@($"icon-button-fixed {CustomClass}")" Style="@FormattableString.Invariant($"width:{Size}px;height:{Size}px;")">
     @ChildContent
 </CoreButton>
-<IconButtonCss />
 @code {
     [Parameter] public RenderFragment? ChildContent { get; set; }
     [Parameter] public EventCallback OnClick { get; set; }
