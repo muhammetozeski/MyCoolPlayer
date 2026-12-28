@@ -20,9 +20,103 @@ public partial class Home
 
     void OnPlaylistRowClick(MouseEventArgs e, PlaylistDocument pl)
     {
+        if (e.CtrlKey)
+        {
+            PlaylistService.TogglePlaylistSelection(pl);
+            return;
+        }
+        if (e.ShiftKey)
+        {
+            PlaylistService.SelectPlaylistRange(PlaylistService.Playlists, pl);
+            return;
+        }
+
+        PlaylistService.ClearPlaylistSelection();
+        PlaylistService.RecordPlaylistUsage(pl.Id);
         SelectPlaylist(pl);
         if (e.AltKey)
             OpenPlaylistStatsModal(pl);
+    }
+
+    void DeleteSelectedPlaylists()
+    {
+        var selected = PlaylistService.GetSelectedPlaylists();
+        if (selected.Count == 0) return;
+        int deleted = PlaylistService.DeletePlaylists(selected);
+        PlaylistService.ClearPlaylistSelection();
+        if (deleted > 0)
+            ShowToast(LocManager.Current == "tr"
+                ? $"{deleted} liste silindi (Ctrl+Z ile geri alınabilir)."
+                : $"Deleted {deleted} playlists (Ctrl+Z to undo).");
+        else
+            ShowToast(LocManager.Current == "tr" ? "En az 1 liste kalmalıdır." : "At least one playlist must remain.");
+    }
+
+    void MergeSelectedPlaylists()
+    {
+        var selected = PlaylistService.GetSelectedPlaylists();
+        if (selected.Count < 2) return;
+        var target = selected[0];
+        int totalAdded = 0;
+        using (PlaylistService.BeginUndoBatch(LocManager.Current == "tr" ? $"{selected.Count} listeyi birleştirme" : $"Merge {selected.Count} playlists"))
+        {
+            for (int i = 1; i < selected.Count; i++)
+                totalAdded += PlaylistService.MergePlaylists(target, selected[i]);
+        }
+        PlaylistService.ClearPlaylistSelection();
+        SelectPlaylist(target);
+        ShowToast(LocManager.Current == "tr"
+            ? $"{selected.Count} liste '{target.Name}' içinde birleştirildi (+{totalAdded} parça)."
+            : $"Merged {selected.Count} playlists into '{target.Name}' (+{totalAdded} tracks).");
+    }
+
+    void CancelNewPlaylistBox() { ShowNewPlaylistInput = false; NewPlaylistName = string.Empty; }
+
+    async Task PlaySelectedTracksAsync()
+    {
+        var sel = PlaylistService.SelectedTracks.ToList();
+        if (sel.Count == 0) return;
+        await AudioEngine.PlayFromListAsync(sel, sel[0], ActivePlaylist?.Id);
+    }
+
+    void EnqueueSelectedTracks()
+    {
+        var sel = PlaylistService.SelectedTracks.ToList();
+        if (sel.Count == 0) return;
+        AudioEngine.EnqueueUpNextRange(sel);
+        ShowToast(string.Format(Strings.ToastEnqueuedCountUpNextFormat, sel.Count));
+    }
+
+    void RateSelectedTracks(int stars)
+    {
+        var sel = PlaylistService.SelectedTracks.ToList();
+        if (sel.Count == 0) return;
+        using (PlaylistService.BeginUndoBatch(LocManager.Current == "tr" ? $"{sel.Count} parçaya ★{stars}" : $"Rate {sel.Count} tracks ★{stars}"))
+        {
+            foreach (var t in sel)
+                PlaylistService.SetTrackRating(t, stars);
+        }
+        ShowToast(LocManager.Current == "tr" ? $"{sel.Count} parçaya ★{stars} verildi." : $"Rated {sel.Count} tracks ★{stars}.");
+    }
+
+    void RemoveSelectedTracksFromActive()
+    {
+        if (ActivePlaylist is not { } pl) return;
+        var sel = PlaylistService.SelectedTracks.ToList();
+        if (sel.Count == 0) return;
+        int n = PlaylistService.RemoveTracks(pl, sel);
+        PlaylistService.ClearTrackSelection();
+        if (n > 0)
+            ShowToast(string.Format(Strings.ToastTracksRemovedUndoFormat, n));
+    }
+
+    void EditNoteForSelectedTracks()
+    {
+        var sel = PlaylistService.SelectedTracks.ToList();
+        if (sel.Count > 1)
+            DialogWindowState.OpenBatchTrackNoteDialog(sel);
+        else if (sel.Count == 1)
+            StartEditTrackNote(sel[0]);
     }
 
     Task OnPlaylistRowDblClickAsync(MouseEventArgs e, PlaylistDocument pl)
@@ -1305,36 +1399,38 @@ public partial class Home
 
     void SortActiveByColumn(string col)
     {
-        if (ActivePlaylist is not { } pl) return;
+        if (ActivePlaylist is null) return;
+        if (col == "index")
+        {
+            ActiveTrackSortKey = string.Empty;
+            RefreshFilteredTracks(force: true);
+            StateHasChanged();
+            return;
+        }
+
         string key = col switch
         {
+            "trackNo" => ActiveTrackSortKey == "trackNo-asc" ? "trackNo-desc" : "trackNo-asc",
             "title" => ActiveTrackSortKey == "title-asc" ? "title-desc" : "title-asc",
             "artist" => ActiveTrackSortKey == "artist" ? "artist-desc" : "artist",
+            "album" => ActiveTrackSortKey == "album-asc" ? "album-desc" : "album-asc",
             "folder" => ActiveTrackSortKey == "folder" ? "folder-desc" : "folder",
+            "year" => ActiveTrackSortKey == "year-desc" ? "year-asc" : "year-desc",
+            "added" or "date" => ActiveTrackSortKey == "added-desc" ? "added-asc" : "added-desc",
             "format" => ActiveTrackSortKey == "format" ? "format-desc" : "format",
             "category" => ActiveTrackSortKey == "category" ? "category-desc" : "category",
             "duration" => ActiveTrackSortKey == "duration" ? "duration-asc" : "duration",
+            "bitrate" => ActiveTrackSortKey == "bitrate-desc" ? "bitrate-asc" : "bitrate-desc",
             "size" => ActiveTrackSortKey == "size-desc" ? "size-asc" : "size-desc",
-            "date" => ActiveTrackSortKey == "date-desc" ? "date-asc" : "date-desc",
             "rating" => ActiveTrackSortKey == "rating" ? "rating-asc" : "rating",
             "plays" => ActiveTrackSortKey == "plays" ? "plays-asc" : "plays",
-            _ => col
+            _ => string.Empty
         };
+
+        // Non-destructive view sort: never alters the underlying playlist's saved track order!
         ActiveTrackSortKey = key;
-        if (key is "size-desc" or "size-asc" or "date-desc" or "date-asc" || pl.TrackCount >= 500)
-        {
-            _ = RunUiBoundaryAsync("SortTracks", async () =>
-            {
-                await PlaylistService.SortTracksAsync(pl, key);
-                SafeUiInvoke(() =>
-                {
-                    RefreshFilteredTracks();
-                    StateHasChanged();
-                });
-            });
-            return;
-        }
-        PlaylistService.SortTracks(pl, key);
+        RefreshFilteredTracks(force: true);
+        StateHasChanged();
     }
 
     Task ReverseActivePlaylistAsync() =>

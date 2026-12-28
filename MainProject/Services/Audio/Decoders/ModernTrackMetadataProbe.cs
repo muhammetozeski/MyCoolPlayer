@@ -74,6 +74,15 @@ public static partial class ModernTrackMetadataProbe
         return null;
     }
 
+    /// <summary>Evicts cached metadata for <paramref name="filePath"/> after tag edits so the next read reflects updated tags.</summary>
+    /// <param name="filePath">Full path to the modified audio file.</param>
+    public static void InvalidateCache(string? filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath)) return;
+        lock (CacheLock)
+            Cache.Remove(filePath);
+    }
+
     /// <summary>Probes or retrieves cached metadata synchronously on a worker thread.</summary>
     /// <param name="filePath">Full path to the audio file.</param>
     /// <param name="fallbackSampleRate">Known stream sample rate if already opened by a decoder.</param>

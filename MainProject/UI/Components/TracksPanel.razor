@@ -1,6 +1,8 @@
 @namespace MyCoolPlayer.MainProject.UI.Components
 @inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
 @implements IDisposable
+@using System.Globalization
+@using Microsoft.AspNetCore.Components.Web.Virtualization
 @using MyCoolPlayer.MainProject.DataModels
 @using MyCoolPlayer.MainProject.Events
 @using MyCoolPlayer.MainProject.Services.Audio
@@ -11,6 +13,12 @@
 @using AppSettings = MyCoolPlayer.MainProject.Infrastructure.Settings
 
 <TracksPanelCss />
+
+@{
+    var visibleCols = PlaylistService.GetVisibleTrackColumns();
+    string gridTemplate = BuildGridTemplate(visibleCols);
+    int selectedCount = PlaylistService.SelectedTracks.Count;
+}
 
 <div class="@TracksPanelClasses.Column">
     <div class="@TracksPanelClasses.Toolbar">
@@ -31,41 +39,159 @@
             <LeadingIcon>@AppIcons.Search(12)</LeadingIcon>
         </StudioSearchBox>
 
-        <StudioToolbarZone ZoneId="@LayoutService.ZoneTracksBar"
-                           IsActionActive="@IsActionActive"
-                           BuildButtonTooltip="@BuildButtonTooltip"
-                           OnExecuteAction="OnExecuteAction"
-                           OnZoneContextMenu="OnZoneContextMenu"
-                           OnButtonContextMenu="OnButtonContextMenu" />
+        <div style="display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap;">
+            <CoreButton Appearance="ControlAppearance.Bare"
+                        CustomClass="@($"{TracksPanelClasses.FilterChip} {(_showFilterBar || HasActiveTrackFilter ? TracksPanelClasses.FilterChipOn : string.Empty)}")"
+                        title="@(IsTr ? "Filtreler (Tür, Puan, Eksikler)" : "Filters (Category, Rating, Missing)")"
+                        OnClick="ToggleFilterBar">@AppIcons.Filter(12) <span>@(IsTr ? "Filtre" : "Filter")</span></CoreButton>
+
+            <CoreButton Appearance="ControlAppearance.Bare"
+                        CustomClass="@TracksPanelClasses.FilterChip"
+                        Disabled="@(ActivePlaylist is null || ActivePlaylist.TrackCount < 2)"
+                        title="@(IsTr ? "Aktif listenin sırasını gerçek rastgelelikle karıştır (Ctrl+Z ile geri alınır)" : "Shuffle playlist order cryptographically (Ctrl+Z undo)")"
+                        OnClick="@(() => OnExecuteAction.InvokeAsync("shuffle-playlist"))">@AppIcons.Shuffle(12) <span>@(IsTr ? "Karıştır" : "Shuffle")</span></CoreButton>
+
+            <div class="@TracksPanelClasses.ColumnPickerWrap">
+                <CoreButton Appearance="ControlAppearance.Bare"
+                            CustomClass="@($"{TracksPanelClasses.FilterChip} {(_showColumnPicker ? TracksPanelClasses.FilterChipOn : string.Empty)}")"
+                            title="@(IsTr ? "Görünür sütunları seç (sütun başlıklarını sürükleyerek sırasını değiştir)" : "Choose visible columns (drag headers to reorder)")"
+                            OnClick="ToggleColumnPicker">@AppIcons.Settings(11) <span>@(IsTr ? "Sütunlar" : "Columns")</span></CoreButton>
+
+                @if (_showColumnPicker)
+                {
+                    <div class="@TracksPanelClasses.ColumnPickerMenu" @onclick:stopPropagation="true">
+                        @foreach (var col in PlaylistService.AllTrackColumns)
+                        {
+                            if (string.IsNullOrEmpty(col.LabelTr) && col.Id == "actions") continue;
+                            string cid = col.Id;
+                            bool isVis = PlaylistService.IsTrackColumnVisible(cid);
+                            string cName = IsTr ? col.LabelTr : col.LabelEn;
+                            <CoreButton @key="cid"
+                                        Appearance="ControlAppearance.Bare"
+                                        CustomClass="@TracksPanelClasses.ColumnPickerItem"
+                                        OnClick="@(() => ToggleColumnVisibility(cid))">
+                                <span>@cName</span>
+                                <span>@(isVis ? "✓" : "")</span>
+                            </CoreButton>
+                        }
+                        <CoreButton Appearance="ControlAppearance.Bare"
+                                    CustomClass="@TracksPanelClasses.ColumnPickerItem"
+                                    OnClick="ToggleRowReorderButtons">
+                            <span>@(IsTr ? "Satır ↑↓ Butonları" : "Row ↑↓ Buttons")</span>
+                            <span>@(AppSettings.ShowTrackRowReorderButtons.Value ? "✓" : "")</span>
+                        </CoreButton>
+                        <CoreButton Appearance="ControlAppearance.Bare"
+                                    CustomClass="@TracksPanelClasses.ColumnPickerItem"
+                                    OnClick="ResetColumnsToDefault">
+                            <span>@(IsTr ? "↺ Sütunları Sıfırla" : "↺ Reset Columns")</span>
+                        </CoreButton>
+                    </div>
+                }
+            </div>
+
+            <StudioToolbarZone ZoneId="@LayoutService.ZoneTracksBar"
+                               IsActionActive="@IsActionActive"
+                               BuildButtonTooltip="@BuildButtonTooltip"
+                               OnExecuteAction="OnExecuteAction"
+                               OnZoneContextMenu="OnZoneContextMenu"
+                               OnButtonContextMenu="OnButtonContextMenu" />
+        </div>
     </div>
+
+    @if (_showFilterBar)
+    {
+        <div class="@TracksPanelClasses.FilterBar">
+            <CoreButton Appearance="ControlAppearance.Bare"
+                        CustomClass="@($"{TracksPanelClasses.FilterChip} {(PlaylistService.ActiveCategoryFilter is null ? TracksPanelClasses.FilterChipOn : string.Empty)}")"
+                        OnClick="@(() => PlaylistService.SetCategoryFilter(null))">@(IsTr ? "Tüm Türler" : "All Types")</CoreButton>
+            @foreach (AudioFormatCategory cat in Enum.GetValues<AudioFormatCategory>())
+            {
+                var capturedCat = cat;
+                <CoreButton @key="capturedCat"
+                            Appearance="ControlAppearance.Bare"
+                            CustomClass="@($"{TracksPanelClasses.FilterChip} {(PlaylistService.ActiveCategoryFilter == capturedCat ? TracksPanelClasses.FilterChipOn : string.Empty)}")"
+                            OnClick="@(() => PlaylistService.SetCategoryFilter(PlaylistService.ActiveCategoryFilter == capturedCat ? null : capturedCat))">@FormatCatalog.GetCategoryDisplayName(capturedCat)</CoreButton>
+            }
+            <CoreButton Appearance="ControlAppearance.Bare"
+                        CustomClass="@($"{TracksPanelClasses.FilterChip} {(PlaylistService.OnlyHighRatedFilter ? TracksPanelClasses.FilterChipOn : string.Empty)}")"
+                        OnClick="@(() => PlaylistService.SetOnlyHighRatedFilter(!PlaylistService.OnlyHighRatedFilter))">★4+</CoreButton>
+            <CoreButton Appearance="ControlAppearance.Bare"
+                        CustomClass="@($"{TracksPanelClasses.FilterChip} {(PlaylistService.OnlyMissingFilter ? TracksPanelClasses.FilterChipOn : string.Empty)}")"
+                        OnClick="@(() => PlaylistService.SetOnlyMissingFilter(!PlaylistService.OnlyMissingFilter))">@(IsTr ? "Eksikler" : "Missing")</CoreButton>
+            @if (!string.IsNullOrEmpty(ActiveSortKey))
+            {
+                <CoreButton Appearance="ControlAppearance.Bare"
+                            CustomClass="@TracksPanelClasses.FilterChip"
+                            OnClick="@(() => OnSortColumn.InvokeAsync("index"))">@(IsTr ? "↺ Doğal Sıra" : "↺ Natural Order")</CoreButton>
+            }
+            @if (HasActiveTrackFilter || !string.IsNullOrWhiteSpace(SearchQuery))
+            {
+                <CoreButton Appearance="ControlAppearance.Bare"
+                            CustomClass="@TracksPanelClasses.FilterChip"
+                            OnClick="OnClearAllFilters">@ClearFiltersText ×</CoreButton>
+            }
+        </div>
+    }
+
+    @if (selectedCount > 1)
+    {
+        double selSec = PlaylistService.SelectedTracks.Sum(static t => t.DurationSeconds > 0 ? t.DurationSeconds : 0);
+        <div class="@TracksPanelClasses.BulkBar">
+            <span>@selectedCount @(IsTr ? "seçili" : "selected")@(selSec >= 1 ? $" · {TrackItem.FormatTime(TimeSpan.FromSeconds(selSec))}" : string.Empty)</span>
+            <div style="display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap;">
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@TracksPanelClasses.FilterChip" OnClick="OnPlaySelected">▶ @(IsTr ? "Oynat" : "Play")</CoreButton>
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@TracksPanelClasses.FilterChip" OnClick="OnEnqueueSelected">+Q @(IsTr ? "Kuyruk" : "Queue")</CoreButton>
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@TracksPanelClasses.FilterChip" OnClick="@(() => OnRateSelected.InvokeAsync(5))">★5</CoreButton>
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@TracksPanelClasses.FilterChip" OnClick="OnEditNoteSelected">@(IsTr ? "Not" : "Note")</CoreButton>
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@TracksPanelClasses.FilterChip" OnClick="OnRemoveSelected">@(IsTr ? "Listeden Kaldır" : "Remove")</CoreButton>
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@TracksPanelClasses.FilterChip" title="@Strings.ClearLabel" OnClick="@(() => PlaylistService.ClearTrackSelection())">×</CoreButton>
+            </div>
+        </div>
+    }
 
     @if (ActivePlaylist is not null && Items.Count > 0)
     {
         <div class="@TracksPanelClasses.ColumnHeader"
+             style="grid-template-columns:@gridTemplate;"
              @oncontextmenu:preventDefault="true"
              @oncontextmenu:stopPropagation="true"
-             @oncontextmenu="OnColumnsContextMenu">
+             @oncontextmenu="@(_ => ToggleColumnPicker())">
             <CoreButton Appearance="ControlAppearance.Bare"
                         CustomClass="@($"{TracksPanelClasses.ColumnButton} {TracksPanelClasses.ColumnButtonCenter}")"
                         title="@FocusPlayingTooltip"
                         aria-label="@FocusPlayingTooltip"
                         OnClick="OnFocusPlayingTrack">◎</CoreButton>
-            <StudioButton CustomClass="@($"{TracksPanelClasses.ColumnButton} {(ActiveSortKey is "title-asc" or "title-desc" or "artist" or "artist-desc" ? TracksPanelClasses.ColumnButtonOn : string.Empty)}")"
-                          title="@ColTitleTooltip"
-                          OnClick="@(e => OnSortColumn.InvokeAsync(e.ShiftKey ? "artist" : "title"))">@TitleColumnHeader</StudioButton>
-            <StudioButton CustomClass="@($"{TracksPanelClasses.ColumnButton} {(ActiveSortKey is "folder" or "folder-desc" or "date-desc" or "date-asc" ? TracksPanelClasses.ColumnButtonOn : string.Empty)}")"
-                          title="@ColFolderTooltip"
-                          OnClick="@(e => OnSortColumn.InvokeAsync(e.ShiftKey ? "date" : "folder"))">@FolderColumnHeader</StudioButton>
-            <StudioButton CustomClass="@($"{TracksPanelClasses.ColumnButton} {TracksPanelClasses.ColumnButtonRight} {(ActiveSortKey is "duration" or "duration-asc" or "size-desc" or "size-asc" ? TracksPanelClasses.ColumnButtonOn : string.Empty)}")"
-                          title="@ColDurationTooltip"
-                          OnClick="@(e => OnSortColumn.InvokeAsync(e.ShiftKey ? "size" : "duration"))">@DurationColumnHeader</StudioButton>
-            <StudioButton CustomClass="@($"{TracksPanelClasses.ColumnButton} {TracksPanelClasses.ColumnButtonCenter} {(ActiveSortKey is "format" or "format-desc" or "category" or "category-desc" ? TracksPanelClasses.ColumnButtonOn : string.Empty)}")"
-                          title="@ColFormatTooltip"
-                          OnClick="@(e => OnSortColumn.InvokeAsync(e.ShiftKey ? "category" : "format"))">@FormatColumnHeader</StudioButton>
-            <StudioButton CustomClass="@($"{TracksPanelClasses.ColumnButton} {TracksPanelClasses.ColumnButtonRight} {(ActiveSortKey is "rating" or "rating-asc" or "plays" or "plays-asc" ? TracksPanelClasses.ColumnButtonOn : string.Empty)}")"
-                          title="@ColRatingTooltip"
-                          OnClick="@(e => OnSortColumn.InvokeAsync(e.ShiftKey ? "plays" : "rating"))"
-                          OnContextMenu="@(_ => OnSortColumn.InvokeAsync("plays"))" PreventContextMenuDefault="true" StopContextMenuPropagation="true">@RatingColumnHeader</StudioButton>
+
+            @foreach (var col in visibleCols)
+            {
+                string cid = col.Id;
+                string alignClass = col.Align switch
+                {
+                    "right" => TracksPanelClasses.ColumnButtonRight,
+                    "center" => TracksPanelClasses.ColumnButtonCenter,
+                    _ => string.Empty
+                };
+                bool isActiveSort = IsSortActiveForColumn(cid);
+                string headerText = FormatColumnHeaderLabel(col);
+
+                <div @key="cid"
+                     draggable="true"
+                     @ondragstart="@(() => _draggingColId = cid)"
+                     @ondragend="@(() => _draggingColId = null)"
+                     @ondragover:preventDefault="true"
+                     @ondrop="@(() => HandleColumnDrop(cid))">
+                    @if (col.Sortable)
+                    {
+                        <StudioButton CustomClass="@($"{TracksPanelClasses.ColumnButton} {alignClass} {(isActiveSort ? TracksPanelClasses.ColumnButtonOn : string.Empty)}")"
+                                      title="@(IsTr ? $"{(col.LabelTr)} · Tıkla: Görünümü sırala (liste sırası bozulmaz) · Sürükle: Sütun yerini değiştir" : $"{col.LabelEn} · Click: Sort view (preserves playlist order) · Drag: Reorder column")"
+                                      OnClick="@(_ => OnSortColumn.InvokeAsync(cid))">@headerText</StudioButton>
+                    }
+                    else
+                    {
+                        <span class="@($"{TracksPanelClasses.ColumnButton} {alignClass}")">@headerText</span>
+                    }
+                </div>
+            }
         </div>
     }
 
@@ -109,6 +235,7 @@
                 }
                 <div @key="@($"{row.Index}_{track.FilePath}")"
                      class="@($"{TracksPanelClasses.Row} {(isCurrent ? TracksPanelClasses.RowPlaying : string.Empty)} {(isSelected ? TracksPanelClasses.RowSelected : string.Empty)} {(track.IsMissing ? TracksPanelClasses.RowMissing : string.Empty)}")"
+                     style="grid-template-columns:@gridTemplate;"
                      data-track-playing="@(isCurrent ? "1" : null)"
                      data-dnd-kind="track"
                      data-dnd-id="@(ActivePlaylist?.Id ?? string.Empty)"
@@ -130,115 +257,183 @@
                         @(isCurrent && AudioEngine.IsPlaying ? AppIcons.Pause(11) : AppIcons.Play(11))
                     </StudioButton>
 
-                    <CoreTooltip Text="@track.FilePath" Flat="true" ShowOnFocus="false">
-                        <div class="@TracksPanelClasses.NameCell">
-                            @if (track.IsMissing)
-                            {
-                                <span class="@TracksPanelClasses.MissingBadge">!</span>
-                            }
-                            <span>@track.DisplayTitle</span>
-                            @if (track.Rating > 0)
-                            {
-                                int rVal = track.Rating;
-                                <StudioButton CustomClass="@TracksPanelClasses.RatingTag"
-                                              title="@RatingBadgeTooltip(rVal)"
-                                              StopClickPropagation="true"
-                                              StopDoubleClickPropagation="true"
-                                              StopMouseUpPropagation="true"
-                                              OnWheel="@(e => OnTrackRatingWheel.InvokeAsync((e, track)))" PreventWheelDefault="true" StopWheelPropagation="true"
-                                              OnClick="@(_ => OnToggleRatingFilter.InvokeAsync(rVal))">★@rVal</StudioButton>
-                            }
-                            @if (MathF.Abs(track.GainDb) >= 0.1f)
-                            {
-                                <StudioButton CustomClass="@TracksPanelClasses.RatingTag"
-                                              title="@GainBadgeTooltip"
-                                              StopClickPropagation="true"
-                                              StopDoubleClickPropagation="true"
-                                              StopMouseUpPropagation="true"
-                                              OnWheel="@(e => OnGainWheel.InvokeAsync((e, track)))" PreventWheelDefault="true" StopWheelPropagation="true"
-                                              OnMouseUp="@(e => { if (e.Button == 1) OnResetGain.InvokeAsync(track); })"
-                                              OnClick="@(e => OnGainBadgeClick.InvokeAsync((e, track)))">@($"{track.GainDb:+0.#;-0.#;0}dB")</StudioButton>
-                            }
-                            @if (track.Bookmarks.Count > 0)
-                            {
-                                <StudioButton CustomClass="@TracksPanelClasses.NoteTag"
-                                              title="@($"{track.Bookmarks[0].Label}")"
-                                              StopClickPropagation="true"
-                                              StopDoubleClickPropagation="true"
-                                              StopMouseUpPropagation="true"
-                                              OnClick="@(_ => OnPlayAtFirstBookmark.InvokeAsync(track))">⚑@track.Bookmarks.Count</StudioButton>
-                            }
-                            @if (!string.IsNullOrWhiteSpace(track.Note))
-                            {
-                                string noteVal = track.Note;
-                                <StudioButton CustomClass="@TracksPanelClasses.NoteTag"
-                                              title="@noteVal"
-                                              StopClickPropagation="true"
-                                              StopDoubleClickPropagation="true"
-                                              StopMouseUpPropagation="true"
-                                              OnClick="@(e => OnNoteTagClick.InvokeAsync((e, noteVal)))">@noteVal</StudioButton>
-                            }
-                            @if (!string.IsNullOrWhiteSpace(track.Artist))
-                            {
-                                string trArtist = track.Artist;
-                                <StudioButton CustomClass="@TracksPanelClasses.ArtistButton"
-                                              title="@trArtist"
-                                              StopClickPropagation="true"
-                                              StopDoubleClickPropagation="true"
-                                              StopMouseUpPropagation="true"
-                                              OnClick="@(e => OnArtistClick.InvokeAsync((e, trArtist)))"> · @trArtist</StudioButton>
-                            }
-                        </div>
-                    </CoreTooltip>
-
-                    @if (!string.IsNullOrWhiteSpace(track.FolderName))
+                    @foreach (var col in visibleCols)
                     {
-                        <StudioButton CustomClass="@TracksPanelClasses.FolderButton"
-                                      title="@track.FolderName"
-                                      StopClickPropagation="true"
-                                      StopDoubleClickPropagation="true"
-                                      StopMouseUpPropagation="true"
-                                      OnClick="@(e => OnFolderClick.InvokeAsync((e, track)))">@track.FolderName</StudioButton>
-                    }
-                    else
-                    {
-                        <span class="@TracksPanelClasses.FolderButton"></span>
-                    }
-
-                    <span class="@TracksPanelClasses.DurationText">@(track.DurationSeconds > 0 ? track.FormattedDuration : string.Empty)</span>
-
-                    <StudioButton CustomClass="@($"{TracksPanelClasses.FormatTag} {PlayerPanelClasses.CategoryClass((int)track.Category)}")"
-                                  title="@FormatBadgeTooltip(track)"
-                                  StopClickPropagation="true"
-                                  StopDoubleClickPropagation="true"
-                                  StopMouseUpPropagation="true"
-                                  OnClick="@(e => OnFormatBadgeClick.InvokeAsync((e, track)))">@track.FormatBadge</StudioButton>
-
-                    <div class="@TracksPanelClasses.RowActions" @onclick:stopPropagation="true" @ondblclick:stopPropagation="true" @onmouseup:stopPropagation="true">
-                        @if (track.IsMissing)
+                        @switch (col.Id)
                         {
-                            <CoreButton Appearance="ControlAppearance.Bare"
-                                        CustomClass="@($"{TracksPanelClasses.TinyButton} {TracksPanelClasses.TinyButtonWarn}")"
-                                        title="@Strings.FindAndRepair"
-                                        aria-label="@Strings.FindAndRepair"
-                                        OnClick="@(() => OnPromptRepair.InvokeAsync(track))">@AppIcons.Wrench(11)</CoreButton>
+                            case "index":
+                                <span class="@($"{TracksPanelClasses.MetaCell} {TracksPanelClasses.MetaCellCenter}")">@(row.Index + 1)</span>
+                                break;
+
+                            case "trackNo":
+                                <span class="@($"{TracksPanelClasses.MetaCell} {TracksPanelClasses.MetaCellCenter}")">@(track.TrackNumber > 0 ? track.TrackNumber.ToString(CultureInfo.InvariantCulture) : "—")</span>
+                                break;
+
+                            case "title":
+                                <CoreTooltip Text="@track.FilePath" Flat="true" ShowOnFocus="false">
+                                    <div class="@TracksPanelClasses.NameCell">
+                                        @if (track.IsMissing)
+                                        {
+                                            <span class="@TracksPanelClasses.MissingBadge">!</span>
+                                        }
+                                        <span>@track.DisplayTitle</span>
+                                        @if (MathF.Abs(track.GainDb) >= 0.1f)
+                                        {
+                                            <StudioButton CustomClass="@TracksPanelClasses.RatingTag"
+                                                          title="@GainBadgeTooltip"
+                                                          StopClickPropagation="true"
+                                                          StopDoubleClickPropagation="true"
+                                                          StopMouseUpPropagation="true"
+                                                          OnWheel="@(e => OnGainWheel.InvokeAsync((e, track)))" PreventWheelDefault="true" StopWheelPropagation="true"
+                                                          OnMouseUp="@(e => { if (e.Button == 1) OnResetGain.InvokeAsync(track); })"
+                                                          OnClick="@(e => OnGainBadgeClick.InvokeAsync((e, track)))">@($"{track.GainDb:+0.#;-0.#;0}dB")</StudioButton>
+                                        }
+                                        @if (track.Bookmarks.Count > 0)
+                                        {
+                                            <StudioButton CustomClass="@TracksPanelClasses.NoteTag"
+                                                          title="@($"{track.Bookmarks[0].Label}")"
+                                                          StopClickPropagation="true"
+                                                          StopDoubleClickPropagation="true"
+                                                          StopMouseUpPropagation="true"
+                                                          OnClick="@(_ => OnPlayAtFirstBookmark.InvokeAsync(track))">⚑@track.Bookmarks.Count</StudioButton>
+                                        }
+                                        @if (!string.IsNullOrWhiteSpace(track.Note))
+                                        {
+                                            string noteVal = track.Note;
+                                            <StudioButton CustomClass="@TracksPanelClasses.NoteTag"
+                                                          title="@noteVal"
+                                                          StopClickPropagation="true"
+                                                          StopDoubleClickPropagation="true"
+                                                          StopMouseUpPropagation="true"
+                                                          OnClick="@(e => OnNoteTagClick.InvokeAsync((e, noteVal)))">@noteVal</StudioButton>
+                                        }
+                                    </div>
+                                </CoreTooltip>
+                                break;
+
+                            case "artist":
+                                @if (!string.IsNullOrWhiteSpace(track.Artist))
+                                {
+                                    string trArtist = track.Artist;
+                                    <StudioButton CustomClass="@TracksPanelClasses.ArtistButton"
+                                                  title="@trArtist"
+                                                  StopClickPropagation="true"
+                                                  StopDoubleClickPropagation="true"
+                                                  StopMouseUpPropagation="true"
+                                                  OnClick="@(e => OnArtistClick.InvokeAsync((e, trArtist)))">@trArtist</StudioButton>
+                                }
+                                else
+                                {
+                                    <span class="@TracksPanelClasses.MetaCell">—</span>
+                                }
+                                break;
+
+                            case "album":
+                                <span class="@TracksPanelClasses.MetaCell" title="@track.Album">@(string.IsNullOrWhiteSpace(track.Album) ? "—" : track.Album)</span>
+                                break;
+
+                            case "folder":
+                                @if (!string.IsNullOrWhiteSpace(track.FolderName))
+                                {
+                                    <StudioButton CustomClass="@TracksPanelClasses.FolderButton"
+                                                  title="@track.FolderName"
+                                                  StopClickPropagation="true"
+                                                  StopDoubleClickPropagation="true"
+                                                  StopMouseUpPropagation="true"
+                                                  OnClick="@(e => OnFolderClick.InvokeAsync((e, track)))">@track.FolderName</StudioButton>
+                                }
+                                else
+                                {
+                                    <span class="@TracksPanelClasses.MetaCell">—</span>
+                                }
+                                break;
+
+                            case "year":
+                                <span class="@($"{TracksPanelClasses.MetaCell} {TracksPanelClasses.MetaCellCenter}")">@(track.Year > 0 ? track.Year.ToString(CultureInfo.InvariantCulture) : "—")</span>
+                                break;
+
+                            case "added":
+                                <span class="@($"{TracksPanelClasses.MetaCell} {TracksPanelClasses.MetaCellCenter}")">@track.AddedUtc.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</span>
+                                break;
+
+                            case "duration":
+                                <span class="@TracksPanelClasses.DurationText">@(track.DurationSeconds > 0 ? track.FormattedDuration : string.Empty)</span>
+                                break;
+
+                            case "format":
+                                <StudioButton CustomClass="@($"{TracksPanelClasses.FormatTag} {PlayerPanelClasses.CategoryClass((int)track.Category)}")"
+                                              title="@FormatBadgeTooltip(track)"
+                                              StopClickPropagation="true"
+                                              StopDoubleClickPropagation="true"
+                                              StopMouseUpPropagation="true"
+                                              OnClick="@(e => OnFormatBadgeClick.InvokeAsync((e, track)))">@track.FormatBadge</StudioButton>
+                                break;
+
+                            case "bitrate":
+                                <span class="@($"{TracksPanelClasses.MetaCell} {TracksPanelClasses.MetaCellRight}")">@(track.BitrateKbps > 0 ? $"{track.BitrateKbps}k" : "—")</span>
+                                break;
+
+                            case "size":
+                                <span class="@($"{TracksPanelClasses.MetaCell} {TracksPanelClasses.MetaCellRight}")">@FormatShortBytes(track.FileSizeBytes)</span>
+                                break;
+
+                            case "plays":
+                                <span class="@($"{TracksPanelClasses.MetaCell} {TracksPanelClasses.MetaCellRight}")">@(track.PlayCount > 0 ? track.PlayCount.ToString(CultureInfo.InvariantCulture) : "—")</span>
+                                break;
+
+                            case "rating":
+                                <div class="@TracksPanelClasses.StarRow"
+                                     @onclick:stopPropagation="true"
+                                     @ondblclick:stopPropagation="true"
+                                     @onmouseup:stopPropagation="true"
+                                     @onwheel="@(e => OnTrackRatingWheel.InvokeAsync((e, track)))"
+                                     @onwheel:preventDefault="true"
+                                     @onwheel:stopPropagation="true">
+                                    @for (int st = 1; st <= 5; st++)
+                                    {
+                                        int starVal = st;
+                                        bool lit = track.Rating >= starVal;
+                                        <CoreButton @key="starVal"
+                                                    Appearance="ControlAppearance.Bare"
+                                                    CustomClass="@($"{TracksPanelClasses.StarBtn} {(lit ? TracksPanelClasses.StarBtnLit : string.Empty)}")"
+                                                    title="@($"★{starVal}")"
+                                                    OnClick="@(() => PlaylistService.SetTrackRating(track, track.Rating == starVal ? 0 : starVal))">★</CoreButton>
+                                    }
+                                </div>
+                                break;
+
+                            case "actions":
+                                <div class="@TracksPanelClasses.RowActions" @onclick:stopPropagation="true" @ondblclick:stopPropagation="true" @onmouseup:stopPropagation="true">
+                                    @if (track.IsMissing)
+                                    {
+                                        <CoreButton Appearance="ControlAppearance.Bare"
+                                                    CustomClass="@($"{TracksPanelClasses.TinyButton} {TracksPanelClasses.TinyButtonWarn}")"
+                                                    title="@Strings.FindAndRepair"
+                                                    aria-label="@Strings.FindAndRepair"
+                                                    OnClick="@(() => OnPromptRepair.InvokeAsync(track))">@AppIcons.Wrench(11)</CoreButton>
+                                    }
+                                    @if (AppSettings.ShowTrackRowReorderButtons.Value)
+                                    {
+                                        <CoreButton Appearance="ControlAppearance.Bare"
+                                                    CustomClass="@TracksPanelClasses.TinyButton"
+                                                    title="@MoveUpText"
+                                                    aria-label="@MoveUpText"
+                                                    OnClick="@(() => OnMoveTrack.InvokeAsync((row.Index, row.Index - 1)))">@AppIcons.ArrowUp(11)</CoreButton>
+                                        <CoreButton Appearance="ControlAppearance.Bare"
+                                                    CustomClass="@TracksPanelClasses.TinyButton"
+                                                    title="@MoveDownText"
+                                                    aria-label="@MoveDownText"
+                                                    OnClick="@(() => OnMoveTrack.InvokeAsync((row.Index, row.Index + 1)))">@AppIcons.ArrowDown(11)</CoreButton>
+                                    }
+                                    <CoreButton Appearance="ControlAppearance.Bare"
+                                                CustomClass="@($"{TracksPanelClasses.TinyButton} {TracksPanelClasses.TinyButtonDanger}")"
+                                                title="@RemoveText"
+                                                aria-label="@RemoveText"
+                                                OnClick="@(() => OnRemoveTrack.InvokeAsync(row.Index))">@AppIcons.Close(11)</CoreButton>
+                                </div>
+                                break;
                         }
-                        <CoreButton Appearance="ControlAppearance.Bare"
-                                    CustomClass="@TracksPanelClasses.TinyButton"
-                                    title="@MoveUpText"
-                                    aria-label="@MoveUpText"
-                                    OnClick="@(() => OnMoveTrack.InvokeAsync((row.Index, row.Index - 1)))">@AppIcons.ArrowUp(11)</CoreButton>
-                        <CoreButton Appearance="ControlAppearance.Bare"
-                                    CustomClass="@TracksPanelClasses.TinyButton"
-                                    title="@MoveDownText"
-                                    aria-label="@MoveDownText"
-                                    OnClick="@(() => OnMoveTrack.InvokeAsync((row.Index, row.Index + 1)))">@AppIcons.ArrowDown(11)</CoreButton>
-                        <CoreButton Appearance="ControlAppearance.Bare"
-                                    CustomClass="@($"{TracksPanelClasses.TinyButton} {TracksPanelClasses.TinyButtonDanger}")"
-                                    title="@RemoveText"
-                                    aria-label="@RemoveText"
-                                    OnClick="@(() => OnRemoveTrack.InvokeAsync(row.Index))">@AppIcons.Close(11)</CoreButton>
-                    </div>
+                    }
                 </div>
             </Virtualize>
         }
@@ -276,6 +471,12 @@
     [Parameter] public EventCallback OnAddFiles { get; set; }
     [Parameter] public EventCallback OnImportPlaylist { get; set; }
 
+    [Parameter] public EventCallback OnPlaySelected { get; set; }
+    [Parameter] public EventCallback OnEnqueueSelected { get; set; }
+    [Parameter] public EventCallback<int> OnRateSelected { get; set; }
+    [Parameter] public EventCallback OnEditNoteSelected { get; set; }
+    [Parameter] public EventCallback OnRemoveSelected { get; set; }
+
     [Parameter] public EventCallback<(MouseEventArgs Args, TrackItem Track)> OnRowClick { get; set; }
     [Parameter] public EventCallback<(MouseEventArgs Args, TrackItem Track)> OnRowDoubleClick { get; set; }
     [Parameter] public EventCallback<(MouseEventArgs Args, TrackItem Track)> OnRowAuxClick { get; set; }
@@ -295,6 +496,104 @@
     [Parameter] public EventCallback<(int FromIndex, int ToIndex)> OnMoveTrack { get; set; }
     [Parameter] public EventCallback<int> OnRemoveTrack { get; set; }
 
+    bool _showFilterBar;
+    bool _showColumnPicker;
+    string? _draggingColId;
+
+    void ToggleFilterBar() { _showFilterBar = !_showFilterBar; _forceNextRender = true; }
+    void ToggleColumnPicker() { _showColumnPicker = !_showColumnPicker; _forceNextRender = true; }
+
+    void ToggleColumnVisibility(string colId)
+    {
+        PlaylistService.ToggleTrackColumn(colId);
+        _forceNextRender = true;
+    }
+
+    void ToggleRowReorderButtons()
+    {
+        AppSettings.ShowTrackRowReorderButtons.Value = !AppSettings.ShowTrackRowReorderButtons.Value;
+        MyCoolPlayer.MainProject.Infrastructure.ApplicationServices.SaveSettings();
+        _forceNextRender = true;
+    }
+
+    void ResetColumnsToDefault()
+    {
+        PlaylistService.ResetTrackColumns();
+        _forceNextRender = true;
+    }
+
+    void HandleColumnDrop(string targetColId)
+    {
+        string? dragged = _draggingColId;
+        _draggingColId = null;
+        if (string.IsNullOrWhiteSpace(dragged) || string.Equals(dragged, targetColId, StringComparison.OrdinalIgnoreCase))
+            return;
+        PlaylistService.ReorderTrackColumn(dragged, targetColId);
+        _forceNextRender = true;
+    }
+
+    static string BuildGridTemplate(IReadOnlyList<TrackColumnSpec> cols)
+    {
+        var sb = new System.Text.StringBuilder("22px");
+        for (int i = 0; i < cols.Count; i++)
+        {
+            sb.Append(' ');
+            sb.Append(cols[i].Id == "actions" && AppSettings.ShowTrackRowReorderButtons.Value ? "84px" : cols[i].GridWidth);
+        }
+        return sb.ToString();
+    }
+
+    bool IsSortActiveForColumn(string colId) => colId switch
+    {
+        "index" => string.IsNullOrEmpty(ActiveSortKey),
+        "trackNo" => ActiveSortKey is "trackNo-asc" or "trackNo-desc",
+        "title" => ActiveSortKey is "title-asc" or "title-desc",
+        "artist" => ActiveSortKey is "artist" or "artist-desc",
+        "album" => ActiveSortKey is "album-asc" or "album-desc",
+        "folder" => ActiveSortKey is "folder" or "folder-desc",
+        "year" => ActiveSortKey is "year-asc" or "year-desc",
+        "added" => ActiveSortKey is "added-asc" or "added-desc" or "date-asc" or "date-desc",
+        "duration" => ActiveSortKey is "duration" or "duration-asc",
+        "format" => ActiveSortKey is "format" or "format-desc" or "category" or "category-desc",
+        "bitrate" => ActiveSortKey is "bitrate-asc" or "bitrate-desc",
+        "size" => ActiveSortKey is "size-asc" or "size-desc",
+        "plays" => ActiveSortKey is "plays" or "plays-asc",
+        "rating" => ActiveSortKey is "rating" or "rating-asc",
+        _ => false
+    };
+
+    string FormatColumnHeaderLabel(TrackColumnSpec col)
+    {
+        string baseLbl = IsTr ? col.LabelTr : col.LabelEn;
+        if (string.IsNullOrEmpty(baseLbl)) return string.Empty;
+        string arrow = col.Id switch
+        {
+            "trackNo" => ActiveSortKey == "trackNo-asc" ? " ▲" : ActiveSortKey == "trackNo-desc" ? " ▼" : "",
+            "title" => ActiveSortKey == "title-asc" ? " ▲" : ActiveSortKey == "title-desc" ? " ▼" : "",
+            "artist" => ActiveSortKey == "artist" ? " ▲" : ActiveSortKey == "artist-desc" ? " ▼" : "",
+            "album" => ActiveSortKey == "album-asc" ? " ▲" : ActiveSortKey == "album-desc" ? " ▼" : "",
+            "folder" => ActiveSortKey == "folder" ? " ▲" : ActiveSortKey == "folder-desc" ? " ▼" : "",
+            "year" => ActiveSortKey == "year-desc" ? " ▼" : ActiveSortKey == "year-asc" ? " ▲" : "",
+            "added" => ActiveSortKey is "added-desc" or "date-desc" ? " ▼" : ActiveSortKey is "added-asc" or "date-asc" ? " ▲" : "",
+            "duration" => ActiveSortKey == "duration" ? " ▼" : ActiveSortKey == "duration-asc" ? " ▲" : "",
+            "format" => ActiveSortKey == "format" ? " ▲" : ActiveSortKey == "format-desc" ? " ▼" : "",
+            "bitrate" => ActiveSortKey == "bitrate-desc" ? " ▼" : ActiveSortKey == "bitrate-asc" ? " ▲" : "",
+            "size" => ActiveSortKey == "size-desc" ? " ▼" : ActiveSortKey == "size-asc" ? " ▲" : "",
+            "plays" => ActiveSortKey == "plays" ? " ▼" : ActiveSortKey == "plays-asc" ? " ▲" : "",
+            "rating" => ActiveSortKey == "rating" ? " ▼" : ActiveSortKey == "rating-asc" ? " ▲" : "",
+            _ => ""
+        };
+        return baseLbl + arrow;
+    }
+
+    static string FormatShortBytes(long bytes)
+    {
+        if (bytes <= 0) return "—";
+        if (bytes >= 1024 * 1024) return $"{bytes / (1024.0 * 1024.0):0.#} MB";
+        if (bytes >= 1024) return $"{bytes / 1024.0:0} KB";
+        return $"{bytes} B";
+    }
+
     readonly record struct TracksRenderKey(
         string? PlaylistId,
         long PlaylistRevision,
@@ -307,6 +606,10 @@
         bool IsPlaying,
         long SelectionRevision,
         int ToolbarStateHash,
+        bool ShowFilterBar,
+        bool ShowColumnPicker,
+        string VisibleColsJson,
+        bool ShowRowReorder,
         string ThemeName,
         string Language,
         string FontFamily,
@@ -333,6 +636,10 @@
             AudioEngine.IsPlaying,
             PlaylistService.SelectionRevision,
             ComputeToolbarStateHash(),
+            _showFilterBar,
+            _showColumnPicker,
+            AppSettings.TracksVisibleColumnsJson.Value ?? string.Empty,
+            AppSettings.ShowTrackRowReorderButtons.Value,
             ThemeManager.Current.Name,
             LocManager.Current,
             AppSettings.UiFontFamily.Value,
@@ -389,7 +696,6 @@
         });
     }
 
-    /// <summary>Unsubscribes from <see cref="MainEvents.TrackStarted"/> when the panel closes.</summary>
     public void Dispose()
     {
         _disposed = true;
@@ -397,75 +703,19 @@
     }
 
     bool IsTr => LocManager.Current == "tr";
+    string ClearFiltersText => IsTr ? "Filtreleri Temizle" : "Clear Filters";
+    string FocusPlayingTooltip => IsTr ? "Çalan parçaya odaklan" : "Scroll to playing track";
+    string SearchOperatorTooltip => IsTr ? "Akıllı arama: #etiket · >4 (puan) · min:3 · ext:opus · !missing" : "Smart search: #tag · >4 (rating) · min:3 · ext:opus · !missing";
+    string GainBadgeTooltip => IsTr ? "Tekerlek: ±0.5 dB · Orta Tık: 0 dB" : "Wheel: ±0.5 dB · Middle Click: 0 dB";
+    string MoveUpText => IsTr ? "Yukarı taşı" : "Move up";
+    string MoveDownText => IsTr ? "Aşağı taşı" : "Move down";
+    string RemoveText => IsTr ? "Listeden kaldır" : "Remove from playlist";
 
-    string SearchOperatorTooltip => IsTr
-        ? "Ara veya sağ tıkla operatör ekle: fmt:xm  cat:keygen  r>=4  dur>3m  size<200kb  age<7d  pc>=3  has:bm  has:note  has:gain  -has:artist  missing  unplayed"
-        : "Filter or right-click to insert operators: fmt:xm  cat:keygen  r>=4  dur>3m  size<200kb  has:bm  has:note  missing  unplayed";
-    string FocusPlayingTooltip => IsTr ? "Çalan parçaya odaklan (G)" : "Focus playing track (G)";
-    string ColTitleTooltip => IsTr ? "Sol Tık: Parça Adı (A–Z / Z–A) · Shift+Tık: Sanatçı" : "Click: Title (A–Z / Z–A) · Shift+Click: Artist";
-    string ColFolderTooltip => IsTr ? "Sol Tık: Klasör · Shift+Tık: Dosya Tarihi" : "Click: Folder · Shift+Click: File Date";
-    string ColDurationTooltip => IsTr ? "Sol Tık: Süre · Shift+Tık: Dosya Boyutu" : "Click: Duration · Shift+Click: File Size";
-    string ColFormatTooltip => IsTr ? "Sol Tık: Format · Shift+Tık: Kategori" : "Click: Format · Shift+Click: Category";
-    string ColRatingTooltip => IsTr ? "Sol Tık: ★ Puan · Sağ/Shift+Tık: Çalma Sayısı" : "Click: ★ Rating · Right/Shift+Click: Play Count";
-    string ClearFiltersText => IsTr ? "Filtreyi & Aramayı Temizle" : "Clear Filter & Search";
-    string GainBadgeTooltip => IsTr ? "Ses telafisi · Sol Tık: İncele · Tekerlek: ±0.5 dB · Orta Tık: 0 dB" : "Track Gain · Click: Inspect · Wheel: ±0.5 dB · Middle Click: 0 dB";
-    string MoveUpText => IsTr ? "Yukarı" : "Move Up";
-    string MoveDownText => IsTr ? "Aşağı" : "Move Down";
-    string RemoveText => IsTr ? "Kaldır" : "Remove";
-
-    string TitleColumnHeader => ActiveSortKey switch
-    {
-        "artist" => IsTr ? "Sanatçı ▴" : "Artist ▴",
-        "artist-desc" => IsTr ? "Sanatçı ▾" : "Artist ▾",
-        "title-asc" => IsTr ? "Parça ▴" : "Title ▴",
-        "title-desc" => IsTr ? "Parça ▾" : "Title ▾",
-        _ => IsTr ? "Parça" : "Title"
-    };
-
-    string FolderColumnHeader => ActiveSortKey switch
-    {
-        "date-desc" => IsTr ? "Tarih ▾" : "Date ▾",
-        "date-asc" => IsTr ? "Tarih ▴" : "Date ▴",
-        "folder" => IsTr ? "Klasör ▴" : "Folder ▴",
-        "folder-desc" => IsTr ? "Klasör ▾" : "Folder ▾",
-        _ => IsTr ? "Klasör" : "Folder"
-    };
-
-    string DurationColumnHeader => ActiveSortKey switch
-    {
-        "size-desc" => IsTr ? "Boyut ▾" : "Size ▾",
-        "size-asc" => IsTr ? "Boyut ▴" : "Size ▴",
-        "duration" => IsTr ? "Süre ▾" : "Time ▾",
-        "duration-asc" => IsTr ? "Süre ▴" : "Time ▴",
-        _ => IsTr ? "Süre" : "Time"
-    };
-
-    string FormatColumnHeader => ActiveSortKey switch
-    {
-        "category" => IsTr ? "Kat ▴" : "Cat ▴",
-        "category-desc" => IsTr ? "Kat ▾" : "Cat ▾",
-        "format" => IsTr ? "Tür ▴" : "Fmt ▴",
-        "format-desc" => IsTr ? "Tür ▾" : "Fmt ▾",
-        _ => IsTr ? "Tür" : "Fmt"
-    };
-
-    string RatingColumnHeader => ActiveSortKey switch
-    {
-        "plays" => IsTr ? "▶ Çalma ▾" : "▶ Plays ▾",
-        "plays-asc" => IsTr ? "▶ Çalma ▴" : "▶ Plays ▴",
-        "rating-asc" => IsTr ? "★ Puan ▴" : "★ Rate ▴",
-        _ => IsTr ? "★ Puan" : "★ Rate"
-    };
-
-    string FilteredEmptyMessage(int hiddenCount) => IsTr
-        ? $"Aktif süzgeçle eşleşen parça yok ({hiddenCount} parça gizli)"
-        : $"No tracks match the active filter ({hiddenCount} hidden)";
-
-    string RatingBadgeTooltip(int rating) => IsTr
-        ? $"Puan: {rating}/5 · Sol Tık: ★{rating}+ süz · Tekerlek: Değiştir"
-        : $"Rating: {rating}/5 · Click: Filter ★{rating}+ · Wheel: Adjust";
+    string FilteredEmptyMessage(int total) => IsTr
+        ? $"Filtreye uyan parça yok (toplam {total} parça)."
+        : $"No tracks match the filter ({total} total tracks).";
 
     string FormatBadgeTooltip(TrackItem tr) => IsTr
-        ? $"Sol Tık: {FormatCatalog.GetCategoryDisplayName(tr.Category)} · Shift+Tık: .{tr.FormatBadge} · Alt+Tık: Yeni playlist"
+        ? $"Tıkla: {FormatCatalog.GetCategoryDisplayName(tr.Category)} · Shift+Tık: .{tr.FormatBadge} · Alt+Tık: Yeni playlist"
         : $"Click: {FormatCatalog.GetCategoryDisplayName(tr.Category)} · Shift+Click: .{tr.FormatBadge} · Alt+Click: New playlist";
 }

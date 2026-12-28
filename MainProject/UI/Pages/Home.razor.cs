@@ -1000,12 +1000,65 @@ public partial class Home
             if (t.Rating >= 4) ratedCnt++;
         }
 
+        // Non-destructive view sorting: clicking any table column sorts the displayed view without mutating the underlying playlist order!
+        if (!string.IsNullOrEmpty(ActiveTrackSortKey) && indexed.Count > 1)
+        {
+            Comparison<IndexedTrack>? cmp = ActiveTrackSortKey switch
+            {
+                "trackNo-asc" => static (a, b) => CompareTrackNumber(a.Track.TrackNumber, b.Track.TrackNumber, asc: true),
+                "trackNo-desc" => static (a, b) => CompareTrackNumber(a.Track.TrackNumber, b.Track.TrackNumber, asc: false),
+                "title-asc" => static (a, b) => StringComparer.CurrentCultureIgnoreCase.Compare(a.Track.DisplayTitle, b.Track.DisplayTitle),
+                "title-desc" => static (a, b) => StringComparer.CurrentCultureIgnoreCase.Compare(b.Track.DisplayTitle, a.Track.DisplayTitle),
+                "artist" => static (a, b) => StringComparer.CurrentCultureIgnoreCase.Compare(a.Track.Artist, b.Track.Artist),
+                "artist-desc" => static (a, b) => StringComparer.CurrentCultureIgnoreCase.Compare(b.Track.Artist, a.Track.Artist),
+                "album-asc" => static (a, b) => StringComparer.CurrentCultureIgnoreCase.Compare(a.Track.Album, b.Track.Album),
+                "album-desc" => static (a, b) => StringComparer.CurrentCultureIgnoreCase.Compare(b.Track.Album, a.Track.Album),
+                "folder" => static (a, b) => StringComparer.CurrentCultureIgnoreCase.Compare(a.Track.FolderName, b.Track.FolderName),
+                "folder-desc" => static (a, b) => StringComparer.CurrentCultureIgnoreCase.Compare(b.Track.FolderName, a.Track.FolderName),
+                "year-desc" => static (a, b) => b.Track.Year.CompareTo(a.Track.Year),
+                "year-asc" => static (a, b) => CompareTrackNumber(a.Track.Year, b.Track.Year, asc: true),
+                "added-desc" or "date-desc" => static (a, b) => b.Track.AddedUtc.CompareTo(a.Track.AddedUtc),
+                "added-asc" or "date-asc" => static (a, b) => a.Track.AddedUtc.CompareTo(b.Track.AddedUtc),
+                "duration" => static (a, b) => b.Track.DurationSeconds.CompareTo(a.Track.DurationSeconds),
+                "duration-asc" => static (a, b) => a.Track.DurationSeconds.CompareTo(b.Track.DurationSeconds),
+                "format" => static (a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Track.FormatBadge, b.Track.FormatBadge),
+                "format-desc" => static (a, b) => StringComparer.OrdinalIgnoreCase.Compare(b.Track.FormatBadge, a.Track.FormatBadge),
+                "category" => static (a, b) => a.Track.Category.CompareTo(b.Track.Category),
+                "category-desc" => static (a, b) => b.Track.Category.CompareTo(a.Track.Category),
+                "bitrate-desc" => static (a, b) => b.Track.BitrateKbps.CompareTo(a.Track.BitrateKbps),
+                "bitrate-asc" => static (a, b) => a.Track.BitrateKbps.CompareTo(b.Track.BitrateKbps),
+                "size-desc" => static (a, b) => b.Track.FileSizeBytes.CompareTo(a.Track.FileSizeBytes),
+                "size-asc" => static (a, b) => a.Track.FileSizeBytes.CompareTo(b.Track.FileSizeBytes),
+                "plays" => static (a, b) => b.Track.PlayCount.CompareTo(a.Track.PlayCount),
+                "plays-asc" => static (a, b) => a.Track.PlayCount.CompareTo(b.Track.PlayCount),
+                "rating" => static (a, b) => b.Track.Rating.CompareTo(a.Track.Rating),
+                "rating-asc" => static (a, b) => a.Track.Rating.CompareTo(b.Track.Rating),
+                _ => null
+            };
+            if (cmp is not null)
+            {
+                indexed.Sort(cmp);
+                filtered = new List<TrackItem>(indexed.Count);
+                for (int i = 0; i < indexed.Count; i++)
+                    filtered.Add(indexed[i].Track);
+            }
+        }
+
         FilteredTracks = filtered;
         IndexedTracks = indexed;
         _cachedFilteredDurationText = totalSec >= 1.0 ? TrackItem.FormatTime(TimeSpan.FromSeconds(totalSec)) : string.Empty;
         string durPart = string.IsNullOrEmpty(_cachedFilteredDurationText) ? string.Empty : $" · {_cachedFilteredDurationText}";
         string ratePart = ratedCnt > 0 ? $" · ★4+: {ratedCnt}" : string.Empty;
         _cachedFilteredHeaderTooltip = string.Format(Strings.FilteredHeaderStatsTooltipFormat, filtered.Count, durPart, guidCnt, ratePart);
+    }
+
+    static int CompareTrackNumber(int a, int b, bool asc)
+    {
+        // Keep tracks with no embedded number (0) at the bottom in both directions
+        if (a <= 0 && b <= 0) return 0;
+        if (a <= 0) return 1;
+        if (b <= 0) return -1;
+        return asc ? a.CompareTo(b) : b.CompareTo(a);
     }
 
     void OnInspectorTitleClick(MouseEventArgs e, TrackItem tr)

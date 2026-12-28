@@ -1215,9 +1215,13 @@ public static partial class AudioEngine
                 {
                     try { detached.Dispose(); }
                     catch (Exception ex) { LogSafely($"Detached stream dispose failed: {ex.Message}", isRun: IsLogEnabled); }
-                    // Now that the previous file handle is closed, safely stamp its Comment tag if still needed
-                    if (previousTrack is not null && Settings.AutoStampGuid.Value)
-                        TrackIdentityService.EnsureTrackGuid(previousTrack, writeCommentTag: true);
+                    // Now that the previous file handle is closed, safely stamp its Comment tag and flush deferred tag edits
+                    if (previousTrack is not null)
+                    {
+                        if (Settings.AutoStampGuid.Value)
+                            TrackIdentityService.EnsureTrackGuid(previousTrack, writeCommentTag: true);
+                        TrackMetadataWriterService.FlushDeferredWrites(previousTrack.FilePath);
+                    }
                 });
             }
         }

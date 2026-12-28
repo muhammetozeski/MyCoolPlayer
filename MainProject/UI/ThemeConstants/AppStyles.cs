@@ -110,11 +110,11 @@ namespace MyCoolPlayer.MainProject.Constants.ThemeConstants
 
         /// <summary>Proportional height of each virtualized track row so larger fonts never clip vertically.</summary>
         public static int TrackRowHeightPx =>
-            (int)Math.Clamp(MathF.Round(30f * UiFontScale), 26f, 44f);
+            (int)Math.Clamp(MathF.Round(30f * UiFontScale), 26f, 58f);
 
         /// <summary>Proportional height of each playlist sidebar row so larger fonts stay readable.</summary>
         public static int PlaylistRowHeightPx =>
-            (int)Math.Clamp(MathF.Round(28f * UiFontScale), 24f, 42f);
+            (int)Math.Clamp(MathF.Round(28f * UiFontScale), 24f, 54f);
 
         /// <summary>Scales a base CSS pixel size proportionally to the user's chosen UI font size.</summary>
         public static string ScaleFontSize(double basePx)

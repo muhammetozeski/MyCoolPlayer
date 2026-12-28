@@ -2800,7 +2800,38 @@ public static partial class PlaylistService
 
     /// <summary>Asynchronously computes playlist statistics off the UI thread.</summary>
     public static Task<PlaylistStats> GetPlaylistStatsAsync(PlaylistDocument playlist, CancellationToken ct = default) =>
-        Task.Run(() => GetPlaylistStats(playlist, probeDiskForUncachedSizes: true), ct);
+        Task.Run(() =>
+        {
+            var tracks = playlist.GetTracksSnapshot();
+            bool anyProbed = false;
+            int probedCount = 0;
+            for (int i = 0; i < tracks.Length && probedCount < 250; i++)
+            {
+                if (ct.IsCancellationRequested) break;
+                var t = tracks[i];
+                if (t.DurationSeconds > 0.1 || t.IsMissing || string.IsNullOrWhiteSpace(t.FilePath) || !File.Exists(t.FilePath))
+                    continue;
+                probedCount++;
+                try
+                {
+                    if (AudioDecoderFactory.TryProbeTrackMetadataResilient(t.FilePath, out double dur, out string? title, out string? artist) && dur > 0.1)
+                    {
+                        t.DurationSeconds = dur;
+                        if (string.IsNullOrWhiteSpace(t.Artist) && !string.IsNullOrWhiteSpace(artist)) t.Artist = artist;
+                        if (!string.IsNullOrWhiteSpace(title) && (string.IsNullOrWhiteSpace(t.Title) || string.Equals(t.Title, Path.GetFileNameWithoutExtension(t.FilePath), StringComparison.OrdinalIgnoreCase)))
+                            t.Title = title;
+                        anyProbed = true;
+                    }
+                }
+                catch { }
+            }
+            if (anyProbed)
+            {
+                playlist.TouchRevision();
+                SchedulePlaylistSave(playlist);
+            }
+            return GetPlaylistStats(playlist, probeDiskForUncachedSizes: true);
+        }, ct);
 
     static bool IsSameTrackIdentity(TrackItem a, TrackItem b) =>
         string.Equals(a.FilePath, b.FilePath, StringComparison.OrdinalIgnoreCase) ||
@@ -3089,6 +3120,7 @@ public static partial class PlaylistService
                 SchedulePlaylistSave(pl);
             }
         }
+        TrackMetadataWriterService.QueueWrite(track, rating: clamped);
         NotifyChanged();
     }
 
@@ -3121,10 +3153,11 @@ public static partial class PlaylistService
                 SchedulePlaylistSave(pl);
             }
         }
+        TrackMetadataWriterService.QueueWrite(track, note: clean, updateNote: true);
         NotifyChanged();
     }
 
-    /// <summary>Updates display Title and Artist across all playlists containing this track without altering the audio file.</summary>
+    /// <summary>Updates display Title and Artist across all playlists containing this track and writes tags back to supported audio files.</summary>
     public static void SetTrackTitleAndArtist(TrackItem track, string? title, string? artist)
     {
         PushLibraryUndo(LocManager.Current == "tr" ? $"Başlık/Sanatçı düzenleme ({track.DisplayTitle})" : $"Edit title/artist ({track.DisplayTitle})");
@@ -3159,6 +3192,7 @@ public static partial class PlaylistService
                 SchedulePlaylistSave(pl);
             }
         }
+        TrackMetadataWriterService.QueueWrite(track, title: cleanTitle, artist: cleanArtist, updateTitleArtist: true);
         NotifyChanged();
     }
 
@@ -3491,6 +3525,19 @@ public static partial class PlaylistService
                             }
                             if (string.IsNullOrWhiteSpace(t.Artist) && ParseSingleTrackArtistFromFilename(t))
                                 itemChanged = true;
+
+                            if (TrackMetadataWriterService.SupportsTagWriting(t.FilePath) && (t.TrackNumber == 0 || t.Year == 0 || t.BitrateKbps == 0))
+                            {
+                                try
+                                {
+                                    using var tf = TagLib.File.Create(t.FilePath);
+                                    if (t.TrackNumber == 0 && tf.Tag.Track > 0) { t.TrackNumber = (int)tf.Tag.Track; itemChanged = true; }
+                                    if (t.Year == 0 && tf.Tag.Year > 0) { t.Year = (int)tf.Tag.Year; itemChanged = true; }
+                                    if (string.IsNullOrWhiteSpace(t.Album) && !string.IsNullOrWhiteSpace(tf.Tag.Album)) { t.Album = tf.Tag.Album.Trim(); itemChanged = true; }
+                                    if (t.BitrateKbps == 0 && tf.Properties is { AudioBitrate: > 0 }) { t.BitrateKbps = tf.Properties.AudioBitrate; itemChanged = true; }
+                                }
+                                catch { }
+                            }
 
                             if (itemChanged)
                             {

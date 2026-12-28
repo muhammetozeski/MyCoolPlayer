@@ -5,12 +5,25 @@ public static class TracksPanelClasses
 {
     public const string Column = "TracksPanelColumn";
     public const string Toolbar = "TracksPanelToolbar";
+    public const string FilterBar = "TracksPanelFilterBar";
+    public const string BulkBar = "TracksPanelBulkBar";
+    public const string FilterChip = "TracksPanelFilterChip";
+    public const string FilterChipOn = "TracksPanelFilterChipOn";
+    public const string ColumnPickerWrap = "TracksPanelColumnPickerWrap";
+    public const string ColumnPickerMenu = "TracksPanelColumnPickerMenu";
+    public const string ColumnPickerItem = "TracksPanelColumnPickerItem";
     public const string SearchInput = "TracksPanelSearchInput";
     public const string ColumnHeader = "TracksPanelColumnHeader";
     public const string ColumnButton = "TracksPanelColumnButton";
     public const string ColumnButtonOn = "TracksPanelColumnButtonOn";
     public const string ColumnButtonRight = "TracksPanelColumnButtonRight";
     public const string ColumnButtonCenter = "TracksPanelColumnButtonCenter";
+    public const string StarRow = "TracksPanelStarRow";
+    public const string StarBtn = "TracksPanelStarBtn";
+    public const string StarBtnLit = "TracksPanelStarBtnLit";
+    public const string MetaCell = "TracksPanelMetaCell";
+    public const string MetaCellCenter = "TracksPanelMetaCellCenter";
+    public const string MetaCellRight = "TracksPanelMetaCellRight";
     public const string Scroll = "TracksPanelScroll";
 
     public const string Empty = "TracksPanelEmpty";

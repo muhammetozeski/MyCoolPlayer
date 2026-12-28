@@ -30,7 +30,7 @@
 
     @if (ShowNewPlaylistInput)
     {
-        <div class="@PlaylistsPanelClasses.InlineBar">
+        <div class="@($"{PlaylistsPanelClasses.InlineBar} {PlaylistsPanelClasses.NewPlaylistBar}")">
             <CoreInput IsGrouped="false"
                        Placeholder="@Strings.NewPlaylistPlaceholder"
                        Value="@NewPlaylistName"
@@ -40,6 +40,30 @@
             <CoreButton Appearance="ControlAppearance.Bare"
                         CustomClass="@PlaylistsPanelClasses.PrimaryButton"
                         OnClick="OnCreateNewPlaylist">@Strings.Create</CoreButton>
+            <CoreButton Appearance="ControlAppearance.Bare"
+                        CustomClass="@PlaylistsPanelClasses.SecondaryButton"
+                        title="@Strings.Cancel"
+                        aria-label="@Strings.Cancel"
+                        OnClick="OnCancelNewPlaylist">×</CoreButton>
+        </div>
+    }
+
+    @if (PlaylistService.SelectedPlaylistCount > 1)
+    {
+        <div class="@PlaylistsPanelClasses.MultiSelectBar">
+            <span>@PlaylistService.SelectedPlaylistCount @(IsTr ? "liste seçili" : "lists selected")</span>
+            <div style="display:inline-flex;gap:4px;">
+                <CoreButton Appearance="ControlAppearance.Bare"
+                            CustomClass="@PlaylistsPanelClasses.SecondaryButton"
+                            OnClick="OnMergeSelectedPlaylists">@(IsTr ? "Birleştir" : "Merge")</CoreButton>
+                <CoreButton Appearance="ControlAppearance.Bare"
+                            CustomClass="@PlaylistsPanelClasses.DangerButton"
+                            OnClick="OnDeleteSelectedPlaylists">@(IsTr ? "Toplu Sil" : "Delete All")</CoreButton>
+                <CoreButton Appearance="ControlAppearance.Bare"
+                            CustomClass="@PlaylistsPanelClasses.SecondaryButton"
+                            title="@Strings.ClearLabel"
+                            OnClick="@(() => PlaylistService.ClearPlaylistSelection())">×</CoreButton>
+            </div>
         </div>
     }
 
@@ -55,18 +79,20 @@
         </div>
     }
 
-    <div class="@PlaylistsPanelClasses.Scroll"
-         @oncontextmenu:preventDefault="true"
-         @oncontextmenu="OnEmptyContextMenu">
+    <CoreScrollContainer @ref="_scrollContainer"
+                         CustomClass="@PlaylistsPanelClasses.Scroll"
+                         PreventContextMenuDefault="true"
+                         OnContextMenu="OnEmptyContextMenu">
         <Virtualize Items="@filteredPlaylists" Context="entry" ItemSize="@rowHeightPx" OverscanCount="6">
             @{
                 int plIdx = entry.Index;
                 var pl = entry.Playlist;
                 bool active = ActivePlaylist == pl;
+                bool selected = PlaylistService.IsPlaylistSelected(pl);
                 bool isMember = multiCnt <= 1 && PlaylistService.ContainsTrack(pl, candidateTrack);
             }
             <div @key="pl.Id"
-                 class="@($"{PlaylistsPanelClasses.Row} {(active ? PlaylistsPanelClasses.RowActive : string.Empty)}")"
+                 class="@($"{PlaylistsPanelClasses.Row} {(active ? PlaylistsPanelClasses.RowActive : string.Empty)} {(selected ? PlaylistsPanelClasses.RowSelected : string.Empty)}")"
                  data-dnd-kind="playlist"
                  data-dnd-id="@pl.Id"
                  data-dnd-index="@plIdx"
@@ -77,7 +103,7 @@
                  @oncontextmenu:preventDefault="true"
                  @oncontextmenu:stopPropagation="true"
                  @oncontextmenu="@(e => OnRowContextMenu.InvokeAsync((e, pl)))">
-                <StudioButton CustomClass="@($"{PlaylistsPanelClasses.Slot} {(pl.HotkeySlot.HasValue ? PlaylistsPanelClasses.SlotSet : string.Empty)}")"
+                <StudioButton CustomClass="@($"{PlaylistsPanelClasses.Slot} {(pl.HotkeySlot.HasValue ? PlaylistsPanelClasses.SlotSet : PlaylistsPanelClasses.SlotHidden)}")"
                               title="@SlotTooltip"
                               StopClickPropagation="true"
                               StopDoubleClickPropagation="true"
@@ -100,7 +126,7 @@
                     }
                 </span>
 
-                <StudioButton CustomClass="@($"{PlaylistsPanelClasses.QuickAdd} {(isMember ? PlaylistsPanelClasses.QuickAddMember : string.Empty)}")"
+                <StudioButton CustomClass="@($"{PlaylistsPanelClasses.QuickAdd} {(isMember ? PlaylistsPanelClasses.QuickAddMember : PlaylistsPanelClasses.QuickAddHoverOnly)}")"
                               title="@QuickAddTooltip(pl, multiCnt, isMember)"
                               StopClickPropagation="true"
                               StopDoubleClickPropagation="true"
@@ -108,7 +134,7 @@
                               OnClick="@(_ => OnToggleTrackInPlaylist.InvokeAsync(pl))">@(isMember ? "✓" : "+")</StudioButton>
             </div>
         </Virtualize>
-    </div>
+    </CoreScrollContainer>
 </div>
 
 @code {
@@ -129,6 +155,9 @@
     [Parameter] public EventCallback<(MouseEventArgs Args, string ZoneId, ToolbarButtonItem Item, ButtonActionSpec Spec)> OnButtonContextMenu { get; set; }
     [Parameter] public EventCallback<KeyboardEventArgs> OnNewPlaylistKeyDown { get; set; }
     [Parameter] public EventCallback OnCreateNewPlaylist { get; set; }
+    [Parameter] public EventCallback OnCancelNewPlaylist { get; set; }
+    [Parameter] public EventCallback OnDeleteSelectedPlaylists { get; set; }
+    [Parameter] public EventCallback OnMergeSelectedPlaylists { get; set; }
     [Parameter] public EventCallback<KeyboardEventArgs> OnPlaylistSearchKeyDown { get; set; }
     [Parameter] public EventCallback<MouseEventArgs> OnEmptyContextMenu { get; set; }
 
@@ -141,12 +170,16 @@
     [Parameter] public EventCallback<(MouseEventArgs Args, PlaylistDocument Playlist)> OnSlotContextMenu { get; set; }
     [Parameter] public EventCallback<PlaylistDocument> OnToggleTrackInPlaylist { get; set; }
 
+    CoreScrollContainer? _scrollContainer;
+    string? _lastScrolledActiveId;
+
     readonly record struct PlaylistsRenderKey(
         long PlaylistsRevision,
         string? ActivePlaylistId,
         string? CandidatePath,
         string? CandidateGuid,
         long SelectionRevision,
+        long PlaylistSelectionRevision,
         bool ShowNewInput,
         string NewPlaylistName,
         string SearchQuery,
@@ -160,6 +193,23 @@
     PlaylistsRenderKey _lastRenderKey;
     bool _hasRenderedOnce;
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        string? activeId = ActivePlaylist?.Id;
+        if (!string.IsNullOrEmpty(activeId) && _scrollContainer is not null &&
+            (firstRender || !string.Equals(_lastScrolledActiveId, activeId, StringComparison.Ordinal)))
+        {
+            _lastScrolledActiveId = activeId;
+            var filtered = GetFilteredPlaylists();
+            int idx = filtered.FindIndex(x => string.Equals(x.Playlist.Id, activeId, StringComparison.Ordinal));
+            if (idx >= 0)
+            {
+                try { await _scrollContainer.ScrollToCenterAsync(idx * AppStyles.PlaylistRowHeightPx); }
+                catch { }
+            }
+        }
+    }
+
     /// <summary>Skips 5.5 Hz playback timer re-renders when playlist revisions, membership target, selection, and theme/language are unchanged.</summary>
     protected override bool ShouldRender()
     {
@@ -170,6 +220,7 @@
             candidate?.FilePath,
             candidate?.TrackGuid,
             PlaylistService.SelectionRevision,
+            PlaylistService.PlaylistSelectionRevision,
             ShowNewPlaylistInput,
             NewPlaylistName,
             PlaylistSearchQuery,

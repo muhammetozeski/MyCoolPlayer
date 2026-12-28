@@ -35,13 +35,149 @@
     .@TracksPanelClasses.Toolbar {
         min-height: 34px;
         flex-shrink: 0;
-        padding: 3px 7px;
+        padding: 4px 7px;
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 6px;
+        flex-wrap: wrap;
+        gap: 4px 6px;
         background: @surfSubtle;
         border-bottom: 1px solid @borderDef;
+    }
+
+    .@TracksPanelClasses.FilterBar {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 4px;
+        padding: 5px 8px;
+        background: @surfDark;
+        border-bottom: 1px solid @borderDef;
+        flex-shrink: 0;
+    }
+
+    .@TracksPanelClasses.BulkBar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 4px 8px;
+        padding: 5px 8px;
+        background: @surfTint;
+        border-bottom: 1px solid @primary;
+        color: @textPrimary;
+        font-size: @Fs(11);
+        font-weight: @Fw(600);
+        flex-shrink: 0;
+    }
+
+    .@TracksPanelClasses.FilterChip {
+        min-height: 20px;
+        padding: 1px 7px;
+        border-radius: 4px;
+        border: 1px solid @borderDef;
+        background: @surfNormal;
+        color: @textSecondary;
+        font-size: @Fs(10);
+        font-weight: @Fw(600);
+        cursor: pointer;
+        white-space: nowrap;
+    }
+
+    .@TracksPanelClasses.FilterChip:hover {
+        color: @textPrimary;
+        border-color: @borderTop;
+    }
+
+    .@TracksPanelClasses.FilterChipOn {
+        background: @surfTint;
+        border-color: @primary;
+        color: @primaryLight;
+    }
+
+    .@TracksPanelClasses.ColumnPickerWrap {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+    }
+
+    .@TracksPanelClasses.ColumnPickerMenu {
+        position: absolute;
+        top: calc(100% + 4px);
+        right: 0;
+        min-width: 190px;
+        max-height: 310px;
+        overflow-y: auto;
+        padding: 6px;
+        border-radius: 6px;
+        border: 1px solid @borderDef;
+        background: @surfDark;
+        box-shadow: 0 10px 26px rgba(0, 0, 0, 0.58);
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        z-index: 45;
+    }
+
+    .@TracksPanelClasses.ColumnPickerItem {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        width: 100%;
+        padding: 4px 7px;
+        border-radius: 4px;
+        border: 1px solid transparent;
+        background: transparent;
+        color: @textSecondary;
+        font-size: @Fs(11);
+        cursor: pointer;
+        text-align: left;
+    }
+
+    .@TracksPanelClasses.ColumnPickerItem:hover {
+        background: @surfNormal;
+        color: @textPrimary;
+    }
+
+    .@TracksPanelClasses.StarRow {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 1px;
+    }
+
+    .@TracksPanelClasses.StarBtn {
+        border: none;
+        background: transparent;
+        padding: 0 1px;
+        font-size: @Fs(11.5);
+        line-height: 1;
+        color: @textMuted;
+        opacity: 0.45;
+        cursor: pointer;
+    }
+
+    .@TracksPanelClasses.StarBtn:hover,
+    .@TracksPanelClasses.StarBtnLit {
+        color: @accent;
+        opacity: 1;
+    }
+
+    .@TracksPanelClasses.MetaCell {
+        font-size: @Fs(10.5);
+        color: @textMuted;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .@TracksPanelClasses.MetaCellCenter {
+        text-align: center;
+    }
+
+    .@TracksPanelClasses.MetaCellRight {
+        text-align: right;
     }
 
     .@TracksPanelClasses.SearchInput {
@@ -60,10 +196,9 @@
     }
 
     .@TracksPanelClasses.ColumnHeader {
-        min-height: 22px;
+        min-height: 24px;
         flex-shrink: 0;
         display: grid;
-        grid-template-columns: 22px minmax(0, 1fr) 105px 52px 50px 84px;
         align-items: center;
         gap: 6px;
         padding: 2px 10px;
@@ -74,7 +209,7 @@
     .@TracksPanelClasses.ColumnButton {
         border: none;
         background: transparent;
-        padding: 0;
+        padding: 0 2px;
         color: @textMuted;
         font-size: @Fs(9.5);
         font-weight: @Fw(700);
@@ -83,6 +218,8 @@
         text-align: left;
         cursor: pointer;
         white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
         font-family: inherit;
     }
 
@@ -160,7 +297,6 @@
     .@TracksPanelClasses.Row {
         height: @(AppStyles.TrackRowHeightPx)px;
         display: grid;
-        grid-template-columns: 22px minmax(0, 1fr) 105px 52px 50px 84px;
         align-items: center;
         gap: 6px;
         padding: 0 6px;
