@@ -1,127 +1,239 @@
 @namespace MyCoolPlayer.MainProject.UI.Components
 @inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
+@implements IDisposable
+@using System.Diagnostics
+@using System.Text
+@using System.Threading.Channels
 @using MyCoolPlayer.MainProject.Infrastructure
+@using MyCoolPlayer.MainProject.Services.Platform
 @using MyCoolPlayer.MainProject.UI.Elements.Core
 @using AppSettings = MyCoolPlayer.MainProject.Infrastructure.Settings
 
 <div class="@StudioToolPanelClasses.Panel">
-    <div class="@StudioToolPanelClasses.Head" style="padding:6px 10px 4px;justify-content:space-between;align-items:center;gap:6px;">
+    <div class="@($"{StudioToolPanelClasses.Head} {NotesPanelClasses.HeaderBar}")">
         <span class="@StudioToolPanelClasses.Muted">
-            @LineCount @(IsTr ? "satır" : "lines") · @_text.Length @(IsTr ? "karakter" : "chars")
+            @string.Format(Strings.NotesStatsFormat, LineCount, _notesText.Length)
         </span>
-        <div style="display:inline-flex;gap:4px;">
+        <div class="@NotesPanelClasses.HeaderActions">
             <CoreButton Appearance="ControlAppearance.Bare"
                         CustomClass="@StudioToolPanelClasses.Button"
-                        OnClick="InsertTimestamp">+ @(IsTr ? "Tarih" : "Date")</CoreButton>
+                        OnClick="InsertTimestamp">@Strings.NotesInsertDate</CoreButton>
             <CoreButton Appearance="ControlAppearance.Bare"
                         CustomClass="@StudioToolPanelClasses.Button"
-                        Disabled="@(string.IsNullOrEmpty(_text))"
-                        OnClick="CopyAllAsync">@(IsTr ? "Kopyala" : "Copy")</CoreButton>
+                        Disabled="@(string.IsNullOrEmpty(_notesText))"
+                        OnClick="CopyAllAsync">@Strings.NotesCopyAll</CoreButton>
             <CoreButton Appearance="ControlAppearance.Bare"
                         CustomClass="@StudioToolPanelClasses.Button"
-                        Disabled="@(string.IsNullOrEmpty(_text))"
+                        Disabled="@(string.IsNullOrEmpty(_notesText))"
                         OnClick="ClearNotes">@Strings.ClearLabel</CoreButton>
         </div>
     </div>
 
-    <div style="flex:1;min-height:0;padding:0 10px 10px;display:flex;flex-direction:column;">
-        <textarea class="StudioNotesEditor"
-                  value="@_text"
-                  placeholder="@PlaceholderText"
-                  @oninput="HandleInput"
-                  @onkeydown:stopPropagation="true"></textarea>
+    <div class="@NotesPanelClasses.EditorWrap">
+        <CoreInput Multiline="true"
+                   IsGrouped="false"
+                   CustomClass="@NotesPanelClasses.EditorInput"
+                   Value="@_notesText"
+                   ValueChanged="HandleTextChanged"
+                   Placeholder="@Strings.NotesPlaceholder"
+                   @onkeydown:stopPropagation="true" />
     </div>
 </div>
 
-<style>
-    .StudioNotesEditor {
-        flex: 1;
-        width: 100%;
-        min-height: 140px;
-        resize: none;
-        padding: 8px 10px;
-        border-radius: 5px;
-        border: 1px solid @AppColors.GlassBorderDefault.ToRgbaHex(true);
-        background: @AppColors.BackgroundDeep.ToRgbaHex(true);
-        color: @AppColors.TextPrimary.ToRgbaHex(true);
-        font-family: @((MarkupString)AppStyles.BuildUiFontFamily());
-        font-size: @AppStyles.ScaleFontSize(12);
-        line-height: 1.48;
-        outline: none;
-    }
-
-    .StudioNotesEditor:focus {
-        border-color: @AppColors.Primary.ToRgbaHex(true);
-    }
-</style>
-
 @code {
+    const bool IsLogEnabled = true;
+    const int SaveCoalesceMs = 260;
+    const int MaxInlineSettingsFallbackChars = 4096;
+
+    static readonly UTF8Encoding Utf8WithoutBom = new(encoderShouldEmitUTF8Identifier: false);
+    static readonly Lock DiskWriteLock = new();
+    static readonly Channel<string> NotesSaveChannel = Channel.CreateBounded<string>(new BoundedChannelOptions(1)
+    {
+        FullMode = BoundedChannelFullMode.DropOldest,
+        SingleReader = true,
+        SingleWriter = false
+    });
+    static int _notesSaveWorkerStarted;
+
     [Parameter] public EventCallback<string> OnCopyText { get; set; }
 
-    string _text = string.Empty;
-    Timer? _saveDebounce;
+    string _notesText = string.Empty;
+    volatile bool _hasPendingWrite;
+    bool _disposed;
 
     static string NotesFilePath => Path.Combine(AppPaths.UserData, "QuickNotes.md");
 
     protected override void OnInitialized()
     {
         base.OnInitialized();
-        try
+        _notesText = AppSettings.QuickNotesText.Value ?? string.Empty;
+        _ = LoadNotesFromDiskAsync();
+    }
+
+    async Task LoadNotesFromDiskAsync()
+    {
+        var loadResult = await RunSafelyAsync(async cancellationToken =>
         {
-            if (File.Exists(NotesFilePath))
-                _text = File.ReadAllText(NotesFilePath, System.Text.Encoding.UTF8);
-            else
-                _text = AppSettings.QuickNotesText.Value ?? string.Empty;
+            return await Resilience.ExecuteResilientlyAsync(
+                token => Task.Run(() =>
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (!File.Exists(NotesFilePath))
+                        return (Exists: false, Content: string.Empty);
+                    return (Exists: true, Content: File.ReadAllText(NotesFilePath, Encoding.UTF8));
+                }, token),
+                shouldRetry: static exception => exception is IOException,
+                cancellationToken: cancellationToken,
+                retryCount: 2,
+                attemptTimeout: TimeSpan.FromSeconds(3),
+                totalTimeout: TimeSpan.FromSeconds(8),
+                retryDelay: TimeSpan.FromMilliseconds(100),
+                operationName: "ReadQuickNotesFile").ConfigureAwait(false);
+        }, operationName: "LoadQuickNotesAsync").ConfigureAwait(false);
+
+        if (_disposed)
+            return;
+
+        if (loadResult.Succeeded)
+        {
+            if (loadResult.Value.Exists && !_hasPendingWrite)
+            {
+                await InvokeAsync(() =>
+                {
+                    if (!_disposed && !_hasPendingWrite)
+                    {
+                        _notesText = loadResult.Value.Content;
+                        StateHasChanged();
+                    }
+                });
+            }
         }
-        catch
+        else
         {
-            _text = AppSettings.QuickNotesText.Value ?? string.Empty;
+            DialogWindowState.ReportOperationError(new OperationErrorReport(
+                ErrorKey: "notes-read",
+                Title: Strings.ErrorNotesReadFailedTitle,
+                UserMessage: Strings.ErrorNotesReadFailedMessage,
+                TargetPath: NotesFilePath,
+                TechnicalDetail: loadResult.Error?.ToString(),
+                RetryAction: LoadNotesFromDiskAsync));
         }
     }
 
-    void HandleInput(ChangeEventArgs e)
+    void HandleTextChanged(string updatedText)
     {
-        _text = e.Value?.ToString() ?? string.Empty;
+        _notesText = updatedText ?? string.Empty;
         SchedulePersist();
     }
 
     void InsertTimestamp()
     {
-        string stamp = $"[{DateTime.Now:yyyy-MM-dd HH:mm}] ";
-        _text = string.IsNullOrEmpty(_text) ? stamp : (_text.EndsWith('\n') ? _text + stamp : _text + Environment.NewLine + stamp);
+        string timestampPrefix = $"[{DateTime.Now:yyyy-MM-dd HH:mm}] ";
+        _notesText = string.IsNullOrEmpty(_notesText)
+            ? timestampPrefix
+            : (_notesText.EndsWith('\n') ? _notesText + timestampPrefix : _notesText + Environment.NewLine + timestampPrefix);
         SchedulePersist();
     }
 
-    Task CopyAllAsync() => OnCopyText.InvokeAsync(_text);
+    Task CopyAllAsync() => OnCopyText.InvokeAsync(_notesText);
 
     void ClearNotes()
     {
-        _text = string.Empty;
+        _notesText = string.Empty;
         SchedulePersist();
     }
 
     void SchedulePersist()
     {
-        string snapshot = _text;
-        _saveDebounce?.Dispose();
-        _saveDebounce = new Timer(_ =>
-        {
-            try
-            {
-                Directory.CreateDirectory(AppPaths.UserData);
-                File.WriteAllText(NotesFilePath, snapshot, new System.Text.UTF8Encoding(false));
-                AppSettings.QuickNotesText.Value = snapshot.Length <= 4096 ? snapshot : string.Empty;
-            }
-            catch
-            {
-                // Keep UI smooth even if disk is temporarily busy
-            }
-        }, null, 350, Timeout.Infinite);
+        string snapshot = _notesText;
+        _hasPendingWrite = true;
+        AppSettings.QuickNotesText.Value = snapshot.Length <= MaxInlineSettingsFallbackChars ? snapshot : string.Empty;
+        ApplicationServices.ScheduleSaveSettings(600);
+
+        EnsureNotesSaveWorkerStarted();
+        NotesSaveChannel.Writer.TryWrite(snapshot);
     }
 
-    int LineCount => string.IsNullOrEmpty(_text) ? 0 : _text.Split('\n').Length;
-    bool IsTr => LocManager.Current == "tr";
-    string PlaceholderText => IsTr
-        ? "Temel eksikleri, yapılacakları veya müzik notlarını buraya yaz (otomatik kaydedilir)..."
-        : "Jot down quick notes, bugs, or track ideas here (auto-saved)...";
+    static void EnsureNotesSaveWorkerStarted()
+    {
+        if (Interlocked.CompareExchange(ref _notesSaveWorkerStarted, 1, 0) == 0)
+            _ = Task.Run(RunNotesSaveChannelLoopAsync);
+    }
+
+    static async Task RunNotesSaveChannelLoopAsync()
+    {
+        var reader = NotesSaveChannel.Reader;
+        while (await reader.WaitToReadAsync().ConfigureAwait(false))
+        {
+            string? latestSnapshot = null;
+            while (reader.TryRead(out string? candidate))
+                latestSnapshot = candidate;
+
+            await Task.Delay(SaveCoalesceMs).ConfigureAwait(false);
+            while (reader.TryRead(out string? newerCandidate))
+                latestSnapshot = newerCandidate;
+
+            if (latestSnapshot is not null)
+                await PersistNotesSnapshotAsync(latestSnapshot, reportUiError: true).ConfigureAwait(false);
+        }
+    }
+
+    static async Task PersistNotesSnapshotAsync(string snapshot, bool reportUiError)
+    {
+        Stopwatch stopwatch = Stopwatch.StartNew();
+        var saveResult = await RunSafelyAsync(async cancellationToken =>
+        {
+            await Resilience.ExecuteResilientlyAsync(
+                token => Task.Run(() =>
+                {
+                    token.ThrowIfCancellationRequested();
+                    WriteNotesAtomically(snapshot);
+                }, token),
+                shouldRetry: static exception => exception is IOException,
+                cancellationToken: cancellationToken,
+                retryCount: 2,
+                attemptTimeout: TimeSpan.FromSeconds(3),
+                totalTimeout: TimeSpan.FromSeconds(9),
+                retryDelay: TimeSpan.FromMilliseconds(120),
+                operationName: "WriteQuickNotesFile").ConfigureAwait(false);
+        }, operationName: "PersistQuickNotesAsync").ConfigureAwait(false);
+
+        stopwatch.Stop();
+        Log($"QuickNotes persist finished; length={snapshot.Length}; outcome={saveResult.Status}; elapsedMs={stopwatch.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
+
+        if (!saveResult.Succeeded && reportUiError)
+        {
+            DialogWindowState.ReportOperationError(new OperationErrorReport(
+                ErrorKey: "notes-save",
+                Title: Strings.ErrorNotesSaveFailedTitle,
+                UserMessage: Strings.ErrorNotesSaveFailedMessage,
+                TargetPath: NotesFilePath,
+                TechnicalDetail: saveResult.Error?.ToString(),
+                RetryAction: () => PersistNotesSnapshotAsync(snapshot, reportUiError: true)));
+        }
+    }
+
+    static void WriteNotesAtomically(string snapshot)
+    {
+        lock (DiskWriteLock)
+        {
+            Directory.CreateDirectory(AppPaths.UserData);
+            string tempPath = NotesFilePath + ".tmp";
+            File.WriteAllText(tempPath, snapshot, Utf8WithoutBom);
+            File.Move(tempPath, NotesFilePath, overwrite: true);
+        }
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        if (_hasPendingWrite)
+        {
+            _hasPendingWrite = false;
+            EnsureNotesSaveWorkerStarted();
+            NotesSaveChannel.Writer.TryWrite(_notesText);
+        }
+    }
+
+    int LineCount => string.IsNullOrEmpty(_notesText) ? 0 : _notesText.Split('\n').Length;
 }

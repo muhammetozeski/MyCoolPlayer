@@ -142,6 +142,7 @@ internal static class WindowsHostService
     static int _expandedPlayerHeight = 312;
     static bool _hasPreShadeBounds;
     static double _preShadeX, _preShadeY, _preShadeWidth, _preShadeHeight;
+    static readonly Dictionary<string, (double X, double Y)> _preShadeShiftedPanels = new(StringComparer.OrdinalIgnoreCase);
     static string _lastTaskbarTitle = string.Empty;
     static bool _attached;
     static bool _closingAll;
@@ -560,15 +561,37 @@ internal static class WindowsHostService
                 var p = LayoutService.GetPanel(LayoutService.PanelPlayer);
                 if (!WindowHostBridge.IsPlayerShadeMode)
                 {
-                    if (p.Height > ShadePlayerHeight + 24)
+                    double preHeight = p.Height;
+                    double preBottom = p.Y + preHeight;
+                    if (preHeight > ShadePlayerHeight + 24)
                     {
                         _preShadeX = p.X;
                         _preShadeY = p.Y;
                         _preShadeWidth = p.Width;
-                        _preShadeHeight = p.Height;
+                        _preShadeHeight = preHeight;
                         _hasPreShadeBounds = true;
-                        _expandedPlayerHeight = (int)Math.Round(p.Height);
+                        _expandedPlayerHeight = (int)Math.Round(preHeight);
                     }
+
+                    double deltaH = Math.Max(0, preHeight - ShadePlayerHeight);
+                    _preShadeShiftedPanels.Clear();
+                    if (deltaH > 4)
+                    {
+                        foreach (string openId in LayoutService.GetOpenPanelIds())
+                        {
+                            if (openId.Equals(LayoutService.PanelPlayer, StringComparison.OrdinalIgnoreCase))
+                                continue;
+                            var other = LayoutService.GetPanel(openId);
+                            bool horizontallyAligned = other.X < p.X + p.Width + 24 && other.X + other.Width > p.X - 24;
+                            bool dockedBelowPlayer = other.Y >= preBottom - 20 && other.Y <= preBottom + 48;
+                            if (horizontallyAligned && dockedBelowPlayer)
+                            {
+                                _preShadeShiftedPanels[openId] = (other.X, other.Y);
+                                LayoutService.UpdatePanelBounds(openId, other.X, Math.Max(0, other.Y - deltaH), other.Width, other.Height, save: false);
+                            }
+                        }
+                    }
+
                     WindowHostBridge.IsPlayerShadeMode = true;
                     LayoutService.UpdatePanelBounds(LayoutService.PanelPlayer, p.X, p.Y, p.Width, ShadePlayerHeight, save: false);
                 }
@@ -581,9 +604,20 @@ internal static class WindowsHostService
                     double maxY = Math.Max(0, WindowHostBridge.StageCssHeight - restoreH);
                     double restoreX = Math.Clamp(p.X, 0, maxX);
                     double restoreY = Math.Clamp(p.Y, 0, maxY);
+                    double shiftDx = _hasPreShadeBounds ? (restoreX - _preShadeX) : 0;
+                    double shiftDy = _hasPreShadeBounds ? (restoreY - _preShadeY) : 0;
+
                     LayoutService.UpdatePanelBounds(LayoutService.PanelPlayer, restoreX, restoreY, restoreW, restoreH, save: true);
+                    foreach (var shifted in _preShadeShiftedPanels)
+                    {
+                        var other = LayoutService.GetPanel(shifted.Key);
+                        double nextX = Math.Clamp(shifted.Value.X + shiftDx, 0, Math.Max(0, WindowHostBridge.StageCssWidth - other.Width));
+                        double nextY = Math.Clamp(shifted.Value.Y + shiftDy, 0, Math.Max(0, WindowHostBridge.StageCssHeight - other.Height));
+                        LayoutService.UpdatePanelBounds(shifted.Key, nextX, nextY, other.Width, other.Height, save: true);
+                    }
+                    _preShadeShiftedPanels.Clear();
                 }
-                WindowHostBridge.RequestSyncStageLayout(LayoutService.PanelPlayer);
+                WindowHostBridge.RequestSyncStageLayout(null);
                 WindowHostBridge.RaiseOpenWindowsChanged();
             });
 

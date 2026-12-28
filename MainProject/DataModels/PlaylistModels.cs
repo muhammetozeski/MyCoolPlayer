@@ -38,6 +38,31 @@ public sealed class PlaylistEntry
     [JsonPropertyName("ar")]
     public string? Artist { get; set; }
 
+    /// <summary>Gets or sets the embedded album title.</summary>
+    [JsonPropertyName("al")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Album { get; set; }
+
+    /// <summary>Gets or sets the embedded track number (e.g. album track or yt-dlp playlist index).</summary>
+    [JsonPropertyName("tn")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int TrackNumber { get; set; }
+
+    /// <summary>Gets or sets the embedded release year.</summary>
+    [JsonPropertyName("yr")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int Year { get; set; }
+
+    /// <summary>Gets or sets the probed audio bitrate in kbps.</summary>
+    [JsonPropertyName("br")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int BitrateKbps { get; set; }
+
+    /// <summary>Gets or sets the cached file size in bytes.</summary>
+    [JsonPropertyName("sz")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public long FileSizeBytes { get; set; }
+
     /// <summary>Gets or sets the cached duration in seconds.</summary>
     [JsonPropertyName("d")]
     public double DurationSeconds { get; set; }

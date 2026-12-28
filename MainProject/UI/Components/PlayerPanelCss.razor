@@ -283,9 +283,6 @@
     }
 
     .@PlayerPanelClasses.VisualizerDropdownMenu {
-        position: absolute;
-        top: calc(100% + 4px);
-        right: 0;
         min-width: 170px;
         max-height: 280px;
         overflow-y: auto;
@@ -293,11 +290,10 @@
         border-radius: 6px;
         border: 1px solid @borderDef;
         background: @bgDeep;
-        box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
+        box-shadow: @AppStyles.ShadowHeavy;
         display: flex;
         flex-direction: column;
         gap: 2px;
-        z-index: 40;
     }
 
     .@PlayerPanelClasses.VisualizerDropdownItem {

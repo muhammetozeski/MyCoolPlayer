@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Threading.Channels;
 using Microsoft.Win32.SafeHandles;
 using MyCoolPlayer.MainProject.DataModels;
 
@@ -57,7 +58,13 @@ public static partial class TrackIdentityService
         ".mp3", ".ogg", ".oga", ".opus", ".flac", ".m4a", ".mp4", ".wma", ".wav", ".aiff", ".aif", ".wv", ".ape", ".mka", ".mkv"
     };
 
-    static Timer? _saveDebounceTimer;
+    static readonly Channel<bool> IndexSaveChannel = Channel.CreateBounded<bool>(new BoundedChannelOptions(1)
+    {
+        FullMode = BoundedChannelFullMode.DropOldest,
+        SingleReader = true,
+        SingleWriter = false
+    });
+    static int _indexSaveWorkerStarted;
     static Task? _loadTask;
     static long _dirtyVersion;
     static long _savedVersion;
@@ -456,17 +463,26 @@ public static partial class TrackIdentityService
             return;
 
         Interlocked.Increment(ref _dirtyVersion);
-        long nowMs = Environment.TickCount64;
+        Interlocked.CompareExchange(ref _firstDirtyTickMs, Environment.TickCount64, 0);
+        if (Interlocked.CompareExchange(ref _indexSaveWorkerStarted, 1, 0) == 0)
+            _ = Task.Run(RunIndexSaveChannelLoopAsync);
+        IndexSaveChannel.Writer.TryWrite(true);
+    }
 
-        lock (TimerLock)
+    static async Task RunIndexSaveChannelLoopAsync()
+    {
+        var reader = IndexSaveChannel.Reader;
+        while (await reader.WaitToReadAsync().ConfigureAwait(false))
         {
-            if (_firstDirtyTickMs == 0)
-                _firstDirtyTickMs = nowMs;
-
-            long waitedMs = nowMs - _firstDirtyTickMs;
+            while (reader.TryRead(out _)) { }
+            long firstTick = Interlocked.Read(ref _firstDirtyTickMs);
+            long waitedMs = firstTick > 0 ? Environment.TickCount64 - firstTick : 0;
             int dueMs = waitedMs >= MaxCoalesceWindowMs ? 15 : SaveDebounceMs;
-            _saveDebounceTimer ??= new Timer(static _ => FlushBackgroundCallback(), null, Timeout.Infinite, Timeout.Infinite);
-            _saveDebounceTimer.Change(dueMs, Timeout.Infinite);
+
+            await Task.Delay(dueMs).ConfigureAwait(false);
+            while (reader.TryRead(out _)) { }
+
+            FlushBackgroundCallback();
         }
     }
 
@@ -478,11 +494,8 @@ public static partial class TrackIdentityService
     /// <summary>Synchronously flushes any pending coalesced <c>TrackIdentityIndex.json</c> updates before shutdown.</summary>
     public static void FlushPendingSaves()
     {
-        lock (TimerLock)
-        {
-            _saveDebounceTimer?.Change(Timeout.Infinite, Timeout.Infinite);
-            _firstDirtyTickMs = 0;
-        }
+        while (IndexSaveChannel.Reader.TryRead(out _)) { }
+        Interlocked.Exchange(ref _firstDirtyTickMs, 0);
 
         if (Interlocked.Read(ref _dirtyVersion) <= Volatile.Read(ref _savedVersion))
             return;
@@ -504,10 +517,7 @@ public static partial class TrackIdentityService
             if (targetVersion <= _savedVersion)
                 return;
 
-            lock (TimerLock)
-            {
-                _firstDirtyTickMs = 0;
-            }
+            Interlocked.Exchange(ref _firstDirtyTickMs, 0);
 
             Stopwatch sw = Stopwatch.StartNew();
             TrackIdentityRecord[] snapshot = [.. ByGuid.Values];

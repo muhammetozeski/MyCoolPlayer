@@ -44,4 +44,7 @@ public static class StudioToolPanelClasses
     public const string Actions = "StudioToolPanelActions";
     public const string Button = "StudioToolPanelButton";
     public const string ButtonPrimary = "StudioToolPanelButtonPrimary";
+    public const string ButtonDanger = "StudioToolPanelButtonDanger";
+    public const string ErrorBanner = "StudioToolPanelErrorBanner";
+    public const string ErrorTechPre = "StudioToolPanelErrorTechPre";
 }

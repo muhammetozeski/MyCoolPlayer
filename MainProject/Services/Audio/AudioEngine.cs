@@ -624,17 +624,56 @@ public static partial class AudioEngine
     /// <param name="meta">Resolved modern metadata snapshot.</param>
     internal static void RefreshActiveStreamMetadata(IAudioTrackStream stream, Decoders.ModernTrackMetadata meta)
     {
-        if (!ReferenceEquals(stream, _activeStream)) return;
-        if (!string.IsNullOrWhiteSpace(meta.CleanComment))
+        if (!string.IsNullOrWhiteSpace(meta.CleanComment) && ReferenceEquals(stream, _activeStream))
             ActiveComment = meta.CleanComment;
+
         if (CurrentTrack is { } track && string.Equals(track.FilePath, meta.FilePath, StringComparison.OrdinalIgnoreCase))
         {
-            if (meta.Duration > TimeSpan.Zero)
-                track.DurationSeconds = meta.Duration.TotalSeconds;
-            if (meta.FileSizeBytes > 0 && track.FileSizeBytes <= 0)
-                track.FileSizeBytes = meta.FileSizeBytes;
+            ApplyProbedMetadataToTrack(track, meta);
+            NotifyStateChanged();
+            return;
         }
-        NotifyStateChanged();
+
+        if (ReferenceEquals(stream, _activeStream))
+            NotifyStateChanged();
+    }
+
+    static void ApplyProbedMetadataToTrack(TrackItem track, Decoders.ModernTrackMetadata meta)
+    {
+        bool updated = false;
+        if (meta.Duration > TimeSpan.Zero && Math.Abs(track.DurationSeconds - meta.Duration.TotalSeconds) > 0.05)
+        {
+            track.DurationSeconds = meta.Duration.TotalSeconds;
+            updated = true;
+        }
+        if (meta.FileSizeBytes > 0 && track.FileSizeBytes <= 0)
+        {
+            track.FileSizeBytes = meta.FileSizeBytes;
+            updated = true;
+        }
+        if (meta.BitrateKbps > 0 && track.BitrateKbps != meta.BitrateKbps)
+        {
+            track.BitrateKbps = meta.BitrateKbps;
+            updated = true;
+        }
+        if (meta.Year > 0 && track.Year != (int)meta.Year)
+        {
+            track.Year = (int)meta.Year;
+            updated = true;
+        }
+        if (!string.IsNullOrWhiteSpace(meta.Album) && string.IsNullOrWhiteSpace(track.Album))
+        {
+            track.Album = meta.Album;
+            updated = true;
+        }
+        int parsedTrackNo = ParseTrackNumberFromTag(meta.TrackAndDisc);
+        if (parsedTrackNo > 0 && track.TrackNumber != parsedTrackNo)
+        {
+            track.TrackNumber = parsedTrackNo;
+            updated = true;
+        }
+        if (updated)
+            track.RebuildSearchKey();
     }
 
     public static event Action? StateChanged;
@@ -1346,6 +1385,8 @@ public static partial class AudioEngine
 
                     if (committedStream.Duration > TimeSpan.Zero)
                         track.DurationSeconds = committedStream.Duration.TotalSeconds;
+                    if (Decoders.ModernTrackMetadataProbe.TryGetCached(filePath) is { } cachedMeta)
+                        ApplyProbedMetadataToTrack(track, cachedMeta);
 
                     ActiveDecoderName = committedStream.DecoderName;
                     ActiveComment = committedStream.EmbeddedComment;
@@ -1463,6 +1504,13 @@ public static partial class AudioEngine
             MasterPipe.SetPlaying(false);
             LastError = result.Error?.GetBaseException().Message ?? "Unknown error";
             NotifyStateChanged();
+            Platform.DialogWindowState.ReportOperationError(new Platform.OperationErrorReport(
+                ErrorKey: "audio-playback",
+                Title: Strings.ErrorAudioPlaybackFailedTitle,
+                UserMessage: string.Format(Strings.ErrorAudioPlaybackFailedFormat, track.DisplayTitle),
+                TargetPath: track.FilePath,
+                TechnicalDetail: result.Error?.ToString(),
+                RetryAction: () => PlayTrackAsync(track)));
         }
     }
 

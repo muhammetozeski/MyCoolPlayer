@@ -18,6 +18,7 @@ public sealed class PopupScope
     }
     public long InteractionVersion {get;private set;}
     public event Action? ViewportChanged;
+    public event Action? EscapeDismissRequested;
     public void ActivateTooltip(object owner,Action close)
     {
         if(TooltipOwner==owner)return;
@@ -25,5 +26,6 @@ public sealed class PopupScope
     }
     public void ReleaseTooltip(object owner){if(TooltipOwner==owner){TooltipOwner=null;CloseTooltip=null;}}
     public void DismissTooltip(){InteractionVersion++;var close=CloseTooltip;TooltipOwner=null;CloseTooltip=null;close?.Invoke();}
+    public void DismissTransientPopups(){DismissTooltip();EscapeDismissRequested?.Invoke();}
     public void Resize(){DismissTooltip();ViewportChanged?.Invoke();}
 }

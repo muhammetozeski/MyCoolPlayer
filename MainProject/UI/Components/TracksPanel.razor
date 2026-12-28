@@ -42,51 +42,54 @@
         <div style="display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap;">
             <CoreButton Appearance="ControlAppearance.Bare"
                         CustomClass="@($"{TracksPanelClasses.FilterChip} {(_showFilterBar || HasActiveTrackFilter ? TracksPanelClasses.FilterChipOn : string.Empty)}")"
-                        title="@(IsTr ? "Filtreler (Tür, Puan, Eksikler)" : "Filters (Category, Rating, Missing)")"
-                        OnClick="ToggleFilterBar">@AppIcons.Filter(12) <span>@(IsTr ? "Filtre" : "Filter")</span></CoreButton>
+                        title="@Strings.TracksFilterButtonTooltip"
+                        OnClick="ToggleFilterBar">@AppIcons.Filter(12) <span>@Strings.TracksFilterButton</span></CoreButton>
 
             <CoreButton Appearance="ControlAppearance.Bare"
                         CustomClass="@TracksPanelClasses.FilterChip"
                         Disabled="@(ActivePlaylist is null || ActivePlaylist.TrackCount < 2)"
-                        title="@(IsTr ? "Aktif listenin sırasını gerçek rastgelelikle karıştır (Ctrl+Z ile geri alınır)" : "Shuffle playlist order cryptographically (Ctrl+Z undo)")"
-                        OnClick="@(() => OnExecuteAction.InvokeAsync("shuffle-playlist"))">@AppIcons.Shuffle(12) <span>@(IsTr ? "Karıştır" : "Shuffle")</span></CoreButton>
+                        title="@Strings.TracksShuffleButtonTooltip"
+                        OnClick="@(() => OnExecuteAction.InvokeAsync("shuffle-playlist"))">@AppIcons.Shuffle(12) <span>@Strings.TracksShuffleButton</span></CoreButton>
 
             <div class="@TracksPanelClasses.ColumnPickerWrap">
-                <CoreButton Appearance="ControlAppearance.Bare"
+                <CoreButton @ref="_columnPickerButton"
+                            Appearance="ControlAppearance.Bare"
                             CustomClass="@($"{TracksPanelClasses.FilterChip} {(_showColumnPicker ? TracksPanelClasses.FilterChipOn : string.Empty)}")"
-                            title="@(IsTr ? "Görünür sütunları seç (sütun başlıklarını sürükleyerek sırasını değiştir)" : "Choose visible columns (drag headers to reorder)")"
-                            OnClick="ToggleColumnPicker">@AppIcons.Settings(11) <span>@(IsTr ? "Sütunlar" : "Columns")</span></CoreButton>
+                            title="@Strings.TracksColumnsButtonTooltip"
+                            OnClick="ToggleColumnPicker">@AppIcons.Settings(11) <span>@Strings.TracksColumnsButton</span></CoreButton>
 
-                @if (_showColumnPicker)
-                {
-                    <div class="@TracksPanelClasses.ColumnPickerMenu" @onclick:stopPropagation="true">
-                        @foreach (var col in PlaylistService.AllTrackColumns)
-                        {
-                            if (string.IsNullOrEmpty(col.LabelTr) && col.Id == "actions") continue;
-                            string cid = col.Id;
-                            bool isVis = PlaylistService.IsTrackColumnVisible(cid);
-                            string cName = IsTr ? col.LabelTr : col.LabelEn;
-                            <CoreButton @key="cid"
-                                        Appearance="ControlAppearance.Bare"
-                                        CustomClass="@TracksPanelClasses.ColumnPickerItem"
-                                        OnClick="@(() => ToggleColumnVisibility(cid))">
-                                <span>@cName</span>
-                                <span>@(isVis ? "✓" : "")</span>
-                            </CoreButton>
-                        }
-                        <CoreButton Appearance="ControlAppearance.Bare"
+                <CorePopup IsVisible="@_showColumnPicker"
+                           Anchor="@_columnPickerButton?.DomElement"
+                           DismissOnOutside="true"
+                           OnDismiss="CloseColumnPicker"
+                           Role="menu"
+                           SurfaceClass="@TracksPanelClasses.ColumnPickerMenu">
+                    @foreach (var col in PlaylistService.AllTrackColumns)
+                    {
+                        if (string.IsNullOrEmpty(col.LabelTr) && col.Id == "actions") continue;
+                        string cid = col.Id;
+                        bool isVis = PlaylistService.IsTrackColumnVisible(cid);
+                        string cName = IsTr ? col.LabelTr : col.LabelEn;
+                        <CoreButton @key="cid"
+                                    Appearance="ControlAppearance.Bare"
                                     CustomClass="@TracksPanelClasses.ColumnPickerItem"
-                                    OnClick="ToggleRowReorderButtons">
-                            <span>@(IsTr ? "Satır ↑↓ Butonları" : "Row ↑↓ Buttons")</span>
-                            <span>@(AppSettings.ShowTrackRowReorderButtons.Value ? "✓" : "")</span>
+                                    OnClick="@(() => ToggleColumnVisibility(cid))">
+                            <span>@cName</span>
+                            <span>@(isVis ? "✓" : "")</span>
                         </CoreButton>
-                        <CoreButton Appearance="ControlAppearance.Bare"
-                                    CustomClass="@TracksPanelClasses.ColumnPickerItem"
-                                    OnClick="ResetColumnsToDefault">
-                            <span>@(IsTr ? "↺ Sütunları Sıfırla" : "↺ Reset Columns")</span>
-                        </CoreButton>
-                    </div>
-                }
+                    }
+                    <CoreButton Appearance="ControlAppearance.Bare"
+                                CustomClass="@TracksPanelClasses.ColumnPickerItem"
+                                OnClick="ToggleRowReorderButtons">
+                        <span>@Strings.TracksRowReorderButtonsToggle</span>
+                        <span>@(AppSettings.ShowTrackRowReorderButtons.Value ? "✓" : "")</span>
+                    </CoreButton>
+                    <CoreButton Appearance="ControlAppearance.Bare"
+                                CustomClass="@TracksPanelClasses.ColumnPickerItem"
+                                OnClick="ResetColumnsToDefault">
+                        <span>@Strings.TracksResetColumns</span>
+                    </CoreButton>
+                </CorePopup>
             </div>
 
             <StudioToolbarZone ZoneId="@LayoutService.ZoneTracksBar"
@@ -103,7 +106,7 @@
         <div class="@TracksPanelClasses.FilterBar">
             <CoreButton Appearance="ControlAppearance.Bare"
                         CustomClass="@($"{TracksPanelClasses.FilterChip} {(PlaylistService.ActiveCategoryFilter is null ? TracksPanelClasses.FilterChipOn : string.Empty)}")"
-                        OnClick="@(() => PlaylistService.SetCategoryFilter(null))">@(IsTr ? "Tüm Türler" : "All Types")</CoreButton>
+                        OnClick="@(() => PlaylistService.SetCategoryFilter(null))">@Strings.TracksAllTypesFilter</CoreButton>
             @foreach (AudioFormatCategory cat in Enum.GetValues<AudioFormatCategory>())
             {
                 var capturedCat = cat;
@@ -117,12 +120,12 @@
                         OnClick="@(() => PlaylistService.SetOnlyHighRatedFilter(!PlaylistService.OnlyHighRatedFilter))">★4+</CoreButton>
             <CoreButton Appearance="ControlAppearance.Bare"
                         CustomClass="@($"{TracksPanelClasses.FilterChip} {(PlaylistService.OnlyMissingFilter ? TracksPanelClasses.FilterChipOn : string.Empty)}")"
-                        OnClick="@(() => PlaylistService.SetOnlyMissingFilter(!PlaylistService.OnlyMissingFilter))">@(IsTr ? "Eksikler" : "Missing")</CoreButton>
+                        OnClick="@(() => PlaylistService.SetOnlyMissingFilter(!PlaylistService.OnlyMissingFilter))">@Strings.TracksMissingFilter</CoreButton>
             @if (!string.IsNullOrEmpty(ActiveSortKey))
             {
                 <CoreButton Appearance="ControlAppearance.Bare"
                             CustomClass="@TracksPanelClasses.FilterChip"
-                            OnClick="@(() => OnSortColumn.InvokeAsync("index"))">@(IsTr ? "↺ Doğal Sıra" : "↺ Natural Order")</CoreButton>
+                            OnClick="@(() => OnSortColumn.InvokeAsync("index"))">@Strings.TracksNaturalOrder</CoreButton>
             }
             @if (HasActiveTrackFilter || !string.IsNullOrWhiteSpace(SearchQuery))
             {
@@ -137,13 +140,13 @@
     {
         double selSec = PlaylistService.SelectedTracks.Sum(static t => t.DurationSeconds > 0 ? t.DurationSeconds : 0);
         <div class="@TracksPanelClasses.BulkBar">
-            <span>@selectedCount @(IsTr ? "seçili" : "selected")@(selSec >= 1 ? $" · {TrackItem.FormatTime(TimeSpan.FromSeconds(selSec))}" : string.Empty)</span>
+            <span>@string.Format(Strings.TracksSelectedCountFormat, selectedCount)@(selSec >= 1 ? $" · {TrackItem.FormatTime(TimeSpan.FromSeconds(selSec))}" : string.Empty)</span>
             <div style="display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap;">
-                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@TracksPanelClasses.FilterChip" OnClick="OnPlaySelected">▶ @(IsTr ? "Oynat" : "Play")</CoreButton>
-                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@TracksPanelClasses.FilterChip" OnClick="OnEnqueueSelected">+Q @(IsTr ? "Kuyruk" : "Queue")</CoreButton>
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@TracksPanelClasses.FilterChip" OnClick="OnPlaySelected">▶ @Strings.Play</CoreButton>
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@TracksPanelClasses.FilterChip" OnClick="OnEnqueueSelected">@Strings.TracksBulkQueueShort</CoreButton>
                 <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@TracksPanelClasses.FilterChip" OnClick="@(() => OnRateSelected.InvokeAsync(5))">★5</CoreButton>
-                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@TracksPanelClasses.FilterChip" OnClick="OnEditNoteSelected">@(IsTr ? "Not" : "Note")</CoreButton>
-                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@TracksPanelClasses.FilterChip" OnClick="OnRemoveSelected">@(IsTr ? "Listeden Kaldır" : "Remove")</CoreButton>
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@TracksPanelClasses.FilterChip" OnClick="OnEditNoteSelected">@Strings.TracksBulkNoteShort</CoreButton>
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@TracksPanelClasses.FilterChip" OnClick="OnRemoveSelected">@Strings.MissingTrackRemoveFromList</CoreButton>
                 <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@TracksPanelClasses.FilterChip" title="@Strings.ClearLabel" OnClick="@(() => PlaylistService.ClearTrackSelection())">×</CoreButton>
             </div>
         </div>
@@ -183,7 +186,7 @@
                     @if (col.Sortable)
                     {
                         <StudioButton CustomClass="@($"{TracksPanelClasses.ColumnButton} {alignClass} {(isActiveSort ? TracksPanelClasses.ColumnButtonOn : string.Empty)}")"
-                                      title="@(IsTr ? $"{(col.LabelTr)} · Tıkla: Görünümü sırala (liste sırası bozulmaz) · Sürükle: Sütun yerini değiştir" : $"{col.LabelEn} · Click: Sort view (preserves playlist order) · Drag: Reorder column")"
+                                      title="@string.Format(Strings.TracksColumnHeaderTooltipFormat, IsTr ? col.LabelTr : col.LabelEn)"
                                       OnClick="@(_ => OnSortColumn.InvokeAsync(cid))">@headerText</StudioButton>
                     }
                     else
@@ -496,12 +499,14 @@
     [Parameter] public EventCallback<(int FromIndex, int ToIndex)> OnMoveTrack { get; set; }
     [Parameter] public EventCallback<int> OnRemoveTrack { get; set; }
 
+    CoreButton? _columnPickerButton;
     bool _showFilterBar;
     bool _showColumnPicker;
     string? _draggingColId;
 
     void ToggleFilterBar() { _showFilterBar = !_showFilterBar; _forceNextRender = true; }
     void ToggleColumnPicker() { _showColumnPicker = !_showColumnPicker; _forceNextRender = true; }
+    void CloseColumnPicker() { if (_showColumnPicker) { _showColumnPicker = false; _forceNextRender = true; } }
 
     void ToggleColumnVisibility(string colId)
     {
@@ -512,7 +517,7 @@
     void ToggleRowReorderButtons()
     {
         AppSettings.ShowTrackRowReorderButtons.Value = !AppSettings.ShowTrackRowReorderButtons.Value;
-        MyCoolPlayer.MainProject.Infrastructure.ApplicationServices.SaveSettings();
+        MyCoolPlayer.MainProject.Infrastructure.ApplicationServices.ScheduleSaveSettings();
         _forceNextRender = true;
     }
 

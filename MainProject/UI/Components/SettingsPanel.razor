@@ -66,49 +66,49 @@
             </div>
 
             <div class="@SettingsPanelClasses.Section">
-                <div class="@SettingsPanelClasses.SectionTitle">@(LocManager.Current == "tr" ? "Albüm Kapağı Arka Planı (Ana Ekran)" : "Album Cover Backdrop (Main Stage)")</div>
-                <CoreCheckBox Label="@(LocManager.Current == "tr" ? "Albüm kapağını görselleştirici çizgilerinin arkasında göster" : "Show album cover art behind visualizer lines")"
+                <div class="@SettingsPanelClasses.SectionTitle">@Strings.SettingsCoverBackdropTitle</div>
+                <CoreCheckBox Label="@Strings.SettingsCoverBackdropEnable"
                               Checked="@AppSettings.ShowCoverArtBackdrop.Value"
                               CheckedChanged="@(v => SaveUiSetting(() => AppSettings.ShowCoverArtBackdrop.Value = v))" />
                 @if (AppSettings.ShowCoverArtBackdrop.Value)
                 {
                     <div class="@SettingsPanelClasses.Row">
-                        <span class="@SettingsPanelClasses.Label">@(LocManager.Current == "tr" ? "Katman" : "Layer")</span>
+                        <span class="@SettingsPanelClasses.Label">@Strings.SettingsCoverLayerLabel</span>
                         <CoreButton Appearance="ControlAppearance.Bare"
                                     CustomClass="@($"{SettingsPanelClasses.ModeChip} {(string.Equals(AppSettings.CoverArtBackdropLayer.Value, "BehindAmbient", StringComparison.OrdinalIgnoreCase) ? SettingsPanelClasses.ModeChipOn : string.Empty)}")"
-                                    OnClick="@(() => SaveUiSetting(() => AppSettings.CoverArtBackdropLayer.Value = "BehindAmbient"))">@(LocManager.Current == "tr" ? "Ambiyans Arkası" : "Behind Ambient")</CoreButton>
+                                    OnClick="@(() => SaveUiSetting(() => AppSettings.CoverArtBackdropLayer.Value = "BehindAmbient"))">@Strings.SettingsCoverBehindAmbient</CoreButton>
                         <CoreButton Appearance="ControlAppearance.Bare"
                                     CustomClass="@($"{SettingsPanelClasses.ModeChip} {(!string.Equals(AppSettings.CoverArtBackdropLayer.Value, "BehindAmbient", StringComparison.OrdinalIgnoreCase) ? SettingsPanelClasses.ModeChipOn : string.Empty)}")"
-                                    OnClick="@(() => SaveUiSetting(() => AppSettings.CoverArtBackdropLayer.Value = "AboveAmbient"))">@(LocManager.Current == "tr" ? "Ambiyans Önü" : "Above Ambient")</CoreButton>
+                                    OnClick="@(() => SaveUiSetting(() => AppSettings.CoverArtBackdropLayer.Value = "AboveAmbient"))">@Strings.SettingsCoverAboveAmbient</CoreButton>
                     </div>
                     <div class="@($"{SettingsPanelClasses.Row} {SettingsPanelClasses.RowWrap}")">
-                        <span class="@SettingsPanelClasses.Label">@(LocManager.Current == "tr" ? "Konum" : "Position")</span>
-                        @foreach (var pos in new[] { ("center", "Orta", "Center"), ("contain", "Sığdır", "Fit"), ("left", "Sol", "Left"), ("right", "Sağ", "Right"), ("top", "Üst", "Top"), ("bottom", "Alt", "Bottom") })
+                        <span class="@SettingsPanelClasses.Label">@Strings.SettingsCoverPositionLabel</span>
+                        @foreach (var pos in new[] { ("center", Strings.SettingsCoverPosCenter), ("contain", Strings.SettingsCoverPosContain), ("left", Strings.SettingsCoverPosLeft), ("right", Strings.SettingsCoverPosRight), ("top", Strings.SettingsCoverPosTop), ("bottom", Strings.SettingsCoverPosBottom) })
                         {
-                            string pKey = pos.Item1;
-                            bool activePos = string.Equals(AppSettings.CoverArtBackdropPosition.Value, pKey, StringComparison.OrdinalIgnoreCase);
-                            <CoreButton @key="pKey"
+                            string posKey = pos.Item1;
+                            bool activePos = string.Equals(AppSettings.CoverArtBackdropPosition.Value, posKey, StringComparison.OrdinalIgnoreCase);
+                            <CoreButton @key="posKey"
                                         Appearance="ControlAppearance.Bare"
                                         CustomClass="@($"{SettingsPanelClasses.ModeChip} {(activePos ? SettingsPanelClasses.ModeChipOn : string.Empty)}")"
-                                        OnClick="@(() => SaveUiSetting(() => AppSettings.CoverArtBackdropPosition.Value = pKey))">@(LocManager.Current == "tr" ? pos.Item2 : pos.Item3)</CoreButton>
+                                        OnClick="@(() => SaveUiSetting(() => AppSettings.CoverArtBackdropPosition.Value = posKey))">@pos.Item2</CoreButton>
                         }
                     </div>
                     <div class="@SettingsPanelClasses.Row">
-                        <span class="@SettingsPanelClasses.Label">@(LocManager.Current == "tr" ? "Şeffaflık" : "Opacity") (@((int)Math.Round(AppSettings.CoverArtBackdropOpacity.Value * 100))%)</span>
+                        <span class="@SettingsPanelClasses.Label">@Strings.SettingsCoverOpacityLabel (@((int)Math.Round(AppSettings.CoverArtBackdropOpacity.Value * 100))%)</span>
                         <CoreSlider Min="5" Max="100" Step="1"
                                     Value="@(((int)Math.Round(AppSettings.CoverArtBackdropOpacity.Value * 100)).ToString(CultureInfo.InvariantCulture))"
                                     OnInput="@(e => { if (int.TryParse(e.Value?.ToString(), out int p)) SaveUiSetting(() => AppSettings.CoverArtBackdropOpacity.Value = p / 100f); })"
                                     CustomClass="@CoreSliderClasses.Flex" />
                     </div>
                     <div class="@SettingsPanelClasses.Row">
-                        <span class="@SettingsPanelClasses.Label">@(LocManager.Current == "tr" ? "Bulanıklık" : "Blur") (@($"{AppSettings.CoverArtBackdropBlurPx.Value:0} px"))</span>
+                        <span class="@SettingsPanelClasses.Label">@Strings.SettingsCoverBlurLabel (@($"{AppSettings.CoverArtBackdropBlurPx.Value:0} px"))</span>
                         <CoreSlider Min="0" Max="28" Step="1"
                                     Value="@(((int)Math.Round(AppSettings.CoverArtBackdropBlurPx.Value)).ToString(CultureInfo.InvariantCulture))"
                                     OnInput="@(e => { if (int.TryParse(e.Value?.ToString(), out int px)) SaveUiSetting(() => AppSettings.CoverArtBackdropBlurPx.Value = px); })"
                                     CustomClass="@CoreSliderClasses.Flex" />
                     </div>
                     <div class="@SettingsPanelClasses.Row">
-                        <span class="@SettingsPanelClasses.Label">@(LocManager.Current == "tr" ? "Ölçek" : "Scale") (@($"{AppSettings.CoverArtBackdropScale.Value:0.00}x"))</span>
+                        <span class="@SettingsPanelClasses.Label">@Strings.SettingsCoverScaleLabel (@($"{AppSettings.CoverArtBackdropScale.Value:0.00}x"))</span>
                         <CoreSlider Min="50" Max="200" Step="5"
                                     Value="@(((int)Math.Round(AppSettings.CoverArtBackdropScale.Value * 100)).ToString(CultureInfo.InvariantCulture))"
                                     OnInput="@(e => { if (int.TryParse(e.Value?.ToString(), out int sc)) SaveUiSetting(() => AppSettings.CoverArtBackdropScale.Value = sc / 100f); })"
@@ -130,27 +130,27 @@
             </div>
 
             <div class="@SettingsPanelClasses.Section">
-                <div class="@SettingsPanelClasses.SectionTitle">@(LocManager.Current == "tr" ? "Menü & Arayüz Tasarımı" : "Menu & Interface Design")</div>
+                <div class="@SettingsPanelClasses.SectionTitle">@Strings.SettingsMenuDesignTitle</div>
                 <div class="@($"{SettingsPanelClasses.Row} {SettingsPanelClasses.RowWrap}")">
-                    <span class="@SettingsPanelClasses.Label">@(LocManager.Current == "tr" ? "Sağ Tık Menüsü" : "Context Menu")</span>
-                    @foreach (var ms in new[] { ("Grouped", "Gruplu (Önerilen)", "Grouped"), ("Collapsible", "Katlanabilir", "Collapsible"), ("Flat", "Düz Liste (Tümü Açık)", "Flat (All Open)") })
+                    <span class="@SettingsPanelClasses.Label">@Strings.SettingsContextMenuLabel</span>
+                    @foreach (var menuMode in new[] { ("Grouped", Strings.SettingsContextGrouped), ("Collapsible", Strings.SettingsContextCollapsible), ("Flat", Strings.SettingsContextFlat) })
                     {
-                        string key = ms.Item1;
-                        bool isCur = string.Equals(AppSettings.ContextMenuStyle.Value, key, StringComparison.OrdinalIgnoreCase);
-                        <CoreButton @key="key"
+                        string modeKey = menuMode.Item1;
+                        bool isCur = string.Equals(AppSettings.ContextMenuStyle.Value, modeKey, StringComparison.OrdinalIgnoreCase);
+                        <CoreButton @key="modeKey"
                                     Appearance="ControlAppearance.Bare"
                                     CustomClass="@($"{SettingsPanelClasses.ModeChip} {(isCur ? SettingsPanelClasses.ModeChipOn : string.Empty)}")"
-                                    OnClick="@(() => SaveUiSetting(() => AppSettings.ContextMenuStyle.Value = key))">@(LocManager.Current == "tr" ? ms.Item2 : ms.Item3)</CoreButton>
+                                    OnClick="@(() => SaveUiSetting(() => AppSettings.ContextMenuStyle.Value = modeKey))">@menuMode.Item2</CoreButton>
                     }
                 </div>
                 <div class="@SettingsPanelClasses.Row">
-                    <span class="@SettingsPanelClasses.Label">@(LocManager.Current == "tr" ? "Hızlı Playlist Sayısı" : "Quick Playlist Count") (@AppSettings.QuickPlaylistChipCount.Value)</span>
+                    <span class="@SettingsPanelClasses.Label">@Strings.SettingsQuickPlaylistCountLabel (@AppSettings.QuickPlaylistChipCount.Value)</span>
                     <CoreSlider Min="3" Max="15" Step="1"
                                 Value="@AppSettings.QuickPlaylistChipCount.Value.ToString(CultureInfo.InvariantCulture)"
                                 OnInput="@(e => { if (int.TryParse(e.Value?.ToString(), out int n)) SaveUiSetting(() => AppSettings.QuickPlaylistChipCount.Value = Math.Clamp(n, 3, 15)); })"
                                 CustomClass="@CoreSliderClasses.Flex" />
                 </div>
-                <CoreCheckBox Label="@(LocManager.Current == "tr" ? "Görselleştirici modlarını açılır menü yerine yatay çubukta göster" : "Show visualizer modes as horizontal bar instead of dropdown")"
+                <CoreCheckBox Label="@Strings.SettingsShowVizBarLabel"
                               Checked="@AppSettings.ShowVisualizerModeBar.Value"
                               CheckedChanged="@(v => SaveUiSetting(() => AppSettings.ShowVisualizerModeBar.Value = v))" />
             </div>
@@ -268,20 +268,20 @@
             </div>
 
             <div class="@SettingsPanelClasses.Section">
-                <div class="@SettingsPanelClasses.SectionTitle">@Strings.LoopPolicyLabel &amp; @(LocManager.Current == "tr" ? "Uyku Zamanlayıcı" : "Sleep Timer")</div>
+                <div class="@SettingsPanelClasses.SectionTitle">@Strings.LoopPolicyLabel &amp; @Strings.SettingsSleepTimerTitle</div>
                 <div class="@($"{SettingsPanelClasses.Row} {SettingsPanelClasses.RowWrap}")">
-                    @foreach (var lm in new[] { (0, Strings.LoopModePlayOnce), (1, Strings.LoopModeSmartFade), (2, Strings.LoopModeInfinite) })
+                    @foreach (var loopMode in new[] { (0, Strings.LoopModePlayOnce), (1, Strings.LoopModeSmartFade), (2, Strings.LoopModeInfinite) })
                     {
-                        int modeVal = lm.Item1;
+                        int modeVal = loopMode.Item1;
                         bool isCur = AppSettings.LoopPolicyMode.Value == modeVal;
                         <CoreButton @key="modeVal"
                                     Appearance="ControlAppearance.Bare"
                                     CustomClass="@($"{SettingsPanelClasses.ModeChip} {(isCur ? SettingsPanelClasses.ModeChipOn : string.Empty)}")"
-                                    OnClick="@(() => SaveUiSetting(() => { AppSettings.LoopPolicyMode.Value = modeVal; AudioEngine.UpdateLoopPolicyFromSettings(); }))">@lm.Item2</CoreButton>
+                                    OnClick="@(() => SaveUiSetting(() => { AppSettings.LoopPolicyMode.Value = modeVal; AudioEngine.UpdateLoopPolicyFromSettings(); }))">@loopMode.Item2</CoreButton>
                     }
                 </div>
                 <div class="@($"{SettingsPanelClasses.Row} {SettingsPanelClasses.RowWrap}")">
-                    <span class="@SettingsPanelClasses.Label">@(LocManager.Current == "tr" ? "Uyku" : "Sleep")</span>
+                    <span class="@SettingsPanelClasses.Label">@Strings.SettingsSleepShortLabel</span>
                     @foreach (int mins in new[] { 15, 30, 45, 60 })
                     {
                         int m = mins;
@@ -299,7 +299,7 @@
 
             <div class="@SettingsPanelClasses.Section">
                 <div class="@SettingsPanelClasses.SectionTitle">@Strings.GuidIdentityTitle</div>
-                <CoreCheckBox Label="@(LocManager.Current == "tr" ? "Yıldız puanı, yorum, başlık ve sanatçı değişikliklerini ses dosyalarına da yaz" : "Write star ratings, notes, title, and artist edits back to audio files")"
+                <CoreCheckBox Label="@Strings.SettingsWriteMetadataToFiles"
                               Checked="@AppSettings.WriteMetadataToAudioFiles.Value"
                               CheckedChanged="@(v => SaveUiSetting(() => AppSettings.WriteMetadataToAudioFiles.Value = v))" />
                 <CoreCheckBox Label="@Strings.AutoStampGuidLabel"
@@ -365,8 +365,8 @@
                                 OnClick="OnOpenUserDataFolder">@AppIcons.FolderOpen(13)<span>@Strings.UserDataFolderLabel</span></CoreButton>
                     <CoreButton Appearance="ControlAppearance.Bare"
                                 CustomClass="@SettingsPanelClasses.Button"
-                                title="@(LocManager.Current == "tr" ? "Önbellek klasörünü Windows Gezgini'nde aç" : "Open cache folder in Explorer")"
-                                OnClick="OnOpenCacheFolder">@(LocManager.Current == "tr" ? $"Önbellek Klasörü ({CacheSizeLabel})" : $"Open Cache ({CacheSizeLabel})")</CoreButton>
+                                title="@Strings.SettingsOpenCacheTooltip"
+                                OnClick="OnOpenCacheFolder">@string.Format(Strings.SettingsOpenCacheButtonFormat, CacheSizeLabel)</CoreButton>
                 </div>
                 <div class="@SettingsPanelClasses.Row">
                     <CoreButton Appearance="ControlAppearance.Bare"
@@ -378,13 +378,13 @@
             </div>
 
             <div class="@SettingsPanelClasses.Section">
-                <div class="@SettingsPanelClasses.SectionTitle">@(LocManager.Current == "tr" ? "Gelişmiş & Debug Ayarları" : "Advanced & Debug Settings")</div>
-                <CoreCheckBox Label="@(LocManager.Current == "tr" ? "Debug ayarlarını göster (varsayılan kapalı)" : "Show debug settings (off by default)")"
+                <div class="@SettingsPanelClasses.SectionTitle">@Strings.SettingsDebugSectionTitle</div>
+                <CoreCheckBox Label="@Strings.SettingsShowDebugToggle"
                               Checked="@AppSettings.ShowDebugSettings.Value"
                               CheckedChanged="@(v => SaveUiSetting(() => AppSettings.ShowDebugSettings.Value = v))" />
                 @if (AppSettings.ShowDebugSettings.Value)
                 {
-                    <CoreCheckBox Label="@(LocManager.Current == "tr" ? "Deaktif olduğu için gizlenen butonları debug çerçevesiyle göster" : "Show hidden disabled buttons with debug outline")"
+                    <CoreCheckBox Label="@Strings.SettingsShowDisabledButtonsToggle"
                                   Checked="@AppSettings.ShowDisabledHiddenButtons.Value"
                                   CheckedChanged="@(v => SaveUiSetting(() => AppSettings.ShowDisabledHiddenButtons.Value = v))" />
                     <CoreCheckBox Label="@Strings.EnableLoggingLabel"
@@ -599,7 +599,7 @@
     void SaveUiSetting(Action mutate)
     {
         mutate();
-        ApplicationServices.SaveSettings();
+        ApplicationServices.ScheduleSaveSettings();
         MainEvents.Trigger("OnAppStateSynced");
         StateHasChanged();
     }

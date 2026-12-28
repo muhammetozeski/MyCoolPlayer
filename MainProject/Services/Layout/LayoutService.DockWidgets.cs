@@ -65,36 +65,35 @@ public static partial class LayoutService
         if (_dockZones is not null)
             return _dockZones;
 
-        var defaults = BuildDefaultDockZones();
+        var defaultZones = BuildDefaultDockZones();
         try
         {
-            string raw = Settings.UiDockLayoutJson.Value;
-            if (!string.IsNullOrWhiteSpace(raw) && raw.Trim() != "{}")
+            string rawJson = Settings.UiDockLayoutJson.Value;
+            if (!string.IsNullOrWhiteSpace(rawJson) && rawJson.Trim() != "{}")
             {
-                var parsed = JsonSerializer.Deserialize<Dictionary<string, List<string>>>(raw);
-                if (parsed is not null && parsed.Count > 0)
+                var parsed = JsonSerializer.Deserialize<Dictionary<string, List<string>>>(rawJson);
+                if (parsed is { Count: > 0 })
                 {
                     var normalized = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
-                    var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    var seenWidgets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
                     foreach (string zoneKey in new[] { DockPlayerStage, DockTransportLeft, DockInspectorMeta, DockTracksBar })
                         normalized[zoneKey] = [];
 
-                    foreach (var kv in parsed)
+                    foreach (var entry in parsed)
                     {
-                        if (!normalized.ContainsKey(kv.Key))
-                            normalized[kv.Key] = [];
-                        foreach (string wid in kv.Value ?? [])
+                        if (!normalized.ContainsKey(entry.Key))
+                            normalized[entry.Key] = [];
+                        foreach (string widgetId in entry.Value ?? [])
                         {
-                            if (DockWidgetCatalog.ContainsKey(wid) && seen.Add(wid))
-                                normalized[kv.Key].Add(wid);
+                            if (DockWidgetCatalog.ContainsKey(widgetId) && seenWidgets.Add(widgetId))
+                                normalized[entry.Key].Add(widgetId);
                         }
                     }
 
-                    // Ensure any newly introduced widgets appear in their default zones
                     foreach (var spec in DockWidgetCatalog.Values)
                     {
-                        if (seen.Add(spec.WidgetId))
+                        if (seenWidgets.Add(spec.WidgetId))
                             normalized[spec.DefaultZoneId].Add(spec.WidgetId);
                     }
 
@@ -105,10 +104,10 @@ public static partial class LayoutService
         }
         catch (Exception ex)
         {
-            Log($"Failed to load UiDockLayoutJson; falling back to defaults. error={ex.Message}", LogLevel.Warning, isRun: IsLogEnabled);
+            Log($"Failed to load UiDockLayoutJson; falling back to defaults; error={ex.Message}", LogLevel.Warning, isRun: IsLogEnabled);
         }
 
-        _dockZones = defaults;
+        _dockZones = defaultZones;
         return _dockZones;
     }
 
@@ -134,19 +133,21 @@ public static partial class LayoutService
 
     /// <summary>Returns the ordered list of widget identifiers currently snapped inside <paramref name="zoneId"/>.</summary>
     /// <param name="zoneId">Dock zone identifier.</param>
+    /// <returns>Ordered widget identifiers for the zone.</returns>
     public static IReadOnlyList<string> GetDockZoneWidgets(string zoneId)
     {
         lock (DockLock)
         {
-            var map = EnsureDockZonesLoadedLocked();
-            return map.TryGetValue(zoneId, out var list) ? [.. list] : [];
+            var zoneMap = EnsureDockZonesLoadedLocked();
+            return zoneMap.TryGetValue(zoneId, out var widgetList) ? [.. widgetList] : [];
         }
     }
 
-    /// <summary>Snaps <paramref name="widgetId"/> into <paramref name="targetZoneId"/> at an optional insertion index and persists the layout.</summary>
+    /// <summary>Snaps <paramref name="widgetId"/> into <paramref name="targetZoneId"/> at an optional sibling position and schedules background persistence.</summary>
     /// <param name="widgetId">Widget identifier being dragged.</param>
     /// <param name="targetZoneId">Destination dock zone identifier.</param>
-    /// <param name="insertBeforeWidgetId">Optional sibling widget to insert before; null appends at zone end.</param>
+    /// <param name="insertBeforeWidgetId">Optional sibling widget to insert before; <see langword="null"/> appends at zone end.</param>
+    /// <returns><see langword="true"/> when the widget moved cleanly.</returns>
     public static bool MoveDockWidget(string widgetId, string targetZoneId, string? insertBeforeWidgetId = null)
     {
         if (string.IsNullOrWhiteSpace(widgetId) || string.IsNullOrWhiteSpace(targetZoneId))
@@ -156,29 +157,30 @@ public static partial class LayoutService
 
         lock (DockLock)
         {
-            var map = EnsureDockZonesLoadedLocked();
-            foreach (var list in map.Values)
-                list.RemoveAll(w => string.Equals(w, widgetId, StringComparison.OrdinalIgnoreCase));
+            var zoneMap = EnsureDockZonesLoadedLocked();
+            foreach (var list in zoneMap.Values)
+                list.RemoveAll(existingId => string.Equals(existingId, widgetId, StringComparison.OrdinalIgnoreCase));
 
-            if (!map.TryGetValue(targetZoneId, out var targetList))
+            if (!zoneMap.TryGetValue(targetZoneId, out var targetList))
             {
                 targetList = [];
-                map[targetZoneId] = targetList;
+                zoneMap[targetZoneId] = targetList;
             }
 
-            int insertIdx = -1;
+            int insertIndex = -1;
             if (!string.IsNullOrWhiteSpace(insertBeforeWidgetId))
-                insertIdx = targetList.FindIndex(w => string.Equals(w, insertBeforeWidgetId, StringComparison.OrdinalIgnoreCase));
+                insertIndex = targetList.FindIndex(existingId => string.Equals(existingId, insertBeforeWidgetId, StringComparison.OrdinalIgnoreCase));
 
-            if (insertIdx >= 0)
-                targetList.Insert(insertIdx, widgetId);
+            if (insertIndex >= 0)
+                targetList.Insert(insertIndex, widgetId);
             else
                 targetList.Add(widgetId);
 
-            Settings.UiDockLayoutJson.Value = JsonSerializer.Serialize(map);
+            Settings.UiDockLayoutJson.Value = JsonSerializer.Serialize(zoneMap);
         }
 
-        ApplicationServices.SaveSettings();
+        Log($"Moved dock widget; widgetId={widgetId}; targetZone={targetZoneId}; before={insertBeforeWidgetId}", isRun: IsLogEnabled);
+        ApplicationServices.ScheduleSaveSettings();
         NotifyLayoutChanged();
         return true;
     }
@@ -191,7 +193,8 @@ public static partial class LayoutService
             _dockZones = BuildDefaultDockZones();
             Settings.UiDockLayoutJson.Value = "{}";
         }
-        ApplicationServices.SaveSettings();
+        Log("Dock widget layout reset to defaults", isRun: IsLogEnabled);
+        ApplicationServices.ScheduleSaveSettings();
         NotifyLayoutChanged();
     }
 

@@ -111,11 +111,11 @@ public sealed class TrackItem
         RebuildSearchKey();
     }
 
-    /// <summary>Recomputes <see cref="SearchKey"/> from current title, artist, note, file name, folder, extension, and badge.</summary>
+    /// <summary>Recomputes <see cref="SearchKey"/> from current title, artist, album, note, file name, folder, extension, and badge.</summary>
     public void RebuildSearchKey()
     {
         string baseName = Path.GetFileNameWithoutExtension(FileName);
-        SearchKey = $"{Title} {Artist} {baseName} {FolderName} {Extension} {FormatBadge} {Note}".ToLowerInvariant();
+        SearchKey = $"{Title} {Artist} {Album} {baseName} {FolderName} {Extension} {FormatBadge} {Note}".ToLowerInvariant();
     }
 
     /// <summary>Returns cached <see cref="FileSizeBytes"/> when already known, probing <see cref="FileInfo.Length"/> at most once per existing file.</summary>
@@ -131,8 +131,9 @@ public sealed class TrackItem
             FileSizeBytes = Math.Max(0L, info.Length);
             return FileSizeBytes;
         }
-        catch
+        catch (Exception ex)
         {
+            Log($"File size probe skipped; file='{FileName}'; error={ex.Message}");
             return 0;
         }
     }

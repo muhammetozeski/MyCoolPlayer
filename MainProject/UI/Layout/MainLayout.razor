@@ -26,7 +26,12 @@
 @code {
     readonly PopupScope PopupContext = new();
     void PointerDown() { PopupContext.KeyboardNavigation = false; PopupContext.DismissTooltip(); }
-    void Keyboard(KeyboardEventArgs args) { PopupContext.KeyboardNavigation = args.Key == "Tab"; PopupContext.DismissTooltip(); }
+    void Keyboard(KeyboardEventArgs args)
+    {
+        PopupContext.KeyboardNavigation = args.Key == "Tab";
+        if (args.Key == "Escape") PopupContext.DismissTransientPopups();
+        else PopupContext.DismissTooltip();
+    }
 
     private bool _showBottomNav = false;
 

@@ -1,0 +1,50 @@
+@namespace MyCoolPlayer.MainProject.UI.Components
+@inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
+@{
+    string borderDef = AppColors.GlassBorderDefault.ToRgbaHex(true);
+    string bgDeep = AppColors.BackgroundDeep.ToRgbaHex(true);
+    string textPrimary = AppColors.TextPrimary.ToRgbaHex(true);
+    string primary = AppColors.Primary.ToRgbaHex(true);
+}
+<style>
+    .@NotesPanelClasses.HeaderBar {
+        padding: 6px 10px 4px;
+        justify-content: space-between;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .@NotesPanelClasses.HeaderActions {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+    }
+
+    .@NotesPanelClasses.EditorWrap {
+        flex: 1;
+        min-height: 0;
+        padding: 0 10px 10px;
+        display: flex;
+        flex-direction: column;
+    }
+
+    textarea.@NotesPanelClasses.EditorInput {
+        flex: 1;
+        width: 100%;
+        min-height: 140px;
+        resize: none;
+        padding: 8px 10px;
+        border-radius: 5px;
+        border: 1px solid @borderDef;
+        background: @bgDeep;
+        color: @textPrimary;
+        font-family: @((MarkupString)AppStyles.BuildUiFontFamily());
+        font-size: @AppStyles.ScaleFontSize(12);
+        line-height: 1.48;
+        outline: none;
+    }
+
+    textarea.@NotesPanelClasses.EditorInput:focus {
+        border-color: @primary;
+    }
+</style>

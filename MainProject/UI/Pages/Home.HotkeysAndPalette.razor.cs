@@ -376,22 +376,28 @@ public partial class Home
 
     async Task HandleGlobalKey(string code, string key, bool ctrl, bool shift)
     {
-        if (key == "Escape" && ActiveContextMenu is not null)
+        if (key == "Escape")
         {
-            ActiveContextMenu = null;
-            await InvokeAsync(StateHasChanged);
-            return;
+            Events.MainEvents.Trigger("OnEscapeTransientPopups");
+            if (ActiveContextMenu is not null)
+            {
+                ActiveContextMenu = null;
+                await InvokeAsync(StateHasChanged);
+                return;
+            }
         }
 
         if ((IsWindowOpen(LayoutService.PanelDialog) || IsWindowOpen(LayoutService.PanelPalette)) && key != "Escape" && code != "Escape")
             return;
 
-        if (HotkeyRegistry.TryMatchCustomBinding(code, key, ctrl, shift, out string customActionId))
+        if (HotkeyRegistry.TryResolveAction(code, key, ctrl, shift, out string resolvedActionId, out bool defaultWasReassigned))
         {
-            await ExecuteHotkeyActionAsync(customActionId, shift);
+            await ExecuteHotkeyActionAsync(resolvedActionId, shift);
             await InvokeAsync(StateHasChanged);
             return;
         }
+        if (defaultWasReassigned)
+            return;
 
         if (ctrl && key is "f" or "F")
         {
@@ -796,7 +802,7 @@ public partial class Home
             case "repeat": CycleRepeat(); ShowToast(AudioEngine.Repeat switch { RepeatMode.All => Strings.RepeatAll, RepeatMode.One => Strings.RepeatOne, _ => Strings.RepeatOff }); break;
             case "mute": ToggleMute(); break;
             case "dim": ToggleDim(); break;
-            case "speed-reset": AudioEngine.PlaybackSpeed = 1.0f; ApplicationServices.SaveSettings(); ShowToast(Strings.ToastPlaybackSpeedReset100); break;
+            case "speed-reset": AudioEngine.PlaybackSpeed = 1.0f; ApplicationServices.ScheduleSaveSettings(); ShowToast(Strings.ToastPlaybackSpeedReset100); break;
             case "random-discovery": await PlayRandomDiscoveryAsync(); break;
             case "random-active": await PlayRandomInActivePlaylistAsync(); break;
             case "ab-set-a": AudioEngine.SetLoopAHere(); ShowToast(string.Format(Strings.ToastLoopPointAFormat, TrackItem.FormatTime(AudioEngine.Position))); break;

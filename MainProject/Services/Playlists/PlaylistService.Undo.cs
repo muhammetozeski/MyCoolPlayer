@@ -1,6 +1,8 @@
+using System.Diagnostics;
 using MyCoolPlayer.MainProject.DataModels;
 using MyCoolPlayer.MainProject.Infrastructure;
 using MyCoolPlayer.MainProject.Localization;
+using MyCoolPlayer.MainProject.Services.Platform;
 
 namespace MyCoolPlayer.MainProject.Services.Playlists;
 
@@ -23,14 +25,13 @@ public static partial class PlaylistService
         public List<PlaylistStateSnapshot>? LibraryPlaylists { get; init; }
     }
 
-    sealed class UndoBatchHandle(bool openedRoot) : IDisposable
+    sealed class UndoBatchHandle : IDisposable
     {
         int _disposed;
+
         public void Dispose()
         {
             if (Interlocked.Exchange(ref _disposed, 1) != 0)
-                return;
-            if (!openedRoot)
                 return;
             lock (UndoLock)
             {
@@ -69,10 +70,11 @@ public static partial class PlaylistService
     }
 
     /// <summary>
-    /// Opens a coalesced library-wide undo transaction so multi-step mutations (such as importing 50 playlists
-    /// or deleting multiple playlists) collapse into a single <c>Ctrl+Z</c> undo step.
+    /// Opens a coalesced library-wide undo transaction so multi-step mutations (such as importing or deleting multiple playlists)
+    /// collapse into a single <c>Ctrl+Z</c> undo step.
     /// </summary>
     /// <param name="label">Human-readable label describing the combined operation.</param>
+    /// <returns>Disposable transaction scope handle.</returns>
     public static IDisposable BeginUndoBatch(string label)
     {
         bool shouldCapture;
@@ -85,7 +87,7 @@ public static partial class PlaylistService
         if (shouldCapture)
             PushLibraryUndoInternal(label, ignoreBatchGuard: true);
 
-        return new UndoBatchHandle(openedRoot: true);
+        return new UndoBatchHandle();
     }
 
     static void PushUndo(PlaylistDocument playlist, string label)
@@ -97,9 +99,9 @@ public static partial class PlaylistService
         }
 
         var tracksSnapshot = playlist.GetTracksSnapshot();
-        List<TrackItem> clonedList = new(tracksSnapshot.Length);
+        var clonedTracks = new List<TrackItem>(tracksSnapshot.Length);
         for (int i = 0; i < tracksSnapshot.Length; i++)
-            clonedList.Add(CloneTrackItem(tracksSnapshot[i]));
+            clonedTracks.Add(CloneTrackItem(tracksSnapshot[i]));
 
         PushUndoEntry(new StudioUndoEntry
         {
@@ -107,7 +109,7 @@ public static partial class PlaylistService
             IsFullLibrary = false,
             TargetPlaylistId = playlist.Id,
             ActivePlaylistId = ActivePlaylist?.Id,
-            SinglePlaylistTracks = clonedList
+            SinglePlaylistTracks = clonedTracks
         });
     }
 
@@ -121,8 +123,7 @@ public static partial class PlaylistService
                 return;
         }
 
-        var entry = CaptureFullLibrarySnapshot(label);
-        PushUndoEntry(entry);
+        PushUndoEntry(CaptureFullLibrarySnapshot(label));
     }
 
     static void PushUndoEntry(StudioUndoEntry entry)
@@ -138,16 +139,16 @@ public static partial class PlaylistService
 
     static StudioUndoEntry CaptureFullLibrarySnapshot(string label)
     {
-        var all = Playlists;
-        var snapshots = new List<PlaylistStateSnapshot>(all.Count);
-        for (int i = 0; i < all.Count; i++)
+        var allPlaylists = Playlists;
+        var snapshots = new List<PlaylistStateSnapshot>(allPlaylists.Count);
+        for (int i = 0; i < allPlaylists.Count; i++)
         {
-            var pl = all[i];
-            var tracks = pl.GetTracksSnapshot();
-            var cloned = new List<TrackItem>(tracks.Length);
-            for (int ti = 0; ti < tracks.Length; ti++)
-                cloned.Add(CloneTrackItem(tracks[ti]));
-            snapshots.Add(new PlaylistStateSnapshot(pl.Id, pl.Name, pl.FilePath, pl.HotkeySlot, cloned));
+            var playlist = allPlaylists[i];
+            var tracks = playlist.GetTracksSnapshot();
+            var clonedTracks = new List<TrackItem>(tracks.Length);
+            for (int trackIndex = 0; trackIndex < tracks.Length; trackIndex++)
+                clonedTracks.Add(CloneTrackItem(tracks[trackIndex]));
+            snapshots.Add(new PlaylistStateSnapshot(playlist.Id, playlist.Name, playlist.FilePath, playlist.HotkeySlot, clonedTracks));
         }
 
         return new StudioUndoEntry
@@ -159,57 +160,59 @@ public static partial class PlaylistService
         };
     }
 
-    static StudioUndoEntry? CaptureOppositeSnapshot(StudioUndoEntry restoring)
+    static StudioUndoEntry CaptureOppositeSnapshot(StudioUndoEntry restoring)
     {
         if (restoring.IsFullLibrary)
             return CaptureFullLibrarySnapshot(restoring.Label);
 
-        var pl = Playlists.FirstOrDefault(p => p.Id == restoring.TargetPlaylistId);
-        if (pl is null)
+        var playlist = Playlists.FirstOrDefault(item => item.Id == restoring.TargetPlaylistId);
+        if (playlist is null)
             return CaptureFullLibrarySnapshot(restoring.Label);
 
-        var tracks = pl.GetTracksSnapshot();
-        var cloned = new List<TrackItem>(tracks.Length);
+        var tracks = playlist.GetTracksSnapshot();
+        var clonedTracks = new List<TrackItem>(tracks.Length);
         for (int i = 0; i < tracks.Length; i++)
-            cloned.Add(CloneTrackItem(tracks[i]));
+            clonedTracks.Add(CloneTrackItem(tracks[i]));
 
         return new StudioUndoEntry
         {
             Label = restoring.Label,
             IsFullLibrary = false,
-            TargetPlaylistId = pl.Id,
+            TargetPlaylistId = playlist.Id,
             ActivePlaylistId = ActivePlaylist?.Id,
-            SinglePlaylistTracks = cloned
+            SinglePlaylistTracks = clonedTracks
         };
     }
 
-    /// <summary>Restores the most recent undo snapshot (single playlist or full library) and pushes current state to Redo.</summary>
+    /// <summary>Restores the most recent undo snapshot (single playlist or full library) and pushes prior state onto Redo.</summary>
     /// <returns>Restored action label, or <see langword="null"/> if the undo stack is empty.</returns>
     public static string? UndoLastAction()
     {
+        Stopwatch stopwatch = Stopwatch.StartNew();
         StudioUndoEntry? entry;
         lock (UndoLock)
         {
             if (_undoHistory.Count == 0)
                 return null;
             entry = _undoHistory[^1];
-            _undoHistory.RemoveAt(_undoHistory.Count - 1);
         }
 
         var redoSnapshot = CaptureOppositeSnapshot(entry);
         if (!ApplyUndoSnapshot(entry))
             return null;
 
-        if (redoSnapshot is not null)
+        lock (UndoLock)
         {
-            lock (UndoLock)
-            {
-                if (_redoHistory.Count >= MaxUndoEntries)
-                    _redoHistory.RemoveAt(0);
-                _redoHistory.Add(redoSnapshot);
-            }
+            int idx = _undoHistory.LastIndexOf(entry);
+            if (idx >= 0)
+                _undoHistory.RemoveAt(idx);
+            if (_redoHistory.Count >= MaxUndoEntries)
+                _redoHistory.RemoveAt(0);
+            _redoHistory.Add(redoSnapshot);
         }
 
+        stopwatch.Stop();
+        Log($"UndoLastAction applied; label='{entry.Label}'; fullLibrary={entry.IsFullLibrary}; elapsedMs={stopwatch.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
         return entry.Label;
     }
 
@@ -217,29 +220,31 @@ public static partial class PlaylistService
     /// <returns>Redone action label, or <see langword="null"/> if the redo stack is empty.</returns>
     public static string? RedoLastAction()
     {
+        Stopwatch stopwatch = Stopwatch.StartNew();
         StudioUndoEntry? entry;
         lock (UndoLock)
         {
             if (_redoHistory.Count == 0)
                 return null;
             entry = _redoHistory[^1];
-            _redoHistory.RemoveAt(_redoHistory.Count - 1);
         }
 
         var undoSnapshot = CaptureOppositeSnapshot(entry);
         if (!ApplyUndoSnapshot(entry))
             return null;
 
-        if (undoSnapshot is not null)
+        lock (UndoLock)
         {
-            lock (UndoLock)
-            {
-                if (_undoHistory.Count >= MaxUndoEntries)
-                    _undoHistory.RemoveAt(0);
-                _undoHistory.Add(undoSnapshot);
-            }
+            int idx = _redoHistory.LastIndexOf(entry);
+            if (idx >= 0)
+                _redoHistory.RemoveAt(idx);
+            if (_undoHistory.Count >= MaxUndoEntries)
+                _undoHistory.RemoveAt(0);
+            _undoHistory.Add(undoSnapshot);
         }
 
+        stopwatch.Stop();
+        Log($"RedoLastAction applied; label='{entry.Label}'; fullLibrary={entry.IsFullLibrary}; elapsedMs={stopwatch.Elapsed.TotalMilliseconds:F3}", isRun: IsLogEnabled);
         return entry.Label;
     }
 
@@ -247,12 +252,12 @@ public static partial class PlaylistService
     {
         if (!entry.IsFullLibrary && entry.SinglePlaylistTracks is not null)
         {
-            var pl = Playlists.FirstOrDefault(p => p.Id == entry.TargetPlaylistId);
-            if (pl is null)
+            var playlist = Playlists.FirstOrDefault(item => item.Id == entry.TargetPlaylistId);
+            if (playlist is null)
                 return false;
 
-            pl.ReplaceTracks([.. entry.SinglePlaylistTracks.Select(static t => CloneTrackItem(t))]);
-            SchedulePlaylistSave(pl);
+            playlist.ReplaceTracks([.. entry.SinglePlaylistTracks.Select(static track => CloneTrackItem(track))]);
+            SchedulePlaylistSave(playlist);
             NotifyChanged();
             NotifySelectionChanged();
             return true;
@@ -262,72 +267,63 @@ public static partial class PlaylistService
             return false;
 
         string playlistsRoot = Path.GetFullPath(Path.Combine(AppPaths.UserData, "Playlists"));
-        List<PlaylistDocument> removedDocs;
-        List<PlaylistDocument> restoredDocs = new(entry.LibraryPlaylists.Count);
+        List<PlaylistDocument> removedDocuments;
+        var restoredDocuments = new List<PlaylistDocument>(entry.LibraryPlaylists.Count);
 
         lock (PlaylistsLock)
         {
-            var existingById = _playlists.ToDictionary(static p => p.Id, StringComparer.Ordinal);
-            var targetIds = new HashSet<string>(entry.LibraryPlaylists.Select(static s => s.Id), StringComparer.Ordinal);
-            removedDocs = _playlists.Where(p => !targetIds.Contains(p.Id)).ToList();
+            var existingById = _playlists.ToDictionary(static playlist => playlist.Id, StringComparer.Ordinal);
+            var targetIds = new HashSet<string>(entry.LibraryPlaylists.Select(static snap => snap.Id), StringComparer.Ordinal);
+            removedDocuments = _playlists.Where(playlist => !targetIds.Contains(playlist.Id)).ToList();
 
             _playlists.Clear();
-            foreach (var snap in entry.LibraryPlaylists)
+            foreach (var snapshot in entry.LibraryPlaylists)
             {
-                if (existingById.TryGetValue(snap.Id, out var existing))
+                if (existingById.TryGetValue(snapshot.Id, out var existing))
                 {
-                    existing.Name = snap.Name;
-                    existing.FilePath = snap.FilePath;
-                    existing.HotkeySlot = snap.HotkeySlot;
-                    existing.ReplaceTracks([.. snap.Tracks.Select(static t => CloneTrackItem(t))]);
+                    existing.Name = snapshot.Name;
+                    existing.FilePath = snapshot.FilePath;
+                    existing.HotkeySlot = snapshot.HotkeySlot;
+                    existing.ReplaceTracks([.. snapshot.Tracks.Select(static track => CloneTrackItem(track))]);
                     existing.TouchRevision();
                     _playlists.Add(existing);
-                    restoredDocs.Add(existing);
+                    restoredDocuments.Add(existing);
                 }
                 else
                 {
                     var recreated = new PlaylistDocument
                     {
-                        Id = snap.Id,
-                        Name = snap.Name,
-                        FilePath = snap.FilePath,
-                        HotkeySlot = snap.HotkeySlot
+                        Id = snapshot.Id,
+                        Name = snapshot.Name,
+                        FilePath = snapshot.FilePath,
+                        HotkeySlot = snapshot.HotkeySlot
                     };
-                    recreated.ReplaceTracks([.. snap.Tracks.Select(static t => CloneTrackItem(t))]);
+                    recreated.ReplaceTracks([.. snapshot.Tracks.Select(static track => CloneTrackItem(track))]);
                     _playlists.Add(recreated);
-                    restoredDocs.Add(recreated);
+                    restoredDocuments.Add(recreated);
                 }
             }
             UpdatePlaylistsSnapshotUnderLock();
         }
 
-        // Remove .mcppl files belonging strictly to Path.Combine(AppPaths.UserData, "Playlists") for undone newly-created playlists
-        foreach (var removed in removedDocs)
+        foreach (var removed in removedDocuments)
         {
             if (string.IsNullOrWhiteSpace(removed.FilePath))
                 continue;
             PendingPlaylistSaves.TryRemove(removed.FilePath, out _);
-            try
+            string fullPath = Path.GetFullPath(removed.FilePath);
+            if (fullPath.StartsWith(playlistsRoot, StringComparison.OrdinalIgnoreCase) &&
+                fullPath.EndsWith(".mcppl", StringComparison.OrdinalIgnoreCase))
             {
-                string full = Path.GetFullPath(removed.FilePath);
-                if (full.StartsWith(playlistsRoot, StringComparison.OrdinalIgnoreCase) &&
-                    full.EndsWith(".mcppl", StringComparison.OrdinalIgnoreCase) &&
-                    File.Exists(full))
-                {
-                    File.Delete(full);
-                }
-            }
-            catch (Exception ex)
-            {
-                Log($"Undo playlist file cleanup failed; file={Path.GetFileName(removed.FilePath)}; error={ex.Message}", LogLevel.Warning, isRun: IsLogEnabled);
+                QueueResilientPlaylistFileDelete(removed, restoreIndexIfFailed: _playlists.Count);
             }
         }
 
-        foreach (var doc in restoredDocs)
-            SchedulePlaylistSave(doc);
+        foreach (var document in restoredDocuments)
+            SchedulePlaylistSave(document);
 
         var nextActive = (!string.IsNullOrWhiteSpace(entry.ActivePlaylistId)
-                ? Playlists.FirstOrDefault(p => p.Id == entry.ActivePlaylistId)
+                ? Playlists.FirstOrDefault(playlist => playlist.Id == entry.ActivePlaylistId)
                 : null)
             ?? Playlists.FirstOrDefault();
         SetActivePlaylist(nextActive);
@@ -336,44 +332,130 @@ public static partial class PlaylistService
         return true;
     }
 
+    static void QueueResilientPlaylistFileDelete(PlaylistDocument removedPlaylist, int restoreIndexIfFailed)
+    {
+        string targetPath = removedPlaylist.FilePath;
+        if (string.IsNullOrWhiteSpace(targetPath))
+            return;
+
+        _ = Task.Run(async () =>
+        {
+            var deleteResult = await RunSafelyAsync(async cancellationToken =>
+            {
+                await Resilience.ExecuteResilientlyAsync(
+                    token => Task.Run(() =>
+                    {
+                        token.ThrowIfCancellationRequested();
+                        if (!File.Exists(targetPath))
+                            return;
+
+                        try
+                        {
+                            File.Delete(targetPath);
+                        }
+                        catch (UnauthorizedAccessException)
+                        {
+                            string playlistsRoot = Path.GetFullPath(Path.Combine(AppPaths.UserData, "Playlists"));
+                            string fullTarget = Path.GetFullPath(targetPath);
+                            if (fullTarget.StartsWith(playlistsRoot, StringComparison.OrdinalIgnoreCase))
+                            {
+                                FileAttributes attrs = File.GetAttributes(fullTarget);
+                                if ((attrs & FileAttributes.ReadOnly) != 0)
+                                {
+                                    Log($"Clearing ReadOnly attribute on portable .mcppl before deletion; file={Path.GetFileName(fullTarget)}", LogLevel.Warning, isRun: IsLogEnabled);
+                                    File.SetAttributes(fullTarget, attrs & ~FileAttributes.ReadOnly);
+                                    File.Delete(fullTarget);
+                                    return;
+                                }
+                            }
+                            throw;
+                        }
+                    }, token),
+                    shouldRetry: static exception => exception is IOException,
+                    cancellationToken: cancellationToken,
+                    retryCount: 2,
+                    attemptTimeout: TimeSpan.FromSeconds(4),
+                    totalTimeout: TimeSpan.FromSeconds(10),
+                    retryDelay: TimeSpan.FromMilliseconds(150),
+                    operationName: "DeleteMcpplFile").ConfigureAwait(false);
+            }, operationName: "DeletePlaylistFileResilient").ConfigureAwait(false);
+
+            if (!deleteResult.Succeeded && File.Exists(targetPath))
+            {
+                RestoreFailedDeletedPlaylist(removedPlaylist, restoreIndexIfFailed);
+                DialogWindowState.ReportOperationError(new OperationErrorReport(
+                    ErrorKey: "playlist-delete",
+                    Title: Strings.ErrorPlaylistDeleteFailedTitle,
+                    UserMessage: string.Format(Strings.ErrorPlaylistDeleteFailedFormat, removedPlaylist.Name),
+                    TargetPath: targetPath,
+                    TechnicalDetail: deleteResult.Error?.ToString(),
+                    RetryAction: () =>
+                    {
+                        DeletePlaylist(removedPlaylist);
+                        return Task.CompletedTask;
+                    }));
+            }
+        });
+    }
+
+    static void RestoreFailedDeletedPlaylist(PlaylistDocument playlist, int preferredIndex)
+    {
+        bool restored = false;
+        lock (PlaylistsLock)
+        {
+            if (!_playlists.Any(existing => existing.Id == playlist.Id))
+            {
+                int insertAt = Math.Clamp(preferredIndex, 0, _playlists.Count);
+                _playlists.Insert(insertAt, playlist);
+                UpdatePlaylistsSnapshotUnderLock();
+                restored = true;
+            }
+        }
+
+        if (restored)
+        {
+            Log($"Restored playlist '{playlist.Name}' into memory because disk deletion failed; path={playlist.FilePath}", LogLevel.Warning, isRun: IsLogEnabled);
+            NotifyChanged();
+            NotifySelectionChanged();
+        }
+    }
+
     /// <summary>Deletes multiple playlists in a single undoable transaction, always preserving at least one playlist.</summary>
     /// <param name="targets">Playlists to remove.</param>
-    /// <returns>Number of playlists actually deleted.</returns>
+    /// <returns>Number of playlists removed from the active library collection.</returns>
     public static int DeletePlaylists(IEnumerable<PlaylistDocument> targets)
     {
         if (targets is null)
             return 0;
 
-        var unique = targets.Where(static p => p is not null).Distinct().ToList();
-        if (unique.Count == 0)
+        var uniqueTargets = targets.Where(static playlist => playlist is not null).Distinct().ToList();
+        if (uniqueTargets.Count == 0)
             return 0;
 
-        var current = Playlists;
-        if (current.Count <= 1)
+        var currentPlaylists = Playlists;
+        if (currentPlaylists.Count <= 1)
             return 0;
 
-        int maxDeletable = current.Count - 1;
-        if (unique.Count > maxDeletable)
-            unique = unique.Take(maxDeletable).ToList();
+        int maxDeletable = currentPlaylists.Count - 1;
+        if (uniqueTargets.Count > maxDeletable)
+            uniqueTargets = uniqueTargets.Take(maxDeletable).ToList();
 
-        string label = LocManager.Current == "tr"
-            ? $"{unique.Count} liste silme"
-            : $"Delete {unique.Count} playlists";
-
-        int deleted = 0;
-        using (BeginUndoBatch(label))
+        string batchLabel = string.Format(Strings.UndoDeletePlaylistsFormat, uniqueTargets.Count);
+        int deletedCount = 0;
+        using (BeginUndoBatch(batchLabel))
         {
-            foreach (var pl in unique)
+            foreach (var playlist in uniqueTargets)
             {
-                if (DeletePlaylist(pl))
-                    deleted++;
+                if (DeletePlaylist(playlist))
+                    deletedCount++;
             }
         }
-        return deleted;
+        return deletedCount;
     }
 
     /// <summary>Checks whether a bulk/streaming operation matching <paramref name="kind"/> is currently active.</summary>
     /// <param name="kind">Operation kind prefix (e.g. <c>guid-repair</c>, <c>loudness</c>, <c>ingest</c>, <c>wav-export</c>).</param>
+    /// <returns><see langword="true"/> when a matching bulk or ingest scope is active.</returns>
     public static bool IsOperationKindRunning(string? kind)
     {
         if (string.IsNullOrWhiteSpace(kind))

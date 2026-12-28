@@ -1,15 +1,28 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
+using System.Threading.Channels;
 using System.Xml.Linq;
+using MyCoolPlayer.MainProject.Events;
+using MyCoolPlayer.MainProject.Services.Platform;
 
 namespace MyCoolPlayer.MainProject.Infrastructure;
 
-/// <summary>Connects portable settings, themes, and localization at application startup.</summary>
+/// <summary>Connects portable settings, themes, and localization at application startup and manages resilient Channel-backed background settings persistence.</summary>
 public static class ApplicationServices
 {
     const bool IsLogEnabled = true;
+    const int DefaultSettingsSaveCoalesceMs = 200;
+
     static readonly object InitializationLock = new();
+    static readonly Channel<int> SettingsSaveChannel = Channel.CreateBounded<int>(new BoundedChannelOptions(1)
+    {
+        FullMode = BoundedChannelFullMode.DropOldest,
+        SingleReader = true,
+        SingleWriter = false
+    });
+    static int _settingsWorkerStarted;
+    static volatile bool _settingsDirty;
     static bool Initialized;
 
     /// <summary>Loads portable settings, theme, and shipped languages once per process.</summary>
@@ -72,22 +85,156 @@ public static class ApplicationServices
         }
     });
 
-    /// <summary>Saves registered settings under UserData through the shared failure boundary.</summary>
+    /// <summary>
+    /// Enqueues a coalesced, non-blocking background save of portable settings to <c>UserData\config.txt</c> via a bounded <see cref="Channel{T}"/>,
+    /// preventing overlapping writes and synchronous UI-thread disk I/O during rapid clicks or slider drags.
+    /// </summary>
+    /// <param name="coalesceMs">Quiet coalescing window in milliseconds before the single reader writes to disk.</param>
+    public static void ScheduleSaveSettings(int coalesceMs = DefaultSettingsSaveCoalesceMs)
+    {
+        Logger.ActivateLogging = Settings.EnableLogging.Value;
+        _settingsDirty = true;
+        EnsureSettingsSaveWorkerStarted();
+        SettingsSaveChannel.Writer.TryWrite(Math.Clamp(coalesceMs, 20, 3000));
+    }
+
+    static void EnsureSettingsSaveWorkerStarted()
+    {
+        if (Interlocked.CompareExchange(ref _settingsWorkerStarted, 1, 0) == 0)
+            _ = Task.Run(RunSettingsSaveChannelLoopAsync);
+    }
+
+    static async Task RunSettingsSaveChannelLoopAsync()
+    {
+        var reader = SettingsSaveChannel.Reader;
+        while (await reader.WaitToReadAsync().ConfigureAwait(false))
+        {
+            int delayMs = DefaultSettingsSaveCoalesceMs;
+            while (reader.TryRead(out int requestedDelay))
+                delayMs = requestedDelay;
+
+            await Task.Delay(delayMs).ConfigureAwait(false);
+            while (reader.TryRead(out _)) { }
+
+            if (_settingsDirty)
+                await FlushScheduledSettingsAsync().ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Synchronously flushes any pending coalesced settings changes during application shutdown.</summary>
+    public static void FlushPendingSettings()
+    {
+        while (SettingsSaveChannel.Reader.TryRead(out _)) { }
+        if (!_settingsDirty)
+            return;
+
+        _ = SaveSettings(reportUiError: false);
+    }
+
+    /// <summary>Saves registered settings under <c>UserData\config.txt</c> through the shared failure boundary.</summary>
+    /// <param name="reportUiError">Whether to surface an error recovery dialog if disk writing fails.</param>
     /// <returns>Operation result indicating whether saving settings succeeded.</returns>
-    public static OperationResult<bool> SaveSettings() => RunSafely(() =>
+    public static OperationResult<bool> SaveSettings(bool reportUiError = true)
+    {
+        var result = RunSafely(() =>
+        {
+            SaveSettingsCoreWithRecovery();
+            _settingsDirty = false;
+            MainEvents.NotifySettingsChanged();
+        });
+
+        if (!result.Succeeded && reportUiError)
+        {
+            _settingsDirty = true;
+            ReportSettingsSaveFailure(result.Error);
+        }
+
+        return result;
+    }
+
+    static async Task FlushScheduledSettingsAsync()
+    {
+        var result = await RunSafelyAsync(async cancellationToken =>
+        {
+            await Resilience.ExecuteResilientlyAsync(
+                token => Task.Run(() =>
+                {
+                    token.ThrowIfCancellationRequested();
+                    SaveSettingsCoreWithRecovery();
+                }, token),
+                shouldRetry: static exception => exception is IOException or UnauthorizedAccessException,
+                cancellationToken: cancellationToken,
+                retryCount: 2,
+                attemptTimeout: TimeSpan.FromSeconds(4),
+                totalTimeout: TimeSpan.FromSeconds(12),
+                retryDelay: TimeSpan.FromMilliseconds(120),
+                operationName: "PersistSettingsBackground").ConfigureAwait(false);
+
+            _settingsDirty = false;
+            MainEvents.NotifySettingsChanged();
+        }, operationName: "FlushScheduledSettingsAsync").ConfigureAwait(false);
+
+        if (!result.Succeeded)
+        {
+            _settingsDirty = true;
+            ReportSettingsSaveFailure(result.Error);
+        }
+    }
+
+    static void SaveSettingsCoreWithRecovery()
     {
         bool nextLogging = Settings.EnableLogging.Value;
         if (nextLogging)
             Logger.ActivateLogging = true;
 
         Log($"ApplicationServices.SaveSettings starting; path={ConfigFileName}; enableLogging={nextLogging}", isRun: IsLogEnabled);
-        Directory.CreateDirectory(AppPaths.UserData);
-        SettingsManager.SaveSettings(ConfigFileName);
+        try
+        {
+            Directory.CreateDirectory(AppPaths.UserData);
+            SettingsManager.SaveSettings(ConfigFileName);
+        }
+        catch (Exception primaryException) when (primaryException is IOException or DirectoryNotFoundException or UnauthorizedAccessException)
+        {
+            Log($"Primary settings save failed; recreating UserData directory and clearing stale temp artifact; path={ConfigFileName}; error={primaryException.Message}", LogLevel.Warning, isRun: IsLogEnabled);
+            Directory.CreateDirectory(AppPaths.UserData);
+            string staleTempPath = ConfigFileName + ".tmp";
+            if (File.Exists(staleTempPath))
+            {
+                try
+                {
+                    FileAttributes attrs = File.GetAttributes(staleTempPath);
+                    if ((attrs & FileAttributes.ReadOnly) != 0)
+                        File.SetAttributes(staleTempPath, attrs & ~FileAttributes.ReadOnly);
+                    File.Delete(staleTempPath);
+                }
+                catch (Exception cleanupException)
+                {
+                    Log($"Stale settings temp cleanup failed; path={staleTempPath}; error={cleanupException.Message}", LogLevel.Warning, isRun: IsLogEnabled);
+                }
+                SettingsManager.SaveSettings(ConfigFileName);
+            }
+            else
+            {
+                throw;
+            }
+        }
+
         Log($"Settings saved; path={ConfigFileName}; count={SettingsManager.GetAllSettings().Length}; loggingActive={nextLogging}", isRun: IsLogEnabled);
 
         if (!nextLogging)
             Logger.ActivateLogging = false;
-    });
+    }
+
+    static void ReportSettingsSaveFailure(Exception? error)
+    {
+        DialogWindowState.ReportOperationError(new OperationErrorReport(
+            ErrorKey: "settings-save",
+            Title: Strings.ErrorSettingsSaveFailedTitle,
+            UserMessage: Strings.ErrorSettingsSaveFailedMessage,
+            TargetPath: ConfigFileName,
+            TechnicalDetail: error?.ToString(),
+            RetryAction: static () => FlushScheduledSettingsAsync()));
+    }
 
     /// <summary>Applies a complete language file and optionally persists the selection.</summary>
     /// <param name="language">Requested language code (<c>tr</c>, <c>en</c>, or <c>system</c>).</param>
@@ -106,7 +253,7 @@ public static class ApplicationServices
         if (persist)
         {
             Settings.Language.Value = language;
-            SettingsManager.SaveSettings(ConfigFileName);
+            ScheduleSaveSettings(120);
         }
 
         Log($"Language changed; previous={previousLanguage}; selection={language}; resolved={resolvedLanguage}; active={LocManager.Current}; persisted={persist}", isRun: IsLogEnabled);
@@ -126,7 +273,7 @@ public static class ApplicationServices
         if (persist)
         {
             Settings.ThemeName.Value = ThemeManager.Current.Name;
-            SettingsManager.SaveSettings(ConfigFileName);
+            ScheduleSaveSettings(120);
         }
 
         Log($"Theme changed; previous={previousTheme}; requested={themeName}; active={ThemeManager.Current.Name}; persisted={persist}", isRun: IsLogEnabled);

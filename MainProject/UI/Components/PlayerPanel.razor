@@ -246,26 +246,29 @@ else
                      @oncontextmenu:preventDefault="true"
                      @oncontextmenu:stopPropagation="true"
                      @oncontextmenu="OnVisualizerContextMenu">
-                    <CoreButton Appearance="ControlAppearance.Bare"
+                    <CoreButton @ref="_vizDropdownButton"
+                                Appearance="ControlAppearance.Bare"
                                 CustomClass="@PlayerPanelClasses.VisualizerDropdownButton"
                                 title="@VisualizerModesTooltip"
                                 OnClick="ToggleVisualizerDropdown">
                         <span>@ActiveVisualizerLabel</span>
                         <span aria-hidden="true">▾</span>
                     </CoreButton>
-                    @if (_vizMenuOpen)
-                    {
-                        <div class="@PlayerPanelClasses.VisualizerDropdownMenu" @onclick:stopPropagation="true">
-                            @foreach (var vm in VisualizerModeOptions)
-                            {
-                                string id = vm.Id;
-                                <CoreButton @key="id"
-                                            Appearance="ControlAppearance.Bare"
-                                            CustomClass="@($"{PlayerPanelClasses.VisualizerDropdownItem} {(SelectedVisualizerMode == id ? PlayerPanelClasses.VisualizerDropdownItemOn : string.Empty)}")"
-                                            OnClick="@(() => SelectVisualizerFromDropdownAsync(id))">@vm.Label()</CoreButton>
-                            }
-                        </div>
-                    }
+                    <CorePopup IsVisible="@_vizMenuOpen"
+                               Anchor="@_vizDropdownButton?.DomElement"
+                               DismissOnOutside="true"
+                               OnDismiss="CloseVisualizerDropdown"
+                               Role="menu"
+                               SurfaceClass="@PlayerPanelClasses.VisualizerDropdownMenu">
+                        @foreach (var vm in VisualizerModeOptions)
+                        {
+                            string id = vm.Id;
+                            <CoreButton @key="id"
+                                        Appearance="ControlAppearance.Bare"
+                                        CustomClass="@($"{PlayerPanelClasses.VisualizerDropdownItem} {(SelectedVisualizerMode == id ? PlayerPanelClasses.VisualizerDropdownItemOn : string.Empty)}")"
+                                        OnClick="@(() => SelectVisualizerFromDropdownAsync(id))">@vm.Label()</CoreButton>
+                        }
+                    </CorePopup>
                 </div>
             }
         </div>
@@ -404,12 +407,12 @@ else
                         <CoreButton Appearance="ControlAppearance.Bare"
                                     CustomClass="@($"{PlayerPanelClasses.StatusPill} {PlayerPanelClasses.StatusPillWarn}")"
                                     title="@StopAfterTooltip"
-                                    OnClick="@(() => { AudioEngine.StopAfterCurrentTrack = false; })">@(LocManager.Current == "tr" ? "Son" : "End")</CoreButton>
+                                    OnClick="@(() => { AudioEngine.StopAfterCurrentTrack = false; })">@Strings.StopAfterCurrentShort</CoreButton>
                     }
                 }
                 <StudioDockZone ZoneId="@LayoutService.DockTransportLeft"
                                 WidgetTemplate="@DockWidgetTemplate"
-                                PlaceholderText="@TransportDockPlaceholder" />
+                                PlaceholderText="@Strings.TransportDockPlaceholder" />
             </div>
 
             <StudioToolbarZone ZoneId="@LayoutService.ZoneTransport"
@@ -460,9 +463,11 @@ else
     [Parameter] public RenderFragment<string>? DockWidgetTemplate { get; set; }
     [Parameter] public bool IsShadeMode { get; set; }
 
+    CoreButton? _vizDropdownButton;
     bool _vizMenuOpen;
 
     void ToggleVisualizerDropdown() => _vizMenuOpen = !_vizMenuOpen;
+    void CloseVisualizerDropdown() => _vizMenuOpen = false;
 
     async Task SelectVisualizerFromDropdownAsync(string id)
     {
@@ -483,8 +488,7 @@ else
         }
     }
 
-    string StageDockPlaceholder => LocManager.Current == "tr" ? "Dijital Akış Yuvası (element sürükle-bırak)" : "Stage Dock (drop any element)";
-    string TransportDockPlaceholder => LocManager.Current == "tr" ? "Araç Yuvası" : "Tools Dock";
+    string StageDockPlaceholder => Strings.StageDockPlaceholder;
 
     static string BuildCoverBackdropStyle(int zIndex)
     {

@@ -68,6 +68,12 @@ public sealed class FfmpegPipeStream : IAudioTrackStream, IRichCultureMetadata
             if (!string.IsNullOrWhiteSpace(cached.CleanComment))
                 EmbeddedComment = cached.CleanComment;
         }
+        else if (ModernTrackMetadataProbe.TryPeekFastHeaderDuration(filePath, out TimeSpan fastDuration, out string? fastComment))
+        {
+            Interlocked.Exchange(ref _durationTicks, fastDuration.Ticks);
+            if (!string.IsNullOrWhiteSpace(fastComment))
+                EmbeddedComment = fastComment;
+        }
 
         // Start audio pipe with nested hung-process & tolerant-demux recovery
         InitializeVerifiedPipe(ext);

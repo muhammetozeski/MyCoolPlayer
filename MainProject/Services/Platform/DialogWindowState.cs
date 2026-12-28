@@ -5,7 +5,7 @@ using MyCoolPlayer.MainProject.Services.Playlists;
 
 namespace MyCoolPlayer.MainProject.Services.Platform;
 
-/// <summary>Identifies which compact input or confirmation form is currently displayed inside the shared dialog window.</summary>
+/// <summary>Identifies which compact input, confirmation, or error recovery form is displayed inside the shared dialog window.</summary>
 public enum CompactDialogKind
 {
     None,
@@ -13,16 +13,38 @@ public enum CompactDialogKind
     RenamePlaylist,
     TrackNote,
     TrackMetadata,
-    NamedBookmark
+    NamedBookmark,
+    OperationError
 }
 
 /// <summary>
-/// Process-wide state shared across independent desktop tool and dialog windows so any panel can open,
-/// retarget, or refresh Inspector, Stats, History, Queue, Palette, Shortcuts, Sidecar, and compact form windows.
+/// Structured payload describing a recoverable or user-visible failure surfaced in <see cref="LayoutService.PanelDialog"/>.
+/// </summary>
+/// <param name="ErrorKey">Logical key used to coalesce burst failures from batch operations.</param>
+/// <param name="Title">Localized error heading shown in the dialog body.</param>
+/// <param name="UserMessage">Localized explanation of what failed and what state was preserved or rolled back.</param>
+/// <param name="TargetPath">Optional affected file or directory path for Reveal in Explorer.</param>
+/// <param name="TechnicalDetail">Optional exception summary and diagnostic context for copy/inspection.</param>
+/// <param name="RetryAction">Optional asynchronous retry callback.</param>
+/// <param name="RollbackAction">Optional synchronous rollback callback to revert in-memory state.</param>
+public sealed record OperationErrorReport(
+    string ErrorKey,
+    string Title,
+    string UserMessage,
+    string? TargetPath = null,
+    string? TechnicalDetail = null,
+    Func<Task>? RetryAction = null,
+    Action? RollbackAction = null);
+
+/// <summary>
+/// Process-wide state shared across independent desktop tool and dialog windows so any panel or background service can open,
+/// retarget, or refresh Inspector, Stats, History, Queue, Palette, Shortcuts, Sidecar, compact forms, and error popups.
 /// </summary>
 public static class DialogWindowState
 {
     const bool IsLogEnabled = true;
+    static readonly Lock ErrorSync = new();
+    static readonly Queue<OperationErrorReport> DeferredErrors = new();
 
     /// <summary>Playlist targeted by the Playlist Stats window.</summary>
     public static PlaylistDocument? StatsPlaylist { get; private set; }
@@ -38,6 +60,12 @@ public static class DialogWindowState
 
     /// <summary>Playlist targeted by the rename dialog.</summary>
     public static PlaylistDocument? RenamingPlaylist { get; private set; }
+
+    /// <summary>Active recoverable error report displayed when <see cref="ActiveDialog"/> is <see cref="CompactDialogKind.OperationError"/>.</summary>
+    public static OperationErrorReport? ActiveError { get; private set; }
+
+    /// <summary>Number of additional burst errors coalesced while the current error dialog is open.</summary>
+    public static int AdditionalErrorCount { get; private set; }
 
     /// <summary>Initial text populated when opening rename, note, or bookmark forms.</summary>
     public static string PrimaryInputText { get; private set; } = string.Empty;
@@ -187,14 +215,97 @@ public static class DialogWindowState
         BumpAndOpen(LayoutService.PanelDialog);
     }
 
-    /// <summary>Clears compact dialog state and closes <see cref="LayoutService.PanelDialog"/>.</summary>
+    /// <summary>
+    /// Surfaces an operation or background I/O failure in <see cref="LayoutService.PanelDialog"/>,
+    /// coalescing burst errors and deferring presentation if the user is actively typing in another modal form.
+    /// </summary>
+    /// <param name="report">Structured error report with optional Retry and Rollback actions.</param>
+    public static void ReportOperationError(OperationErrorReport report)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        Log($"Operation error reported to UI; key={report.ErrorKey}; title='{report.Title}'; target='{report.TargetPath}'; message='{report.UserMessage}'", LogLevel.Warning, isRun: IsLogEnabled);
+
+        bool openNow = false;
+        lock (ErrorSync)
+        {
+            if (ActiveDialog == CompactDialogKind.OperationError && ActiveError is not null)
+            {
+                AdditionalErrorCount++;
+                if (string.Equals(ActiveError.ErrorKey, report.ErrorKey, StringComparison.OrdinalIgnoreCase))
+                {
+                    // Update retry/rollback to latest failure in same group while keeping dialog stable
+                    ActiveError = report;
+                }
+                else if (DeferredErrors.Count < 16)
+                {
+                    DeferredErrors.Enqueue(report);
+                }
+                Revision++;
+            }
+            else if (ActiveDialog != CompactDialogKind.None)
+            {
+                if (DeferredErrors.Count < 16)
+                    DeferredErrors.Enqueue(report);
+                return;
+            }
+            else
+            {
+                ClearCompactTargets();
+                ActiveDialog = CompactDialogKind.OperationError;
+                ActiveError = report;
+                AdditionalErrorCount = 0;
+                openNow = true;
+            }
+        }
+
+        if (openNow)
+        {
+            EnsureErrorDialogBounds();
+            BumpAndOpen(LayoutService.PanelDialog);
+        }
+        else
+        {
+            NotifyChanged();
+        }
+    }
+
+    /// <summary>Clears compact dialog state and closes <see cref="LayoutService.PanelDialog"/>, or advances to the next queued error report.</summary>
     public static void CloseCompactDialog()
     {
-        ClearCompactTargets();
-        ActiveDialog = CompactDialogKind.None;
+        OperationErrorReport? nextQueuedError = null;
+        int remainingQueued = 0;
+        lock (ErrorSync)
+        {
+            if (DeferredErrors.Count > 0)
+            {
+                nextQueuedError = DeferredErrors.Dequeue();
+                remainingQueued = DeferredErrors.Count;
+            }
+            ClearCompactTargets();
+            if (nextQueuedError is not null)
+            {
+                ActiveDialog = CompactDialogKind.OperationError;
+                ActiveError = nextQueuedError;
+                AdditionalErrorCount = remainingQueued;
+            }
+            else
+            {
+                ActiveDialog = CompactDialogKind.None;
+                AdditionalErrorCount = 0;
+            }
+        }
+
         Revision++;
         NotifyChanged();
-        WindowHostBridge.ClosePanelWindow?.Invoke(LayoutService.PanelDialog);
+        if (nextQueuedError is not null)
+        {
+            EnsureErrorDialogBounds();
+            WindowHostBridge.OpenPanelWindow?.Invoke(LayoutService.PanelDialog);
+        }
+        else
+        {
+            WindowHostBridge.ClosePanelWindow?.Invoke(LayoutService.PanelDialog);
+        }
     }
 
     /// <summary>Broadcasts a status toast message so feedback survives when an auxiliary window closes immediately.</summary>
@@ -204,6 +315,15 @@ public static class DialogWindowState
         if (string.IsNullOrWhiteSpace(message)) return;
         try { ToastRequested?.Invoke(message); }
         catch (Exception ex) { Log($"ToastRequested handler failed: {ex.Message}", isRun: IsLogEnabled); }
+    }
+
+    static void EnsureErrorDialogBounds()
+    {
+        var panel = LayoutService.GetPanel(LayoutService.PanelDialog);
+        double targetW = Math.Max(panel.Width, 500);
+        double targetH = Math.Max(panel.Height, 285);
+        if (targetW > panel.Width || targetH > panel.Height)
+            LayoutService.UpdatePanelBounds(LayoutService.PanelDialog, panel.X, panel.Y, targetW, targetH, save: false);
     }
 
     static void BumpAndOpen(string panelId)
@@ -217,6 +337,7 @@ public static class DialogWindowState
     {
         MissingTrack = null;
         RenamingPlaylist = null;
+        ActiveError = null;
         TargetTrack = null;
         TargetTracks = null;
         BookmarkSeconds = 0;

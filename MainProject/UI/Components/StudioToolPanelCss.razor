@@ -8,6 +8,8 @@
     string primaryLight = AppColors.PrimaryLight.ToRgbaHex(true);
     string accent = AppColors.Accent.ToRgbaHex(true);
     string error = AppColors.Error.ToRgbaHex(true);
+    string errorSoft = AppColors.Error.WithAlpha(0.16f).ToRgbaHex(true);
+    string errorLabel = AppColors.ErrorLabel.ToRgbaHex(true);
     string textPrimary = AppColors.TextPrimary.ToRgbaHex(true);
     string textSecondary = AppColors.TextSecondary.ToRgbaHex(true);
     string textMuted = AppColors.TextMuted.ToRgbaHex(true);
@@ -416,5 +418,47 @@
         border-color: @primary;
         color: @textOnFill;
         font-weight: @Fw(600);
+    }
+
+    .@StudioToolPanelClasses.ButtonDanger {
+        background: @errorSoft;
+        border-color: @error;
+        color: @errorLabel;
+        font-weight: @Fw(600);
+    }
+
+    .@StudioToolPanelClasses.ButtonDanger:hover:not(:disabled) {
+        background: @error;
+        border-color: @error;
+        color: @textOnFill;
+    }
+
+    .@StudioToolPanelClasses.ErrorBanner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 6px 8px;
+        border-radius: 5px;
+        border: 1px solid @error;
+        background: @errorSoft;
+        color: @errorLabel;
+        font-size: @Fs(11);
+        font-weight: @Fw(700);
+    }
+
+    .@StudioToolPanelClasses.ErrorTechPre {
+        margin: 4px 0 0 0;
+        padding: 6px 8px;
+        max-height: 110px;
+        overflow: auto;
+        border-radius: 4px;
+        border: 1px solid @borderDef;
+        background: @bgDeep;
+        color: @textMuted;
+        font-family: @((MarkupString)AppMeasures.Font.MonoStack);
+        font-size: @Fs(9.5);
+        white-space: pre-wrap;
+        word-break: break-word;
     }
 </style>

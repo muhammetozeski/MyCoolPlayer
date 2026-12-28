@@ -1766,7 +1766,7 @@ window.mcpVisualizer = (() => {
                 dotNetRef.invokeMethodAsync("HandleGlobalKey", "KeyF", e.key, true, e.shiftKey).catch(() => {});
                 return;
             }
-            if (e.code === "Escape" && (hasModalPanel || document.querySelector(".StudioContextMenu"))) {
+            if (e.code === "Escape" && (hasModalPanel || document.querySelector(".StudioContextMenu, .core-popup-layer.is-transient"))) {
                 e.preventDefault();
                 dotNetRef.invokeMethodAsync("HandleGlobalKey", "Escape", "Escape", false, false).catch(() => {});
                 return;

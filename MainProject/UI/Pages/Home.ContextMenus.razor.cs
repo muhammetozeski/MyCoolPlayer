@@ -459,7 +459,7 @@ public partial class Home
         }
         if (hiddenPlCount > 0)
         {
-            items.Add(ContextMenuItem.Section(LocManager.Current == "tr" ? $"Diğer Listeler (+{hiddenPlCount})" : $"Other Playlists (+{hiddenPlCount})"));
+            items.Add(ContextMenuItem.Section(string.Format(Strings.ContextOtherPlaylistsFormat, hiddenPlCount)));
             foreach (var pl in PlaylistService.GetRemainingPlaylists(quickTargetLists, null, 40, out _))
             {
                 var targetPl = pl;
@@ -868,7 +868,7 @@ public partial class Home
         }
         if (curHiddenPlCount > 0)
         {
-            items.Add(ContextMenuItem.Section(LocManager.Current == "tr" ? $"Diğer Listeler (+{curHiddenPlCount})" : $"Other Playlists (+{curHiddenPlCount})"));
+            items.Add(ContextMenuItem.Section(string.Format(Strings.ContextOtherPlaylistsFormat, curHiddenPlCount)));
             foreach (var pl in PlaylistService.GetRemainingPlaylists(curQuickLists, null, 40, out _))
             {
                 var dst = pl;
@@ -1042,6 +1042,27 @@ public partial class Home
         OpenContextMenu(e, Strings.MenuUpNextHeader, items);
     }
 
+    string GetInspectedFileSummarySafe(TrackItem? tr)
+    {
+        if (tr is null) return string.Empty;
+        if (InspectedTrack is not null && string.Equals(InspectedTrack.FilePath, tr.FilePath, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(InspectedFileSummary))
+            return InspectedFileSummary;
+        return BuildFastCachedFileSummary(tr);
+    }
+
+    static string BuildFastCachedFileSummary(TrackItem tr)
+    {
+        if (tr.IsMissing)
+            return $"{Strings.StatusMissingWord} · {tr.FormattedDuration}";
+        long len = tr.FileSizeBytes;
+        int kbps = tr.BitrateKbps > 0
+            ? tr.BitrateKbps
+            : (len > 0 && tr.DurationSeconds > 1 ? (int)Math.Round(len * 8.0 / tr.DurationSeconds / 1000.0) : 0);
+        string sizePart = len > 0 ? $"{FormatFileSize(len)} · " : string.Empty;
+        string br = kbps > 0 ? $" · {kbps} kbps" : string.Empty;
+        return $"{sizePart}{tr.FormattedDuration}{br}";
+    }
+
     static string BuildInspectedFileSummary(TrackItem tr)
     {
         try
@@ -1050,6 +1071,8 @@ public partial class Home
             {
                 var fi = new FileInfo(tr.FilePath);
                 long len = fi.Length;
+                if (len > 0 && tr.FileSizeBytes <= 0)
+                    tr.FileSizeBytes = len;
                 int kbps = tr.BitrateKbps > 0
                     ? tr.BitrateKbps
                     : (tr.DurationSeconds > 1 ? (int)Math.Round(len * 8.0 / tr.DurationSeconds / 1000.0) : 0);
@@ -1067,13 +1090,14 @@ public partial class Home
     void LoadInspectedTrackDetails(TrackItem track)
     {
         InspectedTrack = track;
-        InspectedFileSummary = BuildInspectedFileSummary(track);
+        InspectedFileSummary = BuildFastCachedFileSummary(track);
         _inspectedCoverArt = TrackArtService.TryGetCached(track.FilePath, out bool artWasCached);
         InspectedCoverDataUri = _inspectedCoverArt?.DataUri;
 
         string targetPath = track.FilePath;
         _ = Task.Run(async () =>
         {
+            string diskSummary = BuildInspectedFileSummary(track);
             var diag = TrackIdentityService.InspectFileGuidStatus(targetPath);
             TrackCoverArt? art = artWasCached ? _inspectedCoverArt : await TrackArtService.LoadArtAsync(targetPath).ConfigureAwait(false);
             if (_disposed) return;
@@ -1081,6 +1105,7 @@ public partial class Home
             {
                 if (InspectedTrack is not null && string.Equals(InspectedTrack.FilePath, targetPath, StringComparison.OrdinalIgnoreCase))
                 {
+                    InspectedFileSummary = diskSummary;
                     InspectedGuidDiag = diag;
                     _inspectedCoverArt = art;
                     InspectedCoverDataUri = art?.DataUri;

@@ -1151,7 +1151,6 @@ public sealed class GmeStream :
             {
                 bool audible = _channelMixer.IsAudible(i);
                 string vuText;
-                bool isTrRow = Localization.LocManager.Current == "tr";
                 if (_isMultiChannel && i < MaxMultiChannelVoices)
                 {
                     _channelMixer.GetChannelVu(i, out float vuL, out float vuR);
@@ -1159,26 +1158,25 @@ public sealed class GmeStream :
                 }
                 else
                 {
-                    vuText = audible ? (isTrRow ? "Aktif" : "Active") : (isTrRow ? "Kapalı" : "Muted");
+                    vuText = audible ? Strings.GmeTelemetryActive : Strings.GmeTelemetryMuted;
                 }
                 rows.Add(
                 [
                     $"{i + 1:D2}",
                     _voiceNames[i],
-                    audible ? (isTrRow ? "AÇIK" : "ON") : (isTrRow ? "SESSİZ" : "MUTE"),
+                    audible ? Strings.GmeTelemetryOn : Strings.GmeTelemetryMute,
                     vuText,
                     _isMultiChannel && i < MaxMultiChannelVoices
-                        ? (isTrRow ? "İzole PCM" : "Isolated PCM")
-                        : (isTrRow ? "Çip Miksi" : "Chip Mix")
+                        ? Strings.GmeTelemetryIsolatedPcm
+                        : Strings.GmeTelemetryChipMix
                 ]);
             }
 
             string echoText = _isSnes ? (_disableEcho ? " | Echo OFF" : " | Echo ON") : string.Empty;
             string subtitle = $"{_systemName} | Track {_currentSubsong + 1}/{_subsongCount} | Tempo {_tempo:0.00}x | EQ {_eqPreset}{echoText}";
-            bool isTr = Localization.LocManager.Current == "tr";
             var table = new LiveTelemetryTable(
                 Subtitle: subtitle,
-                Columns: isTr ? ["#", "Donanım Kanalı", "Durum", "VU L/R", "Veri Yolu"] : ["#", "Hardware Voice", "State", "VU L/R", "Bus"],
+                Columns: ["#", Strings.GmeTelemetryColVoice, Strings.GmeTelemetryColState, "VU L/R", Strings.GmeTelemetryColBus],
                 Rows: rows);
 
             return new MathWaveTelemetrySnapshot($"{_systemName} · {_voiceCount} CH", table);

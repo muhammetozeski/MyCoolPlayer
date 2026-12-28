@@ -51,14 +51,14 @@
     @if (PlaylistService.SelectedPlaylistCount > 1)
     {
         <div class="@PlaylistsPanelClasses.MultiSelectBar">
-            <span>@PlaylistService.SelectedPlaylistCount @(IsTr ? "liste seçili" : "lists selected")</span>
+            <span>@string.Format(Strings.PlaylistsSelectedCountFormat, PlaylistService.SelectedPlaylistCount)</span>
             <div style="display:inline-flex;gap:4px;">
                 <CoreButton Appearance="ControlAppearance.Bare"
                             CustomClass="@PlaylistsPanelClasses.SecondaryButton"
-                            OnClick="OnMergeSelectedPlaylists">@(IsTr ? "Birleştir" : "Merge")</CoreButton>
+                            OnClick="OnMergeSelectedPlaylists">@Strings.PlaylistsMergeSelected</CoreButton>
                 <CoreButton Appearance="ControlAppearance.Bare"
                             CustomClass="@PlaylistsPanelClasses.DangerButton"
-                            OnClick="OnDeleteSelectedPlaylists">@(IsTr ? "Toplu Sil" : "Delete All")</CoreButton>
+                            OnClick="OnDeleteSelectedPlaylists">@Strings.PlaylistsDeleteSelected</CoreButton>
                 <CoreButton Appearance="ControlAppearance.Bare"
                             CustomClass="@PlaylistsPanelClasses.SecondaryButton"
                             title="@Strings.ClearLabel"
@@ -138,6 +138,8 @@
 </div>
 
 @code {
+    const bool IsLogEnabled = true;
+
     [Parameter] public PlaylistDocument? ActivePlaylist { get; set; }
     [Parameter] public TrackItem? SelectedTrack { get; set; }
     [Parameter] public bool ShowNewPlaylistInput { get; set; }
@@ -205,7 +207,7 @@
             if (idx >= 0)
             {
                 try { await _scrollContainer.ScrollToCenterAsync(idx * AppStyles.PlaylistRowHeightPx); }
-                catch { }
+                catch (Exception ex) { Log($"PlaylistsPanel auto-scroll skipped: {ex.Message}", isRun: IsLogEnabled); }
             }
         }
     }

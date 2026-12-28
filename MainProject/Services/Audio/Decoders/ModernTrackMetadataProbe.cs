@@ -83,6 +83,44 @@ public static partial class ModernTrackMetadataProbe
             Cache.Remove(filePath);
     }
 
+    /// <summary>
+    /// Performs an ultra-fast (~1 ms) in-process TagLib header duration and comment peek without spawning external <c>ffprobe.exe</c>,
+    /// ensuring streaming decoders such as <see cref="FfmpegPipeStream"/> expose valid seek-bar duration on frame 0.
+    /// </summary>
+    /// <param name="filePath">Full path to the audio file.</param>
+    /// <param name="duration">Resolved container duration when available.</param>
+    /// <param name="cleanComment">Resolved clean comment without internal GUID delimiters.</param>
+    /// <returns><see langword="true"/> when a positive duration was read from container headers.</returns>
+    public static bool TryPeekFastHeaderDuration(string filePath, out TimeSpan duration, out string? cleanComment)
+    {
+        duration = TimeSpan.Zero;
+        cleanComment = null;
+        if (string.IsNullOrWhiteSpace(filePath))
+            return false;
+
+        if (TryGetCached(filePath) is { } cached)
+        {
+            duration = cached.Duration;
+            cleanComment = cached.CleanComment;
+            return duration > TimeSpan.Zero;
+        }
+
+        try
+        {
+            using TagLib.File tagFile = OpenTagLibWithRecovery(filePath);
+            if (tagFile.Properties is { Duration.Ticks: > 0 } properties)
+                duration = properties.Duration;
+            if (tagFile.Tag is { Comment: { Length: > 0 } rawComment })
+                cleanComment = StripInternalGuidStamp(rawComment);
+            return duration > TimeSpan.Zero;
+        }
+        catch (Exception ex)
+        {
+            LogSafely($"Fast header duration peek skipped for '{Path.GetFileName(filePath)}': {ex.Message}", isRun: IsLogEnabled);
+            return false;
+        }
+    }
+
     /// <summary>Probes or retrieves cached metadata synchronously on a worker thread.</summary>
     /// <param name="filePath">Full path to the audio file.</param>
     /// <param name="fallbackSampleRate">Known stream sample rate if already opened by a decoder.</param>

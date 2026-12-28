@@ -44,12 +44,9 @@ public partial class Home
         if (selected.Count == 0) return;
         int deleted = PlaylistService.DeletePlaylists(selected);
         PlaylistService.ClearPlaylistSelection();
-        if (deleted > 0)
-            ShowToast(LocManager.Current == "tr"
-                ? $"{deleted} liste silindi (Ctrl+Z ile geri alınabilir)."
-                : $"Deleted {deleted} playlists (Ctrl+Z to undo).");
-        else
-            ShowToast(LocManager.Current == "tr" ? "En az 1 liste kalmalıdır." : "At least one playlist must remain.");
+        ShowToast(deleted > 0
+            ? string.Format(Strings.ToastPlaylistsDeletedUndoFormat, deleted)
+            : Strings.ToastAtLeastOnePlaylistRequired);
     }
 
     void MergeSelectedPlaylists()
@@ -58,16 +55,14 @@ public partial class Home
         if (selected.Count < 2) return;
         var target = selected[0];
         int totalAdded = 0;
-        using (PlaylistService.BeginUndoBatch(LocManager.Current == "tr" ? $"{selected.Count} listeyi birleştirme" : $"Merge {selected.Count} playlists"))
+        using (PlaylistService.BeginUndoBatch(string.Format(Strings.UndoMergePlaylistsFormat, selected.Count)))
         {
             for (int i = 1; i < selected.Count; i++)
                 totalAdded += PlaylistService.MergePlaylists(target, selected[i]);
         }
         PlaylistService.ClearPlaylistSelection();
         SelectPlaylist(target);
-        ShowToast(LocManager.Current == "tr"
-            ? $"{selected.Count} liste '{target.Name}' içinde birleştirildi (+{totalAdded} parça)."
-            : $"Merged {selected.Count} playlists into '{target.Name}' (+{totalAdded} tracks).");
+        ShowToast(string.Format(Strings.ToastPlaylistsMergedFormat, selected.Count, target.Name, totalAdded));
     }
 
     void CancelNewPlaylistBox() { ShowNewPlaylistInput = false; NewPlaylistName = string.Empty; }
@@ -91,12 +86,12 @@ public partial class Home
     {
         var sel = PlaylistService.SelectedTracks.ToList();
         if (sel.Count == 0) return;
-        using (PlaylistService.BeginUndoBatch(LocManager.Current == "tr" ? $"{sel.Count} parçaya ★{stars}" : $"Rate {sel.Count} tracks ★{stars}"))
+        using (PlaylistService.BeginUndoBatch(string.Format(Strings.UndoRateTracksBatchFormat, sel.Count, stars)))
         {
             foreach (var t in sel)
                 PlaylistService.SetTrackRating(t, stars);
         }
-        ShowToast(LocManager.Current == "tr" ? $"{sel.Count} parçaya ★{stars} verildi." : $"Rated {sel.Count} tracks ★{stars}.");
+        ShowToast(string.Format(Strings.ToastTracksRatedBatchFormat, sel.Count, stars));
     }
 
     void RemoveSelectedTracksFromActive()
@@ -1527,10 +1522,9 @@ public partial class Home
     void RedoLastPlaylistAction()
     {
         string? redone = PlaylistService.RedoLastAction();
-        if (redone is not null)
-            ShowToast(LocManager.Current == "tr" ? $"İleri alındı: {redone}" : $"Redone: {redone}");
-        else
-            ShowToast(LocManager.Current == "tr" ? "İleri alınacak işlem yok." : "Nothing to redo.");
+        ShowToast(redone is not null
+            ? string.Format(Strings.ToastRedoneFormat, redone)
+            : Strings.ToastNothingToRedo);
     }
 
     async Task ShuffleActivePlaylistOrderAsync()

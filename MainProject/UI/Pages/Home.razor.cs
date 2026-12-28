@@ -579,10 +579,11 @@ public partial class Home
         LayoutService.PanelQueue => Strings.PanelQueueTitle,
         LayoutService.PanelPalette => Strings.PanelPaletteTitle,
         LayoutService.PanelShortcuts => ToHeaderUpper(Strings.ShortcutsTitle),
-        LayoutService.PanelNotes => LocManager.Current == "tr" ? "NOT DEFTERİ" : "NOTES",
+        LayoutService.PanelNotes => Strings.PanelNotesTitle,
         LayoutService.PanelDialog => DialogWindowState.ActiveDialog switch
         {
             CompactDialogKind.MissingTrackRepair => ToHeaderUpper(Strings.MissingTrackTitle),
+            CompactDialogKind.OperationError => ToHeaderUpper(DialogWindowState.ActiveError?.Title ?? Strings.ErrorDialogDefaultTitle),
             CompactDialogKind.RenamePlaylist => ToHeaderUpper(Strings.RenamePlaylistTitle),
             CompactDialogKind.TrackNote => ToHeaderUpper(Strings.NotesTagsTitle),
             CompactDialogKind.TrackMetadata => ToHeaderUpper(Strings.EditTitleArtistTitle),
@@ -1099,15 +1100,23 @@ public partial class Home
         CopyTrackNamesToClipboard([tr]);
     }
 
-    async Task RunUiBoundaryAsync(string operationName, Func<Task> action)
+    async Task RunUiBoundaryAsync(string operationName, Func<Task> action, string? targetPath = null)
     {
         var result = await RunSafelyAsync(async _ =>
         {
             await action();
         }, operationName: operationName);
 
-        if (!result.Succeeded)
-            ShowToast(string.Format(Strings.OperationFailedFormat, operationName, result.Error?.Message ?? "?"));
+        if (!result.Succeeded && result.Status != OperationStatus.Canceled)
+        {
+            DialogWindowState.ReportOperationError(new OperationErrorReport(
+                ErrorKey: $"ui-op:{operationName}",
+                Title: Strings.ErrorDialogDefaultTitle,
+                UserMessage: string.Format(Strings.ErrorUiOperationFailedFormat, operationName),
+                TargetPath: targetPath,
+                TechnicalDetail: result.Error?.ToString(),
+                RetryAction: () => RunUiBoundaryAsync(operationName, action, targetPath)));
+        }
     }
 
     void ShowToast(string message) => ShowLocalToast(message);
@@ -1244,9 +1253,7 @@ public partial class Home
     {
         int removed = AudioEngine.TruncateShuffleFuture();
         if (removed > 0)
-            ShowToast(LocManager.Current == "tr"
-                ? $"Karışık gelecek dalı koparıldı ({removed} parça temizlendi)."
-                : $"Shuffle future branch cleared ({removed} tracks discarded).");
+            ShowToast(string.Format(Strings.ToastShuffleFutureClearedFormat, removed));
     }
 
     void HandleTrackMetadataUpdated(string filePath) => SafeUiInvoke(() =>
@@ -1471,9 +1478,14 @@ public partial class Home
 
     void HandlePlaylistsChanged() => SafeUiInvoke(() =>
     {
-        if (ActivePlaylist is { } ap)
-            AudioEngine.SyncQueueWithActivePlaylist(ap.GetTracksSnapshot(), ap.Id);
         RefreshFilteredTracks();
+        if (ActivePlaylist is { } ap)
+        {
+            IReadOnlyList<TrackItem> syncedQueue = !string.IsNullOrEmpty(ActiveTrackSortKey) && FilteredTracks.Count > 0
+                ? FilteredTracks
+                : ap.GetTracksSnapshot();
+            AudioEngine.SyncQueueWithActivePlaylist(syncedQueue, ap.Id);
+        }
         StateHasChanged();
     });
     void HandleActiveSelectionChanged() => SafeUiInvoke(() =>
@@ -1580,6 +1592,8 @@ public partial class Home
         try { oldToast?.Cancel(); } catch (ObjectDisposedException) { }
         oldToast?.Dispose();
 
+        ApplicationServices.FlushPendingSettings();
+        LayoutService.FlushPendingSaves();
         PlaylistService.FlushPendingSaves();
         TrackIdentityService.FlushPendingSaves();
     }

@@ -37,7 +37,15 @@
     ElementBounds? CachedPanelBounds;
     object LayoutOwner=new();
     string Position="";
-    protected override void OnInitialized(){if(Scope is not null)Scope.ViewportChanged+=ViewportChanged;}
+    protected override void OnInitialized()
+    {
+        if(Scope is not null)
+        {
+            Scope.ViewportChanged+=ViewportChanged;
+            Scope.EscapeDismissRequested+=HandleScopeEscapeDismiss;
+        }
+        Events.MainEvents.OnDataChanged+=HandleGlobalDataEvent;
+    }
     protected override void OnParametersSet()
     {
         if(FastTrack && IsVisible && LastVisible && Positioned && Anchor==LastAnchor && Point is { } point && CachedPanelBounds is { } panel)
@@ -110,7 +118,19 @@
         }
     }
     async Task KeyDown(KeyboardEventArgs args){if(args.Key=="Escape")await OnDismiss.InvokeAsync();await OnKeyDown.InvokeAsync(args);}
+    void HandleScopeEscapeDismiss(){if(IsVisible&&DismissOnOutside&&!IsModal)_=InvokeAsync(()=>OnDismiss.InvokeAsync());}
+    void HandleGlobalDataEvent(string name,object? _){if(name=="OnEscapeTransientPopups")HandleScopeEscapeDismiss();}
     void Scrolled(){if(IsModal)Scope?.Resize();else if(Role!="tooltip")Scope?.DismissTooltip();}
     void ViewportChanged(){if(IsVisible&&!IsModal)_=InvokeAsync(()=>OnDismiss.InvokeAsync());}
-    public override async ValueTask DisposeAsync(){LayoutOwner=new();if(Scope is not null)Scope.ViewportChanged-=ViewportChanged;await base.DisposeAsync();}
+    public override async ValueTask DisposeAsync()
+    {
+        LayoutOwner=new();
+        if(Scope is not null)
+        {
+            Scope.ViewportChanged-=ViewportChanged;
+            Scope.EscapeDismissRequested-=HandleScopeEscapeDismiss;
+        }
+        Events.MainEvents.OnDataChanged-=HandleGlobalDataEvent;
+        await base.DisposeAsync();
+    }
 }

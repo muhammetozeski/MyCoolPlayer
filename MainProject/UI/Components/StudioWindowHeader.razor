@@ -52,14 +52,14 @@
                         OnClick="@(() => OnTogglePanel.InvokeAsync(LayoutService.PanelChipLab))">@AppIcons.ChipLab(13)</CoreButton>
             <CoreButton Appearance="ControlAppearance.Bare"
                         CustomClass="@($"{StudioWindowHeaderClasses.IconButton} {(IsWindowOpen(LayoutService.PanelNotes) ? StudioWindowHeaderClasses.IconButtonOn : string.Empty)}")"
-                        title="@(LocManager.Current == "tr" ? "Not Defteri" : "Notes")"
+                        title="@Strings.NotesTitleShort"
                         OnClick="@(() => OnTogglePanel.InvokeAsync(LayoutService.PanelNotes))">@AppIcons.Notes(13)</CoreButton>
 
             <span class="@StudioWindowHeaderClasses.Separator"></span>
 
             <CoreButton Appearance="ControlAppearance.Bare"
                         CustomClass="@StudioWindowHeaderClasses.IconButton"
-                        title="@(LocManager.Current == "tr" ? "Mini Çalar (Shade Modu)" : "Mini Player (Shade Mode)")"
+                        title="@Strings.MiniPlayerShadeTooltip"
                         OnClick="OnDragDoubleClick">@AppIcons.ArrowUp(12)</CoreButton>
 
             <CoreButton Appearance="ControlAppearance.Bare"

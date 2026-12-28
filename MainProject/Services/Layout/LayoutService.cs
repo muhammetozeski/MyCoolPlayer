@@ -226,8 +226,15 @@ public static partial class LayoutService
     };
 
     static readonly object SaveLock = new();
+    static readonly System.Threading.Channels.Channel<int> LayoutSaveChannel = System.Threading.Channels.Channel.CreateBounded<int>(new System.Threading.Channels.BoundedChannelOptions(1)
+    {
+        FullMode = System.Threading.Channels.BoundedChannelFullMode.DropOldest,
+        SingleReader = true,
+        SingleWriter = false
+    });
     static readonly JsonSerializerOptions IndentedJsonOptions = new() { WriteIndented = true };
     static readonly int[] SaveRetryDelaysMs = [35, 90];
+    static int _layoutSaveWorkerStarted;
     static readonly HashSet<string> OpenEphemeralPanels = new(StringComparer.OrdinalIgnoreCase);
     static WorkspaceLayoutConfig _config = BuildDefaultConfig(0, 0, 1600, 900);
     static bool _loaded;
@@ -493,7 +500,7 @@ public static partial class LayoutService
                 StringComparer.OrdinalIgnoreCase)
         };
         _config.SavedPresets.Add(snap);
-        Save();
+        ScheduleSave();
         NotifyChanged();
     }
 
@@ -506,7 +513,7 @@ public static partial class LayoutService
             kv => kv.Key,
             kv => kv.Value.Select(b => new ToolbarButtonItem { InstanceId = b.InstanceId, ActionId = b.ActionId }).ToList(),
             StringComparer.OrdinalIgnoreCase);
-        Save();
+        ScheduleSave();
         NotifyChanged();
         return true;
     }
@@ -514,7 +521,7 @@ public static partial class LayoutService
     public static bool DeleteLayoutPreset(string name)
     {
         int removed = _config.SavedPresets.RemoveAll(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
-        if (removed > 0) { Save(); NotifyChanged(); }
+        if (removed > 0) { ScheduleSave(); NotifyChanged(); }
         return removed > 0;
     }
 
@@ -527,7 +534,7 @@ public static partial class LayoutService
         p.Y = Math.Round(y);
         p.Width = Math.Round(Math.Max(240, w));
         p.Height = Math.Round(Math.Max(44, h));
-        if (save) Save();
+        if (save) ScheduleSave();
         else _isDirty = true;
     }
 
@@ -536,7 +543,7 @@ public static partial class LayoutService
         var p = GetPanel(panelId);
         if (p.Visible == visible) return;
         p.Visible = visible;
-        Save();
+        ScheduleSave();
         NotifyChanged();
     }
 
@@ -565,7 +572,7 @@ public static partial class LayoutService
             dstList.Insert(idx, srcItem);
         }
 
-        Save();
+        ScheduleSave();
         NotifyChanged();
     }
 
@@ -575,7 +582,7 @@ public static partial class LayoutService
         var list = GetZoneButtons(targetZone);
         int idx = targetIndex < 0 ? list.Count : Math.Clamp(targetIndex, 0, list.Count);
         list.Insert(idx, new ToolbarButtonItem { ActionId = actionId });
-        Save();
+        ScheduleSave();
         NotifyChanged();
     }
 
@@ -589,7 +596,7 @@ public static partial class LayoutService
         var item = list[idx];
         list.RemoveAt(idx);
         list.Insert(next, item);
-        Save();
+        ScheduleSave();
         NotifyChanged();
     }
 
@@ -598,7 +605,7 @@ public static partial class LayoutService
         var list = GetZoneButtons(zoneId);
         if (list.RemoveAll(b => b.InstanceId == instanceId) > 0)
         {
-            Save();
+            ScheduleSave();
             NotifyChanged();
         }
     }
@@ -606,7 +613,7 @@ public static partial class LayoutService
     public static void ResetZonesToDefault()
     {
         _config.Zones = BuildDefaultZones();
-        Save();
+        ScheduleSave();
         NotifyChanged();
     }
 
@@ -757,19 +764,81 @@ public static partial class LayoutService
             }
         }
 
-        Save();
+        ScheduleSave();
         NotifyChanged();
+    }
+
+    /// <summary>Enqueues a coalesced background save of <c>LayoutConfig.json</c> off the UI thread via a bounded single-reader <see cref="System.Threading.Channels.Channel{T}"/>.</summary>
+    /// <param name="coalesceMs">Quiet coalescing window in milliseconds before writing to disk.</param>
+    public static void ScheduleSave(int coalesceMs = 200)
+    {
+        _isDirty = true;
+        if (Interlocked.CompareExchange(ref _layoutSaveWorkerStarted, 1, 0) == 0)
+            _ = Task.Run(RunLayoutSaveChannelLoopAsync);
+        LayoutSaveChannel.Writer.TryWrite(Math.Clamp(coalesceMs, 20, 3000));
+    }
+
+    static async Task RunLayoutSaveChannelLoopAsync()
+    {
+        var reader = LayoutSaveChannel.Reader;
+        while (await reader.WaitToReadAsync().ConfigureAwait(false))
+        {
+            int delayMs = 200;
+            while (reader.TryRead(out int requestedDelay))
+                delayMs = requestedDelay;
+
+            await Task.Delay(delayMs).ConfigureAwait(false);
+            while (reader.TryRead(out _)) { }
+
+            if (_isDirty)
+                await FlushScheduledLayoutSaveAsync().ConfigureAwait(false);
+        }
+    }
+
+    static async Task FlushScheduledLayoutSaveAsync()
+    {
+        var result = await RunSafelyAsync(async cancellationToken =>
+        {
+            await Resilience.ExecuteResilientlyAsync(
+                token => Task.Run(() =>
+                {
+                    token.ThrowIfCancellationRequested();
+                    SaveCore(throwOnFailure: true);
+                }, token),
+                shouldRetry: static exception => exception is IOException or UnauthorizedAccessException,
+                cancellationToken: cancellationToken,
+                retryCount: 2,
+                attemptTimeout: TimeSpan.FromSeconds(4),
+                totalTimeout: TimeSpan.FromSeconds(12),
+                retryDelay: TimeSpan.FromMilliseconds(120),
+                operationName: "PersistLayoutConfigBackground").ConfigureAwait(false);
+        }, operationName: "FlushScheduledLayoutSaveAsync").ConfigureAwait(false);
+
+        if (!result.Succeeded)
+        {
+            _isDirty = true;
+            Platform.DialogWindowState.ReportOperationError(new Platform.OperationErrorReport(
+                ErrorKey: "layout-save",
+                Title: Strings.ErrorLayoutSaveFailedTitle,
+                UserMessage: Strings.ErrorLayoutSaveFailedMessage,
+                TargetPath: FilePaths.LayoutConfigFile,
+                TechnicalDetail: result.Error?.ToString(),
+                RetryAction: static () => FlushScheduledLayoutSaveAsync()));
+        }
     }
 
     /// <summary>Flushes any unsaved in-memory panel bounds or layout changes to disk synchronously during shutdown.</summary>
     public static void FlushPendingSaves()
     {
+        while (LayoutSaveChannel.Reader.TryRead(out _)) { }
         if (!_isDirty) return;
         Save();
     }
 
     /// <summary>Persists <c>LayoutConfig.json</c> atomically via <c>.tmp</c> -&gt; <c>.bak</c> -&gt; <c>File.Move</c> with nested sharing-violation backoff and direct <see cref="FileStream"/> recovery.</summary>
-    public static void Save()
+    public static void Save() => SaveCore(throwOnFailure: false);
+
+    static void SaveCore(bool throwOnFailure)
     {
         lock (SaveLock)
         {
@@ -846,7 +915,10 @@ public static partial class LayoutService
                     }
                     catch (Exception directEx)
                     {
-                        LogSafely($"All LayoutConfig save recovery paths failed ('{targetPath}'): {new AggregateException(primarySaveEx, retryEx, directEx)}", isRun: IsLogEnabled);
+                        var aggregate = new AggregateException("All LayoutConfig save recovery paths failed.", primarySaveEx, retryEx, directEx);
+                        LogSafely($"All LayoutConfig save recovery paths failed ('{targetPath}'): {aggregate}", isRun: IsLogEnabled);
+                        if (throwOnFailure)
+                            throw aggregate;
                     }
                 }
             }

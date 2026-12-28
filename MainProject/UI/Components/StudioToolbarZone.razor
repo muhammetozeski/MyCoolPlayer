@@ -24,7 +24,7 @@
         string label = LocManager.Current == "tr" ? spec.LabelTr : spec.LabelEn;
         bool showText = spec.ShowText && !IsTransport;
         string tip = isBusyOp
-            ? (LocManager.Current == "tr" ? $"{label} çalışıyor · Tüm işlemi iptal etmek için tekrar tıkla (×)" : $"{label} running · Click again to cancel entire operation (×)")
+            ? string.Format(Strings.ToolbarBusyCancelTooltipFormat, label)
             : (BuildButtonTooltip is not null ? BuildButtonTooltip(item.ActionId, label) : label);
         string btnClass = $"{StudioToolbarZoneClasses.Button} {(IsTransport ? StudioToolbarZoneClasses.ButtonTransport : string.Empty)} {(spec.IsAccent ? StudioToolbarZoneClasses.ButtonPrimary : string.Empty)} {(isBusyOp ? StudioToolbarZoneClasses.ButtonBusy : activeState ? StudioToolbarZoneClasses.ButtonActive : string.Empty)} {(LayoutService.CustomizeMode ? StudioToolbarZoneClasses.ButtonEditing : string.Empty)}".Trim();
 

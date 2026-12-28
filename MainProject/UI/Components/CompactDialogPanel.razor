@@ -5,7 +5,6 @@
 @using MyCoolPlayer.MainProject.Services.Playlists
 @using MyCoolPlayer.MainProject.UI.Elements.Core
 
-
 <div class="@StudioToolPanelClasses.Panel">
     @switch (DialogWindowState.ActiveDialog)
     {
@@ -17,25 +16,85 @@
                 <div class="@StudioToolPanelClasses.Subheading">@missingItem.DisplayTitle</div>
                 <code class="@StudioToolPanelClasses.PathCode">@missingItem.FilePath</code>
                 <p class="@StudioToolPanelClasses.Muted">
-                    @(hasGuid && inAnyPlaylist
-                        ? Strings.MissingTrackPrompt
-                        : (IsTr
-                            ? "Bu dosya diskteki kayıtlı konumunda bulunamadı. Yeni konumunu elle seçebilir, sıradaki parçaya geçebilir veya listeden kaldırabilirsiniz."
-                            : "This file could not be found at its recorded path. You can browse for its new location, skip to the next track, or remove it from the playlist."))
+                    @(hasGuid && inAnyPlaylist ? Strings.MissingTrackPrompt : Strings.MissingTrackNoGuidPrompt)
                 </p>
             </div>
             <div class="@StudioToolPanelClasses.Actions">
                 <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" OnClick="OnCancelMissing">@Strings.Cancel</CoreButton>
-                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" OnClick="OnSkipMissing">@(IsTr ? "Atla / Sonraki" : "Skip / Next")</CoreButton>
+                <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" OnClick="OnSkipMissing">@Strings.MissingTrackSkipNext</CoreButton>
                 @if (inAnyPlaylist)
                 {
-                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" OnClick="OnRemoveMissing">@(IsTr ? "Listeden Kaldır" : "Remove from List")</CoreButton>
+                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" OnClick="OnRemoveMissing">@Strings.MissingTrackRemoveFromList</CoreButton>
                 }
                 <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" OnClick="OnBrowseRepairMissing">@Strings.BrowseAndRepair</CoreButton>
                 @if (hasGuid && inAnyPlaylist)
                 {
                     <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"{StudioToolPanelClasses.Button} {StudioToolPanelClasses.ButtonPrimary}")" OnClick="OnConfirmRepairMissing">@Strings.FindAndRepair</CoreButton>
                 }
+            </div>
+            break;
+
+        case CompactDialogKind.OperationError when DialogWindowState.ActiveError is { } errorReport:
+            bool hasPath = !string.IsNullOrWhiteSpace(errorReport.TargetPath);
+            bool hasTech = !string.IsNullOrWhiteSpace(errorReport.TechnicalDetail);
+            <div class="@StudioToolPanelClasses.Scroll">
+                <div class="@StudioToolPanelClasses.ErrorBanner">
+                    <span>@errorReport.Title</span>
+                    @if (DialogWindowState.AdditionalErrorCount > 0)
+                    {
+                        <span>@string.Format(Strings.ErrorDialogAdditionalCountFormat, DialogWindowState.AdditionalErrorCount)</span>
+                    }
+                </div>
+                <p class="@StudioToolPanelClasses.Muted">@errorReport.UserMessage</p>
+                @if (hasPath)
+                {
+                    <code class="@StudioToolPanelClasses.PathCode">@errorReport.TargetPath</code>
+                }
+                @if (hasTech)
+                {
+                    <div>
+                        <CoreButton Appearance="ControlAppearance.Bare"
+                                    CustomClass="@StudioToolPanelClasses.Button"
+                                    OnClick="ToggleErrorDetails">
+                            @(_showTechnicalDetails ? Strings.ErrorDialogHideTechDetails : Strings.ErrorDialogShowTechDetails)
+                        </CoreButton>
+                    </div>
+                    @if (_showTechnicalDetails)
+                    {
+                        <pre class="@StudioToolPanelClasses.ErrorTechPre">@errorReport.TechnicalDetail</pre>
+                    }
+                }
+            </div>
+            <div class="@StudioToolPanelClasses.Actions">
+                @if (hasTech || hasPath)
+                {
+                    <CoreButton Appearance="ControlAppearance.Bare"
+                                CustomClass="@StudioToolPanelClasses.Button"
+                                OnClick="@(() => CopyErrorDiagnosticsAsync(errorReport))">@Strings.ErrorDialogCopyDetails</CoreButton>
+                }
+                @if (hasPath)
+                {
+                    <CoreButton Appearance="ControlAppearance.Bare"
+                                CustomClass="@StudioToolPanelClasses.Button"
+                                OnClick="@(() => RevealErrorPathAsync(errorReport.TargetPath!))">@Strings.ErrorDialogRevealFile</CoreButton>
+                }
+                @if (errorReport.RollbackAction is not null)
+                {
+                    <CoreButton Appearance="ControlAppearance.Bare"
+                                CustomClass="@($"{StudioToolPanelClasses.Button} {StudioToolPanelClasses.ButtonDanger}")"
+                                OnClick="@(() => ExecuteRollback(errorReport))">@Strings.ErrorDialogRollback</CoreButton>
+                }
+                @if (errorReport.RetryAction is not null)
+                {
+                    <CoreButton Appearance="ControlAppearance.Bare"
+                                CustomClass="@($"{StudioToolPanelClasses.Button} {StudioToolPanelClasses.ButtonPrimary}")"
+                                Disabled="@_isRetryingError"
+                                HideWhenDisabled="false"
+                                OnClick="@(() => ExecuteRetryAsync(errorReport))">@Strings.ErrorDialogRetry</CoreButton>
+                }
+                <CoreButton Appearance="ControlAppearance.Bare"
+                            CustomClass="@StudioToolPanelClasses.Button"
+                            OnClick="DismissErrorDialog">@Strings.Close</CoreButton>
             </div>
             break;
 
@@ -58,8 +117,8 @@
 
         case CompactDialogKind.TrackNote when DialogWindowState.TargetTrack is not null || DialogWindowState.TargetTracks is { Count: > 0 }:
             <div class="@StudioToolPanelClasses.Scroll">
-                <h3 class="@StudioToolPanelClasses.Heading">@(DialogWindowState.TargetTracks is { Count: > 1 } nt ? BatchNoteTitle(nt.Count) : Strings.NotesTagsTitle)</h3>
-                <p class="@StudioToolPanelClasses.Muted">@(DialogWindowState.TargetTracks is { Count: > 1 } ? BatchNoteHint : DialogWindowState.TargetTrack?.DisplayTitle)</p>
+                <h3 class="@StudioToolPanelClasses.Heading">@(DialogWindowState.TargetTracks is { Count: > 1 } noteBatch ? string.Format(Strings.BatchNoteTitleFormat, noteBatch.Count) : Strings.NotesTagsTitle)</h3>
+                <p class="@StudioToolPanelClasses.Muted">@(DialogWindowState.TargetTracks is { Count: > 1 } ? Strings.BatchNoteHint : DialogWindowState.TargetTrack?.DisplayTitle)</p>
                 <CoreInput @key="@($"dlg-note-{DialogWindowState.Revision}")"
                            @ref="PrimaryInput"
                            IsGrouped="false"
@@ -75,21 +134,21 @@
             </div>
             break;
 
-        case CompactDialogKind.TrackMetadata when DialogWindowState.TargetTrack is { } metaTr:
+        case CompactDialogKind.TrackMetadata when DialogWindowState.TargetTrack is { } metadataTrack:
             <div class="@StudioToolPanelClasses.Scroll">
                 <h3 class="@StudioToolPanelClasses.Heading">@Strings.EditTitleArtistTitle</h3>
-                <p class="@StudioToolPanelClasses.Muted">@metaTr.FileName</p>
+                <p class="@StudioToolPanelClasses.Muted">@metadataTrack.FileName</p>
                 <CoreInput @key="@($"dlg-meta1-{DialogWindowState.Revision}")"
                            @ref="PrimaryInput"
                            IsGrouped="false"
-                           Placeholder="@TitlePlaceholder"
+                           Placeholder="@Strings.MetaEditTitlePlaceholder"
                            Value="@MetaEditTitle"
                            ValueChanged="MetaEditTitleChanged"
                            CustomClass="@StudioToolPanelClasses.RawInput"
                            @onkeydown="OnMetaEditKeyDown" />
                 <CoreInput @key="@($"dlg-meta2-{DialogWindowState.Revision}")"
                            IsGrouped="false"
-                           Placeholder="@ArtistPlaceholder"
+                           Placeholder="@Strings.MetaEditArtistPlaceholder"
                            Value="@MetaEditArtist"
                            ValueChanged="MetaEditArtistChanged"
                            CustomClass="@StudioToolPanelClasses.RawInput"
@@ -101,10 +160,10 @@
             </div>
             break;
 
-        case CompactDialogKind.NamedBookmark when DialogWindowState.TargetTrack is { } bmTr:
+        case CompactDialogKind.NamedBookmark when DialogWindowState.TargetTrack is { } bookmarkTrack:
             <div class="@StudioToolPanelClasses.Scroll">
                 <h3 class="@StudioToolPanelClasses.Heading">@string.Format(Strings.NamedBookmarkTitleFormat, TrackItem.FormatTime(TimeSpan.FromSeconds(DialogWindowState.BookmarkSeconds)))</h3>
-                <p class="@StudioToolPanelClasses.Muted">@bmTr.DisplayTitle</p>
+                <p class="@StudioToolPanelClasses.Muted">@bookmarkTrack.DisplayTitle</p>
                 <CoreInput @key="@($"dlg-bm-{DialogWindowState.Revision}")"
                            @ref="PrimaryInput"
                            IsGrouped="false"
@@ -129,6 +188,8 @@
 </div>
 
 @code {
+    const bool IsLogEnabled = true;
+
     /// <summary>Primary input field focused automatically when a form dialog opens.</summary>
     public CoreInput? PrimaryInput { get; private set; }
 
@@ -165,14 +226,66 @@
     [Parameter] public EventCallback OnCancelBookmark { get; set; }
     [Parameter] public EventCallback OnConfirmBookmark { get; set; }
 
-    bool IsTr => LocManager.Current == "tr";
-    string BatchNoteHint => IsTr
-        ? "Girilen #etiket veya not, seçili parçaların mevcut notlarına eklenir."
-        : "Entered #tags or notes are appended to the selected tracks.";
-    string TitlePlaceholder => IsTr ? "Parça Başlığı (boş bırak: dosya adı)" : "Track Title (leave empty for filename)";
-    string ArtistPlaceholder => IsTr ? "Sanatçı / Grup (opsiyonel)" : "Artist / Group (optional)";
+    bool _showTechnicalDetails;
+    bool _isRetryingError;
+    int _lastSeenRevision = -1;
 
-    string BatchNoteTitle(int count) => IsTr
-        ? $"Seçili {count} Parçaya Not / #Etiket Ekle"
-        : $"Append Note / #Tag to {count} Tracks";
+    protected override void OnParametersSet()
+    {
+        if (_lastSeenRevision != DialogWindowState.Revision)
+        {
+            _lastSeenRevision = DialogWindowState.Revision;
+            _showTechnicalDetails = false;
+            _isRetryingError = false;
+        }
+    }
+
+    void ToggleErrorDetails() => _showTechnicalDetails = !_showTechnicalDetails;
+
+    void DismissErrorDialog() => DialogWindowState.CloseCompactDialog();
+
+    void ExecuteRollback(OperationErrorReport report)
+    {
+        DialogWindowState.CloseCompactDialog();
+        var result = RunSafely(() => report.RollbackAction?.Invoke(), operationName: "ErrorDialogRollback");
+        if (result.Succeeded)
+            DialogWindowState.RequestToast(Strings.ToastUndoneFormat.Replace("{0}", report.Title));
+    }
+
+    async Task ExecuteRetryAsync(OperationErrorReport report)
+    {
+        if (_isRetryingError || report.RetryAction is null)
+            return;
+
+        _isRetryingError = true;
+        DialogWindowState.CloseCompactDialog();
+        try
+        {
+            await report.RetryAction();
+        }
+        catch (Exception ex)
+        {
+            Log($"Retry action threw unhandled exception; key={report.ErrorKey}; error={ex}", LogLevel.Warning, isRun: IsLogEnabled);
+        }
+        finally
+        {
+            _isRetryingError = false;
+        }
+    }
+
+    static Task CopyErrorDiagnosticsAsync(OperationErrorReport report)
+    {
+        string summary = $"{report.Title}{Environment.NewLine}{report.UserMessage}" +
+            (!string.IsNullOrWhiteSpace(report.TargetPath) ? $"{Environment.NewLine}Path: {report.TargetPath}" : string.Empty) +
+            (!string.IsNullOrWhiteSpace(report.TechnicalDetail) ? $"{Environment.NewLine}{Environment.NewLine}{report.TechnicalDetail}" : string.Empty);
+        WindowHostBridge.CopyTextToClipboard?.Invoke(summary);
+        DialogWindowState.RequestToast(Strings.ToastCopiedToClipboard);
+        return Task.CompletedTask;
+    }
+
+    static Task RevealErrorPathAsync(string targetPath)
+    {
+        WindowHostBridge.OpenInExplorer?.Invoke(targetPath);
+        return Task.CompletedTask;
+    }
 }

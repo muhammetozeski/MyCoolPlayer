@@ -6,6 +6,13 @@ using MyCoolPlayer.MainProject.Services.Audio;
 namespace MyCoolPlayer.MainProject.Services.Playlists;
 
 /// <summary>Metadata descriptor for a configurable column in <see cref="UI.Components.TracksPanel"/>.</summary>
+/// <param name="Id">Stable column key persisted in <see cref="Settings.TracksVisibleColumnsJson"/>.</param>
+/// <param name="LabelTr">Turkish column header text.</param>
+/// <param name="LabelEn">English column header text.</param>
+/// <param name="GridWidth">CSS Grid track template expression for this column.</param>
+/// <param name="DefaultVisible">Whether the column is shown before user customization.</param>
+/// <param name="Align">Horizontal text alignment (<c>left</c>, <c>center</c>, or <c>right</c>).</param>
+/// <param name="Sortable">Whether clicking the column header triggers non-destructive view sorting.</param>
 public sealed record TrackColumnSpec(
     string Id,
     string LabelTr,
@@ -28,61 +35,67 @@ public static partial class PlaylistService
     /// <summary>Ordered catalog of all available Tracks table columns.</summary>
     public static readonly IReadOnlyList<TrackColumnSpec> AllTrackColumns =
     [
-        new("index", "#", "#", "34px", DefaultVisible: true, Align: "center", Sortable: true),
-        new("trackNo", "Parça No", "Track #", "52px", DefaultVisible: true, Align: "center", Sortable: true),
-        new("title", "Başlık", "Title", "minmax(150px, 1.5fr)", DefaultVisible: true, Align: "left", Sortable: true),
-        new("artist", "Sanatçı", "Artist", "minmax(90px, 0.85fr)", DefaultVisible: true, Align: "left", Sortable: true),
-        new("album", "Albüm", "Album", "minmax(90px, 0.8fr)", DefaultVisible: false, Align: "left", Sortable: true),
-        new("folder", "Klasör", "Folder", "105px", DefaultVisible: true, Align: "left", Sortable: true),
-        new("year", "Yıl", "Year", "48px", DefaultVisible: false, Align: "center", Sortable: true),
-        new("added", "Eklenme", "Added", "78px", DefaultVisible: false, Align: "center", Sortable: true),
-        new("duration", "Süre", "Time", "52px", DefaultVisible: true, Align: "right", Sortable: true),
-        new("format", "Tür", "Type", "52px", DefaultVisible: true, Align: "center", Sortable: true),
-        new("bitrate", "Bitrate", "Bitrate", "62px", DefaultVisible: false, Align: "right", Sortable: true),
-        new("size", "Boyut", "Size", "66px", DefaultVisible: false, Align: "right", Sortable: true),
-        new("plays", "Çalma", "Plays", "48px", DefaultVisible: false, Align: "right", Sortable: true),
-        new("rating", "★ Puan", "★ Rating", "106px", DefaultVisible: true, Align: "center", Sortable: true),
-        new("actions", "", "", "44px", DefaultVisible: true, Align: "right", Sortable: false)
+        new("index", "#", "#", "26px", DefaultVisible: true, Align: "center", Sortable: true),
+        new("trackNo", "No", "No", "36px", DefaultVisible: true, Align: "center", Sortable: true),
+        new("title", "Başlık", "Title", "minmax(105px, 1.55fr)", DefaultVisible: true, Align: "left", Sortable: true),
+        new("artist", "Sanatçı", "Artist", "minmax(66px, 0.85fr)", DefaultVisible: true, Align: "left", Sortable: true),
+        new("album", "Albüm", "Album", "minmax(72px, 0.75fr)", DefaultVisible: false, Align: "left", Sortable: true),
+        new("folder", "Klasör", "Folder", "minmax(58px, 0.62fr)", DefaultVisible: true, Align: "left", Sortable: true),
+        new("year", "Yıl", "Year", "44px", DefaultVisible: false, Align: "center", Sortable: true),
+        new("added", "Eklenme", "Added", "74px", DefaultVisible: false, Align: "center", Sortable: true),
+        new("duration", "Süre", "Time", "46px", DefaultVisible: true, Align: "right", Sortable: true),
+        new("format", "Tür", "Type", "48px", DefaultVisible: true, Align: "center", Sortable: true),
+        new("bitrate", "Bitrate", "Bitrate", "56px", DefaultVisible: false, Align: "right", Sortable: true),
+        new("size", "Boyut", "Size", "60px", DefaultVisible: false, Align: "right", Sortable: true),
+        new("plays", "Çalma", "Plays", "44px", DefaultVisible: false, Align: "right", Sortable: true),
+        new("rating", "★ Puan", "★ Rating", "92px", DefaultVisible: true, Align: "center", Sortable: true),
+        new("actions", "", "", "28px", DefaultVisible: true, Align: "right", Sortable: false)
     ];
 
-    static readonly Dictionary<string, TrackColumnSpec> ColumnById = AllTrackColumns.ToDictionary(static c => c.Id, StringComparer.OrdinalIgnoreCase);
+    static readonly Dictionary<string, TrackColumnSpec> ColumnById =
+        AllTrackColumns.ToDictionary(static column => column.Id, StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Monotonic revision incremented whenever playlist multi-selection changes.</summary>
+    /// <summary>Monotonic revision counter incremented whenever playlist multi-selection or column visibility changes.</summary>
     public static long PlaylistSelectionRevision => Interlocked.Read(ref _playlistSelectionRevision);
 
-    /// <summary>Gets the count of currently multi-selected playlists.</summary>
+    /// <summary>Gets the number of currently multi-selected playlists.</summary>
     public static int SelectedPlaylistCount
     {
         get { lock (PlaylistSelectionLock) return _selectedPlaylistIds.Count; }
     }
 
-    /// <summary>Returns whether <paramref name="playlist"/> is included in the current playlist multi-selection.</summary>
+    /// <summary>Returns whether <paramref name="playlist"/> is included in the current multi-selection set.</summary>
+    /// <param name="playlist">Playlist document to check.</param>
+    /// <returns><see langword="true"/> if selected.</returns>
     public static bool IsPlaylistSelected(PlaylistDocument? playlist)
     {
         if (playlist is null) return false;
-        lock (PlaylistSelectionLock) return _selectedPlaylistIds.Contains(playlist.Id);
+        lock (PlaylistSelectionLock)
+            return _selectedPlaylistIds.Contains(playlist.Id);
     }
 
-    /// <summary>Returns the currently selected playlists in library order.</summary>
+    /// <summary>Returns all currently multi-selected playlists in library display order.</summary>
+    /// <returns>List of selected playlist documents.</returns>
     public static List<PlaylistDocument> GetSelectedPlaylists()
     {
-        HashSet<string> ids;
+        HashSet<string> selectedIds;
         lock (PlaylistSelectionLock)
         {
             if (_selectedPlaylistIds.Count == 0) return [];
-            ids = new HashSet<string>(_selectedPlaylistIds, StringComparer.Ordinal);
+            selectedIds = new HashSet<string>(_selectedPlaylistIds, StringComparer.Ordinal);
         }
-        return Playlists.Where(p => ids.Contains(p.Id)).ToList();
+        return Playlists.Where(playlist => selectedIds.Contains(playlist.Id)).ToList();
     }
 
-    /// <summary>Toggles multi-selection of <paramref name="playlist"/> (Ctrl+Click).</summary>
+    /// <summary>Toggles multi-selection of <paramref name="playlist"/> during Ctrl+Click.</summary>
+    /// <param name="playlist">Clicked playlist document.</param>
     public static void TogglePlaylistSelection(PlaylistDocument playlist)
     {
         if (playlist is null) return;
         lock (PlaylistSelectionLock)
         {
-            if (_selectedPlaylistIds.Count == 0 && ActivePlaylist is { } ap && !ReferenceEquals(ap, playlist))
-                _selectedPlaylistIds.Add(ap.Id);
+            if (_selectedPlaylistIds.Count == 0 && ActivePlaylist is { } activePlaylist && !ReferenceEquals(activePlaylist, playlist))
+                _selectedPlaylistIds.Add(activePlaylist.Id);
             if (!_selectedPlaylistIds.Add(playlist.Id))
                 _selectedPlaylistIds.Remove(playlist.Id);
             _playlistSelectionAnchorId = playlist.Id;
@@ -91,25 +104,28 @@ public static partial class PlaylistService
         NotifySelectionChanged();
     }
 
-    /// <summary>Selects a contiguous range of playlists between the anchor and <paramref name="target"/> (Shift+Click).</summary>
+    /// <summary>Selects a contiguous range of playlists between the current anchor and <paramref name="target"/> during Shift+Click.</summary>
+    /// <param name="visibleOrder">Currently visible ordered playlist list.</param>
+    /// <param name="target">Shift-clicked endpoint playlist.</param>
     public static void SelectPlaylistRange(IReadOnlyList<PlaylistDocument> visibleOrder, PlaylistDocument target)
     {
         if (target is null || visibleOrder.Count == 0) return;
         lock (PlaylistSelectionLock)
         {
             string? anchorId = _playlistSelectionAnchorId ?? ActivePlaylist?.Id;
-            int targetIdx = -1, anchorIdx = -1;
+            int targetIndex = -1;
+            int anchorIndex = -1;
             for (int i = 0; i < visibleOrder.Count; i++)
             {
-                if (visibleOrder[i].Id == target.Id) targetIdx = i;
-                if (anchorId is not null && visibleOrder[i].Id == anchorId) anchorIdx = i;
+                if (visibleOrder[i].Id == target.Id) targetIndex = i;
+                if (anchorId is not null && visibleOrder[i].Id == anchorId) anchorIndex = i;
             }
-            if (targetIdx < 0) return;
-            if (anchorIdx < 0) anchorIdx = targetIdx;
-            int from = Math.Min(anchorIdx, targetIdx);
-            int to = Math.Max(anchorIdx, targetIdx);
+            if (targetIndex < 0) return;
+            if (anchorIndex < 0) anchorIndex = targetIndex;
+            int startIndex = Math.Min(anchorIndex, targetIndex);
+            int endIndex = Math.Max(anchorIndex, targetIndex);
             _selectedPlaylistIds.Clear();
-            for (int i = from; i <= to; i++)
+            for (int i = startIndex; i <= endIndex; i++)
                 _selectedPlaylistIds.Add(visibleOrder[i].Id);
         }
         Interlocked.Increment(ref _playlistSelectionRevision);
@@ -133,82 +149,90 @@ public static partial class PlaylistService
         }
     }
 
-    /// <summary>Returns the ordered list of currently visible track table columns.</summary>
+    /// <summary>Returns the ordered list of currently visible Tracks table columns.</summary>
+    /// <returns>Ordered visible column descriptors.</returns>
     public static IReadOnlyList<TrackColumnSpec> GetVisibleTrackColumns()
     {
         lock (ColumnLock)
         {
-            var ids = EnsureVisibleColumnsLoadedLocked();
-            var result = new List<TrackColumnSpec>(ids.Count);
-            for (int i = 0; i < ids.Count; i++)
+            var columnIds = EnsureVisibleColumnsLoadedLocked();
+            var visibleSpecs = new List<TrackColumnSpec>(columnIds.Count);
+            for (int i = 0; i < columnIds.Count; i++)
             {
-                if (ColumnById.TryGetValue(ids[i], out var spec))
-                    result.Add(spec);
+                if (ColumnById.TryGetValue(columnIds[i], out var spec))
+                    visibleSpecs.Add(spec);
             }
-            return result;
+            return visibleSpecs;
         }
     }
 
-    /// <summary>Returns whether a column ID is currently visible in the Tracks table.</summary>
-    public static bool IsTrackColumnVisible(string colId)
+    /// <summary>Returns whether <paramref name="columnId"/> is currently visible in the Tracks table.</summary>
+    /// <param name="columnId">Column identifier.</param>
+    /// <returns><see langword="true"/> when visible.</returns>
+    public static bool IsTrackColumnVisible(string columnId)
     {
         lock (ColumnLock)
         {
-            var ids = EnsureVisibleColumnsLoadedLocked();
-            return ids.Contains(colId, StringComparer.OrdinalIgnoreCase);
+            var columnIds = EnsureVisibleColumnsLoadedLocked();
+            return columnIds.Contains(columnId, StringComparer.OrdinalIgnoreCase);
         }
     }
 
-    /// <summary>Toggles visibility of a column in the Tracks table (keeps Title always visible).</summary>
-    public static void ToggleTrackColumn(string colId)
+    /// <summary>Toggles visibility of <paramref name="columnId"/> in the Tracks table while keeping Title always visible.</summary>
+    /// <param name="columnId">Column identifier to show or hide.</param>
+    public static void ToggleTrackColumn(string columnId)
     {
-        if (string.Equals(colId, "title", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(columnId, "title", StringComparison.OrdinalIgnoreCase))
             return;
-        if (!ColumnById.ContainsKey(colId))
+        if (!ColumnById.ContainsKey(columnId))
             return;
 
         lock (ColumnLock)
         {
-            var ids = EnsureVisibleColumnsLoadedLocked();
-            int existing = ids.FindIndex(c => string.Equals(c, colId, StringComparison.OrdinalIgnoreCase));
-            if (existing >= 0)
+            var columnIds = EnsureVisibleColumnsLoadedLocked();
+            int existingIndex = columnIds.FindIndex(id => string.Equals(id, columnId, StringComparison.OrdinalIgnoreCase));
+            if (existingIndex >= 0)
             {
-                ids.RemoveAt(existing);
+                columnIds.RemoveAt(existingIndex);
             }
             else
             {
-                int actionsIdx = ids.FindIndex(c => string.Equals(c, "actions", StringComparison.OrdinalIgnoreCase));
-                if (actionsIdx >= 0 && !string.Equals(colId, "actions", StringComparison.OrdinalIgnoreCase))
-                    ids.Insert(actionsIdx, colId);
+                int actionsIndex = columnIds.FindIndex(static id => string.Equals(id, "actions", StringComparison.OrdinalIgnoreCase));
+                if (actionsIndex >= 0 && !string.Equals(columnId, "actions", StringComparison.OrdinalIgnoreCase))
+                    columnIds.Insert(actionsIndex, columnId);
                 else
-                    ids.Add(colId);
+                    columnIds.Add(columnId);
             }
-            PersistVisibleColumnsLocked(ids);
+            PersistVisibleColumnsLocked(columnIds);
         }
+        Interlocked.Increment(ref _playlistSelectionRevision);
         NotifySelectionChanged();
     }
 
-    /// <summary>Moves <paramref name="draggedColId"/> before <paramref name="targetColId"/> in the Tracks table header order.</summary>
-    public static void ReorderTrackColumn(string draggedColId, string targetColId)
+    /// <summary>Moves <paramref name="draggedColumnId"/> before <paramref name="targetColumnId"/> in the Tracks table header order.</summary>
+    /// <param name="draggedColumnId">Dragged column identifier.</param>
+    /// <param name="targetColumnId">Drop target column identifier.</param>
+    public static void ReorderTrackColumn(string draggedColumnId, string targetColumnId)
     {
-        if (string.IsNullOrWhiteSpace(draggedColId) || string.IsNullOrWhiteSpace(targetColId))
+        if (string.IsNullOrWhiteSpace(draggedColumnId) || string.IsNullOrWhiteSpace(targetColumnId))
             return;
-        if (string.Equals(draggedColId, targetColId, StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(draggedColumnId, targetColumnId, StringComparison.OrdinalIgnoreCase))
             return;
 
         lock (ColumnLock)
         {
-            var ids = EnsureVisibleColumnsLoadedLocked();
-            int from = ids.FindIndex(c => string.Equals(c, draggedColId, StringComparison.OrdinalIgnoreCase));
-            int to = ids.FindIndex(c => string.Equals(c, targetColId, StringComparison.OrdinalIgnoreCase));
-            if (from < 0 || to < 0) return;
+            var columnIds = EnsureVisibleColumnsLoadedLocked();
+            int fromIndex = columnIds.FindIndex(id => string.Equals(id, draggedColumnId, StringComparison.OrdinalIgnoreCase));
+            int toIndex = columnIds.FindIndex(id => string.Equals(id, targetColumnId, StringComparison.OrdinalIgnoreCase));
+            if (fromIndex < 0 || toIndex < 0) return;
 
-            string moved = ids[from];
-            ids.RemoveAt(from);
-            if (to > from) to--;
-            ids.Insert(to, moved);
-            PersistVisibleColumnsLocked(ids);
+            string movedColumn = columnIds[fromIndex];
+            columnIds.RemoveAt(fromIndex);
+            if (toIndex > fromIndex) toIndex--;
+            columnIds.Insert(toIndex, movedColumn);
+            PersistVisibleColumnsLocked(columnIds);
         }
+        Interlocked.Increment(ref _playlistSelectionRevision);
         NotifySelectionChanged();
     }
 
@@ -217,17 +241,20 @@ public static partial class PlaylistService
     {
         lock (ColumnLock)
         {
-            _visibleTrackColumns = AllTrackColumns.Where(static c => c.DefaultVisible).Select(static c => c.Id).ToList();
+            _visibleTrackColumns = AllTrackColumns.Where(static column => column.DefaultVisible).Select(static column => column.Id).ToList();
             Settings.TracksVisibleColumnsJson.Value = string.Empty;
         }
-        ApplicationServices.SaveSettings();
+        ApplicationServices.ScheduleSaveSettings();
+        Interlocked.Increment(ref _playlistSelectionRevision);
         NotifySelectionChanged();
     }
 
     /// <summary>Sets the active track category filter and notifies listeners.</summary>
+    /// <param name="category">Target audio category filter, or <see langword="null"/> for all categories.</param>
     public static void SetCategoryFilter(AudioFormatCategory? category) => SetTrackCategoryFilter(category);
 
     /// <summary>Sets whether only 4+ star rated tracks are shown.</summary>
+    /// <param name="enabled">True to show only 4+ star tracks.</param>
     public static void SetOnlyHighRatedFilter(bool enabled)
     {
         if (OnlyHighRatedFilter == enabled) return;
@@ -236,6 +263,7 @@ public static partial class PlaylistService
     }
 
     /// <summary>Sets whether only missing tracks are shown.</summary>
+    /// <param name="enabled">True to show only missing tracks.</param>
     public static void SetOnlyMissingFilter(bool enabled)
     {
         if (OnlyMissingFilter == enabled) return;
@@ -244,6 +272,9 @@ public static partial class PlaylistService
     }
 
     /// <summary>Merges all unique tracks from <paramref name="source"/> into <paramref name="target"/>.</summary>
+    /// <param name="target">Destination playlist receiving unique tracks.</param>
+    /// <param name="source">Source playlist whose tracks are copied.</param>
+    /// <returns>Number of newly added unique tracks.</returns>
     public static int MergePlaylists(PlaylistDocument target, PlaylistDocument source)
     {
         if (target is null || source is null || ReferenceEquals(target, source))
@@ -258,36 +289,32 @@ public static partial class PlaylistService
 
         try
         {
-            string raw = Settings.TracksVisibleColumnsJson.Value;
-            if (!string.IsNullOrWhiteSpace(raw))
+            string rawJson = Settings.TracksVisibleColumnsJson.Value;
+            if (!string.IsNullOrWhiteSpace(rawJson))
             {
-                var parsed = JsonSerializer.Deserialize<List<string>>(raw);
+                var parsed = JsonSerializer.Deserialize<List<string>>(rawJson);
                 if (parsed is { Count: > 0 })
                 {
-                    var valid = parsed.Where(c => ColumnById.ContainsKey(c)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-                    if (!valid.Contains("title", StringComparer.OrdinalIgnoreCase))
-                        valid.Insert(0, "title");
-                    _visibleTrackColumns = valid;
+                    var validColumns = parsed.Where(columnId => ColumnById.ContainsKey(columnId)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                    if (!validColumns.Contains("title", StringComparer.OrdinalIgnoreCase))
+                        validColumns.Insert(0, "title");
+                    _visibleTrackColumns = validColumns;
                     return _visibleTrackColumns;
                 }
             }
         }
         catch (Exception ex)
         {
-            Log($"Failed to parse TracksVisibleColumnsJson; error={ex.Message}", LogLevel.Warning, isRun: IsLogEnabled);
+            Log($"Failed to parse TracksVisibleColumnsJson; falling back to default columns; error={ex.Message}", LogLevel.Warning, isRun: IsLogEnabled);
         }
 
-        _visibleTrackColumns = AllTrackColumns.Where(static c => c.DefaultVisible).Select(static c => c.Id).ToList();
+        _visibleTrackColumns = AllTrackColumns.Where(static column => column.DefaultVisible).Select(static column => column.Id).ToList();
         return _visibleTrackColumns;
     }
 
-    static void PersistVisibleColumnsLocked(List<string> ids)
+    static void PersistVisibleColumnsLocked(List<string> columnIds)
     {
-        Settings.TracksVisibleColumnsJson.Value = JsonSerializer.Serialize(ids);
-        _ = Task.Run(() =>
-        {
-            try { SettingsManager.SaveSettings(); }
-            catch (Exception ex) { Log($"Failed saving column preferences; error={ex.Message}", LogLevel.Warning, isRun: IsLogEnabled); }
-        });
+        Settings.TracksVisibleColumnsJson.Value = JsonSerializer.Serialize(columnIds);
+        ApplicationServices.ScheduleSaveSettings();
     }
 }

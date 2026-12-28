@@ -139,43 +139,42 @@
                 {
                     case CultureTab.Overview:
                         bool isModernDigitalTrack = vm.Track is { Category: AudioFormatCategory.Digital or AudioFormatCategory.Lossless };
-                        bool isTrLang = LocManager.Current == "tr";
-                        @if (vm.Track is { } ovTr)
+                        @if (vm.Track is { } overviewTrack)
                         {
                             <div class="@CulturePanelClasses.Card">
                                 <div class="@CulturePanelClasses.CardHeader">
-                                    <span class="@CulturePanelClasses.CardTitle">@(isTrLang ? "Parça Genel Bakışı" : "Track Overview")</span>
-                                    <span class="@CulturePanelClasses.MetaBadge">@ovTr.FormatBadge</span>
+                                    <span class="@CulturePanelClasses.CardTitle">@Strings.CultureTrackOverviewTitle</span>
+                                    <span class="@CulturePanelClasses.MetaBadge">@overviewTrack.FormatBadge</span>
                                 </div>
                                 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:6px 12px;font-size:0.95em;">
-                                    <div><span class="@CulturePanelClasses.CardSubtitle">@(isTrLang ? "Başlık" : "Title")</span><div style="font-weight:700;">@displayTitle</div></div>
+                                    <div><span class="@CulturePanelClasses.CardSubtitle">@Strings.CultureOverviewTitleField</span><div style="font-weight:700;">@displayTitle</div></div>
                                     @if (!string.IsNullOrWhiteSpace(displayArtist))
                                     {
-                                        <div><span class="@CulturePanelClasses.CardSubtitle">@(isTrLang ? "Sanatçı" : "Artist")</span><div style="font-weight:600;">@displayArtist</div></div>
+                                        <div><span class="@CulturePanelClasses.CardSubtitle">@Strings.MetaArtist</span><div style="font-weight:600;">@displayArtist</div></div>
                                     }
-                                    @if (!string.IsNullOrWhiteSpace(ovTr.Album))
+                                    @if (!string.IsNullOrWhiteSpace(overviewTrack.Album))
                                     {
-                                        <div><span class="@CulturePanelClasses.CardSubtitle">@(isTrLang ? "Albüm" : "Album")</span><div>@ovTr.Album</div></div>
+                                        <div><span class="@CulturePanelClasses.CardSubtitle">@Strings.MetaAlbum</span><div>@overviewTrack.Album</div></div>
                                     }
-                                    @if (ovTr.Year > 0)
+                                    @if (overviewTrack.Year > 0)
                                     {
-                                        <div><span class="@CulturePanelClasses.CardSubtitle">@(isTrLang ? "Yapım Yılı" : "Year")</span><div>@ovTr.Year</div></div>
+                                        <div><span class="@CulturePanelClasses.CardSubtitle">@Strings.MetaYear</span><div>@overviewTrack.Year</div></div>
                                     }
-                                    @if (ovTr.TrackNumber > 0)
+                                    @if (overviewTrack.TrackNumber > 0)
                                     {
-                                        <div><span class="@CulturePanelClasses.CardSubtitle">@(isTrLang ? "Parça No" : "Track #")</span><div>#@ovTr.TrackNumber</div></div>
+                                        <div><span class="@CulturePanelClasses.CardSubtitle">@Strings.CultureOverviewTrackNoField</span><div>#@overviewTrack.TrackNumber</div></div>
                                     }
-                                    @if (ovTr.DurationSeconds > 0.1)
+                                    @if (overviewTrack.DurationSeconds > 0.1)
                                     {
-                                        <div><span class="@CulturePanelClasses.CardSubtitle">@(isTrLang ? "Süre" : "Duration")</span><div>@ovTr.FormattedDuration</div></div>
+                                        <div><span class="@CulturePanelClasses.CardSubtitle">@Strings.HtmlReportColDuration</span><div>@overviewTrack.FormattedDuration</div></div>
                                     }
-                                    @if (ovTr.BitrateKbps > 0)
+                                    @if (overviewTrack.BitrateKbps > 0)
                                     {
-                                        <div><span class="@CulturePanelClasses.CardSubtitle">Bitrate</span><div>@ovTr.BitrateKbps kbps</div></div>
+                                        <div><span class="@CulturePanelClasses.CardSubtitle">@Strings.MetaBitrate</span><div>@overviewTrack.BitrateKbps kbps</div></div>
                                     }
-                                    @if (ovTr.Rating > 0)
+                                    @if (overviewTrack.Rating > 0)
                                     {
-                                        <div><span class="@CulturePanelClasses.CardSubtitle">@(isTrLang ? "Puan" : "Rating")</span><div>@(new string('★', ovTr.Rating))</div></div>
+                                        <div><span class="@CulturePanelClasses.CardSubtitle">@Strings.CultureOverviewRatingField</span><div>@(new string('★', overviewTrack.Rating))</div></div>
                                     }
                                 </div>
                             </div>
@@ -230,7 +229,7 @@
                             <div class="@($"{CulturePanelClasses.Card} {CulturePanelClasses.CardSpotlight}")">
                                 <div class="@CulturePanelClasses.CardHeader">
                                     <div class="@CulturePanelClasses.MetaRow">
-                                        <span class="@CulturePanelClasses.CardTitle">@(isModernDigitalTrack ? (isTrLang ? "Parça Yorumu & Notlar" : "Track Comment & Notes") : Strings.CultureDemosceneSpotlightTitle)</span>
+                                        <span class="@CulturePanelClasses.CardTitle">@(isModernDigitalTrack ? Strings.CultureTrackCommentNotesTitle : Strings.CultureDemosceneSpotlightTitle)</span>
                                         <CoreTooltip Text="@spotlight.SourceLabel" Flat="true">
                                             <span class="@CulturePanelClasses.SpotlightMeta">@spotlight.SourceLabel</span>
                                         </CoreTooltip>
@@ -603,7 +602,7 @@
                             <div class="@CulturePanelClasses.Card">
                                 <div class="@CulturePanelClasses.PreToolbar">
                                     <div class="@CulturePanelClasses.MetaRow">
-                                        <span class="@CulturePanelClasses.CardTitle">@(vm.Track is { Category: AudioFormatCategory.Digital or AudioFormatCategory.Lossless } ? (LocManager.Current == "tr" ? "Parça Yorumu & Notlar" : "Track Comment & Notes") : Strings.CultureDemosceneNotepadTitle)</span>
+                                        <span class="@CulturePanelClasses.CardTitle">@(vm.Track is { Category: AudioFormatCategory.Digital or AudioFormatCategory.Lossless } ? Strings.CultureTrackCommentNotesTitle : Strings.CultureDemosceneNotepadTitle)</span>
                                         @if (!string.IsNullOrWhiteSpace(notepad.SourceLabel))
                                         {
                                             <span class="@CulturePanelClasses.MetaBadge">@LocalizeNotepadSource(notepad.SourceLabel)</span>
@@ -619,7 +618,7 @@
                                         }
                                         <StudioButton CustomClass="@($"{CulturePanelClasses.ModeButton} {(!wrapNotepadText ? CulturePanelClasses.ModeButtonActive : string.Empty)}")"
                                                       OnClick="ToggleNotepadWrap">
-                                            @(wrapNotepadText ? (LocManager.Current == "tr" ? "Satır Sar: Açık" : "Wrap: ON") : (LocManager.Current == "tr" ? "Satır Sar: Kapalı" : "Wrap: OFF"))
+                                            @(wrapNotepadText ? Strings.CultureWrapOn : Strings.CultureWrapOff)
                                         </StudioButton>
                                     </div>
                                 </div>

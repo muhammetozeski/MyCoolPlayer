@@ -215,18 +215,14 @@ public partial class CulturePanel : ThemeComponent, IDisposable
         return true;
     }
 
-    static string LocalizeNotepadSource(string source)
+    static string LocalizeNotepadSource(string source) => source switch
     {
-        if (LocManager.Current != "tr") return source;
-        return source switch
-        {
-            "Song Message" => "Parça Mesajı",
-            "Comment" => "Yorum",
-            "Instruments" => "Enstrümanlar",
-            "Samples" => "Örnekler",
-            _ => source
-        };
-    }
+        "Song Message" => Strings.NotepadSourceSongMessage,
+        "Comment" => Strings.NotepadSourceComment,
+        "Instruments" => Strings.NotepadSourceInstruments,
+        "Samples" => Strings.NotepadSourceSamples,
+        _ => source
+    };
 
     void ToggleNotepadWrap() => wrapNotepadText = !wrapNotepadText;
     void ToggleNfoWrap() => wrapNfoText = !wrapNfoText;

@@ -28,7 +28,7 @@
         <CoreButton Appearance="ControlAppearance.Bare"
                     CustomClass="@($"{EqualizerPanelClasses.ModeChip} {(AudioEngine.Equalizer.Bypassed ? EqualizerPanelClasses.ModeChipOn : string.Empty)}")"
                     title="@BypassTooltip"
-                    OnClick="OnToggleBypass">@(AudioEngine.Equalizer.Bypassed ? (IsTr ? "Karşılaştır: HAM" : "Compare: RAW") : (IsTr ? "EQ/Ham" : "EQ/Raw"))</CoreButton>
+                    OnClick="OnToggleBypass">@(AudioEngine.Equalizer.Bypassed ? Strings.EqCompareRawActive : Strings.EqCompareRawIdle)</CoreButton>
 
         @foreach (string preset in EqualizerDsp.Presets.Keys)
         {
@@ -259,17 +259,15 @@
         return (linePath, areaPath, pts);
     }
 
-    string LocalizePresetName(string preset) => !IsTr ? preset : preset switch
+    static string LocalizePresetName(string preset) => preset switch
     {
-        "Flat" => "Düz",
-        "Bass Boost" => "Bas Güçlendir",
-        "Treble Boost" => "Tiz Güçlendir",
-        "Vocal" => "Vokal",
-        "Rock" => "Rock",
-        "Electronic" => "Elektronik",
-        "Classical" => "Klasik",
-        "Chiptune" => "Chiptune",
-        "Night" => "Gece",
+        "Flat" => Strings.EqPresetFlat,
+        "Bass Boost" => Strings.EqPresetBassBoost,
+        "Treble Boost" => Strings.EqPresetTrebleBoost,
+        "Vocal" => Strings.EqPresetVocal,
+        "Electronic" => Strings.EqPresetElectronic,
+        "Classical" => Strings.EqPresetClassical,
+        "Night" => Strings.EqPresetNight,
         _ => preset
     };
 

@@ -75,7 +75,7 @@
         <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(AudioEngine.UpNextQueue.Count == 0)" OnClick="OnCreatePlaylist">@(IsTr ? "Playliste Dönüştür" : "To Playlist")</CoreButton>
         @if (ActivePlaylist is not null)
         {
-            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(AudioEngine.UpNextQueue.Count == 0)" OnClick="OnAddAllToActive">@(IsTr ? "Aktif Listeye Ekle" : "Add to Active")</CoreButton>
+            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(AudioEngine.UpNextQueue.Count == 0)" OnClick="OnAddAllToActive">@Strings.QueueAddToActive</CoreButton>
         }
         <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(AudioEngine.UpNextQueue.Count == 0)" OnClick="OnClearQueue">@Strings.ClearLabel</CoreButton>
         <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" OnClick="OnClose">@Strings.Close</CoreButton>
