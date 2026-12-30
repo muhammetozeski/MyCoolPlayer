@@ -10,16 +10,9 @@
     .StudioDockZone {
         display: inline-flex;
         align-items: center;
-        flex-wrap: nowrap;
+        flex-wrap: wrap;
         gap: 4px;
         min-width: 0;
-        max-width: 100%;
-        overflow-x: auto;
-        scrollbar-width: none;
-    }
-
-    .StudioDockZone::-webkit-scrollbar {
-        display: none;
     }
 
     .StudioDockZoneEditing {
@@ -42,7 +35,7 @@
     .StudioDockItem {
         display: inline-flex;
         align-items: center;
-        min-width: 0;
+        flex-shrink: 0;
     }
 
     .StudioDockItemEditing {

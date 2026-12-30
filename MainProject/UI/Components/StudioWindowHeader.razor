@@ -8,7 +8,7 @@
         @oncontextmenu:preventDefault="true"
         @oncontextmenu:stopPropagation="true"
         @oncontextmenu="OnHeaderContextMenu">
-    <CoreTooltip Text="@DragTooltip" Flat="true" ShowOnFocus="false" PreferAbove="true" AnchorStyle="flex:1;min-width:0;display:flex;">
+    <CoreTooltip Text="@DragTooltip" Flat="true" ShowOnFocus="false" PreferAbove="true" AnchorStyle="flex:1 1 118px;min-width:108px;overflow:hidden;display:flex;">
         <div class="@StudioWindowHeaderClasses.DragArea"
              @onmouseup="OnDragAuxClick"
              @ondblclick="OnDragDoubleClick">

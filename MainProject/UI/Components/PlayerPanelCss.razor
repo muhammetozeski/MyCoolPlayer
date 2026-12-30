@@ -436,23 +436,21 @@
     .@PlayerPanelClasses.TransportRow {
         min-height: 30px;
         flex-shrink: 0;
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+        display: flex;
+        flex-wrap: wrap;
         align-items: center;
-        gap: 8px;
+        justify-content: center;
+        column-gap: 8px;
+        row-gap: 5px;
     }
 
     .@PlayerPanelClasses.TransportLeft {
+        flex: 1 1 210px;
         display: flex;
         align-items: center;
+        flex-wrap: wrap;
         gap: 4px;
-        min-width: 0;
-        overflow-x: auto;
-        scrollbar-width: none;
-    }
-
-    .@PlayerPanelClasses.TransportLeft::-webkit-scrollbar {
-        display: none;
+        min-width: 165px;
     }
 
     .@PlayerPanelClasses.TransportRight {
@@ -460,6 +458,7 @@
         align-items: center;
         justify-content: flex-end;
         gap: 6px;
+        width: 100%;
     }
 
     .@PlayerPanelClasses.EditHint {

@@ -23,19 +23,22 @@
         min-height: 28px;
         flex-shrink: 0;
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
         padding: 2px 6px 2px 9px;
         background: @surfDark;
         border-bottom: 1px solid @borderDef;
-        gap: 8px;
+        column-gap: 8px;
+        row-gap: 2px;
         user-select: none;
     }
 
     .@StudioWindowHeaderClasses.DragArea {
-        flex: 1;
+        flex: 1 1 auto;
         min-width: 0;
-        height: 100%;
+        min-height: 24px;
+        overflow: hidden;
         display: flex;
         align-items: center;
         gap: 6px;
@@ -59,6 +62,8 @@
         letter-spacing: 0.75px;
         color: @textPrimary;
         white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
     }
 
     .@StudioWindowHeaderClasses.Subtitle {
@@ -131,7 +136,9 @@
     .@StudioWindowHeaderClasses.Actions {
         display: flex;
         align-items: center;
+        flex-wrap: wrap;
         gap: 3px;
+        margin-left: auto;
         flex-shrink: 0;
     }
 

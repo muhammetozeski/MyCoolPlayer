@@ -440,7 +440,7 @@ else
                                OnZoneContextMenu="@(ev => StudioContextMenus.OpenZoneContextMenu(ev.Args, ev.ZoneId))"
                                OnButtonContextMenu="@(ev => StudioContextMenus.OpenButtonContextMenu(ev.Args, ev.ZoneId, ev.Item, ev.Spec))" />
 
-            <CoreTooltip Text="@VolumeTooltip" Flat="true" ShowOnFocus="false">
+            <CoreTooltip Text="@VolumeTooltip" Flat="true" ShowOnFocus="false" AnchorStyle="flex:1 1 155px;min-width:145px;margin-left:auto;display:flex;justify-content:flex-end;">
                 <div class="@PlayerPanelClasses.TransportRight"
                      @onwheel="StudioAudioController.OnVolumeWheel"
                      @onwheel:preventDefault="true"
