@@ -9,6 +9,10 @@ public static class TracksPanelClasses
     public const string BulkBar = "TracksPanelBulkBar";
     public const string FilterChip = "TracksPanelFilterChip";
     public const string FilterChipOn = "TracksPanelFilterChipOn";
+    public const string UpNextChip = "TracksPanelUpNextChip";
+    public const string UpNextChipActive = "TracksPanelUpNextChipActive";
+    public const string UpNextCount = "TracksPanelUpNextCount";
+    public const string UpNextSaveChip = "TracksPanelUpNextSaveChip";
     public const string ColumnPickerWrap = "TracksPanelColumnPickerWrap";
     public const string ColumnPickerMenu = "TracksPanelColumnPickerMenu";
     public const string ColumnPickerItem = "TracksPanelColumnPickerItem";

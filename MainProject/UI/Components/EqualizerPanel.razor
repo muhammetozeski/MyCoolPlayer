@@ -5,6 +5,7 @@
 @using System.Text
 @using MyCoolPlayer.MainProject.Events
 @using MyCoolPlayer.MainProject.Services.Audio
+@using MyCoolPlayer.MainProject.Services.Platform
 @using MyCoolPlayer.MainProject.UI.Elements.Core
 @using MyCoolPlayer.MainProject.UI.Elements.Studio
 
@@ -12,13 +13,25 @@
 
 @{
     bool eqActive = AudioEngine.Equalizer.Enabled && !AudioEngine.Equalizer.Bypassed;
+    bool enhActive = AudioEngine.Enhancer.Enabled;
 }
 
 <div class="@EqualizerPanelClasses.Root"
-     style="@(eqActive ? null : "opacity:0.78;")"
      @oncontextmenu:preventDefault="true"
      @oncontextmenu:stopPropagation="true"
      @oncontextmenu="OnContextMenu">
+    <div class="@EqualizerPanelClasses.ModeTabs">
+        <CoreButton Appearance="ControlAppearance.Bare"
+                    CustomClass="@($"{EqualizerPanelClasses.PowerButton} {(_activeMode == 0 ? EqualizerPanelClasses.PowerButtonOn : string.Empty)}")"
+                    OnClick="@(() => _activeMode = 0)">@Strings.EqTabBands</CoreButton>
+        <CoreButton Appearance="ControlAppearance.Bare"
+                    CustomClass="@($"{EqualizerPanelClasses.PowerButton} {(_activeMode == 1 ? EqualizerPanelClasses.PowerButtonOn : string.Empty)}")"
+                    OnClick="@(() => _activeMode = 1)">@Strings.EqTabEnhancer</CoreButton>
+    </div>
+
+    @if (_activeMode == 0)
+    {
+    <div style="@(eqActive ? "flex:1;min-height:0;display:flex;flex-direction:column;gap:4px;" : "flex:1;min-height:0;display:flex;flex-direction:column;gap:4px;opacity:0.78;")">
     <div class="@EqualizerPanelClasses.TopBar">
         <CoreButton Appearance="ControlAppearance.Bare"
                     CustomClass="@($"{EqualizerPanelClasses.PowerButton} {(eqActive ? EqualizerPanelClasses.PowerButtonOn : string.Empty)}")"
@@ -164,6 +177,45 @@
             </div>
         </CoreTooltip>
     </div>
+    </div>
+    }
+    else
+    {
+        <div class="@EqualizerPanelClasses.EnhancerBody" style="@(enhActive ? null : "opacity:0.78;")">
+            <div class="@EqualizerPanelClasses.TopBar">
+                <CoreButton Appearance="ControlAppearance.Bare"
+                            CustomClass="@($"{EqualizerPanelClasses.PowerButton} {(enhActive ? EqualizerPanelClasses.PowerButtonOn : string.Empty)}")"
+                            OnClick="ToggleEnhancerPower">
+                    @(enhActive ? Strings.EqOn : Strings.EqOff)
+                </CoreButton>
+                <CoreButton Appearance="ControlAppearance.Bare"
+                            CustomClass="@EqualizerPanelClasses.ModeChip"
+                            OnClick="ConfirmResetEnhancer">@Strings.ShortcutsResetDefaults</CoreButton>
+            </div>
+
+            <div class="@EqualizerPanelClasses.EnhancerPresets">
+                @foreach (string presetId in StudioAudioEnhancerDsp.BuiltInPresets)
+                {
+                    string pid = presetId;
+                    bool isPresetActive = string.Equals(AudioEngine.Enhancer.ActivePreset, pid, StringComparison.OrdinalIgnoreCase);
+                    <CoreButton @key="pid"
+                                Appearance="ControlAppearance.Bare"
+                                CustomClass="@($"{EqualizerPanelClasses.ModeChip} {(isPresetActive ? EqualizerPanelClasses.ModeChipOn : string.Empty)}")"
+                                OnClick="@(() => AudioEngine.Enhancer.ApplyPreset(pid))">@LocalizeEnhancerPreset(pid)</CoreButton>
+                }
+            </div>
+
+            <div class="@EqualizerPanelClasses.EnhancerList">
+                @RenderEnhancerSlider(Strings.EnhancerModSubBass, AudioEngine.Enhancer.SubBassAmount, v => AudioEngine.Enhancer.SubBassAmount = v)
+                @RenderEnhancerSlider(Strings.EnhancerModClarity, AudioEngine.Enhancer.ClarityAmount, v => AudioEngine.Enhancer.ClarityAmount = v)
+                @RenderEnhancerSlider(Strings.EnhancerModSpatial, AudioEngine.Enhancer.SpatialAmount, v => AudioEngine.Enhancer.SpatialAmount = v)
+                @RenderEnhancerSlider(Strings.EnhancerModVocalFocus, AudioEngine.Enhancer.VocalFocusAmount, v => AudioEngine.Enhancer.VocalFocusAmount = v)
+                @RenderEnhancerSlider(Strings.EnhancerModDynamicLeveler, AudioEngine.Enhancer.DynamicLevelerAmount, v => AudioEngine.Enhancer.DynamicLevelerAmount = v)
+                @RenderEnhancerSlider(Strings.EnhancerModWarmth, AudioEngine.Enhancer.WarmthAmount, v => AudioEngine.Enhancer.WarmthAmount = v)
+                @RenderEnhancerSlider(Strings.EnhancerModAmbience, AudioEngine.Enhancer.AmbienceAmount, v => AudioEngine.Enhancer.AmbienceAmount = v)
+            </div>
+        </div>
+    }
 </div>
 
 @code {
@@ -187,6 +239,7 @@
     [Parameter] public EventCallback<float> OnSetStereoWidth { get; set; }
     [Parameter] public EventCallback<WheelEventArgs> OnStereoWidthWheel { get; set; }
 
+    int _activeMode;
     bool _showSaveInput;
     string _newPresetName = string.Empty;
     bool _disposed;
@@ -195,6 +248,7 @@
     {
         base.OnInitialized();
         MainEvents.EqualizerChanged += HandleEqualizerChanged;
+        AudioEngine.Enhancer.Changed += HandleEqualizerChanged;
     }
 
     void HandleEqualizerChanged()
@@ -203,12 +257,63 @@
         InvokeAsync(StateHasChanged);
     }
 
-    /// <summary>Unsubscribes from <see cref="MainEvents.EqualizerChanged"/> when the Equalizer window closes.</summary>
+    /// <summary>Unsubscribes from equalizer and enhancer events when the Equalizer window closes.</summary>
     public void Dispose()
     {
         _disposed = true;
         MainEvents.EqualizerChanged -= HandleEqualizerChanged;
+        AudioEngine.Enhancer.Changed -= HandleEqualizerChanged;
     }
+
+    void ToggleEnhancerPower()
+    {
+        AudioEngine.Enhancer.Enabled = !AudioEngine.Enhancer.Enabled;
+    }
+
+    void ConfirmResetEnhancer()
+    {
+        DestructiveActionGuard.RequestConfirmed(
+            Strings.ConfirmDestructiveDefaultButton,
+            Strings.EqTabEnhancer,
+            () => AudioEngine.Enhancer.ResetAll(),
+            Strings.ConfirmDestructiveDefaultButton);
+    }
+
+    RenderFragment RenderEnhancerSlider(string label, float normalizedValue, Action<float> setter) => __builder =>
+    {
+        int pct = (int)Math.Round(Math.Clamp(normalizedValue, 0f, 1f) * 100f);
+        <div class="@EqualizerPanelClasses.EnhancerRow">
+            <span class="@EqualizerPanelClasses.EnhancerLabel">@label</span>
+            <CoreSlider Min="0" Max="100" Step="1"
+                        Value="@pct.ToString(CultureInfo.InvariantCulture)"
+                        OnInput="@(e => ApplyEnhancerSliderInput(e, setter))"
+                        OnDoubleClick="@(() => setter(0f))"
+                        CustomClass="@EqualizerPanelClasses.EnhancerSlider" />
+            <CoreButton Appearance="ControlAppearance.Bare"
+                        CustomClass="@EqualizerPanelClasses.ControlValue"
+                        data-tooltip="@BandResetTooltip"
+                        OnClick="@(() => setter(0f))">@($"{pct}%")</CoreButton>
+        </div>
+    };
+
+    static void ApplyEnhancerSliderInput(ChangeEventArgs args, Action<float> setter)
+    {
+        if (float.TryParse(args.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out float pct))
+            setter(Math.Clamp(pct / 100f, 0f, 1f));
+    }
+
+    static string LocalizeEnhancerPreset(string presetId) => presetId switch
+    {
+        StudioAudioEnhancerDsp.PresetOff => Strings.EnhancerPresetOff,
+        StudioAudioEnhancerDsp.PresetCinema => Strings.EnhancerPresetCinema,
+        StudioAudioEnhancerDsp.PresetMusicStage => Strings.EnhancerPresetMusicStage,
+        StudioAudioEnhancerDsp.PresetHeadphone3D => Strings.EnhancerPresetHeadphone3D,
+        StudioAudioEnhancerDsp.PresetNight => Strings.EnhancerPresetNight,
+        StudioAudioEnhancerDsp.PresetClearVocal => Strings.EnhancerPresetClearVocal,
+        StudioAudioEnhancerDsp.PresetDeepBass => Strings.EnhancerPresetDeepBass,
+        StudioAudioEnhancerDsp.PresetWarmAnalog => Strings.EnhancerPresetWarmAnalog,
+        _ => presetId
+    };
 
     void ToggleEqPower()
     {
@@ -259,7 +364,7 @@
         return (linePath, areaPath, pts);
     }
 
-    static string LocalizePresetName(string preset) => preset switch
+    string LocalizePresetName(string preset) => preset switch
     {
         "Flat" => Strings.EqPresetFlat,
         "Bass Boost" => Strings.EqPresetBassBoost,
@@ -267,7 +372,10 @@
         "Vocal" => Strings.EqPresetVocal,
         "Electronic" => Strings.EqPresetElectronic,
         "Classical" => Strings.EqPresetClassical,
+        "Cinema" => Strings.EnhancerPresetCinema,
         "Night" => Strings.EqPresetNight,
+        "Acoustic" => LocManager.Current == "tr" ? "Akustik" : "Acoustic",
+        "Clear" => LocManager.Current == "tr" ? "Berrak" : "Clear",
         _ => preset
     };
 

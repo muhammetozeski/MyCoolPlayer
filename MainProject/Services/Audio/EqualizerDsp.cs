@@ -18,7 +18,11 @@ public sealed class EqualizerDsp
         ["Keygen Crisp"] = [2.5f, 2, 0, -1, 0, 1.5f, 3, 4, 4.5f, 3],
         ["Studio"] = [1.5f, 1, 0.5f, 0, -0.5f, 0, 1, 1.5f, 2, 1.5f],
         ["Vocal"] = [-2, -1.5f, 0, 2, 3.5f, 3.5f, 2, 0.5f, 0, -1],
-        ["Electronic"] = [5, 4, 1.5f, -1, -1.5f, 0.5f, 2, 3.5f, 4, 3.5f]
+        ["Electronic"] = [5, 4, 1.5f, -1, -1.5f, 0.5f, 2, 3.5f, 4, 3.5f],
+        ["Cinema"] = [4.5f, 5.0f, 3.0f, -1.0f, -0.5f, 1.5f, 3.0f, 3.5f, 4.0f, 3.5f],
+        ["Night"] = [-2.5f, -1.5f, 0.5f, 2.0f, 3.0f, 3.5f, 2.5f, 1.0f, -0.5f, -1.5f],
+        ["Acoustic"] = [2.0f, 2.5f, 1.5f, 0.5f, 1.0f, 1.5f, 2.5f, 3.0f, 3.5f, 2.5f],
+        ["Clear"] = [1.5f, 1.0f, -0.5f, -1.0f, 0.5f, 2.0f, 3.5f, 4.5f, 4.5f, 4.0f]
     };
 
     static readonly JsonSerializerOptions IndentedJsonOptions = new() { WriteIndented = true };

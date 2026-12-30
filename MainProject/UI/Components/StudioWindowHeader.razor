@@ -8,7 +8,7 @@
         @oncontextmenu:preventDefault="true"
         @oncontextmenu:stopPropagation="true"
         @oncontextmenu="OnHeaderContextMenu">
-    <CoreTooltip Text="@DragTooltip" Flat="true" ShowOnFocus="false" AnchorStyle="flex:1;min-width:0;display:flex;">
+    <CoreTooltip Text="@DragTooltip" Flat="true" ShowOnFocus="false" PreferAbove="true" AnchorStyle="flex:1;min-width:0;display:flex;">
         <div class="@StudioWindowHeaderClasses.DragArea"
              @onmouseup="OnDragAuxClick"
              @ondblclick="OnDragDoubleClick">
@@ -26,52 +26,78 @@
         {
             <CoreButton Appearance="ControlAppearance.Bare"
                         CustomClass="@($"{StudioWindowHeaderClasses.IconButton} {(IsWindowOpen(LayoutService.PanelPlaylists) ? StudioWindowHeaderClasses.IconButtonOn : string.Empty)}")"
-                        title="@Strings.PanelPlaylistsTitle"
+                        data-hotkey-action="toggle-playlists"
+                        data-tooltip="@Strings.PanelPlaylistsTitle"
+                        aria-label="@Strings.PanelPlaylistsTitle"
                         OnClick="@(() => OnTogglePanel.InvokeAsync(LayoutService.PanelPlaylists))">@AppIcons.ListMusic(13)</CoreButton>
             <CoreButton Appearance="ControlAppearance.Bare"
                         CustomClass="@($"{StudioWindowHeaderClasses.IconButton} {(IsWindowOpen(LayoutService.PanelTracks) ? StudioWindowHeaderClasses.IconButtonOn : string.Empty)}")"
-                        title="@Strings.PanelTracksTitle"
+                        data-hotkey-action="toggle-tracks"
+                        data-tooltip="@Strings.PanelTracksTitle"
+                        aria-label="@Strings.PanelTracksTitle"
                         OnClick="@(() => OnTogglePanel.InvokeAsync(LayoutService.PanelTracks))">@AppIcons.Music(13)</CoreButton>
             <CoreButton Appearance="ControlAppearance.Bare"
                         CustomClass="@($"{StudioWindowHeaderClasses.IconButton} {(IsWindowOpen(LayoutService.PanelTracker) ? StudioWindowHeaderClasses.IconButtonOn : string.Empty)}")"
-                        title="@Strings.PanelTrackerTitle"
+                        data-hotkey-action="toggle-tracker"
+                        data-tooltip="@Strings.PanelTrackerTitle"
+                        aria-label="@Strings.PanelTrackerTitle"
                         OnClick="@(() => OnTogglePanel.InvokeAsync(LayoutService.PanelTracker))">@AppIcons.Tracker(13)</CoreButton>
             <CoreButton Appearance="ControlAppearance.Bare"
                         CustomClass="@($"{StudioWindowHeaderClasses.IconButton} {(IsWindowOpen(LayoutService.PanelEq) ? StudioWindowHeaderClasses.IconButtonOn : string.Empty)}")"
-                        title="@Strings.PanelEqTitle"
+                        data-hotkey-action="toggle-eq"
+                        data-tooltip="@Strings.PanelEqTitle"
+                        aria-label="@Strings.PanelEqTitle"
                         OnClick="@(() => OnTogglePanel.InvokeAsync(LayoutService.PanelEq))">@AppIcons.Equalizer(13)</CoreButton>
             <CoreButton Appearance="ControlAppearance.Bare"
                         CustomClass="@($"{StudioWindowHeaderClasses.IconButton} {(IsWindowOpen(LayoutService.PanelCulture) ? StudioWindowHeaderClasses.IconButtonOn : string.Empty)}")"
+                        data-hotkey-action="toggle-culture"
                         data-tooltip="@Strings.PanelCultureTitle"
                         aria-label="@Strings.PanelCultureTitle"
                         OnClick="@(() => OnTogglePanel.InvokeAsync(LayoutService.PanelCulture))">@AppIcons.Culture(13)</CoreButton>
             <CoreButton Appearance="ControlAppearance.Bare"
                         CustomClass="@($"{StudioWindowHeaderClasses.IconButton} {(IsWindowOpen(LayoutService.PanelChipLab) ? StudioWindowHeaderClasses.IconButtonOn : string.Empty)}")"
+                        data-hotkey-action="toggle-chiplab"
                         data-tooltip="@Strings.PanelChipLabTitle"
                         aria-label="@Strings.PanelChipLabTitle"
                         OnClick="@(() => OnTogglePanel.InvokeAsync(LayoutService.PanelChipLab))">@AppIcons.ChipLab(13)</CoreButton>
             <CoreButton Appearance="ControlAppearance.Bare"
+                        CustomClass="@($"{StudioWindowHeaderClasses.IconButton} {(IsWindowOpen(LayoutService.PanelVideo) ? StudioWindowHeaderClasses.IconButtonOn : string.Empty)}")"
+                        data-hotkey-action="toggle-video"
+                        data-tooltip="@Strings.PanelVideoTitle"
+                        aria-label="@Strings.PanelVideoTitle"
+                        OnClick="@(() => OnTogglePanel.InvokeAsync(LayoutService.PanelVideo))">@AppIcons.Video(13)</CoreButton>
+            <CoreButton Appearance="ControlAppearance.Bare"
+                        CustomClass="@($"{StudioWindowHeaderClasses.IconButton} {(IsWindowOpen(LayoutService.PanelButtonFactory) ? StudioWindowHeaderClasses.IconButtonOn : string.Empty)}")"
+                        data-hotkey-action="toggle-button-factory"
+                        data-tooltip="@Strings.PanelButtonFactoryTitle"
+                        aria-label="@Strings.PanelButtonFactoryTitle"
+                        OnClick="@(() => OnTogglePanel.InvokeAsync(LayoutService.PanelButtonFactory))">@AppIcons.ButtonFactory(13)</CoreButton>
+            <CoreButton Appearance="ControlAppearance.Bare"
                         CustomClass="@($"{StudioWindowHeaderClasses.IconButton} {(IsWindowOpen(LayoutService.PanelNotes) ? StudioWindowHeaderClasses.IconButtonOn : string.Empty)}")"
-                        title="@Strings.NotesTitleShort"
+                        data-hotkey-action="toggle-notes"
+                        data-tooltip="@Strings.NotesTitleShort"
+                        aria-label="@Strings.NotesTitleShort"
                         OnClick="@(() => OnTogglePanel.InvokeAsync(LayoutService.PanelNotes))">@AppIcons.Notes(13)</CoreButton>
 
             <span class="@StudioWindowHeaderClasses.Separator"></span>
 
             <CoreButton Appearance="ControlAppearance.Bare"
                         CustomClass="@StudioWindowHeaderClasses.IconButton"
-                        title="@Strings.MiniPlayerShadeTooltip"
+                        data-hotkey-action="shade-mode"
+                        data-tooltip="@Strings.MiniPlayerShadeTooltip"
+                        aria-label="@Strings.MiniPlayerShadeTooltip"
                         OnClick="OnDragDoubleClick">@AppIcons.ArrowUp(12)</CoreButton>
 
             <CoreButton Appearance="ControlAppearance.Bare"
                         CustomClass="@($"{StudioWindowHeaderClasses.IconButton} {(CustomizeMode ? StudioWindowHeaderClasses.IconButtonAccent : string.Empty)}")"
-                        title="@CustomizeTooltip"
+                        data-tooltip="@CustomizeTooltip"
                         OnClick="OnToggleCustomizeMode">@AppIcons.Edit(13)</CoreButton>
 
             @if (CustomizeMode)
             {
                 <CoreButton Appearance="ControlAppearance.Bare"
                             CustomClass="@($"{StudioWindowHeaderClasses.TextChip} {(CloneDragMode ? StudioWindowHeaderClasses.TextChipAccent : string.Empty)}")"
-                            title="@CloneTooltip"
+                            data-tooltip="@CloneTooltip"
                             OnClick="OnToggleCloneDragMode">
                     @AppIcons.Copy(11)
                     <span>@(CloneDragMode ? CopyLabel : MoveLabel)</span>
@@ -80,25 +106,43 @@
 
             <CoreButton Appearance="ControlAppearance.Bare"
                         CustomClass="@($"{StudioWindowHeaderClasses.IconButton} {(IsWindowOpen(LayoutService.PanelSettings) ? StudioWindowHeaderClasses.IconButtonOn : string.Empty)}")"
-                        title="@Strings.SettingsTitle"
+                        data-hotkey-action="settings"
+                        data-tooltip="@Strings.SettingsTitle"
+                        aria-label="@Strings.SettingsTitle"
                         OnClick="@(() => OnTogglePanel.InvokeAsync(LayoutService.PanelSettings))">@AppIcons.Settings(13)</CoreButton>
 
             <span class="@StudioWindowHeaderClasses.Separator"></span>
 
             <CoreButton Appearance="ControlAppearance.Bare"
                         CustomClass="@StudioWindowHeaderClasses.IconButton"
-                        title="@Strings.Minimize"
+                        data-tooltip="@Strings.Minimize"
+                        aria-label="@Strings.Minimize"
                         OnClick="OnMinimizeAll">@AppIcons.Minimize(12)</CoreButton>
             <CoreButton Appearance="ControlAppearance.Bare"
                         CustomClass="@($"{StudioWindowHeaderClasses.IconButton} {StudioWindowHeaderClasses.IconButtonClose}")"
-                        title="@Strings.Close"
+                        data-tooltip="@Strings.Close"
+                        aria-label="@Strings.Close"
                         OnClick="OnClose">@AppIcons.Close(12)</CoreButton>
         }
         else
         {
+            @if (CanMaximize)
+            {
+                <CoreButton Appearance="ControlAppearance.Bare"
+                            CustomClass="@($"{StudioWindowHeaderClasses.IconButton} {(IsMaximized ? StudioWindowHeaderClasses.IconButtonOn : string.Empty)}".Trim())"
+                            data-hotkey-action="toggle-video-maximize"
+                            data-dnd-kind="btn"
+                            data-dnd-zone="header"
+                            data-dnd-action="toggle-video-maximize"
+                            data-dnd-label="@(IsMaximized ? Strings.WindowRestore : Strings.WindowMaximize)"
+                            data-tooltip="@(IsMaximized ? Strings.WindowRestore : Strings.WindowMaximize)"
+                            aria-label="@(IsMaximized ? Strings.WindowRestore : Strings.WindowMaximize)"
+                            OnClick="OnToggleMaximize">@(IsMaximized ? AppIcons.RestoreWindow(11) : AppIcons.MaximizeWindow(11))</CoreButton>
+            }
             <CoreButton Appearance="ControlAppearance.Bare"
                         CustomClass="@($"{StudioWindowHeaderClasses.IconButton} {StudioWindowHeaderClasses.IconButtonClose}")"
-                        title="@Strings.Hide"
+                        data-tooltip="@Strings.Hide"
+                        aria-label="@Strings.Hide"
                         OnClick="OnClose">@AppIcons.Close(12)</CoreButton>
         }
     </div>
@@ -137,6 +181,15 @@
 
     /// <summary>Invoked when the minimize-all button is clicked on the main Player header.</summary>
     [Parameter] public EventCallback OnMinimizeAll { get; set; }
+
+    /// <summary>True when this panel supports work-area maximize/restore next to the close button.</summary>
+    [Parameter] public bool CanMaximize { get; set; }
+
+    /// <summary>True when this panel is currently maximized across the stage work area.</summary>
+    [Parameter] public bool IsMaximized { get; set; }
+
+    /// <summary>Invoked when the maximize/restore header button is clicked.</summary>
+    [Parameter] public EventCallback OnToggleMaximize { get; set; }
 
     /// <summary>Invoked when the close/hide button is clicked.</summary>
     [Parameter] public EventCallback OnClose { get; set; }

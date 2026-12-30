@@ -5,6 +5,7 @@ public static class StudioWindowClasses
 {
     public const string Box = "StudioWindowBox";
     public const string BoxShade = "StudioWindowBoxShade";
+    public const string BoxMaximized = "StudioWindowBoxMaximized";
     public const string BoxDialog = "StudioWindowBoxDialog";
     public const string Frame = "StudioWindowFrame";
     public const string HeaderSlot = "StudioWindowHeaderSlot";

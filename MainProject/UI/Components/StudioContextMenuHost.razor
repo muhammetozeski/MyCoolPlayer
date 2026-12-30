@@ -63,12 +63,18 @@
             else if (sectionExpanded)
             {
                 StudioMenuItem captured = item;
+                bool hasActionId = !string.IsNullOrWhiteSpace(captured.ActionId);
                 <CoreButton @key="@($"mi-{mi}-{captured.Label}")"
                             Appearance="ControlAppearance.Bare"
                             CustomClass="@($"StudioContextItem {(captured.IsDanger ? "StudioContextItemDanger" : string.Empty)} {(captured.IsChecked ? "StudioContextItemChecked" : string.Empty)}")"
                             Disabled="@captured.IsDisabled"
                             role="menuitem"
                             aria-checked="@(captured.IsChecked ? "true" : null)"
+                            data-dnd-kind="@(hasActionId ? "btn" : null)"
+                            data-dnd-zone="@(hasActionId ? "ctx-menu" : null)"
+                            data-dnd-action="@(hasActionId ? captured.ActionId : null)"
+                            data-hotkey-action="@(hasActionId ? captured.ActionId : null)"
+                            data-dnd-label="@(hasActionId ? captured.Label : null)"
                             OnClick="@(() => StudioContextMenuService.InvokeItemAsync(captured))">
                     <span class="StudioContextLabel">@captured.Label</span>
                     @if (!string.IsNullOrEmpty(captured.Shortcut))

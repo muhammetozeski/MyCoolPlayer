@@ -1,0 +1,396 @@
+@namespace MyCoolPlayer.MainProject.UI.Components
+@inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
+@{
+    string Fs(double px) => AppStyles.ScaleFontSize(px);
+    int Fw(int w) => AppStyles.ResolveFontWeight(w);
+
+    string primary = AppColors.Primary.ToRgbaHex(true);
+    string accent = AppColors.Accent.ToRgbaHex(true);
+    string textPrimary = AppColors.TextPrimary.ToRgbaHex(true);
+    string textSecondary = AppColors.TextSecondary.ToRgbaHex(true);
+    string textMuted = AppColors.TextMuted.ToRgbaHex(true);
+    string textOnFill = AppColors.TextOnFilledSurface.ToRgbaHex(true);
+    string surfSubtle = AppColors.SurfaceSubtle.ToRgbaHex(true);
+    string surfNormal = AppColors.SurfaceNormal.ToRgbaHex(true);
+    string surfStrong = AppColors.SurfaceStrong.ToRgbaHex(true);
+    string surfDark = AppColors.SurfaceDarken.ToRgbaHex(true);
+    string surfTint = AppColors.SurfaceTintPrimary.ToRgbaHex(true);
+    string borderDef = AppColors.GlassBorderDefault.ToRgbaHex(true);
+    string borderTop = AppColors.GlassBorderTop.ToRgbaHex(true);
+    string bgDeep = AppColors.BackgroundDeep.ToRgbaHex(true);
+    string error = AppColors.Error.ToRgbaHex(true);
+    string errorSoft = AppColors.ErrorSoft.ToRgbaHex(true);
+    string errorLabel = AppColors.ErrorLabel.ToRgbaHex(true);
+    string successSoft = AppColors.SuccessSoft.ToRgbaHex(true);
+    string success = AppColors.Success.ToRgbaHex(true);
+}
+<style>
+    .@ButtonFactoryPanelClasses.Root {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+        min-height: 0;
+        overflow: hidden;
+        color: @textPrimary;
+        font-family: @((MarkupString)AppStyles.BuildUiFontFamily());
+    }
+
+    .@ButtonFactoryPanelClasses.Header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 8px 10px;
+        border-bottom: 1px solid @borderDef;
+        background: @surfDark;
+        flex-shrink: 0;
+    }
+
+    .@ButtonFactoryPanelClasses.Title {
+        font-size: @Fs(12.5);
+        font-weight: @Fw(700);
+        color: @textPrimary;
+        letter-spacing: 0.01em;
+    }
+
+    .@ButtonFactoryPanelClasses.ModeToggle {
+        min-height: 24px;
+        padding: 2px 9px;
+        border-radius: 5px;
+        border: 1px solid @borderDef;
+        background: @surfNormal;
+        color: @textSecondary;
+        font-size: @Fs(10.5);
+        font-weight: @Fw(600);
+        cursor: pointer;
+        white-space: nowrap;
+    }
+
+    .@ButtonFactoryPanelClasses.ModeToggle:hover {
+        background: @surfStrong;
+        color: @textPrimary;
+        border-color: @borderTop;
+    }
+
+    .@ButtonFactoryPanelClasses.ModeToggleOn {
+        background: @surfTint;
+        border-color: @primary;
+        color: @primary;
+    }
+
+    .@ButtonFactoryPanelClasses.Scroll {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        padding: 10px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+
+    .@ButtonFactoryPanelClasses.Section {
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+        padding: 9px 10px;
+        border-radius: 7px;
+        border: 1px solid @borderDef;
+        background: @surfSubtle;
+    }
+
+    .@ButtonFactoryPanelClasses.SectionTitle {
+        font-size: @Fs(11);
+        font-weight: @Fw(700);
+        color: @textPrimary;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+    }
+
+    .@ButtonFactoryPanelClasses.HintText {
+        margin: 0;
+        font-size: @Fs(10.5);
+        color: @textMuted;
+        line-height: 1.4;
+    }
+
+    .@ButtonFactoryPanelClasses.FormRow {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+    }
+
+    .@ButtonFactoryPanelClasses.FieldLabel {
+        min-width: 74px;
+        font-size: @Fs(11);
+        color: @textSecondary;
+        font-weight: @Fw(600);
+    }
+
+    .@ButtonFactoryPanelClasses.SelectControl {
+        flex: 1;
+        min-width: 140px;
+        min-height: 28px;
+        padding: 3px 8px;
+        border-radius: 5px;
+        border: 1px solid @borderDef;
+        background: @bgDeep;
+        color: @textPrimary;
+        font-family: @((MarkupString)AppStyles.BuildUiFontFamily());
+        font-size: @Fs(11.5);
+        outline: none;
+    }
+
+    .@ButtonFactoryPanelClasses.SelectControl:focus {
+        border-color: @primary;
+    }
+
+    .@ButtonFactoryPanelClasses.InputControl {
+        flex: 1;
+        min-width: 84px;
+        min-height: 26px;
+        padding: 3px 8px;
+        border-radius: 5px;
+        border: 1px solid @borderDef;
+        background: @bgDeep;
+        color: @textPrimary;
+        font-family: @((MarkupString)AppStyles.BuildUiFontFamily());
+        font-size: @Fs(11.5);
+        outline: none;
+    }
+
+    .@ButtonFactoryPanelClasses.InputControl:focus {
+        border-color: @primary;
+    }
+
+    .@ButtonFactoryPanelClasses.DirectionGroup {
+        display: inline-flex;
+        gap: 4px;
+    }
+
+    .@ButtonFactoryPanelClasses.ChipRow {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+    }
+
+    .@ButtonFactoryPanelClasses.Chip {
+        min-height: 22px;
+        padding: 2px 7px;
+        border-radius: 4px;
+        border: 1px solid @borderDef;
+        background: @surfDark;
+        color: @textSecondary;
+        font-size: @Fs(10.5);
+        font-weight: @Fw(600);
+        cursor: pointer;
+    }
+
+    .@ButtonFactoryPanelClasses.Chip:hover {
+        background: @surfStrong;
+        color: @textPrimary;
+        border-color: @borderTop;
+    }
+
+    .@ButtonFactoryPanelClasses.ChipActive {
+        background: @surfTint;
+        border-color: @primary;
+        color: @primary;
+    }
+
+    .@ButtonFactoryPanelClasses.PreviewRow {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding-top: 4px;
+        border-top: 1px solid @borderDef;
+    }
+
+    .@ButtonFactoryPanelClasses.PreviewBadge {
+        display: inline-flex;
+        align-items: center;
+        min-height: 24px;
+        padding: 2px 9px;
+        border-radius: 5px;
+        border: 1px solid @primary;
+        background: @surfTint;
+        color: @primary;
+        font-size: @Fs(11);
+        font-weight: @Fw(700);
+        max-width: 190px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .@ButtonFactoryPanelClasses.CreateButton {
+        min-height: 26px;
+        padding: 3px 12px;
+        border-radius: 5px;
+        border: 1px solid @primary;
+        background: @primary;
+        color: @textOnFill;
+        font-size: @Fs(11);
+        font-weight: @Fw(700);
+        cursor: pointer;
+        white-space: nowrap;
+    }
+
+    .@ButtonFactoryPanelClasses.CreateButton:hover {
+        filter: brightness(1.08);
+    }
+
+    .@ButtonFactoryPanelClasses.MintedList {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+    }
+
+    .@ButtonFactoryPanelClasses.MintedRow {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 6px;
+        border-radius: 5px;
+        border: 1px solid @borderDef;
+        background: @surfDark;
+    }
+
+    .@ButtonFactoryPanelClasses.DraggableButton {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        min-height: 24px;
+        padding: 2px 9px;
+        border-radius: 4px;
+        border: 1px solid @borderTop;
+        background: @surfStrong;
+        color: @textPrimary;
+        font-size: @Fs(11);
+        font-weight: @Fw(700);
+        cursor: grab;
+        white-space: nowrap;
+        flex-shrink: 0;
+    }
+
+    .@ButtonFactoryPanelClasses.DraggableButton:active {
+        cursor: grabbing;
+    }
+
+    .@ButtonFactoryPanelClasses.RowMeta {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        overflow: hidden;
+    }
+
+    .@ButtonFactoryPanelClasses.HotkeyPill {
+        padding: 1px 5px;
+        border-radius: 3px;
+        border: 1px solid @borderDef;
+        background: @bgDeep;
+        color: @accent;
+        font-family: @((MarkupString)AppMeasures.Font.MonoStack);
+        font-size: @Fs(9.5);
+        font-weight: @Fw(700);
+        white-space: nowrap;
+    }
+
+    .@ButtonFactoryPanelClasses.RowActions {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        flex-shrink: 0;
+    }
+
+    .@ButtonFactoryPanelClasses.MiniButton {
+        min-height: 22px;
+        padding: 1px 6px;
+        border-radius: 4px;
+        border: 1px solid @borderDef;
+        background: @surfNormal;
+        color: @textSecondary;
+        font-size: @Fs(10.5);
+        font-weight: @Fw(600);
+        cursor: pointer;
+        white-space: nowrap;
+    }
+
+    .@ButtonFactoryPanelClasses.MiniButton:hover {
+        background: @surfStrong;
+        color: @textPrimary;
+        border-color: @borderTop;
+    }
+
+    .@ButtonFactoryPanelClasses.MiniButtonDanger {
+        background: @errorSoft;
+        color: @errorLabel;
+    }
+
+    .@ButtonFactoryPanelClasses.MiniButtonDanger:hover {
+        background: @error;
+        border-color: @error;
+        color: @textOnFill;
+    }
+
+    .@ButtonFactoryPanelClasses.EmptyState {
+        padding: 10px 8px;
+        font-size: @Fs(11);
+        color: @textMuted;
+        text-align: center;
+        border: 1px dashed @borderDef;
+        border-radius: 5px;
+    }
+
+    .@ButtonFactoryPanelClasses.LiveGrid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+        gap: 5px;
+    }
+
+    .@ButtonFactoryPanelClasses.LiveBadgeButton {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 1px;
+        padding: 5px 8px;
+        border-radius: 5px;
+        border: 1px solid @borderDef;
+        background: @surfDark;
+        color: @textPrimary;
+        cursor: grab;
+        text-align: left;
+        min-width: 0;
+        width: 100%;
+    }
+
+    .@ButtonFactoryPanelClasses.LiveBadgeButton:hover {
+        border-color: @success;
+        background: @successSoft;
+    }
+
+    .@ButtonFactoryPanelClasses.LiveBadgeButton:active {
+        cursor: grabbing;
+    }
+
+    .@ButtonFactoryPanelClasses.LiveBadgeTitle {
+        font-size: @Fs(9.5);
+        color: @textMuted;
+        font-weight: @Fw(600);
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+    }
+
+    .@ButtonFactoryPanelClasses.LiveBadgeValue {
+        font-size: @Fs(11);
+        color: @textPrimary;
+        font-weight: @Fw(700);
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+</style>

@@ -120,6 +120,9 @@ public interface IPlatformStageHost
     /// <summary>Dispatches a synthetic DevTools Protocol mouse click at CSS viewport coordinates.</summary>
     Task<bool> DispatchMouseClickAsync(double cssX, double cssY, bool rightButton);
 
+    /// <summary>Dispatches a synthetic DevTools Protocol mouse drag sequence across CSS viewport coordinates.</summary>
+    Task<bool> DispatchMouseDragAsync(double startX, double startY, double endX, double endY, int steps, bool altKey, bool ctrlKey);
+
     /// <summary>Returns snapshots of all open studio panels on the stage.</summary>
     OpenPanelWindowInfo[] GetOpenWindowsInfo();
 }

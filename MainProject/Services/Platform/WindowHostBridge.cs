@@ -62,6 +62,42 @@ public static class WindowHostBridge
     /// <summary>Height of the desktop stage viewport in CSS pixels.</summary>
     public static int StageCssHeight { get; set; } = 900;
 
+    static readonly Lock MaximizeLock = new();
+    static readonly HashSet<string> MaximizedPanels = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Returns <see langword="true"/> when <paramref name="panelId"/> is currently maximized across the stage work area.</summary>
+    /// <param name="panelId">Canonical panel identifier.</param>
+    public static bool IsPanelMaximized(string panelId)
+    {
+        if (string.IsNullOrWhiteSpace(panelId)) return false;
+        lock (MaximizeLock)
+        {
+            return MaximizedPanels.Contains(panelId.Trim());
+        }
+    }
+
+    /// <summary>Sets or clears work-area maximize state for <paramref name="panelId"/> without overwriting persisted floating bounds.</summary>
+    /// <param name="panelId">Canonical panel identifier.</param>
+    /// <param name="maximized">Target maximized state.</param>
+    public static void SetPanelMaximized(string panelId, bool maximized)
+    {
+        if (string.IsNullOrWhiteSpace(panelId)) return;
+        lock (MaximizeLock)
+        {
+            if (maximized) MaximizedPanels.Add(panelId.Trim());
+            else MaximizedPanels.Remove(panelId.Trim());
+        }
+    }
+
+    /// <summary>Clears any active work-area maximize state across all panels.</summary>
+    public static void ClearAllMaximizedPanels()
+    {
+        lock (MaximizeLock)
+        {
+            MaximizedPanels.Clear();
+        }
+    }
+
     public static Action<string>? OpenPanelWindow { get; private set; }
     public static Action<string>? ClosePanelWindow { get; private set; }
     public static Action<string>? TogglePanelWindow { get; private set; }
@@ -132,6 +168,9 @@ public static class WindowHostBridge
     /// <summary>Dispatches a real Chromium DevTools Protocol mouse click at CSS viewport coordinates for hidden-desktop testing.</summary>
     public static Func<double, double, bool, Task<bool>>? DispatchMouseClickAsync { get; private set; }
 
+    /// <summary>Dispatches a real Chromium DevTools Protocol mouse drag across CSS viewport coordinates for hidden-desktop testing.</summary>
+    public static Func<double, double, double, double, int, bool, bool, Task<bool>>? DispatchMouseDragAsync { get; private set; }
+
     /// <summary>Lists all open floating studio windows and their screen coordinates.</summary>
     public static Func<OpenPanelWindowInfo[]>? GetOpenWindowsInfo { get; private set; }
 
@@ -179,6 +218,7 @@ public static class WindowHostBridge
         CapturePanelScreenshotAsync = host.CapturePanelScreenshotAsync;
         EvalInPanelJsAsync = host.EvalInPanelJsAsync;
         DispatchMouseClickAsync = host.DispatchMouseClickAsync;
+        DispatchMouseDragAsync = host.DispatchMouseDragAsync;
         GetOpenWindowsInfo = host.GetOpenWindowsInfo;
         Log($"Attached platform stage host: {host.GetType().FullName}", isRun: IsLogEnabled);
     }
@@ -191,6 +231,7 @@ public static class WindowHostBridge
     public static event Action? StageDeactivated;
     public static event Action<string?>? SyncStageLayoutRequested;
     public static event Action<string>? BringPanelToFrontRequested;
+    public static event Action<string>? GlobalHotkeyTriggered;
 
     public static void RaiseNativeFilesDropped(string[] paths)
     {
@@ -240,5 +281,14 @@ public static class WindowHostBridge
         if (string.IsNullOrWhiteSpace(panelId)) return;
         try { BringPanelToFrontRequested?.Invoke(panelId); }
         catch (Exception ex) { Log($"BringPanelToFrontRequested handler failed: {ex.Message}", isRun: IsLogEnabled); }
+    }
+
+    /// <summary>Raises <see cref="GlobalHotkeyTriggered"/> when the native OS background chord watcher matches a global binding.</summary>
+    /// <param name="actionId">Matched shortcut or button action identifier.</param>
+    public static void RaiseGlobalHotkeyTriggered(string actionId)
+    {
+        if (string.IsNullOrWhiteSpace(actionId)) return;
+        try { GlobalHotkeyTriggered?.Invoke(actionId); }
+        catch (Exception ex) { Log($"GlobalHotkeyTriggered handler failed: {ex.Message}", isRun: IsLogEnabled); }
     }
 }

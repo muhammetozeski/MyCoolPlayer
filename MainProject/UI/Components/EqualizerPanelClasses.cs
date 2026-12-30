@@ -4,6 +4,13 @@ namespace MyCoolPlayer.MainProject.UI.Components;
 public static class EqualizerPanelClasses
 {
     public const string Root = "EqualizerPanelRoot";
+    public const string ModeTabs = "EqualizerPanelModeTabs";
+    public const string EnhancerBody = "EqualizerPanelEnhancerBody";
+    public const string EnhancerPresets = "EqualizerPanelEnhancerPresets";
+    public const string EnhancerList = "EqualizerPanelEnhancerList";
+    public const string EnhancerRow = "EqualizerPanelEnhancerRow";
+    public const string EnhancerLabel = "EqualizerPanelEnhancerLabel";
+    public const string EnhancerSlider = "EqualizerPanelEnhancerSlider";
     public const string TopBar = "EqualizerPanelTopBar";
     public const string PowerButton = "EqualizerPanelPowerButton";
     public const string PowerButtonOn = "EqualizerPanelPowerButtonOn";

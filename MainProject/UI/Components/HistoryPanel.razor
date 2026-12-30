@@ -2,6 +2,7 @@
 @inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
 @using MyCoolPlayer.MainProject.DataModels
 @using MyCoolPlayer.MainProject.Services.Audio
+@using MyCoolPlayer.MainProject.Services.Platform
 @using MyCoolPlayer.MainProject.Services.Playlists
 @using MyCoolPlayer.MainProject.UI.Elements.Core
 @using MyCoolPlayer.MainProject.UI.Elements.Studio
@@ -66,7 +67,7 @@
             <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(AudioEngine.HistoryEntries.Count == 0)" OnClick="OnAddAllToActive">@Strings.HistoryAddAllToActive</CoreButton>
         }
         <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(AudioEngine.HistoryEntries.Count == 0)" OnClick="OnCreatePlaylist">@Strings.HistoryNewPlaylist</CoreButton>
-        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(AudioEngine.HistoryEntries.Count == 0)" OnClick="OnClearHistory">@Strings.ClearLabel</CoreButton>
+        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(AudioEngine.HistoryEntries.Count == 0)" OnClick="ConfirmClearHistory">@Strings.ClearLabel</CoreButton>
         <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"{StudioToolPanelClasses.Button} {StudioToolPanelClasses.ButtonPrimary}")" OnClick="OnClose">@Strings.Close</CoreButton>
     </div>
 </div>
@@ -87,4 +88,14 @@
 
     static string SearchPlaceholder => Strings.HistorySearchPlaceholder;
     static string ItemTooltip => Strings.HistoryItemTooltip;
+
+    void ConfirmClearHistory()
+    {
+        if (AudioEngine.HistoryEntries.Count == 0) return;
+        DestructiveActionGuard.RequestConfirmed(
+            Strings.ClearLabel,
+            string.Format(Strings.PlaybackHistoryTitleFormat, AudioEngine.HistoryEntries.Count),
+            () => _ = OnClearHistory.InvokeAsync(),
+            Strings.ClearLabel);
+    }
 }

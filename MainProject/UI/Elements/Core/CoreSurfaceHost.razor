@@ -15,8 +15,14 @@
     @ChildContent
 </div>
 @code {
-    /// <summary>Snapshot of a browser-level keyboard shortcut forwarded by <see cref="CoreSurfaceHost"/>.</summary>
-    public readonly record struct GlobalKeyEvent(string Code, string Key, bool Ctrl, bool Shift);
+    /// <summary>Snapshot of a browser-level keyboard shortcut or multi-key chord forwarded by <see cref="CoreSurfaceHost"/>.</summary>
+    /// <param name="Code">Physical DOM <c>KeyboardEvent.code</c>.</param>
+    /// <param name="Key">Logical DOM <c>KeyboardEvent.key</c>.</param>
+    /// <param name="Ctrl">True when Control was held.</param>
+    /// <param name="Shift">True when Shift was held.</param>
+    /// <param name="Alt">True when Alt was held.</param>
+    /// <param name="Chord">Normalized chord string (for example <c>Ctrl+F</c>, <c>A+B+C</c>, or <c>Shift+AltGr+Ç</c>).</param>
+    public sealed record GlobalKeyEvent(string Code, string Key, bool Ctrl, bool Shift, bool Alt = false, string Chord = "");
 
     /// <summary>
     /// Low-level <see cref="CoreElement"/> desktop stage surface that owns global keyboard shortcuts,
@@ -30,12 +36,16 @@
     [Parameter] public bool EnablePointerDrag { get; set; } = true;
     [Parameter] public bool EnableStageWindowing { get; set; } = true;
     [Parameter] public bool CloneDragMode { get; set; }
+    [Parameter] public bool CustomizeMode { get; set; }
     [Parameter] public string? DragCopyPrefix { get; set; }
     [Parameter] public string? DragMovePrefix { get; set; }
     [Parameter] public EventCallback<PointerEventArgs> OnPointerDown { get; set; }
     [Parameter] public EventCallback<PointerEventArgs> OnPointerUp { get; set; }
     [Parameter] public EventCallback<MouseEventArgs> OnContextMenu { get; set; }
     [Parameter] public EventCallback<GlobalKeyEvent> OnGlobalKey { get; set; }
+    [Parameter] public EventCallback<string> OnHotkeyCaptureDraft { get; set; }
+    [Parameter] public EventCallback<(string ActionId, string Label)> OnCtrlClickHotkeyBind { get; set; }
+    [Parameter] public EventCallback OnConfirmDialogEnterKey { get; set; }
     [Parameter] public EventCallback<string> OnPointerDragStart { get; set; }
     [Parameter] public EventCallback<string> OnPointerDropOutcome { get; set; }
     [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
@@ -46,6 +56,7 @@
     string? _lastCopyPrefix;
     string? _lastMovePrefix;
     bool _lastCloneMode;
+    bool _lastCustomizeMode;
 
     protected override void OnInitialized()
     {
@@ -68,14 +79,15 @@
             _lastCopyPrefix = copyPrefix;
             _lastMovePrefix = movePrefix;
             _lastCloneMode = CloneDragMode;
+            _lastCustomizeMode = CustomizeMode;
             try
             {
                 if (EnableStageWindowing)
                     await ElementJavaScript.InvokeVoidAsync("mcpStage.init", _dotNetRef);
                 if (EnablePointerDrag)
-                    await ElementJavaScript.InvokeVoidAsync("mcpDnd.init", _dotNetRef, new { copyPrefix, movePrefix, cloneMode = CloneDragMode });
+                    await ElementJavaScript.InvokeVoidAsync("mcpDnd.init", _dotNetRef, new { copyPrefix, movePrefix, cloneMode = CloneDragMode, customizeMode = CustomizeMode });
                 if (EnableGlobalKeys)
-                    await ElementJavaScript.InvokeVoidAsync("mcpVisualizer.bindKeys", _dotNetRef);
+                    await ElementJavaScript.InvokeVoidAsync("mcpKeyboard.bindKeys", _dotNetRef);
                 _bound = true;
             }
             catch (Exception ex) when (ex is JSDisconnectedException or TaskCanceledException or ObjectDisposedException) { }
@@ -83,14 +95,15 @@
             return;
         }
 
-        if (_bound && EnablePointerDrag && (_lastCopyPrefix != copyPrefix || _lastMovePrefix != movePrefix || _lastCloneMode != CloneDragMode))
+        if (_bound && EnablePointerDrag && (_lastCopyPrefix != copyPrefix || _lastMovePrefix != movePrefix || _lastCloneMode != CloneDragMode || _lastCustomizeMode != CustomizeMode))
         {
             _lastCopyPrefix = copyPrefix;
             _lastMovePrefix = movePrefix;
             _lastCloneMode = CloneDragMode;
+            _lastCustomizeMode = CustomizeMode;
             try
             {
-                await ElementJavaScript.InvokeVoidAsync("mcpDnd.setLabels", new { copyPrefix, movePrefix, cloneMode = CloneDragMode });
+                await ElementJavaScript.InvokeVoidAsync("mcpDnd.setLabels", new { copyPrefix, movePrefix, cloneMode = CloneDragMode, customizeMode = CustomizeMode });
             }
             catch (Exception ex) when (ex is JSDisconnectedException or TaskCanceledException or ObjectDisposedException) { }
         }
@@ -131,6 +144,18 @@
                 List<object> items = new(ids.Count);
                 foreach (string id in ids)
                 {
+                    if (WindowHostBridge.IsPanelMaximized(id))
+                    {
+                        items.Add(new
+                        {
+                            id,
+                            x = 0.0,
+                            y = 0.0,
+                            w = (double)Math.Max(640, WindowHostBridge.StageCssWidth),
+                            h = (double)Math.Max(420, WindowHostBridge.StageCssHeight)
+                        });
+                        continue;
+                    }
                     var p = LayoutService.GetPanel(id);
                     double h = id.Equals(LayoutService.PanelPlayer, StringComparison.OrdinalIgnoreCase) && WindowHostBridge.IsPlayerShadeMode
                         ? 44
@@ -160,6 +185,34 @@
             ? Task.CompletedTask
             : OnGlobalKey.InvokeAsync(new GlobalKeyEvent(code, key, ctrl, shift));
 
+    /// <summary>JS bridge callback forwarding unconstrained multi-key chords to C# consumers.</summary>
+    [JSInvokable]
+    public async Task HandleGlobalKeyChord(string chord, string code, string key, bool ctrl, bool alt, bool shift)
+    {
+        if (_disposed) return;
+        if (string.Equals(code, "Enter", StringComparison.Ordinal) && !ctrl && !alt && !shift && OnConfirmDialogEnterKey.HasDelegate)
+        {
+            await OnConfirmDialogEnterKey.InvokeAsync();
+            return;
+        }
+        if (OnGlobalKey.HasDelegate)
+            await OnGlobalKey.InvokeAsync(new GlobalKeyEvent(code, key, ctrl, shift, alt, chord));
+    }
+
+    /// <summary>JS bridge callback reporting live accumulated chords while the hotkey capture modal is open.</summary>
+    [JSInvokable]
+    public Task HandleHotkeyCaptureDraft(string chord)
+        => _disposed || !OnHotkeyCaptureDraft.HasDelegate
+            ? Task.CompletedTask
+            : OnHotkeyCaptureDraft.InvokeAsync(chord);
+
+    /// <summary>JS bridge callback triggered by Ctrl+LeftClick on any bindable button while customize mode is active.</summary>
+    [JSInvokable]
+    public Task HandleCtrlClickHotkeyBind(string actionId, string label)
+        => _disposed || !OnCtrlClickHotkeyBind.HasDelegate
+            ? Task.CompletedTask
+            : OnCtrlClickHotkeyBind.InvokeAsync((actionId, label));
+
     /// <summary>JS bridge callback locking or unlocking Win32 click-through during pointer-captured drag/resize.</summary>
     [JSInvokable]
     public void NotifyInteractionLockFromJs(bool locked)
@@ -183,6 +236,8 @@
                 double w = el.TryGetProperty("w", out var wEl) ? wEl.GetDouble() : 300;
                 double h = el.TryGetProperty("h", out var hEl) ? hEl.GetDouble() : 200;
 
+                if (WindowHostBridge.IsPanelMaximized(id))
+                    continue;
                 if (id.Equals(LayoutService.PanelPlayer, StringComparison.OrdinalIgnoreCase) && WindowHostBridge.IsPlayerShadeMode)
                 {
                     var prev = LayoutService.GetPanel(id);
@@ -257,7 +312,7 @@
         {
             if (EnableGlobalKeys)
             {
-                try { await ElementJavaScript.InvokeVoidAsync("mcpVisualizer.unbindKeys"); }
+                try { await ElementJavaScript.InvokeVoidAsync("mcpKeyboard.unbindKeys"); }
                 catch (Exception ex) when (ex is JSDisconnectedException or TaskCanceledException or ObjectDisposedException) { }
             }
             if (EnablePointerDrag)

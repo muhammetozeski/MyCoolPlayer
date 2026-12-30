@@ -5,6 +5,8 @@
 @using MyCoolPlayer.MainProject.Events
 @using MyCoolPlayer.MainProject.Services.Audio
 @using MyCoolPlayer.MainProject.Services.Identity
+@using MyCoolPlayer.MainProject.Services.Layout
+@using MyCoolPlayer.MainProject.Services.Platform
 @using MyCoolPlayer.MainProject.Services.Playlists
 @using MyCoolPlayer.MainProject.UI.Elements.Core
 @using MyCoolPlayer.MainProject.UI.Elements.Studio
@@ -22,34 +24,20 @@
                  @onwheel="OnHeadWheel"
                  @onwheel:preventDefault="true">
                 <StudioButton CustomClass="@InspectorTabViewClasses.TitleButton"
-                              title="@TitleCopyTooltip"
+                              data-dnd-kind="btn"
+                              data-dnd-zone="inspector"
+                              data-dnd-action="@CustomButtonCatalog.LiveTitle"
+                              data-dnd-label="@tr.DisplayTitle"
+                              data-tooltip="@TitleCopyTooltip"
                               OnClick="@(e => OnTitleClick.InvokeAsync((e, tr)))">@tr.DisplayTitle</StudioButton>
 
-                <div class="@InspectorTabViewClasses.HeadActions">
-                    @if (CanStepTrack)
-                    {
-                        <CoreButton Appearance="ControlAppearance.Bare"
-                                    CustomClass="@InspectorTabViewClasses.ModeButton"
-                                    title="@Strings.Previous"
-                                    aria-label="@Strings.Previous"
-                                    OnClick="@(() => OnStepTrack.InvokeAsync(-1))">‹</CoreButton>
-                        <CoreButton Appearance="ControlAppearance.Bare"
-                                    CustomClass="@InspectorTabViewClasses.ModeButton"
-                                    title="@Strings.Next"
-                                    aria-label="@Strings.Next"
-                                    OnClick="@(() => OnStepTrack.InvokeAsync(+1))">›</CoreButton>
-                    }
-                    <CoreButton Appearance="ControlAppearance.Bare"
-                                CustomClass="@InspectorTabViewClasses.ModeButton"
-                                title="@Strings.Play"
-                                aria-label="@Strings.Play"
-                                OnClick="@(() => OnPlayTrack.InvokeAsync(tr))">▶</CoreButton>
-                    <StudioButton CustomClass="@InspectorTabViewClasses.ModeButton"
-                                  title="@QueueTooltip"
-                                  OnClick="@(e => OnQueueClick.InvokeAsync((e, tr)))">+Q</StudioButton>
-
+                <div class="@InspectorTabViewClasses.RatingRow">
                     <CoreTooltip Text="@RatingTooltip" Flat="true" ShowOnFocus="false">
                         <div class="@InspectorTabViewClasses.Stars"
+                             data-dnd-kind="btn"
+                             data-dnd-zone="inspector"
+                             data-dnd-action="@CustomButtonCatalog.LiveRating"
+                             data-dnd-label="@Strings.CultureOverviewRatingField"
                              @onwheel="@(e => OnRatingWheel.InvokeAsync((e, tr)))"
                              @onwheel:preventDefault="true"
                              @onwheel:stopPropagation="true">
@@ -66,20 +54,59 @@
                         </div>
                     </CoreTooltip>
 
-                    <CoreButton Appearance="ControlAppearance.Bare"
-                                CustomClass="@InspectorTabViewClasses.ModeButton"
-                                title="@Strings.EditTitleArtistTitle"
-                                OnClick="@(() => OnEditMetadata.InvokeAsync(tr))">@Strings.InspectorTitleAction</CoreButton>
-                    <CoreButton Appearance="ControlAppearance.Bare"
-                                CustomClass="@InspectorTabViewClasses.ModeButton"
-                                title="@Strings.NotesTagsTitle"
-                                OnClick="@(() => OnEditNote.InvokeAsync(tr))">@Strings.InspectorNoteAction</CoreButton>
                     <StudioButton CustomClass="@($"{PlayerPanelClasses.FormatTag} {PlayerPanelClasses.CategoryClass((int)tr.Category)}")"
-                                  title="@tr.FormatBadge"
+                                  data-dnd-kind="btn"
+                                  data-dnd-zone="inspector"
+                                  data-dnd-action="@CustomButtonCatalog.LiveFormat"
+                                  data-dnd-label="@tr.FormatBadge"
+                                  data-tooltip="@tr.FormatBadge"
                                   OnClick="@(e => OnFormatBadgeClick.InvokeAsync((e, tr)))">@tr.FormatBadge</StudioButton>
                 </div>
             </div>
         </CoreTooltip>
+
+        <div class="@InspectorTabViewClasses.ActionStrip">
+            <CoreButton Appearance="ControlAppearance.Bare"
+                        CustomClass="@InspectorTabViewClasses.ActionStripButton"
+                        data-hotkey-action="play"
+                        data-dnd-kind="btn"
+                        data-dnd-zone="inspector"
+                        data-dnd-action="play"
+                        data-dnd-label="@Strings.InspectorActionPlay"
+                        OnClick="@(() => OnPlayTrack.InvokeAsync(tr))">@AppIcons.Play(11) <span>@Strings.InspectorActionPlay</span></CoreButton>
+            <StudioButton CustomClass="@InspectorTabViewClasses.ActionStripButton"
+                          data-hotkey-action="enqueue-track"
+                          data-dnd-kind="btn"
+                          data-dnd-zone="inspector"
+                          data-dnd-action="enqueue-track"
+                          data-dnd-label="@Strings.InspectorActionEnqueue"
+                          data-tooltip="@QueueTooltip"
+                          OnClick="@(e => OnQueueClick.InvokeAsync((e, tr)))">@AppIcons.ListMusic(11) <span>@Strings.InspectorActionEnqueue</span></StudioButton>
+            <CoreButton Appearance="ControlAppearance.Bare"
+                        CustomClass="@InspectorTabViewClasses.ActionStripButton"
+                        data-hotkey-action="edit-track-meta"
+                        data-dnd-kind="btn"
+                        data-dnd-zone="inspector"
+                        data-dnd-action="edit-track-meta"
+                        data-dnd-label="@Strings.InspectorActionEditMeta"
+                        OnClick="@(() => OnEditMetadata.InvokeAsync(tr))">@AppIcons.Edit(11) <span>@Strings.InspectorActionEditMeta</span></CoreButton>
+            <CoreButton Appearance="ControlAppearance.Bare"
+                        CustomClass="@InspectorTabViewClasses.ActionStripButton"
+                        data-hotkey-action="edit-track-note"
+                        data-dnd-kind="btn"
+                        data-dnd-zone="inspector"
+                        data-dnd-action="edit-track-note"
+                        data-dnd-label="@Strings.InspectorActionEditNote"
+                        OnClick="@(() => OnEditNote.InvokeAsync(tr))">@AppIcons.Notes(11) <span>@Strings.InspectorActionEditNote</span></CoreButton>
+            <CoreButton Appearance="ControlAppearance.Bare"
+                        CustomClass="@InspectorTabViewClasses.ActionStripButton"
+                        data-hotkey-action="reveal-track"
+                        data-dnd-kind="btn"
+                        data-dnd-zone="inspector"
+                        data-dnd-action="reveal-track"
+                        data-dnd-label="@Strings.InspectorActionReveal"
+                        OnClick="@(() => OnRevealPath.InvokeAsync(tr.FilePath))">@AppIcons.FolderOpen(11) <span>@Strings.InspectorActionReveal</span></CoreButton>
+        </div>
 
         <div class="@InspectorTabViewClasses.Grid">
             <div class="@InspectorTabViewClasses.Row">
@@ -91,16 +118,48 @@
 
             <div class="@InspectorTabViewClasses.Row">
                 <span class="@InspectorTabViewClasses.FieldLabel">@Strings.InspectorSizeDurationBitrate</span>
-                <span class="@InspectorTabViewClasses.FieldValue">
-                    <strong>@FileSummary · @tr.Bookmarks.Count @Strings.InspectorBookmarksCountSuffix</strong>
-                    @if (tr.PlayCount > 0)
+                <div class="@InspectorTabViewClasses.Badges">
+                    @if (tr.DurationSeconds > 0.1)
                     {
-                        <CoreButton Appearance="ControlAppearance.Bare"
-                                    CustomClass="@InspectorTabViewClasses.InlineLink"
-                                    title="@ResetPlaysTooltip"
-                                    OnClick="@(() => OnResetPlayCount.InvokeAsync(tr))"> · @tr.PlayCount× @Strings.InspectorPlaysCountSuffix</CoreButton>
+                        <span class="@InspectorTabViewClasses.MetricPill"
+                              data-dnd-kind="btn"
+                              data-dnd-zone="inspector"
+                              data-dnd-action="@CustomButtonCatalog.LiveDuration"
+                              data-dnd-label="@tr.FormattedDuration">@tr.FormattedDuration</span>
                     }
-                </span>
+                    @if (tr.BitrateKbps > 0)
+                    {
+                        <span class="@InspectorTabViewClasses.MetricPill"
+                              data-dnd-kind="btn"
+                              data-dnd-zone="inspector"
+                              data-dnd-action="@CustomButtonCatalog.LiveBitrate"
+                              data-dnd-label="@($"{tr.BitrateKbps} kbps")">@tr.BitrateKbps kbps</span>
+                    }
+                    @if (tr.FileSizeBytes > 0)
+                    {
+                        string sizeText = FormatInspectorBytes(tr.FileSizeBytes);
+                        <span class="@InspectorTabViewClasses.MetricPill"
+                              data-dnd-kind="btn"
+                              data-dnd-zone="inspector"
+                              data-dnd-action="@CustomButtonCatalog.LiveFileSize"
+                              data-dnd-label="@sizeText">@sizeText</span>
+                    }
+                    @if (tr.DurationSeconds <= 0.1 && tr.BitrateKbps <= 0 && tr.FileSizeBytes <= 0 && !string.IsNullOrWhiteSpace(FileSummary))
+                    {
+                        <span class="@InspectorTabViewClasses.MetricPill">@FileSummary</span>
+                    }
+                    <span class="@InspectorTabViewClasses.MetricPill">@tr.Bookmarks.Count @Strings.InspectorBookmarksCountSuffix</span>
+                    <CoreButton Appearance="ControlAppearance.Bare"
+                                CustomClass="@InspectorTabViewClasses.MetricPill"
+                                data-dnd-kind="btn"
+                                data-dnd-zone="inspector"
+                                data-dnd-action="@CustomButtonCatalog.LivePlayCount"
+                                data-dnd-label="@($"{tr.PlayCount}×")"
+                                data-tooltip="@ResetPlaysTooltip"
+                                Disabled="@(tr.PlayCount <= 0)"
+                                HideWhenDisabled="false"
+                                OnClick="@(() => ConfirmResetPlayCount(tr))">@tr.PlayCount× @Strings.InspectorPlaysCountSuffix</CoreButton>
+                </div>
             </div>
 
             <div class="@($"{InspectorTabViewClasses.Row} {InspectorTabViewClasses.RowSpan2}")">
@@ -109,8 +168,12 @@
                     @if (!string.IsNullOrWhiteSpace(tr.FolderName))
                     {
                         <StudioButton CustomClass="@($"{InspectorTabViewClasses.StatPill} {InspectorTabViewClasses.StatPillJump}")"
-                                      title="@tr.FolderName"
-                                      OnClick="@(e => OnFolderClick.InvokeAsync((e, tr)))">📁 @tr.FolderName</StudioButton>
+                                      data-dnd-kind="btn"
+                                      data-dnd-zone="inspector"
+                                      data-dnd-action="@CustomButtonCatalog.LiveFolder"
+                                      data-dnd-label="@tr.FolderName"
+                                      data-tooltip="@tr.FolderName"
+                                      OnClick="@(e => OnFolderClick.InvokeAsync((e, tr)))">@AppIcons.FolderOpen(11) @tr.FolderName</StudioButton>
                     }
                     <CoreTooltip Text="@Strings.TrackInfoCopyPath" Flat="true" ShowOnFocus="false">
                         <code class="@InspectorTabViewClasses.PathCode" @onclick="@(() => OnCopyPath.InvokeAsync(tr.FilePath))">@tr.FilePath</code>
@@ -122,7 +185,7 @@
                 <span class="@InspectorTabViewClasses.FieldLabel">GUID (⧇)</span>
                 @if (DockWidgetTemplate is not null)
                 {
-                    <StudioDockZone ZoneId="@MyCoolPlayer.MainProject.Services.Layout.LayoutService.DockInspectorMeta"
+                    <StudioDockZone ZoneId="@LayoutService.DockInspectorMeta"
                                     WidgetTemplate="@DockWidgetTemplate"
                                     PlaceholderText="@Strings.InspectorDockPlaceholder" />
                 }
@@ -130,12 +193,21 @@
                 {
                     string fullGuid = TrackIdentityService.FormatDelimitedGuid(tr.TrackGuid);
                     <CoreTooltip Text="@CopyTextLabel" Flat="true" ShowOnFocus="false">
-                        <code class="@InspectorTabViewClasses.PathCode" @onclick="@(() => OnCopyGuid.InvokeAsync(fullGuid))">@fullGuid</code>
+                        <code class="@InspectorTabViewClasses.PathCode"
+                              data-dnd-kind="btn"
+                              data-dnd-zone="inspector"
+                              data-dnd-action="@CustomButtonCatalog.LiveGuid"
+                              data-dnd-label="GUID"
+                              @onclick="@(() => OnCopyGuid.InvokeAsync(fullGuid))">@fullGuid</code>
                     </CoreTooltip>
                 }
                 else
                 {
-                    <code class="@InspectorTabViewClasses.PathCode">@Strings.InspectorGuidNotStamped</code>
+                    <code class="@InspectorTabViewClasses.PathCode"
+                          data-dnd-kind="btn"
+                          data-dnd-zone="inspector"
+                          data-dnd-action="@CustomButtonCatalog.LiveGuid"
+                          data-dnd-label="GUID">@Strings.InspectorGuidNotStamped</code>
                 }
             </div>
 
@@ -144,7 +216,11 @@
                      @onwheel="@(e => OnGainWheel.InvokeAsync((e, tr)))"
                      @onwheel:preventDefault="true"
                      @ondblclick="@(() => OnSetGainDb.InvokeAsync((tr, 0f)))">
-                    <span class="@InspectorTabViewClasses.FieldLabel">@Strings.InspectorTrackGain (@($"{tr.GainDb:+0.#;-0.#;0} dB"))</span>
+                    <span class="@InspectorTabViewClasses.FieldLabel"
+                          data-dnd-kind="btn"
+                          data-dnd-zone="inspector"
+                          data-dnd-action="@CustomButtonCatalog.LiveGain"
+                          data-dnd-label="@($"{tr.GainDb:+0.#;-0.#;0} dB")">@Strings.InspectorTrackGain (@($"{tr.GainDb:+0.#;-0.#;0} dB"))</span>
                     <div class="@InspectorTabViewClasses.Badges">
                         @foreach (float gDb in new[] { -6f, -3f, 0f, 3f, 6f })
                         {
@@ -211,7 +287,7 @@
                                                  PreventContextMenuDefault="true"
                                                  OnAction="@(e => OnBookmarkClick.InvokeAsync((e, tr, capBm)))"
                                                  OnContextMenu="@(e => OnBookmarkContextMenu.InvokeAsync((e, tr, capBm)))"
-                                                 OnRemove="@(() => OnRemoveBookmark.InvokeAsync((tr, sec, lbl)))">⚑ @lbl</StudioRemovableChip>
+                                                 OnRemove="@(() => ConfirmRemoveBookmark(tr, sec, lbl))">⚑ @lbl</StudioRemovableChip>
                         }
                         <CoreButton Appearance="ControlAppearance.Bare"
                                     CustomClass="@InspectorTabViewClasses.ModeButton"
@@ -220,7 +296,7 @@
                         {
                             <CoreButton Appearance="ControlAppearance.Bare"
                                         CustomClass="@InspectorTabViewClasses.ModeButton"
-                                        OnClick="@(() => OnClearBookmarks.InvokeAsync(tr))">@Strings.ClearLabel</CoreButton>
+                                        OnClick="@(() => ConfirmClearBookmarks(tr))">@Strings.ClearLabel</CoreButton>
                         }
                     </div>
                 </div>
@@ -401,6 +477,41 @@ else
         _disposed = true;
         MainEvents.TrackIdentityUpdated -= HandleIdentityUpdated;
         MainEvents.PlaylistsChanged -= HandlePlaylistsChanged;
+    }
+
+    void ConfirmRemoveBookmark(TrackItem track, double seconds, string label)
+    {
+        DestructiveActionGuard.RequestConfirmed(
+            Strings.ConfirmRemoveBookmarkTitle,
+            $"{label} ({TrackItem.FormatTime(TimeSpan.FromSeconds(seconds))})",
+            () => _ = OnRemoveBookmark.InvokeAsync((track, seconds, label)),
+            Strings.ConfirmDestructiveDefaultButton);
+    }
+
+    void ConfirmClearBookmarks(TrackItem track)
+    {
+        DestructiveActionGuard.RequestConfirmed(
+            Strings.ConfirmClearBookmarksTitle,
+            $"{track.DisplayTitle} ({track.Bookmarks.Count})",
+            () => _ = OnClearBookmarks.InvokeAsync(track),
+            Strings.ClearLabel);
+    }
+
+    void ConfirmResetPlayCount(TrackItem track)
+    {
+        if (track.PlayCount <= 0) return;
+        DestructiveActionGuard.RequestConfirmed(
+            Strings.ConfirmResetPlayCountTitle,
+            $"{track.DisplayTitle} ({track.PlayCount}×)",
+            () => _ = OnResetPlayCount.InvokeAsync(track),
+            Strings.ConfirmDestructiveDefaultButton);
+    }
+
+    static string FormatInspectorBytes(long bytes)
+    {
+        if (bytes >= 1024 * 1024) return $"{bytes / (1024.0 * 1024.0):0.#} MB";
+        if (bytes >= 1024) return $"{bytes / 1024.0:0} KB";
+        return $"{bytes} B";
     }
 
     static string CopyTextLabel => Strings.InspectorCopyText;

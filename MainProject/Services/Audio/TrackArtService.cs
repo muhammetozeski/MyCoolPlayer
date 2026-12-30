@@ -1,5 +1,7 @@
 using System.Buffers.Binary;
 using System.Diagnostics;
+using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text;
 using MyCoolPlayer.MainProject.Services.Audio.Decoders;
 
@@ -148,8 +150,26 @@ public static class TrackArtService
 
         if (ct.IsCancellationRequested) return null;
 
-        // 4. FFmpeg attached-picture / video frame fallback for containers with attached streams (.opus, .m4a, .mp4, .mkv, .webm)
-        if (ext is ".opus" or ".m4a" or ".mp4" or ".mkv" or ".mka" or ".webm" or ".wma")
+        // 4. Video containers: try Windows Shell Thumbnail in RAM first, then FFmpeg midpoint frame in RAM (zero disk writes)
+        if (FormatCatalog.IsVideoContainerFile(filePath))
+        {
+            if (OperatingSystem.IsWindows() &&
+                TryExtractWindowsShellThumbnailInRam(filePath, out byte[]? winThumbBytes) &&
+                winThumbBytes is not null)
+                return BuildArt(winThumbBytes, "image/bmp", "WinThumb");
+
+            if (ct.IsCancellationRequested) return null;
+
+            double durationSec = TryProbeDurationSecondsFast(filePath, ct);
+            if (TryExtractVideoMidpointFrameViaFfmpeg(filePath, durationSec, ct, out byte[]? videoFrameBytes) &&
+                videoFrameBytes is not null)
+                return BuildArt(videoFrameBytes, "image/jpeg", "VideoMid");
+
+            return null;
+        }
+
+        // 5. FFmpeg attached-picture fallback for non-video containers (.opus, .m4a, .mka, .wma)
+        if (ext is ".opus" or ".m4a" or ".mka" or ".wma")
         {
             if (TryExtractAttachedFrameViaFfmpeg(filePath, ct, out byte[]? frameBytes) && frameBytes is not null)
                 return BuildArt(frameBytes, "image/jpeg", "Stream");
@@ -337,6 +357,310 @@ public static class TrackArtService
         }
     }
 
+    static bool TryExtractVideoMidpointFrameViaFfmpeg(string filePath, double durationSeconds, CancellationToken ct, out byte[]? bytes)
+    {
+        bytes = null;
+        string? ffmpeg = NativeLibraryLoader.ResolveToolExecutable("ffmpeg.exe");
+        if (ffmpeg is null || ct.IsCancellationRequested) return false;
+
+        double midSec = durationSeconds > 1.0 ? durationSeconds * 0.5 : 0.0;
+        if (TryRunFfmpegSingleFrame(ffmpeg, filePath, midSec, ct, out bytes))
+            return true;
+
+        if (midSec > 0.0 && !ct.IsCancellationRequested)
+            return TryRunFfmpegSingleFrame(ffmpeg, filePath, 0.0, ct, out bytes);
+
+        return false;
+    }
+
+    static bool TryRunFfmpegSingleFrame(string ffmpeg, string filePath, double seekSeconds, CancellationToken ct, out byte[]? bytes)
+    {
+        bytes = null;
+        using var proc = new Process
+        {
+            StartInfo = new ProcessStartInfo
+            {
+                FileName = ffmpeg,
+                ArgumentList =
+                {
+                    "-hide_banner", "-loglevel", "error",
+                    "-fflags", "+genpts+igndts+discardcorrupt", "-err_detect", "ignore_err",
+                    "-ss", seekSeconds.ToString("0.###", CultureInfo.InvariantCulture),
+                    "-i", filePath,
+                    "-an", "-sn", "-dn",
+                    "-frames:v", "1",
+                    "-vf", "scale='min(560,iw)':-2",
+                    "-vcodec", "mjpeg", "-q:v", "3",
+                    "-f", "image2pipe", "pipe:1"
+                },
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            }
+        };
+
+        try
+        {
+            proc.Start();
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(FfmpegArtTimeoutMs);
+            _ = proc.StandardError.ReadToEndAsync(timeoutCts.Token);
+            using MemoryStream ms = new();
+            proc.StandardOutput.BaseStream.CopyToAsync(ms, 16384, timeoutCts.Token)
+                .WaitAsync(timeoutCts.Token).GetAwaiter().GetResult();
+            proc.WaitForExitAsync(timeoutCts.Token).WaitAsync(timeoutCts.Token).GetAwaiter().GetResult();
+            if (ms.Length is >= 128 and <= MaxArtBytes)
+            {
+                bytes = ms.ToArray();
+                return true;
+            }
+        }
+        catch (Exception ex)
+        {
+            KillProcessTreeSafe(proc);
+            if (ex is not OperationCanceledException)
+                LogSafely($"FFmpeg video frame extraction skipped for '{Path.GetFileName(filePath)}' at {seekSeconds:0.##}s: {ex.Message}", isRun: IsLogEnabled);
+        }
+        return false;
+    }
+
+    static double TryProbeDurationSecondsFast(string filePath, CancellationToken ct)
+    {
+        string? ffprobe = NativeLibraryLoader.ResolveToolExecutable("ffprobe.exe");
+        if (ffprobe is null || ct.IsCancellationRequested) return 0.0;
+
+        using var proc = new Process
+        {
+            StartInfo = new ProcessStartInfo
+            {
+                FileName = ffprobe,
+                ArgumentList =
+                {
+                    "-v", "error",
+                    "-show_entries", "format=duration",
+                    "-of", "default=noprint_wrappers=1:nokey=1",
+                    filePath
+                },
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            }
+        };
+
+        try
+        {
+            proc.Start();
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(1200);
+            _ = proc.StandardError.ReadToEndAsync(timeoutCts.Token);
+            string output = proc.StandardOutput.ReadToEndAsync(timeoutCts.Token)
+                .WaitAsync(timeoutCts.Token).GetAwaiter().GetResult().Trim();
+            proc.WaitForExitAsync(timeoutCts.Token).WaitAsync(timeoutCts.Token).GetAwaiter().GetResult();
+            return double.TryParse(output, NumberStyles.Float, CultureInfo.InvariantCulture, out double sec) &&
+                   double.IsFinite(sec) && sec > 0.0
+                ? sec
+                : 0.0;
+        }
+        catch (Exception ex)
+        {
+            KillProcessTreeSafe(proc);
+            if (ex is not OperationCanceledException)
+                LogSafely($"ffprobe duration probe skipped for '{Path.GetFileName(filePath)}': {ex.Message}", isRun: IsLogEnabled);
+            return 0.0;
+        }
+    }
+
+    static bool TryExtractWindowsShellThumbnailInRam(string filePath, out byte[]? bmpBytes)
+    {
+        bmpBytes = null;
+        if (!OperatingSystem.IsWindows()) return false;
+
+        IShellItemImageFactory? factory = null;
+        IntPtr hBitmap = IntPtr.Zero;
+        try
+        {
+            Guid iid = typeof(IShellItemImageFactory).GUID;
+            int hr = SHCreateItemFromParsingName(filePath, IntPtr.Zero, ref iid, out object itemObj);
+            if (hr < 0 || itemObj is not IShellItemImageFactory imgFactory)
+                return false;
+
+            factory = imgFactory;
+            hr = factory.GetImage(new NativeSize(480, 480), SiigbfThumbnailOnly, out hBitmap);
+            if (hr < 0 || hBitmap == IntPtr.Zero)
+                return false;
+
+            if (GetObjectBitmap(hBitmap, Marshal.SizeOf<NativeBitmap>(), out NativeBitmap bm) == 0 ||
+                bm.bmWidth <= 0 || bm.bmHeight <= 0 || bm.bmWidth > 4096 || bm.bmHeight > 4096)
+                return false;
+
+            int width = bm.bmWidth;
+            int height = bm.bmHeight;
+            int srcStride = checked(width * 4);
+            byte[] bgra = new byte[checked(srcStride * height)];
+
+            NativeBitmapInfoHeader bi = new()
+            {
+                biSize = (uint)Marshal.SizeOf<NativeBitmapInfoHeader>(),
+                biWidth = width,
+                biHeight = -height, // top-down DIB
+                biPlanes = 1,
+                biBitCount = 32,
+                biCompression = 0 // BI_RGB
+            };
+
+            IntPtr screenDc = GetDC(IntPtr.Zero);
+            if (screenDc == IntPtr.Zero) return false;
+            try
+            {
+                int rows = GetDIBits(screenDc, hBitmap, 0, (uint)height, bgra, ref bi, 0);
+                if (rows <= 0) return false;
+            }
+            finally
+            {
+                _ = ReleaseDC(IntPtr.Zero, screenDc);
+            }
+
+            if (IsMostlyBlackOrEmptyBgra(bgra, width, height))
+                return false;
+
+            bmpBytes = EncodeBgraTo24BitBmp(bgra, width, height);
+            return bmpBytes.Length is >= 128 and <= MaxArtBytes;
+        }
+        catch (Exception ex)
+        {
+            LogSafely($"Windows shell thumbnail extraction skipped for '{Path.GetFileName(filePath)}': {ex.Message}", isRun: IsLogEnabled);
+            return false;
+        }
+        finally
+        {
+            if (hBitmap != IntPtr.Zero)
+                _ = DeleteObject(hBitmap);
+            if (factory is not null)
+                _ = Marshal.ReleaseComObject(factory);
+        }
+    }
+
+    static bool IsMostlyBlackOrEmptyBgra(byte[] bgra, int width, int height)
+    {
+        int totalPixels = width * height;
+        int step = Math.Max(1, totalPixels / 1024);
+        int sampled = 0;
+        int lit = 0;
+        for (int p = 0; p < totalPixels; p += step)
+        {
+            int idx = p * 4;
+            sampled++;
+            if (bgra[idx] > 12 || bgra[idx + 1] > 12 || bgra[idx + 2] > 12)
+                lit++;
+        }
+        return sampled == 0 || lit * 20 < sampled; // <5% non-black pixels treated as unusable
+    }
+
+    static byte[] EncodeBgraTo24BitBmp(byte[] bgra, int width, int height)
+    {
+        int rowBytes = width * 3;
+        int paddedRowBytes = (rowBytes + 3) & ~3;
+        int pixelDataSize = paddedRowBytes * height;
+        const int headerSize = 14 + 40;
+        byte[] bmp = new byte[headerSize + pixelDataSize];
+
+        // BITMAPFILEHEADER (14 bytes)
+        bmp[0] = (byte)'B';
+        bmp[1] = (byte)'M';
+        BinaryPrimitives.WriteInt32LittleEndian(bmp.AsSpan(2, 4), bmp.Length);
+        BinaryPrimitives.WriteInt32LittleEndian(bmp.AsSpan(10, 4), headerSize);
+
+        // BITMAPINFOHEADER (40 bytes, bottom-up for universal viewer compatibility)
+        BinaryPrimitives.WriteInt32LittleEndian(bmp.AsSpan(14, 4), 40);
+        BinaryPrimitives.WriteInt32LittleEndian(bmp.AsSpan(18, 4), width);
+        BinaryPrimitives.WriteInt32LittleEndian(bmp.AsSpan(22, 4), height);
+        BinaryPrimitives.WriteInt16LittleEndian(bmp.AsSpan(26, 2), 1);
+        BinaryPrimitives.WriteInt16LittleEndian(bmp.AsSpan(28, 2), 24);
+        BinaryPrimitives.WriteInt32LittleEndian(bmp.AsSpan(34, 4), pixelDataSize);
+
+        int srcStride = width * 4;
+        for (int y = 0; y < height; y++)
+        {
+            int srcRow = (height - 1 - y) * srcStride;
+            int dstRow = headerSize + (y * paddedRowBytes);
+            for (int x = 0; x < width; x++)
+            {
+                int s = srcRow + (x * 4);
+                int d = dstRow + (x * 3);
+                bmp[d] = bgra[s];
+                bmp[d + 1] = bgra[s + 1];
+                bmp[d + 2] = bgra[s + 2];
+            }
+        }
+        return bmp;
+    }
+
+    const int SiigbfThumbnailOnly = 0x00000008;
+
+    [StructLayout(LayoutKind.Sequential)]
+    readonly struct NativeSize(int cx, int cy)
+    {
+        public readonly int cx = cx;
+        public readonly int cy = cy;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct NativeBitmap
+    {
+        public int bmType;
+        public int bmWidth;
+        public int bmHeight;
+        public int bmWidthBytes;
+        public ushort bmPlanes;
+        public ushort bmBitsPixel;
+        public IntPtr bmBits;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct NativeBitmapInfoHeader
+    {
+        public uint biSize;
+        public int biWidth;
+        public int biHeight;
+        public ushort biPlanes;
+        public ushort biBitCount;
+        public uint biCompression;
+        public uint biSizeImage;
+        public int biXPelsPerMeter;
+        public int biYPelsPerMeter;
+        public uint biClrUsed;
+        public uint biClrImportant;
+    }
+
+    [ComImport]
+    [Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b")]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IShellItemImageFactory
+    {
+        [PreserveSig]
+        int GetImage(NativeSize size, int flags, out IntPtr phbm);
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    static extern int SHCreateItemFromParsingName(string pszPath, IntPtr pbc, ref Guid riid, [MarshalAs(UnmanagedType.IUnknown)] out object ppv);
+
+    [DllImport("gdi32.dll", EntryPoint = "GetObjectW")]
+    static extern int GetObjectBitmap(IntPtr hObject, int cbBuffer, out NativeBitmap lpvObject);
+
+    [DllImport("gdi32.dll")]
+    static extern int GetDIBits(IntPtr hdc, IntPtr hbmp, uint uStartScan, uint cScanLines, [Out] byte[] lpvBits, ref NativeBitmapInfoHeader lpbmi, uint uUsage);
+
+    [DllImport("gdi32.dll")]
+    static extern bool DeleteObject(IntPtr hObject);
+
+    [DllImport("user32.dll")]
+    static extern IntPtr GetDC(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    static extern int ReleaseDC(IntPtr hWnd, IntPtr hDc);
+
     static bool TryExtractAttachedFrameViaFfmpeg(string filePath, CancellationToken ct, out byte[]? bytes)
     {
         bytes = null;
@@ -414,6 +738,8 @@ public static class TrackArtService
                 return "image/webp";
             if (bytes[0] == 0x47 && bytes[1] == 0x49 && bytes[2] == 0x46)
                 return "image/gif";
+            if (bytes[0] == 0x42 && bytes[1] == 0x4D)
+                return "image/bmp";
         }
 
         if (string.IsNullOrWhiteSpace(rawMime)) return "image/jpeg";

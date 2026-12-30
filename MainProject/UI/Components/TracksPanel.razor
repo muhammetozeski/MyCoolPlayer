@@ -7,6 +7,7 @@
 @using MyCoolPlayer.MainProject.Events
 @using MyCoolPlayer.MainProject.Services.Audio
 @using MyCoolPlayer.MainProject.Services.Layout
+@using MyCoolPlayer.MainProject.Services.Platform
 @using MyCoolPlayer.MainProject.Services.Playlists
 @using MyCoolPlayer.MainProject.UI.Elements.Core
 @using MyCoolPlayer.MainProject.UI.Elements.Studio
@@ -19,6 +20,9 @@
     var visibleCols = TrackTableColumns.GetVisibleColumns();
     string gridTemplate = BuildGridTemplate(visibleCols);
     int selectedCount = PlaylistService.SelectedTracks.Count;
+    bool isUpNextActive = PlaylistService.IsUpNextActive;
+    int upNextCount = PlaylistService.UpNextPlaylist.TrackCount;
+    PlaylistDocument? lastPersistentPlaylist = isUpNextActive ? FindLastPersistentPlaylist() : null;
 }
 
 <div class="@TracksPanelClasses.Column">
@@ -42,21 +46,71 @@
 
         <div style="display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap;">
             <CoreButton Appearance="ControlAppearance.Bare"
+                        CustomClass="@($"{TracksPanelClasses.UpNextChip} {(isUpNextActive ? TracksPanelClasses.UpNextChipActive : string.Empty)}")"
+                        data-hotkey-action="switch-upnext"
+                        data-dnd-kind="btn"
+                        data-dnd-zone="@LayoutService.ZoneTracksBar"
+                        data-dnd-action="switch-upnext"
+                        data-dnd-label="@Strings.EphemeralUpNextTab"
+                        data-tooltip="@(isUpNextActive && upNextCount > 0 ? Strings.EphemeralClearList : Strings.EphemeralUpNextTab)"
+                        OnClick="HandleUpNextChipClick">
+                @AppIcons.ListMusic(12)
+                <span>@Strings.EphemeralUpNextTab</span>
+                @if (upNextCount > 0)
+                {
+                    <span class="@TracksPanelClasses.UpNextCount">@upNextCount</span>
+                }
+            </CoreButton>
+
+            @if (isUpNextActive)
+            {
+                <CoreButton Appearance="ControlAppearance.Bare"
+                            CustomClass="@($"{TracksPanelClasses.FilterChip} {TracksPanelClasses.UpNextSaveChip}")"
+                            Disabled="@(upNextCount == 0)"
+                            HideWhenDisabled="false"
+                            data-hotkey-action="save-upnext"
+                            data-dnd-kind="btn"
+                            data-dnd-zone="@LayoutService.ZoneTracksBar"
+                            data-dnd-action="save-upnext"
+                            data-dnd-label="@Strings.EphemeralSaveAsPlaylist"
+                            OnClick="OpenSaveUpNextDialog">@AppIcons.Plus(11) <span>@Strings.EphemeralSaveAsPlaylist</span></CoreButton>
+
+                @if (upNextCount > 0)
+                {
+                    <CoreButton Appearance="ControlAppearance.Bare"
+                                CustomClass="@TracksPanelClasses.FilterChip"
+                                data-hotkey-action="clear-upnext"
+                                data-dnd-kind="btn"
+                                data-dnd-zone="@LayoutService.ZoneTracksBar"
+                                data-dnd-action="clear-upnext"
+                                data-dnd-label="@Strings.EphemeralClearList"
+                                OnClick="PromptClearUpNext">@Strings.EphemeralClearList</CoreButton>
+                }
+
+                @if (lastPersistentPlaylist is not null)
+                {
+                    <CoreButton Appearance="ControlAppearance.Bare"
+                                CustomClass="@TracksPanelClasses.FilterChip"
+                                OnClick="@(() => SwitchToPlaylist(lastPersistentPlaylist))">← @lastPersistentPlaylist.Name</CoreButton>
+                }
+            }
+
+            <CoreButton Appearance="ControlAppearance.Bare"
                         CustomClass="@($"{TracksPanelClasses.FilterChip} {(_showFilterBar || HasActiveTrackFilter ? TracksPanelClasses.FilterChipOn : string.Empty)}")"
-                        title="@Strings.TracksFilterButtonTooltip"
+                        data-tooltip="@Strings.TracksFilterButtonTooltip"
                         OnClick="ToggleFilterBar">@AppIcons.Filter(12) <span>@Strings.TracksFilterButton</span></CoreButton>
 
             <CoreButton Appearance="ControlAppearance.Bare"
                         CustomClass="@TracksPanelClasses.FilterChip"
                         Disabled="@(ActivePlaylist is null || ActivePlaylist.TrackCount < 2)"
-                        title="@Strings.TracksShuffleButtonTooltip"
+                        data-tooltip="@Strings.TracksShuffleButtonTooltip"
                         OnClick="@(() => OnExecuteAction.InvokeAsync("shuffle-playlist"))">@AppIcons.Shuffle(12) <span>@Strings.TracksShuffleButton</span></CoreButton>
 
             <div class="@TracksPanelClasses.ColumnPickerWrap">
                 <CoreButton @ref="_columnPickerButton"
                             Appearance="ControlAppearance.Bare"
                             CustomClass="@($"{TracksPanelClasses.FilterChip} {(_showColumnPicker ? TracksPanelClasses.FilterChipOn : string.Empty)}")"
-                            title="@Strings.TracksColumnsButtonTooltip"
+                            data-tooltip="@Strings.TracksColumnsButtonTooltip"
                             OnClick="ToggleColumnPicker">@AppIcons.Settings(11) <span>@Strings.TracksColumnsButton</span></CoreButton>
 
                 <CorePopup IsVisible="@_showColumnPicker"
@@ -208,7 +262,7 @@
             bool filteredEmpty = ActivePlaylist is { TrackCount: > 0 } && (HasActiveTrackFilter || !string.IsNullOrWhiteSpace(SearchQuery));
             <div class="@TracksPanelClasses.Empty">
                 <div class="@TracksPanelClasses.EmptyIcon">@(filteredEmpty ? AppIcons.Search(24) : AppIcons.Music(24))</div>
-                <div>@(filteredEmpty ? FilteredEmptyMessage(ActivePlaylist!.TrackCount) : Strings.EmptyPlaylistHint)</div>
+                <div>@(filteredEmpty ? FilteredEmptyMessage(ActivePlaylist!.TrackCount) : (isUpNextActive ? Strings.EphemeralUpNextEmptyHint : Strings.EmptyPlaylistHint))</div>
                 <div class="@TracksPanelClasses.EmptyActions">
                     @if (filteredEmpty)
                     {
@@ -522,10 +576,63 @@
         _forceNextRender = true;
     }
 
+    void HandleUpNextChipClick()
+    {
+        if (!PlaylistService.IsUpNextActive)
+        {
+            PlaylistService.ActivateUpNextPlaylist(clearExisting: false);
+            _forceNextRender = true;
+            return;
+        }
+        if (PlaylistService.UpNextPlaylist.TrackCount > 0)
+            PromptClearUpNext();
+    }
+
+    void PromptClearUpNext()
+    {
+        int count = PlaylistService.UpNextPlaylist.TrackCount;
+        if (count == 0) return;
+        DestructiveActionGuard.RequestConfirmed(
+            Strings.ConfirmClearUpNextTitle,
+            string.Format(Strings.ConfirmClearUpNextMessageFormat, count),
+            () =>
+            {
+                PlaylistService.ClearUpNextPlaylist();
+                _forceNextRender = true;
+            },
+            Strings.EphemeralClearList);
+    }
+
+    void OpenSaveUpNextDialog()
+    {
+        if (PlaylistService.UpNextPlaylist.TrackCount == 0) return;
+        DialogWindowState.OpenSaveEphemeralPlaylistDialog($"Liste {DateTime.Now:HH:mm}");
+    }
+
+    void SwitchToPlaylist(PlaylistDocument target)
+    {
+        PlaylistService.SetActivePlaylist(target);
+        _forceNextRender = true;
+    }
+
+    static PlaylistDocument? FindLastPersistentPlaylist()
+    {
+        string lastId = AppSettings.LastActivePlaylistId.Value ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(lastId)) return null;
+        return PlaylistService.Playlists.FirstOrDefault(p => !p.IsEphemeral && string.Equals(p.Id, lastId, StringComparison.Ordinal));
+    }
+
     void ResetColumnsToDefault()
     {
-        TrackTableColumns.ResetColumns();
-        _forceNextRender = true;
+        DestructiveActionGuard.RequestConfirmed(
+            Strings.ConfirmResetColumnsTitle,
+            Strings.ConfirmResetColumnsMessage,
+            () =>
+            {
+                TrackTableColumns.ResetColumns();
+                _forceNextRender = true;
+            },
+            Strings.ConfirmDestructiveDefaultButton);
     }
 
     void HandleColumnDrop(string targetColId)
@@ -616,6 +723,8 @@
         bool ShowColumnPicker,
         string VisibleColsJson,
         bool ShowRowReorder,
+        bool IsUpNextActive,
+        int UpNextTrackCount,
         string ThemeName,
         string Language,
         string FontFamily,
@@ -646,6 +755,8 @@
             _showColumnPicker,
             AppSettings.TracksVisibleColumnsJson.Value ?? string.Empty,
             AppSettings.ShowTrackRowReorderButtons.Value,
+            PlaylistService.IsUpNextActive,
+            PlaylistService.UpNextPlaylist.TrackCount,
             ThemeManager.Current.Name,
             LocManager.Current,
             AppSettings.UiFontFamily.Value,

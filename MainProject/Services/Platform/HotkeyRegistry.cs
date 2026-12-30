@@ -1,5 +1,6 @@
 using System.Text.Json;
 using MyCoolPlayer.MainProject.Infrastructure;
+using MyCoolPlayer.MainProject.Services.Layout;
 using AppSettings = MyCoolPlayer.MainProject.Infrastructure.Settings;
 
 namespace MyCoolPlayer.MainProject.Services.Platform;
@@ -54,7 +55,11 @@ public static class HotkeyRegistry
         // Windows & Panels
         new("palette", "Pencereler & Görünüm", "Windows & Views", "Komut Paletini Aç / Kapat", "Toggle Command Palette", "Ctrl+K"),
         new("history", "Pencereler & Görünüm", "Windows & Views", "Son Çalınanlar Geçmişi", "Playback History", "Ctrl+H"),
-        new("queue-window", "Pencereler & Görünüm", "Windows & Views", "Kuyruk Penceresi (Up Next)", "Up Next Queue Window", "Shift+Q"),
+        new("switch-upnext", "Pencereler & Görünüm", "Windows & Views", "Sıradakiler Geçici Listesine Geç", "Switch to Ephemeral Up Next List", "Shift+Q"),
+        new("toggle-video", "Pencereler & Görünüm", "Windows & Views", "Video Oynatıcı Penceresi", "Toggle Video Player Window", "Alt+V"),
+        new("video-fullscreen", "Pencereler & Görünüm", "Windows & Views", "Video Tam Ekran Aç / Kapat", "Toggle Video Fullscreen", "F11"),
+        new("toggle-button-factory", "Pencereler & Görünüm", "Windows & Views", "Özel Buton Üretici Penceresi", "Toggle Custom Button Factory", "Alt+B"),
+        new("audio-dsp-cycle", "Oynatma", "Playback", "Ses Kalite Modülü Değiştir", "Cycle Sound Enhancer Profile", "Alt+E"),
         new("shade-mode", "Pencereler & Görünüm", "Windows & Views", "Kompakt Şerit Modu (Shade)", "Toggle Shade Mode", "Shift+S"),
         new("toggle-eq", "Pencereler & Görünüm", "Windows & Views", "10-Bant Ekolayzır Penceresi", "Toggle 10-Band Equalizer", "X"),
         new("toggle-tracker", "Pencereler & Görünüm", "Windows & Views", "Keygen Tracker Penceresi", "Toggle Keygen Tracker", "T"),
@@ -67,6 +72,9 @@ public static class HotkeyRegistry
 
         // Library & Editing
         new("search-tracks", "Liste & Düzenleme", "Library & Editing", "Parça Listesinde Ara", "Search in Track List", "Ctrl+F"),
+        new("add-folder", "Liste & Düzenleme", "Library & Editing", "Klasör Aç / Listeye Ekle", "Open / Add Folder", ""),
+        new("reveal-track", "Liste & Düzenleme", "Library & Editing", "Çalan / Seçili Parçayı Klasörde Göster", "Reveal Track in Explorer", ""),
+        new("save-upnext", "Liste & Düzenleme", "Library & Editing", "Sıradakiler Listesini Kalıcı Kaydet", "Save Up Next as Playlist", ""),
         new("focus-playing", "Liste & Düzenleme", "Library & Editing", "Çalan Parçaya Odaklan", "Scroll to Playing Track", "G"),
         new("enqueue-selected", "Liste & Düzenleme", "Library & Editing", "Seçili Parçayı Kuyruğa Ekle", "Enqueue Selected Track", "Q"),
         new("edit-note", "Liste & Düzenleme", "Library & Editing", "Parça Notu / #Etiket Düzenle", "Edit Track Note / #Tags", "E"),
@@ -80,32 +88,124 @@ public static class HotkeyRegistry
     ];
 
     static readonly Lock Sync = new();
+    static readonly List<HotkeyDefinition> DynamicDefinitions = [];
     static Dictionary<string, string>? _customBindings;
+    static Dictionary<string, string>? _globalBindings;
 
-    /// <summary>Raised whenever user custom hotkey bindings are updated or reset.</summary>
+    /// <summary>Raised whenever user custom or global hotkey bindings are updated or reset.</summary>
     public static event Action? BindingsChanged;
 
-    /// <summary>Returns all registered shortcut definitions in display order.</summary>
+    /// <summary>Returns all built-in and dynamically registered shortcut definitions in display order.</summary>
     /// <returns>Ordered catalog of hotkey definitions.</returns>
-    public static IReadOnlyList<HotkeyDefinition> GetAll() => Catalog;
+    public static IReadOnlyList<HotkeyDefinition> GetAll()
+    {
+        lock (Sync)
+        {
+            EnsureLoadedLocked();
+            return [.. Catalog, .. DynamicDefinitions];
+        }
+    }
 
-    /// <summary>Returns the currently active key chord for <paramref name="actionId"/> (custom override if set, otherwise default).</summary>
+    /// <summary>Ensures an arbitrary built-in, custom, or dynamic action ID is registered as a bindable shortcut entry.</summary>
     /// <param name="actionId">Stable action identifier.</param>
-    /// <returns>Human-readable normalized key chord.</returns>
+    /// <param name="labelTr">Optional Turkish label override.</param>
+    /// <param name="labelEn">Optional English label override.</param>
+    /// <returns>Existing or newly registered <see cref="HotkeyDefinition"/>.</returns>
+    public static HotkeyDefinition EnsureDynamicActionRegistered(string actionId, string? labelTr = null, string? labelEn = null)
+    {
+        lock (Sync)
+            return EnsureDynamicActionRegisteredLocked(actionId, labelTr, labelEn);
+    }
+
+    static HotkeyDefinition EnsureDynamicActionRegisteredLocked(string actionId, string? labelTr = null, string? labelEn = null)
+    {
+        foreach (var def in Catalog)
+        {
+            if (string.Equals(def.ActionId, actionId, StringComparison.OrdinalIgnoreCase))
+                return def;
+        }
+        foreach (var def in DynamicDefinitions)
+        {
+            if (string.Equals(def.ActionId, actionId, StringComparison.OrdinalIgnoreCase))
+                return def;
+        }
+
+        string resolvedTr = labelTr ?? actionId;
+        string resolvedEn = labelEn ?? actionId;
+        if ((string.IsNullOrWhiteSpace(labelTr) || string.IsNullOrWhiteSpace(labelEn)) &&
+            LayoutService.TryGetActionSpec(actionId, out var spec))
+        {
+            if (string.IsNullOrWhiteSpace(labelTr)) resolvedTr = spec.LabelTr;
+            if (string.IsNullOrWhiteSpace(labelEn)) resolvedEn = spec.LabelEn;
+        }
+
+        var created = new HotkeyDefinition(actionId, "Özel & Dinamik Eylemler", "Custom & Dynamic Actions", resolvedTr, resolvedEn, "", Customizable: true);
+        DynamicDefinitions.Add(created);
+        return created;
+    }
+
+    /// <summary>Returns the currently active key chord for <paramref name="actionId"/> (custom override including explicit unbind, or default).</summary>
+    /// <param name="actionId">Stable action identifier.</param>
+    /// <returns>Human-readable normalized key chord, or empty string when unbound.</returns>
     public static string GetActiveChord(string actionId)
     {
         lock (Sync)
         {
             var bindings = EnsureLoadedLocked();
-            if (bindings.TryGetValue(actionId, out string? customChord) && !string.IsNullOrWhiteSpace(customChord))
-                return customChord;
-        }
-        foreach (var definition in Catalog)
-        {
-            if (string.Equals(definition.ActionId, actionId, StringComparison.OrdinalIgnoreCase))
-                return definition.DefaultChord;
+            if (bindings.TryGetValue(actionId, out string? customChord))
+                return customChord ?? string.Empty;
+
+            foreach (var definition in Catalog)
+            {
+                if (string.Equals(definition.ActionId, actionId, StringComparison.OrdinalIgnoreCase))
+                    return definition.DefaultChord;
+            }
+            foreach (var definition in DynamicDefinitions)
+            {
+                if (string.Equals(definition.ActionId, actionId, StringComparison.OrdinalIgnoreCase))
+                    return definition.DefaultChord;
+            }
         }
         return string.Empty;
+    }
+
+    /// <summary>Returns whether <paramref name="actionId"/> is configured as a background global OS hotkey.</summary>
+    /// <param name="actionId">Stable action identifier.</param>
+    /// <returns><see langword="true"/> when bound globally.</returns>
+    public static bool IsGlobal(string actionId)
+    {
+        lock (Sync)
+        {
+            EnsureLoadedLocked();
+            return _globalBindings is not null &&
+                   _globalBindings.TryGetValue(actionId, out string? chord) &&
+                   !string.IsNullOrWhiteSpace(chord);
+        }
+    }
+
+    /// <summary>Returns the active global OS chord assigned to <paramref name="actionId"/>, or empty string if local-only.</summary>
+    /// <param name="actionId">Stable action identifier.</param>
+    /// <returns>Global chord text, or empty string.</returns>
+    public static string GetGlobalChord(string actionId)
+    {
+        lock (Sync)
+        {
+            EnsureLoadedLocked();
+            return _globalBindings is not null && _globalBindings.TryGetValue(actionId, out string? chord)
+                ? chord
+                : string.Empty;
+        }
+    }
+
+    /// <summary>Returns an immutable snapshot of all active background global hotkey bindings.</summary>
+    /// <returns>Dictionary mapping action IDs to normalized global chord strings.</returns>
+    public static IReadOnlyDictionary<string, string> GetAllGlobalBindings()
+    {
+        lock (Sync)
+        {
+            EnsureLoadedLocked();
+            return new Dictionary<string, string>(_globalBindings!, StringComparer.OrdinalIgnoreCase);
+        }
     }
 
     /// <summary>Returns whether <paramref name="actionId"/> currently has a user-defined binding different from its default.</summary>
@@ -115,113 +215,195 @@ public static class HotkeyRegistry
     {
         lock (Sync)
         {
-            return EnsureLoadedLocked().ContainsKey(actionId);
+            var bindings = EnsureLoadedLocked();
+            return bindings.ContainsKey(actionId) || (_globalBindings?.ContainsKey(actionId) == true);
         }
     }
 
-    /// <summary>Returns whether any shortcut currently has a user override.</summary>
+    /// <summary>Returns whether any shortcut currently has a user override or global assignment.</summary>
     /// <returns><see langword="true"/> if at least one custom binding exists.</returns>
     public static bool HasAnyCustomization()
     {
         lock (Sync)
-            return EnsureLoadedLocked().Count > 0;
+        {
+            var bindings = EnsureLoadedLocked();
+            return bindings.Count > 0 || (_globalBindings?.Count > 0);
+        }
     }
 
-    /// <summary>Assigns a custom key chord to <paramref name="actionId"/>, clearing conflicting custom assignments on the same chord.</summary>
+    /// <summary>Assigns a custom key chord and global/local scope to any built-in or dynamic action without key-count restrictions.</summary>
     /// <param name="actionId">Target action identifier.</param>
-    /// <param name="chord">Normalized key chord such as <c>Ctrl+Shift+R</c> or <c>F9</c>.</param>
-    public static void SetCustomChord(string actionId, string chord)
+    /// <param name="chord">Arbitrary chord string such as <c>Ctrl+F</c>, <c>A+B+C</c>, or <c>Shift+AltGr+Ç</c>.</param>
+    /// <param name="isGlobal"><see langword="true"/> to register as a background global OS chord.</param>
+    public static void SetCustomBinding(string actionId, string chord, bool isGlobal)
     {
+        if (string.IsNullOrWhiteSpace(actionId))
+            return;
+
         string normalized = NormalizeChord(chord);
-        if (string.IsNullOrWhiteSpace(actionId) || string.IsNullOrWhiteSpace(normalized))
-            return;
-
-        HotkeyDefinition? definition = null;
-        foreach (var candidate in Catalog)
+        if (string.IsNullOrWhiteSpace(normalized))
         {
-            if (string.Equals(candidate.ActionId, actionId, StringComparison.OrdinalIgnoreCase))
-            {
-                definition = candidate;
-                break;
-            }
-        }
-        if (definition is null || !definition.Customizable)
+            ClearActionBinding(actionId);
             return;
+        }
 
+        string matchKey = BuildMatchKey(normalized);
+        string resolvedActionId;
         lock (Sync)
         {
             var bindings = EnsureLoadedLocked();
-            foreach (string conflictingAction in bindings.Where(entry => string.Equals(entry.Value, normalized, StringComparison.OrdinalIgnoreCase)).Select(static entry => entry.Key).ToList())
-                bindings.Remove(conflictingAction);
+            var globals = _globalBindings!;
+            var definition = EnsureDynamicActionRegisteredLocked(actionId);
+            if (!definition.Customizable)
+                return;
+            resolvedActionId = definition.ActionId;
 
-            if (string.Equals(normalized, definition.DefaultChord, StringComparison.OrdinalIgnoreCase))
-                bindings.Remove(definition.ActionId);
+            if (isGlobal)
+            {
+                foreach (string conflicting in globals
+                    .Where(e => !string.Equals(e.Key, resolvedActionId, StringComparison.OrdinalIgnoreCase) &&
+                                string.Equals(BuildMatchKey(e.Value), matchKey, StringComparison.Ordinal))
+                    .Select(static e => e.Key)
+                    .ToList())
+                {
+                    globals.Remove(conflicting);
+                }
+                globals[resolvedActionId] = normalized;
+            }
             else
-                bindings[definition.ActionId] = normalized;
+            {
+                globals.Remove(resolvedActionId);
+            }
 
-            PersistLocked(bindings);
+            foreach (string conflicting in bindings
+                .Where(e => !string.Equals(e.Key, resolvedActionId, StringComparison.OrdinalIgnoreCase) &&
+                            !string.IsNullOrWhiteSpace(e.Value) &&
+                            string.Equals(BuildMatchKey(e.Value), matchKey, StringComparison.Ordinal))
+                .Select(static e => e.Key)
+                .ToList())
+            {
+                bindings.Remove(conflicting);
+            }
+
+            if (!string.IsNullOrEmpty(definition.DefaultChord) &&
+                string.Equals(matchKey, BuildMatchKey(definition.DefaultChord), StringComparison.Ordinal))
+            {
+                bindings.Remove(resolvedActionId);
+            }
+            else
+            {
+                bindings[resolvedActionId] = normalized;
+            }
+
+            PersistLocked(bindings, globals);
         }
 
-        Log($"Hotkey binding updated; actionId={definition.ActionId}; chord='{normalized}'", isRun: IsLogEnabled);
+        Log($"Hotkey binding updated; actionId={resolvedActionId}; chord='{normalized}'; global={isGlobal}", isRun: IsLogEnabled);
         BindingsChanged?.Invoke();
     }
 
-    /// <summary>Restores a single shortcut action to its default key chord.</summary>
-    /// <param name="actionId">Action identifier to reset.</param>
-    public static void ResetAction(string actionId)
+    /// <summary>Assigns a custom key chord to <paramref name="actionId"/>, preserving its existing global/local flag.</summary>
+    /// <param name="actionId">Target action identifier.</param>
+    /// <param name="chord">Normalized key chord such as <c>Ctrl+Shift+R</c>, <c>A+B+C</c>, or <c>F9</c>.</param>
+    public static void SetCustomChord(string actionId, string chord) =>
+        SetCustomBinding(actionId, chord, IsGlobal(actionId));
+
+    /// <summary>Explicitly unbinds <paramref name="actionId"/> from both local and global chords (persisting an empty override).</summary>
+    /// <param name="actionId">Action identifier to unbind.</param>
+    public static void ClearActionBinding(string actionId)
     {
+        if (string.IsNullOrWhiteSpace(actionId))
+            return;
+
         lock (Sync)
         {
             var bindings = EnsureLoadedLocked();
-            if (!bindings.Remove(actionId))
+            var globals = _globalBindings!;
+            var definition = EnsureDynamicActionRegisteredLocked(actionId);
+            globals.Remove(definition.ActionId);
+            bindings[definition.ActionId] = string.Empty;
+            PersistLocked(bindings, globals);
+        }
+
+        Log($"Hotkey binding cleared; actionId={actionId}", isRun: IsLogEnabled);
+        BindingsChanged?.Invoke();
+    }
+
+    /// <summary>Restores a single shortcut action to its default key chord and removes any global override.</summary>
+    /// <param name="actionId">Action identifier to reset.</param>
+    public static void ResetAction(string actionId)
+    {
+        bool changed;
+        lock (Sync)
+        {
+            var bindings = EnsureLoadedLocked();
+            var globals = _globalBindings!;
+            changed = bindings.Remove(actionId) | globals.Remove(actionId);
+            if (!changed)
                 return;
-            PersistLocked(bindings);
+            PersistLocked(bindings, globals);
         }
 
         Log($"Hotkey binding reset to default; actionId={actionId}", isRun: IsLogEnabled);
         BindingsChanged?.Invoke();
     }
 
-    /// <summary>Clears all custom key bindings and restores every shortcut to its default chord.</summary>
+    /// <summary>Clears all custom key bindings and global overrides and restores defaults.</summary>
     public static void ResetAll()
     {
         lock (Sync)
         {
             var bindings = EnsureLoadedLocked();
-            if (bindings.Count == 0)
+            var globals = _globalBindings!;
+            if (bindings.Count == 0 && globals.Count == 0)
                 return;
             bindings.Clear();
-            PersistLocked(bindings);
+            globals.Clear();
+            PersistLocked(bindings, globals);
         }
 
-        Log("All custom hotkey bindings reset to defaults", isRun: IsLogEnabled);
+        Log("All custom and global hotkey bindings reset to defaults", isRun: IsLogEnabled);
         BindingsChanged?.Invoke();
     }
 
-    /// <summary>
-    /// Resolves a keyboard event to a registered customizable action identifier: checks user overrides first,
-    /// and matches default chords only for actions that have not been rebound to another chord.
-    /// Also reports whether the pressed chord's default action was reassigned away so legacy fallbacks do not fire it.
-    /// </summary>
-    /// <param name="code">Browser/DOM key code (may include <c>Alt</c> prefix from <c>Visualizer.js</c>).</param>
-    /// <param name="key">DOM key value.</param>
-    /// <param name="ctrl">Whether Control is held.</param>
-    /// <param name="shift">Whether Shift is held.</param>
-    /// <param name="matchedActionId">Resolved action identifier when matched.</param>
-    /// <param name="defaultWasReassigned">True when this chord belonged to a default action that the user rebound elsewhere.</param>
-    /// <returns><see langword="true"/> when an active shortcut action matched.</returns>
+    /// <summary>Resolves a DOM keyboard event (without explicit Alt flag) to a registered action identifier.</summary>
     public static bool TryResolveAction(
         string code,
         string key,
         bool ctrl,
         bool shift,
         out string matchedActionId,
+        out bool defaultWasReassigned) =>
+        TryResolveAction(code, key, ctrl, shift, alt: false, out matchedActionId, out defaultWasReassigned);
+
+    /// <summary>Resolves a DOM keyboard event to a registered customizable action identifier.</summary>
+    public static bool TryResolveAction(
+        string code,
+        string key,
+        bool ctrl,
+        bool shift,
+        bool alt,
+        out string matchedActionId,
+        out bool defaultWasReassigned)
+    {
+        string chord = BuildChordFromEvent(code, key, ctrl, shift, alt);
+        return TryResolveChord(chord, out matchedActionId, out defaultWasReassigned);
+    }
+
+    /// <summary>Resolves an arbitrary normalized chord string against custom, global, and default bindings using order-insensitive Turkish-aware matching.</summary>
+    /// <param name="chord">Arbitrary key chord such as <c>Shift+AltGr+Ç</c>, <c>Ctrl+Alt+Shift+Ç</c>, or <c>B+A+C</c>.</param>
+    /// <param name="matchedActionId">Resolved action identifier when matched.</param>
+    /// <param name="defaultWasReassigned">True when this chord belonged to a default action that was rebound or cleared.</param>
+    /// <returns><see langword="true"/> when an active shortcut action matched.</returns>
+    public static bool TryResolveChord(
+        string chord,
+        out string matchedActionId,
         out bool defaultWasReassigned)
     {
         matchedActionId = string.Empty;
         defaultWasReassigned = false;
-        string chord = BuildChordFromEvent(code, key, ctrl, shift);
-        if (string.IsNullOrEmpty(chord))
+        string matchKey = BuildMatchKey(chord);
+        if (string.IsNullOrEmpty(matchKey))
             return false;
 
         lock (Sync)
@@ -229,24 +411,39 @@ public static class HotkeyRegistry
             var bindings = EnsureLoadedLocked();
             foreach (var entry in bindings)
             {
-                if (string.Equals(entry.Value, chord, StringComparison.OrdinalIgnoreCase))
+                if (string.IsNullOrWhiteSpace(entry.Value))
+                    continue;
+                if (string.Equals(BuildMatchKey(entry.Value), matchKey, StringComparison.Ordinal))
                 {
                     matchedActionId = entry.Key;
                     return true;
                 }
             }
 
+            if (_globalBindings is not null)
+            {
+                foreach (var entry in _globalBindings)
+                {
+                    if (string.IsNullOrWhiteSpace(entry.Value))
+                        continue;
+                    if (string.Equals(BuildMatchKey(entry.Value), matchKey, StringComparison.Ordinal))
+                    {
+                        matchedActionId = entry.Key;
+                        return true;
+                    }
+                }
+            }
+
             // Support Shift+V / Shift+Alt+X reverse-direction variants when base chord is not overridden
-            string chordWithoutShift = shift && chord.Contains("Shift+", StringComparison.Ordinal)
-                ? chord.Replace("Shift+", string.Empty, StringComparison.Ordinal)
-                : string.Empty;
+            string matchKeyWithoutShift = RemoveShiftFromMatchKey(matchKey);
 
             foreach (var definition in Catalog)
             {
-                if (!definition.Customizable)
+                if (!definition.Customizable || string.IsNullOrWhiteSpace(definition.DefaultChord))
                     continue;
 
-                if (string.Equals(definition.DefaultChord, chord, StringComparison.OrdinalIgnoreCase))
+                string defKey = BuildMatchKey(definition.DefaultChord);
+                if (string.Equals(defKey, matchKey, StringComparison.Ordinal))
                 {
                     if (bindings.ContainsKey(definition.ActionId))
                     {
@@ -257,9 +454,9 @@ public static class HotkeyRegistry
                     return true;
                 }
 
-                if (!string.IsNullOrEmpty(chordWithoutShift) &&
+                if (!string.IsNullOrEmpty(matchKeyWithoutShift) &&
                     definition.ActionId is "cycle-vis" or "eq-cycle" &&
-                    string.Equals(definition.DefaultChord, chordWithoutShift, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(defKey, matchKeyWithoutShift, StringComparison.Ordinal) &&
                     !bindings.ContainsKey(definition.ActionId))
                 {
                     matchedActionId = definition.ActionId;
@@ -270,6 +467,178 @@ public static class HotkeyRegistry
 
         return false;
     }
+
+    /// <summary>Splits a chord string into individual canonical key tokens, safely preserving literal <c>+</c> keys as <c>Plus</c>.</summary>
+    /// <param name="rawChord">Raw chord expression.</param>
+    /// <returns>Ordered list of parsed key tokens.</returns>
+    public static IReadOnlyList<string> ParseChordTokens(string? rawChord)
+    {
+        if (string.IsNullOrWhiteSpace(rawChord))
+            return [];
+
+        string s = rawChord.Trim();
+        List<string> tokens = [];
+        int start = 0;
+        for (int i = 0; i < s.Length; i++)
+        {
+            if (s[i] != '+')
+                continue;
+
+            if (i == start)
+            {
+                // Standalone "+" key or trailing "++" after a separator
+                tokens.Add("Plus");
+                start = i + 1;
+                if (start < s.Length && s[start] == '+')
+                    start++;
+                i = start - 1;
+                continue;
+            }
+
+            string part = s[start..i].Trim();
+            if (!string.IsNullOrEmpty(part))
+                tokens.Add(CanonicalizeToken(part));
+            start = i + 1;
+        }
+
+        if (start < s.Length)
+        {
+            string tail = s[start..].Trim();
+            if (!string.IsNullOrEmpty(tail))
+                tokens.Add(CanonicalizeToken(tail));
+        }
+
+        return tokens;
+    }
+
+    /// <summary>Normalizes any multi-key chord into canonical modifier ordering (<c>Ctrl</c>, <c>Alt</c>, <c>AltGr</c>, <c>Shift</c>).</summary>
+    /// <param name="rawChord">Raw chord text.</param>
+    /// <returns>Canonical human-readable chord string.</returns>
+    public static string NormalizeChord(string? rawChord)
+    {
+        IReadOnlyList<string> tokens = ParseChordTokens(rawChord);
+        if (tokens.Count == 0)
+            return string.Empty;
+
+        bool hasCtrl = false;
+        bool hasAlt = false;
+        bool hasAltGr = false;
+        bool hasShift = false;
+        List<string> nonMods = [];
+        HashSet<string> seenNonMods = new(StringComparer.Ordinal);
+
+        foreach (string token in tokens)
+        {
+            switch (token)
+            {
+                case "Ctrl": hasCtrl = true; break;
+                case "Alt": hasAlt = true; break;
+                case "AltGr": hasAltGr = true; break;
+                case "Shift": hasShift = true; break;
+                default:
+                    string keyUpper = BuildTokenMatchKey(token);
+                    if (seenNonMods.Add(keyUpper))
+                        nonMods.Add(token);
+                    break;
+            }
+        }
+
+        List<string> result = [];
+        if (hasAltGr)
+        {
+            result.Add("AltGr");
+        }
+        else
+        {
+            if (hasCtrl) result.Add("Ctrl");
+            if (hasAlt) result.Add("Alt");
+        }
+        if (hasShift) result.Add("Shift");
+        result.AddRange(nonMods);
+        return string.Join("+", result);
+    }
+
+    /// <summary>Computes an order-insensitive, Turkish-aware comparison key where <c>AltGr</c> equals <c>Ctrl+Alt</c>.</summary>
+    /// <param name="chord">Raw or normalized chord string.</param>
+    /// <returns>Canonical uppercase match key.</returns>
+    public static string BuildMatchKey(string? chord)
+    {
+        IReadOnlyList<string> tokens = ParseChordTokens(chord);
+        if (tokens.Count == 0)
+            return string.Empty;
+
+        bool hasCtrl = false;
+        bool hasAlt = false;
+        bool hasShift = false;
+        HashSet<string> keys = new(StringComparer.Ordinal);
+
+        foreach (string token in tokens)
+        {
+            switch (token)
+            {
+                case "Ctrl": hasCtrl = true; break;
+                case "Alt": hasAlt = true; break;
+                case "AltGr": hasCtrl = true; hasAlt = true; break;
+                case "Shift": hasShift = true; break;
+                default: keys.Add(BuildTokenMatchKey(token)); break;
+            }
+        }
+
+        List<string> parts = [];
+        if (hasAlt) parts.Add("ALT");
+        if (hasCtrl) parts.Add("CTRL");
+        if (hasShift) parts.Add("SHIFT");
+        if (keys.Count > 0)
+        {
+            string[] sorted = [.. keys];
+            Array.Sort(sorted, StringComparer.Ordinal);
+            parts.AddRange(sorted);
+        }
+        return string.Join("+", parts);
+    }
+
+    static string RemoveShiftFromMatchKey(string matchKey)
+    {
+        if (!matchKey.Contains("SHIFT+", StringComparison.Ordinal))
+            return string.Empty;
+        return matchKey.Replace("SHIFT+", string.Empty, StringComparison.Ordinal);
+    }
+
+    static string CanonicalizeToken(string raw) => raw.Trim().ToLowerInvariant() switch
+    {
+        "ctrl" or "control" => "Ctrl",
+        "alt" or "option" => "Alt",
+        "altgr" or "altgraph" => "AltGr",
+        "shift" => "Shift",
+        "space" or "spacebar" => "Space",
+        "esc" or "escape" => "Escape",
+        "enter" or "return" => "Enter",
+        "backspace" or "bksp" => "Backspace",
+        "del" or "delete" => "Delete",
+        "tab" => "Tab",
+        "plus" or "+" => "Plus",
+        "minus" => "Minus",
+        "left" or "arrowleft" => "ArrowLeft",
+        "right" or "arrowright" => "ArrowRight",
+        "up" or "arrowup" => "ArrowUp",
+        "down" or "arrowdown" => "ArrowDown",
+        _ => raw.Length == 1 ? ToTurkishUpperChar(raw[0]) : raw.Trim()
+    };
+
+    static string BuildTokenMatchKey(string token) =>
+        token.Length == 1 ? ToTurkishUpperChar(token[0]) : token.ToUpperInvariant();
+
+    static string ToTurkishUpperChar(char ch) => ch switch
+    {
+        'ç' or 'Ç' => "Ç",
+        'ğ' or 'Ğ' => "Ğ",
+        'ı' or 'I' => "I",
+        'i' or 'İ' => "İ",
+        'ö' or 'Ö' => "Ö",
+        'ş' or 'Ş' => "Ş",
+        'ü' or 'Ü' => "Ü",
+        _ => char.ToUpperInvariant(ch).ToString()
+    };
 
     /// <summary>Builds a normalized human-readable chord string from a DOM keyboard event.</summary>
     /// <param name="code">DOM key code (supports <c>Alt</c>-prefixed codes emitted by the global key bridge).</param>
@@ -296,20 +665,21 @@ public static class HotkeyRegistry
         if (alt) parts.Add("Alt");
         if (shift && baseKey.Length > 0 && baseKey != "Shift") parts.Add("Shift");
         parts.Add(baseKey);
-        return string.Join("+", parts);
+        return NormalizeChord(string.Join("+", parts));
     }
 
     static string NormalizeKeyToken(string code, string key)
     {
-        if (key is "Control" or "Shift" or "Alt" or "Meta" or "Dead" or "Unidentified")
+        if (key is "Control" or "Shift" or "Alt" or "AltGraph" or "Meta" or "Dead" or "Unidentified")
             return string.Empty;
 
         if (code is "Space" || key == " ") return "Space";
+        if (key == "+") return "Plus";
         if (code is "Backspace" or "Escape" or "Enter" or "Delete" or "Tab" or "Home" or "End" or "PageUp" or "PageDown"
             or "ArrowUp" or "ArrowDown" or "ArrowLeft" or "ArrowRight")
             return code;
 
-        if (code.Length is 2 or 3 && code[0] == 'F' && int.TryParse(code[1..], out int functionNumber) && functionNumber is >= 1 and <= 12)
+        if (code.Length is 2 or 3 && code[0] == 'F' && int.TryParse(code[1..], out int functionNumber) && functionNumber is >= 1 and <= 24)
             return code;
 
         if (code.StartsWith("Key", StringComparison.Ordinal) && code.Length == 4)
@@ -319,16 +689,14 @@ public static class HotkeyRegistry
             return code[5..];
 
         if (key.Length == 1 && !char.IsControl(key[0]))
-            return key.ToUpperInvariant();
+            return ToTurkishUpperChar(key[0]);
 
         return code;
     }
 
-    static string NormalizeChord(string chord) => (chord ?? string.Empty).Trim();
-
     static Dictionary<string, string> EnsureLoadedLocked()
     {
-        if (_customBindings is not null)
+        if (_customBindings is not null && _globalBindings is not null)
             return _customBindings;
 
         _customBindings = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -342,8 +710,11 @@ public static class HotkeyRegistry
                 {
                     foreach (var entry in parsed)
                     {
-                        if (!string.IsNullOrWhiteSpace(entry.Key) && !string.IsNullOrWhiteSpace(entry.Value))
-                            _customBindings[entry.Key] = entry.Value.Trim();
+                        if (string.IsNullOrWhiteSpace(entry.Key))
+                            continue;
+                        string norm = string.IsNullOrWhiteSpace(entry.Value) ? string.Empty : NormalizeChord(entry.Value);
+                        _customBindings[entry.Key] = norm;
+                        EnsureDynamicActionRegisteredLocked(entry.Key);
                     }
                 }
             }
@@ -353,14 +724,47 @@ public static class HotkeyRegistry
                 _customBindings.Clear();
             }
         }
+
+        _globalBindings = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        string rawGlobalJson = AppSettings.GlobalHotkeysJson.Value;
+        if (!string.IsNullOrWhiteSpace(rawGlobalJson) && rawGlobalJson.Trim() != "{}")
+        {
+            try
+            {
+                var parsedGlobal = JsonSerializer.Deserialize<Dictionary<string, string>>(rawGlobalJson);
+                if (parsedGlobal is not null)
+                {
+                    foreach (var entry in parsedGlobal)
+                    {
+                        if (string.IsNullOrWhiteSpace(entry.Key) || string.IsNullOrWhiteSpace(entry.Value))
+                            continue;
+                        string norm = NormalizeChord(entry.Value);
+                        if (!string.IsNullOrEmpty(norm))
+                        {
+                            _globalBindings[entry.Key] = norm;
+                            EnsureDynamicActionRegisteredLocked(entry.Key);
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Log($"Failed parsing GlobalHotkeysJson; reverting to empty global hotkeys; error={ex.Message}", LogLevel.Warning, isRun: IsLogEnabled);
+                _globalBindings.Clear();
+            }
+        }
+
         return _customBindings;
     }
 
-    static void PersistLocked(Dictionary<string, string> bindings)
+    static void PersistLocked(Dictionary<string, string> bindings, Dictionary<string, string> globals)
     {
         AppSettings.CustomHotkeysJson.Value = bindings.Count == 0
             ? "{}"
             : JsonSerializer.Serialize(bindings);
+        AppSettings.GlobalHotkeysJson.Value = globals.Count == 0
+            ? "{}"
+            : JsonSerializer.Serialize(globals);
         ApplicationServices.ScheduleSaveSettings();
     }
 }

@@ -1,0 +1,462 @@
+@namespace MyCoolPlayer.MainProject.UI.Components
+@inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
+@implements IDisposable
+@using System.Globalization
+@using MyCoolPlayer.MainProject.Localization
+@using MyCoolPlayer.MainProject.Services.Audio
+@using MyCoolPlayer.MainProject.Services.Layout
+@using MyCoolPlayer.MainProject.Services.Platform
+@using MyCoolPlayer.MainProject.Services.Playlists
+@using MyCoolPlayer.MainProject.UI.Elements.Buttons
+@using MyCoolPlayer.MainProject.UI.Elements.Core
+@using MyCoolPlayer.MainProject.UI.Studio
+
+<div class="@ButtonFactoryPanelClasses.Root">
+    <div class="@ButtonFactoryPanelClasses.Header">
+        <span class="@ButtonFactoryPanelClasses.Title">@Strings.PanelButtonFactoryTitle</span>
+        <CoreButton Appearance="ControlAppearance.Bare"
+                    CustomClass="@($"{ButtonFactoryPanelClasses.ModeToggle} {(LayoutService.CustomizeMode ? ButtonFactoryPanelClasses.ModeToggleOn : string.Empty)}".Trim())"
+                    data-tooltip="@Strings.ButtonFactoryCustomizeTooltip"
+                    OnClick="ToggleCustomizeMode">
+            @(LayoutService.CustomizeMode ? Strings.ButtonFactoryCustomizeOn : Strings.ButtonFactoryCustomizeOff)
+        </CoreButton>
+    </div>
+
+    <CoreScrollContainer CustomClass="@ButtonFactoryPanelClasses.Scroll">
+        <section class="@ButtonFactoryPanelClasses.Section">
+            <span class="@ButtonFactoryPanelClasses.SectionTitle">@Strings.ButtonFactoryMintSectionTitle</span>
+
+            <div class="@ButtonFactoryPanelClasses.FormRow">
+                <span class="@ButtonFactoryPanelClasses.FieldLabel">@Strings.ButtonFactoryKindLabel</span>
+                <CoreSelect CustomClass="@ButtonFactoryPanelClasses.SelectControl"
+                            Value="@(((int)_selectedKind).ToString(CultureInfo.InvariantCulture))"
+                            ValueChanged="HandleKindChanged"
+                            data-tooltip="@Strings.ButtonFactoryKindTooltip">
+                    <option value="@((int)CustomButtonKind.SeekSeconds)">@Strings.ButtonFactoryKindSeekSeconds</option>
+                    <option value="@((int)CustomButtonKind.SetSpeed)">@Strings.ButtonFactoryKindSetSpeed</option>
+                    <option value="@((int)CustomButtonKind.StepSpeed)">@Strings.ButtonFactoryKindStepSpeed</option>
+                    <option value="@((int)CustomButtonKind.SetVolume)">@Strings.ButtonFactoryKindSetVolume</option>
+                    <option value="@((int)CustomButtonKind.StepVolume)">@Strings.ButtonFactoryKindStepVolume</option>
+                    <option value="@((int)CustomButtonKind.QuickAbLoop)">@Strings.ButtonFactoryKindQuickAbLoop</option>
+                    <option value="@((int)CustomButtonKind.StampHashtag)">@Strings.ButtonFactoryKindStampHashtag</option>
+                    <option value="@((int)CustomButtonKind.AddToTargetPlaylist)">@Strings.ButtonFactoryKindAddToPlaylist</option>
+                    <option value="@((int)CustomButtonKind.ApplyAudioProfile)">@Strings.ButtonFactoryKindApplyAudioProfile</option>
+                </CoreSelect>
+            </div>
+
+            @if (_selectedKind is CustomButtonKind.SeekSeconds or CustomButtonKind.StepSpeed or CustomButtonKind.StepVolume)
+            {
+                <div class="@ButtonFactoryPanelClasses.FormRow">
+                    <span class="@ButtonFactoryPanelClasses.FieldLabel">@Strings.ButtonFactoryDirectionLabel</span>
+                    <div class="@ButtonFactoryPanelClasses.DirectionGroup">
+                        <CoreButton Appearance="ControlAppearance.Bare"
+                                    CustomClass="@($"{ButtonFactoryPanelClasses.Chip} {(_directionSign >= 0 ? ButtonFactoryPanelClasses.ChipActive : string.Empty)}".Trim())"
+                                    OnClick="@(() => _directionSign = 1)">@(_selectedKind == CustomButtonKind.SeekSeconds ? Strings.ButtonFactoryDirectionForward : Strings.ButtonFactoryDirectionIncrease)</CoreButton>
+                        <CoreButton Appearance="ControlAppearance.Bare"
+                                    CustomClass="@($"{ButtonFactoryPanelClasses.Chip} {(_directionSign < 0 ? ButtonFactoryPanelClasses.ChipActive : string.Empty)}".Trim())"
+                                    OnClick="@(() => _directionSign = -1)">@(_selectedKind == CustomButtonKind.SeekSeconds ? Strings.ButtonFactoryDirectionBack : Strings.ButtonFactoryDirectionDecrease)</CoreButton>
+                    </div>
+                </div>
+            }
+
+            @if (IsNumericKind)
+            {
+                <div class="@ButtonFactoryPanelClasses.FormRow">
+                    <span class="@ButtonFactoryPanelClasses.FieldLabel">@NumericParameterLabel</span>
+                    <CoreInput Type="number"
+                               IsGrouped="false"
+                               CustomClass="@ButtonFactoryPanelClasses.InputControl"
+                               step="any"
+                               Value="@_numericText"
+                               ValueChanged="@(v => _numericText = v)"
+                               Placeholder="@DefaultNumericPlaceholder"
+                               data-tooltip="@NumericParameterTooltip" />
+                </div>
+
+                <div class="@ButtonFactoryPanelClasses.ChipRow">
+                    @foreach (double preset in GetQuickPresets(_selectedKind))
+                    {
+                        double capVal = preset;
+                        string chipText = FormatQuickChip(_selectedKind, capVal);
+                        bool isActive = Math.Abs(ParsePositiveOrAbsNumeric() - capVal) < 0.005;
+                        <CoreButton @key="@($"{_selectedKind}-{capVal}")"
+                                    Appearance="ControlAppearance.Bare"
+                                    CustomClass="@($"{ButtonFactoryPanelClasses.Chip} {(isActive ? ButtonFactoryPanelClasses.ChipActive : string.Empty)}".Trim())"
+                                    OnClick="@(() => SetQuickPreset(capVal))">@chipText</CoreButton>
+                    }
+                </div>
+            }
+            else if (_selectedKind == CustomButtonKind.StampHashtag)
+            {
+                <div class="@ButtonFactoryPanelClasses.FormRow">
+                    <span class="@ButtonFactoryPanelClasses.FieldLabel">@Strings.ButtonFactoryHashtagLabel</span>
+                    <CoreInput IsGrouped="false"
+                               CustomClass="@ButtonFactoryPanelClasses.InputControl"
+                               Value="@_textValue"
+                               ValueChanged="@(v => _textValue = v)"
+                               Placeholder="#favori"
+                               data-tooltip="@Strings.ButtonFactoryHashtagTooltip" />
+                </div>
+            }
+            else if (_selectedKind == CustomButtonKind.AddToTargetPlaylist)
+            {
+                <div class="@ButtonFactoryPanelClasses.FormRow">
+                    <span class="@ButtonFactoryPanelClasses.FieldLabel">@Strings.ButtonFactoryPlaylistLabel</span>
+                    <CoreSelect CustomClass="@ButtonFactoryPanelClasses.SelectControl"
+                                Value="@_selectedPlaylistId"
+                                ValueChanged="@(v => _selectedPlaylistId = v ?? string.Empty)"
+                                data-tooltip="@Strings.ButtonFactoryPlaylistTooltip">
+                        @foreach (var pl in PlaylistService.Playlists)
+                        {
+                            <option @key="pl.Id" value="@pl.Id">@pl.Name</option>
+                        }
+                    </CoreSelect>
+                </div>
+            }
+            else if (_selectedKind == CustomButtonKind.ApplyAudioProfile)
+            {
+                <div class="@ButtonFactoryPanelClasses.FormRow">
+                    <span class="@ButtonFactoryPanelClasses.FieldLabel">@Strings.ButtonFactoryProfileLabel</span>
+                    <CoreSelect CustomClass="@ButtonFactoryPanelClasses.SelectControl"
+                                Value="@_selectedAudioProfile"
+                                ValueChanged="@(v => _selectedAudioProfile = v ?? string.Empty)"
+                                data-tooltip="@Strings.ButtonFactoryProfileTooltip">
+                        @foreach (string preset in StudioAudioEnhancerDsp.BuiltInPresets)
+                        {
+                            <option @key="@($"enh-{preset}")" value="@preset">@($"{Strings.ButtonFactorySoundPrefix}: {preset}")</option>
+                        }
+                        @foreach (string eqPreset in EqualizerDsp.Presets.Keys)
+                        {
+                            <option @key="@($"eq-{eqPreset}")" value="@eqPreset">@($"EQ: {eqPreset}")</option>
+                        }
+                    </CoreSelect>
+                </div>
+            }
+
+            <div class="@ButtonFactoryPanelClasses.FormRow">
+                <span class="@ButtonFactoryPanelClasses.FieldLabel">@Strings.ButtonFactoryCustomLabelField</span>
+                <CoreInput IsGrouped="false"
+                           CustomClass="@ButtonFactoryPanelClasses.InputControl"
+                           Value="@_customLabel"
+                           ValueChanged="@(v => _customLabel = v)"
+                           Placeholder="@Strings.ButtonFactoryCustomLabelPlaceholder"
+                           data-tooltip="@Strings.ButtonFactoryCustomLabelTooltip" />
+            </div>
+
+            <div class="@ButtonFactoryPanelClasses.PreviewRow">
+                <span class="@ButtonFactoryPanelClasses.PreviewBadge" data-tooltip="@PreviewTooltip">@PreviewLabel</span>
+                <CoreButton Appearance="ControlAppearance.Bare"
+                            CustomClass="@ButtonFactoryPanelClasses.CreateButton"
+                            OnClick="CreateButton">@Strings.ButtonFactoryCreateButton</CoreButton>
+            </div>
+        </section>
+
+        <section class="@ButtonFactoryPanelClasses.Section">
+            <span class="@ButtonFactoryPanelClasses.SectionTitle">@Strings.ButtonFactoryMintedSectionTitle</span>
+            <p class="@ButtonFactoryPanelClasses.HintText">@Strings.ButtonFactoryMintedHint</p>
+
+            @{
+                var minted = CustomButtonCatalog.GetCustomButtons();
+            }
+            @if (minted.Count == 0)
+            {
+                <div class="@ButtonFactoryPanelClasses.EmptyState">@Strings.ButtonFactoryEmptyMinted</div>
+            }
+            else
+            {
+                <div class="@ButtonFactoryPanelClasses.MintedList">
+                    @foreach (var def in minted)
+                    {
+                        var capDef = def;
+                        string lbl = CustomButtonCatalog.BuildButtonLabel(capDef, LocManager.Current);
+                        string tip = CustomButtonCatalog.BuildButtonTooltip(capDef, LocManager.Current);
+                        string boundChord = HotkeyRegistry.GetActiveChord(capDef.ActionId);
+                        <div @key="capDef.Id" class="@ButtonFactoryPanelClasses.MintedRow">
+                            <StudioButton CustomClass="@ButtonFactoryPanelClasses.DraggableButton"
+                                          data-dnd-kind="btn"
+                                          data-dnd-zone="factory"
+                                          data-dnd-action="@capDef.ActionId"
+                                          data-hotkey-action="@capDef.ActionId"
+                                          data-dnd-label="@lbl"
+                                          data-tooltip="@tip"
+                                          aria-label="@tip"
+                                          OnClick="@(_ => StudioAudioController.ExecuteActionAsync(capDef.ActionId))">
+                                @lbl
+                            </StudioButton>
+
+                            <div class="@ButtonFactoryPanelClasses.RowMeta">
+                                @if (!string.IsNullOrWhiteSpace(boundChord))
+                                {
+                                    <span class="@ButtonFactoryPanelClasses.HotkeyPill">@boundChord</span>
+                                }
+                            </div>
+
+                            <div class="@ButtonFactoryPanelClasses.RowActions">
+                                <CoreButton Appearance="ControlAppearance.Bare"
+                                            CustomClass="@ButtonFactoryPanelClasses.MiniButton"
+                                            data-tooltip="@Strings.ButtonFactoryAddToPlayerTooltip"
+                                            OnClick="@(() => AddToPlayerToolbar(capDef.ActionId, lbl))">@Strings.ButtonFactoryAddToPlayerButton</CoreButton>
+                                <CoreButton Appearance="ControlAppearance.Bare"
+                                            CustomClass="@ButtonFactoryPanelClasses.MiniButton"
+                                            data-tooltip="@Strings.ButtonFactoryBindHotkeyTooltip"
+                                            aria-label="@Strings.ButtonFactoryBindHotkeyLabel"
+                                            OnClick="@(() => OpenHotkeyCapture(capDef.ActionId, lbl, boundChord))">⌨</CoreButton>
+                                <CoreButton Appearance="ControlAppearance.Bare"
+                                            CustomClass="@($"{ButtonFactoryPanelClasses.MiniButton} {ButtonFactoryPanelClasses.MiniButtonDanger}")"
+                                            data-tooltip="@Strings.ButtonFactoryDeleteTooltip"
+                                            aria-label="@Strings.ButtonFactoryDeleteLabel"
+                                            OnClick="@(() => RequestDeleteCustomButton(capDef, lbl))">×</CoreButton>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        </section>
+
+        <section class="@ButtonFactoryPanelClasses.Section">
+            <span class="@ButtonFactoryPanelClasses.SectionTitle">@Strings.ButtonFactoryLiveSectionTitle</span>
+            <p class="@ButtonFactoryPanelClasses.HintText">@Strings.ButtonFactoryLiveHint</p>
+
+            <div class="@ButtonFactoryPanelClasses.LiveGrid">
+                @foreach (var kv in CustomButtonCatalog.LiveBadges)
+                {
+                    var badgeSpec = kv.Value;
+                    var (liveVal, liveTip) = CustomButtonCatalog.EvaluateLiveBadge(kv.Key);
+                    string badgeName = LocManager.Current == "tr" ? badgeSpec.LabelTr : badgeSpec.LabelEn;
+                    <StudioButton @key="kv.Key"
+                                  CustomClass="@ButtonFactoryPanelClasses.LiveBadgeButton"
+                                  data-dnd-kind="btn"
+                                  data-dnd-zone="factory"
+                                  data-dnd-action="@kv.Key"
+                                  data-dnd-label="@liveVal"
+                                  data-tooltip="@liveTip"
+                                  aria-label="@($"{badgeName}: {liveVal}")"
+                                  OnClick="@(_ => StudioAudioController.ExecuteActionAsync(kv.Key))">
+                        <span class="@ButtonFactoryPanelClasses.LiveBadgeTitle">@badgeName</span>
+                        <span class="@ButtonFactoryPanelClasses.LiveBadgeValue">@liveVal</span>
+                    </StudioButton>
+                }
+            </div>
+        </section>
+    </CoreScrollContainer>
+</div>
+
+@code {
+    CustomButtonKind _selectedKind = CustomButtonKind.SeekSeconds;
+    int _directionSign = 1;
+    string _numericText = "7";
+    string _textValue = "#favori";
+    string _selectedPlaylistId = string.Empty;
+    string _selectedAudioProfile = StudioAudioEnhancerDsp.PresetCinema;
+    string _customLabel = string.Empty;
+
+    bool IsNumericKind => _selectedKind is CustomButtonKind.SeekSeconds
+        or CustomButtonKind.SetSpeed
+        or CustomButtonKind.StepSpeed
+        or CustomButtonKind.SetVolume
+        or CustomButtonKind.StepVolume
+        or CustomButtonKind.QuickAbLoop;
+
+    string NumericParameterLabel => _selectedKind switch
+    {
+        CustomButtonKind.SeekSeconds => Strings.ButtonFactoryParamSeconds,
+        CustomButtonKind.SetSpeed => Strings.ButtonFactoryParamSpeed,
+        CustomButtonKind.StepSpeed => Strings.ButtonFactoryParamStepSpeed,
+        CustomButtonKind.SetVolume => Strings.ButtonFactoryParamVolume,
+        CustomButtonKind.StepVolume => Strings.ButtonFactoryParamStepVolume,
+        CustomButtonKind.QuickAbLoop => Strings.ButtonFactoryParamLength,
+        _ => Strings.ButtonFactoryParamValue
+    };
+
+    string NumericParameterTooltip => _selectedKind switch
+    {
+        CustomButtonKind.SeekSeconds => Strings.ButtonFactoryParamSecondsTooltip,
+        CustomButtonKind.SetSpeed => Strings.ButtonFactoryParamSpeedTooltip,
+        CustomButtonKind.StepSpeed => Strings.ButtonFactoryParamStepSpeedTooltip,
+        CustomButtonKind.SetVolume => Strings.ButtonFactoryParamVolumeTooltip,
+        CustomButtonKind.StepVolume => Strings.ButtonFactoryParamStepVolumeTooltip,
+        CustomButtonKind.QuickAbLoop => Strings.ButtonFactoryParamLengthTooltip,
+        _ => string.Empty
+    };
+
+    string DefaultNumericPlaceholder => _selectedKind switch
+    {
+        CustomButtonKind.SeekSeconds => "7",
+        CustomButtonKind.SetSpeed => "1.25",
+        CustomButtonKind.StepSpeed => "0.05",
+        CustomButtonKind.SetVolume => "85",
+        CustomButtonKind.StepVolume => "5",
+        CustomButtonKind.QuickAbLoop => "8",
+        _ => "5"
+    };
+
+    string PreviewLabel => CustomButtonCatalog.BuildButtonLabel(BuildCandidateDefinition(), LocManager.Current);
+    string PreviewTooltip => CustomButtonCatalog.BuildButtonTooltip(BuildCandidateDefinition(), LocManager.Current);
+
+    protected override void OnInitialized()
+    {
+        EnsureDefaultPlaylistSelection();
+        CustomButtonCatalog.Changed += HandleStateChanged;
+        LayoutService.LayoutChanged += HandleStateChanged;
+        PlaylistService.PlaylistsChanged += HandlePlaylistsChanged;
+        AudioEngine.StateChanged += HandleStateChanged;
+        AudioEngine.TrackStarted += HandleTrackStarted;
+        LocManager.LanguageChanged += HandleStateChanged;
+        HotkeyRegistry.BindingsChanged += HandleStateChanged;
+    }
+
+    void HandleStateChanged() => _ = InvokeAsync(StateHasChanged);
+    void HandleTrackStarted(TrackItem track) => _ = InvokeAsync(StateHasChanged);
+
+    void HandlePlaylistsChanged()
+    {
+        EnsureDefaultPlaylistSelection();
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    void EnsureDefaultPlaylistSelection()
+    {
+        var playlists = PlaylistService.Playlists;
+        if (playlists.Count == 0)
+        {
+            _selectedPlaylistId = string.Empty;
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(_selectedPlaylistId) || !playlists.Any(p => string.Equals(p.Id, _selectedPlaylistId, StringComparison.OrdinalIgnoreCase)))
+            _selectedPlaylistId = playlists[0].Id;
+    }
+
+    void HandleKindChanged(string? raw)
+    {
+        if (!int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out int val) || !Enum.IsDefined(typeof(CustomButtonKind), val))
+            return;
+
+        _selectedKind = (CustomButtonKind)val;
+        _directionSign = 1;
+        _numericText = DefaultNumericPlaceholder;
+        if (_selectedKind == CustomButtonKind.AddToTargetPlaylist)
+            EnsureDefaultPlaylistSelection();
+    }
+
+    static IReadOnlyList<double> GetQuickPresets(CustomButtonKind kind) => kind switch
+    {
+        CustomButtonKind.SeekSeconds => [0.5, 2, 3, 5, 7, 10, 15, 30, 85],
+        CustomButtonKind.SetSpeed => [0.75, 0.85, 1.0, 1.15, 1.25, 1.5, 2.0],
+        CustomButtonKind.StepSpeed => [0.02, 0.05, 0.1, 0.25],
+        CustomButtonKind.SetVolume => [20, 40, 50, 70, 85, 100, 125],
+        CustomButtonKind.StepVolume => [1, 3, 5, 10, 15],
+        CustomButtonKind.QuickAbLoop => [2, 4, 8, 12, 16, 30],
+        _ => []
+    };
+
+    static string FormatQuickChip(CustomButtonKind kind, double val) => kind switch
+    {
+        CustomButtonKind.SeekSeconds => $"{val.ToString("0.##", CultureInfo.InvariantCulture)}{Strings.ButtonFactorySecondsUnit}",
+        CustomButtonKind.SetSpeed or CustomButtonKind.StepSpeed => $"{val.ToString("0.##", CultureInfo.InvariantCulture)}x",
+        CustomButtonKind.SetVolume or CustomButtonKind.StepVolume => $"{val.ToString("0", CultureInfo.InvariantCulture)}%",
+        CustomButtonKind.QuickAbLoop => $"{val.ToString("0.##", CultureInfo.InvariantCulture)}{Strings.ButtonFactorySecondsUnit}",
+        _ => val.ToString("0.##", CultureInfo.InvariantCulture)
+    };
+
+    void SetQuickPreset(double val)
+    {
+        _numericText = val.ToString("0.##", CultureInfo.InvariantCulture);
+    }
+
+    double ParsePositiveOrAbsNumeric()
+    {
+        string normalized = (_numericText ?? string.Empty).Trim().Replace(',', '.');
+        if (double.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed) && double.IsFinite(parsed))
+            return Math.Abs(parsed);
+        return _selectedKind switch
+        {
+            CustomButtonKind.SeekSeconds => 7,
+            CustomButtonKind.SetSpeed => 1.25,
+            CustomButtonKind.StepSpeed => 0.05,
+            CustomButtonKind.SetVolume => 85,
+            CustomButtonKind.StepVolume => 5,
+            CustomButtonKind.QuickAbLoop => 8,
+            _ => 5
+        };
+    }
+
+    CustomUserButtonDefinition BuildCandidateDefinition()
+    {
+        double absNum = ParsePositiveOrAbsNumeric();
+        double effectiveNum = _selectedKind switch
+        {
+            CustomButtonKind.SeekSeconds => Math.Max(0.1, absNum) * (_directionSign < 0 ? -1 : 1),
+            CustomButtonKind.StepSpeed => Math.Max(0.01, absNum) * (_directionSign < 0 ? -1 : 1),
+            CustomButtonKind.StepVolume => Math.Max(1, absNum) * (_directionSign < 0 ? -1 : 1),
+            CustomButtonKind.SetSpeed => Math.Clamp(absNum, 0.25, 4.0),
+            CustomButtonKind.SetVolume => Math.Clamp(absNum, 0, 150),
+            CustomButtonKind.QuickAbLoop => Math.Max(0.5, absNum),
+            _ => absNum
+        };
+
+        string textVal = _selectedKind switch
+        {
+            CustomButtonKind.StampHashtag => CustomButtonCatalog.NormalizeHashtag(_textValue),
+            CustomButtonKind.AddToTargetPlaylist => _selectedPlaylistId,
+            CustomButtonKind.ApplyAudioProfile => _selectedAudioProfile,
+            _ => string.Empty
+        };
+
+        return new CustomUserButtonDefinition
+        {
+            Kind = _selectedKind,
+            NumericValue = effectiveNum,
+            TextValue = textVal,
+            CustomLabel = (_customLabel ?? string.Empty).Trim()
+        };
+    }
+
+    void CreateButton()
+    {
+        var def = BuildCandidateDefinition();
+        CustomButtonCatalog.CreateCustomButton(def);
+        string lbl = CustomButtonCatalog.BuildButtonLabel(def, LocManager.Current);
+        _customLabel = string.Empty;
+        StudioStageController.ShowToast(string.Format(CultureInfo.CurrentCulture, Strings.ButtonFactoryToastCreatedFormat, lbl));
+    }
+
+    static void ToggleCustomizeMode()
+    {
+        LayoutService.SetCustomizeMode(!LayoutService.CustomizeMode);
+    }
+
+    static void AddToPlayerToolbar(string actionId, string label)
+    {
+        LayoutService.AddButton(LayoutService.ZoneTransport, actionId);
+        StudioStageController.ShowToast(string.Format(CultureInfo.CurrentCulture, Strings.ButtonFactoryToastAddedFormat, label));
+    }
+
+    static void OpenHotkeyCapture(string actionId, string label, string currentChord)
+    {
+        DialogWindowState.OpenHotkeyCaptureDialog(actionId, label, currentChord, isGlobal: false);
+    }
+
+    static void RequestDeleteCustomButton(CustomUserButtonDefinition def, string label)
+    {
+        DestructiveActionGuard.RequestConfirmed(
+            Strings.ButtonFactoryDeleteConfirmTitle,
+            string.Format(CultureInfo.CurrentCulture, Strings.ButtonFactoryDeleteConfirmMessageFormat, label),
+            () =>
+            {
+                CustomButtonCatalog.DeleteCustomButton(def.Id);
+                StudioStageController.ShowToast(string.Format(CultureInfo.CurrentCulture, Strings.ButtonFactoryToastDeletedFormat, label));
+            },
+            Strings.ButtonFactoryDeleteLabel);
+    }
+
+    public void Dispose()
+    {
+        CustomButtonCatalog.Changed -= HandleStateChanged;
+        LayoutService.LayoutChanged -= HandleStateChanged;
+        PlaylistService.PlaylistsChanged -= HandlePlaylistsChanged;
+        AudioEngine.StateChanged -= HandleStateChanged;
+        AudioEngine.TrackStarted -= HandleTrackStarted;
+        LocManager.LanguageChanged -= HandleStateChanged;
+        HotkeyRegistry.BindingsChanged -= HandleStateChanged;
+    }
+}

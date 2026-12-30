@@ -95,6 +95,59 @@
         color: @primaryLight;
     }
 
+    .@TracksPanelClasses.UpNextChip {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        min-height: 22px;
+        padding: 1px 9px;
+        border-radius: 5px;
+        border: 1px solid @borderTop;
+        background: @surfNormal;
+        color: @textPrimary;
+        font-size: @Fs(10.5);
+        font-weight: @Fw(700);
+        cursor: pointer;
+        white-space: nowrap;
+    }
+
+    .@TracksPanelClasses.UpNextChip:hover {
+        background: @surfStrong;
+        border-color: @accent;
+    }
+
+    .@TracksPanelClasses.UpNextChipActive {
+        background: @accentTint18;
+        border-color: @accent;
+        color: @accent;
+    }
+
+    .@TracksPanelClasses.UpNextCount {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 16px;
+        height: 16px;
+        padding: 0 4px;
+        border-radius: 8px;
+        background: @primary;
+        color: @textOnFill;
+        font-size: @Fs(9.5);
+        font-weight: @Fw(800);
+        font-variant-numeric: tabular-nums;
+    }
+
+    .@TracksPanelClasses.UpNextChipActive .@TracksPanelClasses.UpNextCount {
+        background: @accent;
+        color: @textOnFill;
+    }
+
+    .@TracksPanelClasses.UpNextSaveChip {
+        background: @surfTint;
+        border-color: @primary;
+        color: @primaryLight;
+    }
+
     .@TracksPanelClasses.ColumnPickerWrap {
         position: relative;
         display: inline-flex;

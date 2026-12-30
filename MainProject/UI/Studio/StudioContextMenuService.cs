@@ -13,6 +13,9 @@ public sealed class StudioMenuItem
     /// <summary>Optional shortcut badge displayed on the right edge.</summary>
     public string? Shortcut { get; init; }
 
+    /// <summary>Optional universal action identifier enabling toolbar drag-and-drop and Ctrl+Click hotkey binding.</summary>
+    public string? ActionId { get; init; }
+
     /// <summary>Whether this entry renders a horizontal separator line.</summary>
     public bool IsSeparator { get; init; }
 
@@ -47,6 +50,7 @@ public sealed class StudioMenuItem
     /// <param name="danger">True for destructive command styling.</param>
     /// <param name="isChecked">True to render a checkmark indicator.</param>
     /// <param name="disabled">True to disable interaction.</param>
+    /// <param name="actionId">Optional universal action identifier for dragging to toolbars or hotkey binding.</param>
     /// <returns>A configured command descriptor.</returns>
     public static StudioMenuItem Cmd(
         string label,
@@ -54,11 +58,13 @@ public sealed class StudioMenuItem
         string? shortcut = null,
         bool danger = false,
         bool isChecked = false,
-        bool disabled = false) =>
+        bool disabled = false,
+        string? actionId = null) =>
         new()
         {
             Label = label,
             Shortcut = shortcut,
+            ActionId = actionId,
             IsDanger = danger,
             IsChecked = isChecked,
             IsDisabled = disabled,
@@ -72,6 +78,7 @@ public sealed class StudioMenuItem
     /// <param name="danger">True for destructive command styling.</param>
     /// <param name="isChecked">True to render a checkmark indicator.</param>
     /// <param name="disabled">True to disable interaction.</param>
+    /// <param name="actionId">Optional universal action identifier for dragging to toolbars or hotkey binding.</param>
     /// <returns>A configured asynchronous command descriptor.</returns>
     public static StudioMenuItem CmdAsync(
         string label,
@@ -79,11 +86,13 @@ public sealed class StudioMenuItem
         string? shortcut = null,
         bool danger = false,
         bool isChecked = false,
-        bool disabled = false) =>
+        bool disabled = false,
+        string? actionId = null) =>
         new()
         {
             Label = label,
             Shortcut = shortcut,
+            ActionId = actionId,
             IsDanger = danger,
             IsChecked = isChecked,
             IsDisabled = disabled,

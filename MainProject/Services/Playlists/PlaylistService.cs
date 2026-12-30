@@ -172,8 +172,31 @@ public static partial class PlaylistService
     /// <summary>Gets whether initial startup playlist loading has finished.</summary>
     public static bool IsInitialized => _initialized;
 
+    /// <summary>Stable identifier reserved for the in-RAM ephemeral Up Next playlist.</summary>
+    public const string EphemeralUpNextId = "__ephemeral_upnext__";
+
+    /// <summary>Gets the in-RAM-only ephemeral playlist backing the Up Next queue (never written to disk).</summary>
+    public static PlaylistDocument UpNextPlaylist { get; } = new()
+    {
+        Id = EphemeralUpNextId,
+        Name = "Sıradakiler",
+        FilePath = string.Empty,
+        IsEphemeral = true
+    };
+
+    /// <summary>Gets a value indicating whether the active playlist is the in-RAM ephemeral Up Next playlist.</summary>
+    public static bool IsUpNextActive => ActivePlaylist?.IsEphemeral == true;
+
     /// <summary>Gets the currently active playlist.</summary>
     public static PlaylistDocument? ActivePlaylist { get; private set; }
+
+    /// <summary>Returns the localized display title for a playlist, dynamically labeling the ephemeral Up Next list.</summary>
+    /// <param name="playlist">Target playlist document.</param>
+    /// <returns>Localized display name.</returns>
+    public static string GetPlaylistDisplayName(PlaylistDocument playlist) =>
+        playlist.IsEphemeral
+            ? (string.Equals(Settings.Language.Value, "en", StringComparison.OrdinalIgnoreCase) ? "Up Next" : "Sıradakiler")
+            : playlist.Name;
 
     /// <summary>Gets the primary selected track in the active playlist.</summary>
     public static TrackItem? SelectedTrack { get; private set; }
@@ -408,13 +431,116 @@ public static partial class PlaylistService
             SelectedTrack = null;
         }
 
-        string targetId = playlist?.Id ?? string.Empty;
-        if (!string.Equals(Settings.LastActivePlaylistId.Value, targetId, StringComparison.Ordinal))
+        if (playlist?.IsEphemeral != true)
         {
-            Settings.LastActivePlaylistId.Value = targetId;
-            ApplicationServices.SaveSettings();
+            string targetId = playlist?.Id ?? string.Empty;
+            if (!string.Equals(Settings.LastActivePlaylistId.Value, targetId, StringComparison.Ordinal))
+            {
+                Settings.LastActivePlaylistId.Value = targetId;
+                ApplicationServices.SaveSettings();
+            }
         }
         NotifySelectionChanged();
+    }
+
+    /// <summary>Activates the in-RAM ephemeral Up Next playlist without modifying persistent <c>LastActivePlaylistId</c>.</summary>
+    /// <param name="clearExisting">When <see langword="true"/>, clears existing tracks before activating.</param>
+    public static void ActivateUpNextPlaylist(bool clearExisting = false)
+    {
+        if (clearExisting)
+        {
+            UpNextPlaylist.Tracks = [];
+            Audio.AudioEngine.SyncUpNextFromEphemeralPlaylist([]);
+        }
+        SetActivePlaylist(UpNextPlaylist);
+        NotifyChanged();
+    }
+
+    /// <summary>Clears all items from the in-RAM ephemeral Up Next playlist and synchronizes the audio queue.</summary>
+    public static void ClearUpNextPlaylist()
+    {
+        UpNextPlaylist.Tracks = [];
+        Audio.AudioEngine.SyncUpNextFromEphemeralPlaylist([]);
+        NotifyChanged();
+    }
+
+    /// <summary>Updates the in-RAM ephemeral Up Next playlist from <see cref="Audio.AudioEngine"/> queue mutations without recursion.</summary>
+    /// <param name="queueSnapshot">Latest ordered Up Next queue snapshot.</param>
+    public static void SyncUpNextFromAudioQueue(IReadOnlyList<TrackItem> queueSnapshot)
+    {
+        UpNextPlaylist.Tracks = queueSnapshot is { Count: > 0 } ? [.. queueSnapshot] : [];
+        NotifyChanged();
+    }
+
+    /// <summary>
+    /// Handles external Windows shell "Open With" paths: playlist-only inputs open normally, while media files or folders
+    /// populate and play inside the ephemeral Up Next playlist without touching any persistent playlist.
+    /// </summary>
+    /// <param name="paths">External file or folder paths received from Windows.</param>
+    /// <returns>Number of added tracks (or imported playlists for playlist-only invocations).</returns>
+    public static async Task<int> OpenExternalPathsInEphemeralUpNextAsync(string[] paths)
+    {
+        if (paths is null || paths.Length == 0)
+            return 0;
+
+        bool anyNonEmpty = false;
+        bool onlyPlaylistFiles = true;
+        foreach (string rawPath in paths)
+        {
+            if (string.IsNullOrWhiteSpace(rawPath))
+                continue;
+            anyNonEmpty = true;
+            if (Directory.Exists(rawPath) || !SupportedPlaylistExtensions.Contains(Path.GetExtension(rawPath)))
+            {
+                onlyPlaylistFiles = false;
+                break;
+            }
+        }
+
+        if (!anyNonEmpty)
+            return 0;
+
+        if (onlyPlaylistFiles)
+        {
+            var playlistProgress = await IngestPathsStreamingAsync(paths, targetPlaylist: null).ConfigureAwait(false);
+            return playlistProgress.AddedCount + playlistProgress.ImportedPlaylistCount;
+        }
+
+        UpNextPlaylist.Tracks = [];
+        Audio.AudioEngine.SyncUpNextFromEphemeralPlaylist([]);
+        SetActivePlaylist(UpNextPlaylist);
+
+        var progress = await IngestPathsStreamingAsync(
+            paths,
+            targetPlaylist: UpNextPlaylist,
+            onFirstPlayableTrack: tr => _ = Audio.AudioEngine.PlayFromListAsync(UpNextPlaylist.GetTracksSnapshot(), tr, UpNextPlaylist.Id))
+            .ConfigureAwait(false);
+
+        Audio.AudioEngine.SyncUpNextFromEphemeralPlaylist(UpNextPlaylist.GetTracksSnapshot());
+        NotifyChanged();
+        return progress.AddedCount;
+    }
+
+    /// <summary>Materializes the current in-RAM Up Next playlist into a new persistent <c>.mcppl</c> playlist.</summary>
+    /// <param name="name">Desired playlist name.</param>
+    /// <returns>The created persistent playlist document.</returns>
+    public static PlaylistDocument? SaveUpNextAsPersistentPlaylist(string name)
+    {
+        TrackItem[] snapshot = UpNextPlaylist.GetTracksSnapshot();
+        string cleanName = string.IsNullOrWhiteSpace(name) ? "Sıradakiler" : name.Trim();
+        PlaylistDocument created = CreatePlaylist(cleanName);
+        if (snapshot.Length > 0)
+            AddTracks(created, snapshot, preventDuplicates: false);
+        SavePlaylist(created);
+        SetActivePlaylist(created);
+        NotifyChanged();
+        return created;
+    }
+
+    static void SyncIfEphemeral(PlaylistDocument playlist)
+    {
+        if (playlist.IsEphemeral)
+            Audio.AudioEngine.SyncUpNextFromEphemeralPlaylist(playlist.GetTracksSnapshot());
     }
 
     /// <summary>Selects a single track and sets it as the range-selection anchor.</summary>
@@ -1190,6 +1316,7 @@ public static partial class PlaylistService
             return false;
 
         SchedulePlaylistSave(playlist);
+        SyncIfEphemeral(playlist);
         NotifyChanged();
         EnqueueGuidStamp(playlist, clone);
         return true;
@@ -1224,6 +1351,7 @@ public static partial class PlaylistService
         if (added > 0)
         {
             SchedulePlaylistSave(playlist);
+            SyncIfEphemeral(playlist);
             NotifyChanged();
             EnqueueGuidStampRange(playlist, addedItems);
         }
@@ -1323,6 +1451,7 @@ public static partial class PlaylistService
                     if (batchAdded > 0)
                     {
                         SchedulePlaylistSave(target);
+                        SyncIfEphemeral(target);
                         EnqueueGuidStampRange(target, addedCollector);
                         if (!firstPlayableInvoked && onFirstPlayableTrack is not null && addedCollector.Count > 0)
                         {
@@ -1539,6 +1668,7 @@ public static partial class PlaylistService
         }
 
         SchedulePlaylistSave(playlist);
+        SyncIfEphemeral(playlist);
         EnsureActivePlaylistValid();
         NotifyChanged();
         NotifySelectionChanged();
@@ -1564,6 +1694,7 @@ public static partial class PlaylistService
                 Volatile.Write(ref _selectedTracksSnapshot, [.. _selectedTracks]);
             }
             SchedulePlaylistSave(playlist);
+            SyncIfEphemeral(playlist);
             NotifyChanged();
             NotifySelectionChanged();
         }
@@ -1585,6 +1716,7 @@ public static partial class PlaylistService
             return;
 
         SchedulePlaylistSave(playlist);
+        SyncIfEphemeral(playlist);
         EnsureActivePlaylistValid();
         NotifyChanged();
         NotifySelectionChanged();
@@ -1609,6 +1741,7 @@ public static partial class PlaylistService
         PushUndo(playlist, toTop ? Strings.UndoMoveToTop : Strings.UndoMoveToBottom);
         playlist.ReplaceTracks(nextOrder);
         SchedulePlaylistSave(playlist);
+        SyncIfEphemeral(playlist);
         NotifyChanged();
         return true;
     }
@@ -1728,6 +1861,7 @@ public static partial class PlaylistService
 
             playlist.ReplaceTracks(sorted);
             SchedulePlaylistSave(playlist);
+            SyncIfEphemeral(playlist);
             NotifyChanged();
         }
         finally
@@ -3085,14 +3219,14 @@ public static partial class PlaylistService
     /// </summary>
     public static void SavePlaylist(PlaylistDocument playlist)
     {
-        if (playlist is null || string.IsNullOrWhiteSpace(playlist.FilePath))
+        if (playlist is null || playlist.IsEphemeral || string.IsNullOrWhiteSpace(playlist.FilePath))
             return;
         SchedulePlaylistSave(playlist);
     }
 
     internal static void SchedulePlaylistSave(PlaylistDocument playlist)
     {
-        if (playlist is null || string.IsNullOrWhiteSpace(playlist.FilePath))
+        if (playlist is null || playlist.IsEphemeral || string.IsNullOrWhiteSpace(playlist.FilePath))
             return;
 
         long rev = playlist.Revision;
@@ -3192,7 +3326,7 @@ public static partial class PlaylistService
     /// </summary>
     public static void SavePlaylistNow(PlaylistDocument playlist)
     {
-        if (playlist is null || string.IsNullOrWhiteSpace(playlist.FilePath))
+        if (playlist is null || playlist.IsEphemeral || string.IsNullOrWhiteSpace(playlist.FilePath))
             return;
 
         string targetPath;
@@ -3661,6 +3795,9 @@ public static partial class PlaylistService
 
     static void EnsureActivePlaylistValid()
     {
+        if (ActivePlaylist is { IsEphemeral: true })
+            return;
+
         var snapshot = Playlists;
         if (ActivePlaylist is not null && snapshot.Contains(ActivePlaylist))
             return;

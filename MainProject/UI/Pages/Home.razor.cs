@@ -55,6 +55,7 @@ public partial class Home
         WindowHostBridge.ExternalOpenPathsReceived += HandleExternalOpenPaths;
         WindowHostBridge.DebugKeyDispatched += StudioHotkeyController.HandleDebugKeyDispatched;
         WindowHostBridge.StageDeactivated += HandleStageDeactivated;
+        WindowHostBridge.GlobalHotkeyTriggered += HandleWin32GlobalHotkey;
         DialogWindowState.StateChanged += HandleDialogStateChanged;
         DialogWindowState.ToastRequested += HandleToastRequested;
         LocManager.LanguageChanged += HandleDiscreteRefresh;
@@ -130,7 +131,14 @@ public partial class Home
             return;
         }
 
-        await StudioPlaylistController.IngestDroppedOrPickedPathsAsync(paths, playFirstAudio: true).ConfigureAwait(false);
+        await PlaylistService.OpenExternalPathsInEphemeralUpNextAsync(paths).ConfigureAwait(false);
+        StudioStageController.SafeUiInvoke(() =>
+        {
+            LayoutService.SetPanelOpen(LayoutService.PanelTracks, true);
+            WindowHostBridge.OpenPanelWindow?.Invoke(LayoutService.PanelTracks);
+            StudioStageController.RefreshFilteredTracks();
+            StateHasChanged();
+        });
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -286,8 +294,45 @@ public partial class Home
 
     static void HandleExternalOpenPaths(string[] paths)
     {
-        if (paths.Length > 0)
-            _ = StudioPlaylistController.IngestDroppedOrPickedPathsAsync(paths, playFirstAudio: true);
+        if (paths.Length == 0)
+            return;
+
+        _ = StudioStageController.RunUiBoundaryAsync("ExternalOpenPaths", async () =>
+        {
+            await PlaylistService.OpenExternalPathsInEphemeralUpNextAsync(paths).ConfigureAwait(false);
+            StudioStageController.SafeUiInvoke(() =>
+            {
+                LayoutService.SetPanelOpen(LayoutService.PanelTracks, true);
+                WindowHostBridge.OpenPanelWindow?.Invoke(LayoutService.PanelTracks);
+                StudioStageController.RefreshFilteredTracks();
+                StudioStageController.NotifyStageStateChanged();
+            });
+        });
+    }
+
+    void HandleWin32GlobalHotkey(string actionId) => StudioStageController.SafeUiInvoke(() =>
+    {
+        _ = RunWin32GlobalHotkeyAsync(actionId);
+    });
+
+    static async Task RunWin32GlobalHotkeyAsync(string actionId)
+    {
+        await StudioHotkeyController.ExecuteHotkeyActionAsync(actionId, shift: false).ConfigureAwait(false);
+        StudioStageController.NotifyStageStateChanged();
+    }
+
+    static void OpenCtrlClickHotkeyCapture(string actionId, string label)
+    {
+        if (string.IsNullOrWhiteSpace(actionId))
+            return;
+
+        string cleanLabel = string.IsNullOrWhiteSpace(label) ? actionId : label.Trim();
+        HotkeyRegistry.EnsureDynamicActionRegistered(actionId, cleanLabel, cleanLabel);
+        DialogWindowState.OpenHotkeyCaptureDialog(
+            actionId,
+            cleanLabel,
+            HotkeyRegistry.GetActiveChord(actionId),
+            HotkeyRegistry.IsGlobal(actionId));
     }
 
     void HandleTrackMetadataUpdated(string _) => StudioStageController.SafeUiInvoke(() =>
@@ -363,6 +408,7 @@ public partial class Home
         WindowHostBridge.ExternalOpenPathsReceived -= HandleExternalOpenPaths;
         WindowHostBridge.DebugKeyDispatched -= StudioHotkeyController.HandleDebugKeyDispatched;
         WindowHostBridge.StageDeactivated -= HandleStageDeactivated;
+        WindowHostBridge.GlobalHotkeyTriggered -= HandleWin32GlobalHotkey;
         DialogWindowState.StateChanged -= HandleDialogStateChanged;
         DialogWindowState.ToastRequested -= HandleToastRequested;
         LocManager.LanguageChanged -= HandleDiscreteRefresh;

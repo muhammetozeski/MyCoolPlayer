@@ -290,6 +290,7 @@ internal sealed class MasterMixerPipe : IWaveProvider
             LastPeak = peak;
 
             AudioEngine.Equalizer.ProcessInterleaved(_mixBuf, 0, read);
+            AudioEngine.Enhancer.ProcessInterleaved(_mixBuf, 0, read);
             AudioEngine.Spectrum.PushInterleavedStereo(_mixBuf, 0, read);
         }
 

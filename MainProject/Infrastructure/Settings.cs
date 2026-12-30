@@ -152,6 +152,60 @@ public static class Settings
 
     /// <summary>Persisted text content of the built-in quick scratchpad / notes panel.</summary>
     public static readonly Setting<string> QuickNotesText = new("", isOptional: true);
+
+    /// <summary>Serialized list of user-created parameterized custom toolbar buttons.</summary>
+    public static readonly Setting<string> CustomUserButtonsJson = new("[]", isOptional: true);
+
+    /// <summary>Serialized map of system-wide global hotkey chords keyed by action identifier.</summary>
+    public static readonly Setting<string> GlobalHotkeysJson = new("{\"play-pause\":\"Shift+AltGr+Ç\"}", isOptional: true);
+
+    /// <summary>Master power toggle for the real-time psychoacoustic and spatial audio enhancer DSP chain.</summary>
+    public static readonly Setting<bool> AudioEnhancerEnabled = new(false);
+
+    /// <summary>Active named profile for the real-time audio enhancer DSP chain.</summary>
+    public static readonly Setting<string> AudioEnhancerPreset = new("Off");
+
+    /// <summary>Psychoacoustic sub-bass harmonic synthesis intensity (0.0..1.0).</summary>
+    public static readonly Setting<float> AudioSubBassAmount = new(0f);
+
+    /// <summary>High-frequency harmonic exciter and air shelf intensity (0.0..1.0).</summary>
+    public static readonly Setting<float> AudioClarityAmount = new(0f);
+
+    /// <summary>Phase-safe 3D stage widening, early reflection externalization, and binaural crossfeed intensity (0.0..1.0).</summary>
+    public static readonly Setting<float> AudioSpatialAmount = new(0f);
+
+    /// <summary>Mid-channel speech/vocal presence focus intensity (0.0..1.0).</summary>
+    public static readonly Setting<float> AudioVocalFocusAmount = new(0f);
+
+    /// <summary>K-weighted dynamic loudness leveler and low-volume equal-loudness compensation intensity (0.0..1.0).</summary>
+    public static readonly Setting<float> AudioDynamicLevelerAmount = new(0f);
+
+    /// <summary>Asymmetric even-harmonic analog warmth saturation intensity (0.0..1.0).</summary>
+    public static readonly Setting<float> AudioWarmthAmount = new(0f);
+
+    /// <summary>4-line Householder FDN room acoustic ambience intensity (0.0..1.0).</summary>
+    public static readonly Setting<float> AudioAmbienceAmount = new(0f);
+
+    /// <summary>Automatically opens the Video Player window whenever a track containing a video stream starts playing.</summary>
+    public static readonly Setting<bool> VideoAutoOpenPanel = new(true);
+
+    /// <summary>Active WebGL2 GPU video enhancement preset identifier.</summary>
+    public static readonly Setting<string> VideoPreset = new("CinemaHdr");
+
+    /// <summary>Contrast Adaptive Sharpening (CAS) intensity for video playback (0.0..1.0).</summary>
+    public static readonly Setting<float> VideoSharpness = new(0.35f);
+
+    /// <summary>Gradient debanding filter intensity for video playback (0.0..1.0).</summary>
+    public static readonly Setting<float> VideoDeband = new(0.30f);
+
+    /// <summary>Dynamic tone contrast and HDR highlight/shadow recovery intensity for video playback (0.0..1.0).</summary>
+    public static readonly Setting<float> VideoHdrToneBoost = new(0.35f);
+
+    /// <summary>Edge-preserving luma denoise intensity for low-bitrate video playback (0.0..1.0).</summary>
+    public static readonly Setting<float> VideoDenoise = new(0f);
+
+    /// <summary>Video viewport aspect fitting mode: Fit, Fill, 16:9, 4:3, or Original.</summary>
+    public static readonly Setting<string> VideoAspectMode = new("Fit");
 }
 
 public interface ISetting

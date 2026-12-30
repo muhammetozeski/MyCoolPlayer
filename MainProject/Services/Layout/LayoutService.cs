@@ -60,6 +60,8 @@ public static partial class LayoutService
     public const string PanelPlaylistStats = "playlist-stats";
     public const string PanelHistory = "history";
     public const string PanelQueue = "queue";
+    public const string PanelVideo = "video";
+    public const string PanelButtonFactory = "button-factory";
     public const string PanelInspector = "inspector";
     public const string PanelPalette = "palette";
     public const string PanelShortcuts = "shortcuts";
@@ -75,10 +77,11 @@ public static partial class LayoutService
         PanelTracker,
         PanelEq,
         PanelCulture,
-        PanelChipLab
+        PanelChipLab,
+        PanelVideo
     ];
 
-    /// <summary>Complete list of all registered persistent and ephemeral desktop panel identifiers (7th info window eliminated: Inspector and Sidecar live inside CulturePanel).</summary>
+    /// <summary>Complete list of all registered persistent and ephemeral desktop panel identifiers (7th info window eliminated: Inspector and Sidecar live inside CulturePanel; legacy queue window redirects to ephemeral Up Next).</summary>
     public static readonly IReadOnlyList<string> AllPanels =
     [
         PanelPlayer,
@@ -88,23 +91,29 @@ public static partial class LayoutService
         PanelEq,
         PanelCulture,
         PanelChipLab,
+        PanelVideo,
         PanelSettings,
         PanelLibraryStats,
         PanelPlaylistStats,
         PanelHistory,
-        PanelQueue,
         PanelPalette,
         PanelShortcuts,
+        PanelButtonFactory,
         PanelNotes,
         PanelDialog
     ];
 
-    /// <summary>Normalizes legacy <c>inspector</c> and <c>sidecar</c> panel IDs onto unified <see cref="PanelCulture"/> and queues the matching tab.</summary>
+    /// <summary>Normalizes legacy <c>inspector</c>, <c>sidecar</c>, and <c>queue</c> panel IDs onto their unified targets.</summary>
     /// <param name="panelId">Requested panel identifier.</param>
     /// <returns>Canonical panel identifier.</returns>
     public static string NormalizePanelId(string panelId)
     {
         if (string.IsNullOrWhiteSpace(panelId)) return PanelPlayer;
+        if (panelId.Equals(PanelQueue, StringComparison.OrdinalIgnoreCase))
+        {
+            Playlists.PlaylistService.ActivateUpNextPlaylist();
+            return PanelTracks;
+        }
         if (panelId.Equals(PanelInspector, StringComparison.OrdinalIgnoreCase))
         {
             Events.MainEvents.RequestCultureTab("inspector");
@@ -129,6 +138,7 @@ public static partial class LayoutService
         panelId.Equals(PanelInspector, StringComparison.OrdinalIgnoreCase) ||
         panelId.Equals(PanelPalette, StringComparison.OrdinalIgnoreCase) ||
         panelId.Equals(PanelShortcuts, StringComparison.OrdinalIgnoreCase) ||
+        panelId.Equals(PanelButtonFactory, StringComparison.OrdinalIgnoreCase) ||
         panelId.Equals(PanelSidecar, StringComparison.OrdinalIgnoreCase) ||
         panelId.Equals(PanelDialog, StringComparison.OrdinalIgnoreCase);
 
@@ -148,6 +158,8 @@ public static partial class LayoutService
         PanelEq => (630, 300),
         PanelCulture => (560, 680),
         PanelChipLab => (640, 560),
+        PanelVideo => (720, 460),
+        PanelButtonFactory => (560, 520),
         PanelSettings => (500, 660),
         PanelLibraryStats => (580, 520),
         PanelPlaylistStats => (540, 450),
@@ -165,6 +177,10 @@ public static partial class LayoutService
     public const string ZoneTransport = "transport";
     public const string ZonePlaylistBar = "playlist-bar";
     public const string ZoneTracksBar = "tracks-bar";
+    public const string ZoneVideoTransport = "video-transport";
+    public const string ZonePlayerExtra = "player-extra";
+    public const string ZoneCultureBar = "culture-bar";
+    public const string ZoneEqBar = "eq-bar";
 
     static readonly Dictionary<string, ButtonActionSpec> ActionCatalog = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -222,7 +238,29 @@ public static partial class LayoutService
         ["focus-mode"] = new("focus-mode", "Odak Modu", "Focus Mode", ShowText: true),
         ["sleep-cycle"] = new("sleep-cycle", "Uyku Döngüsü", "Sleep Cycle", ShowText: true),
         ["waveform-toggle"] = new("waveform-toggle", "Dalga Formu", "Waveform Seek", ShowText: true),
-        ["auto-rms"] = new("auto-rms", "Oto RMS", "Auto RMS", ShowText: true)
+        ["auto-rms"] = new("auto-rms", "Oto RMS", "Auto RMS", ShowText: true),
+        ["toggle-video"] = new("toggle-video", "Video Oynatıcı", "Video Player"),
+        ["toggle-video-maximize"] = new("toggle-video-maximize", "Video Ekranı Kapla", "Maximize Video Window"),
+        ["toggle-button-factory"] = new("toggle-button-factory", "Buton Üretici", "Button Factory"),
+        ["switch-upnext"] = new("switch-upnext", "Sıradakiler", "Up Next", ShowText: true),
+        ["save-upnext"] = new("save-upnext", "Sıradakileri Kaydet", "Save Up Next", ShowText: true),
+        ["clear-upnext"] = new("clear-upnext", "Sıradakileri Temizle", "Clear Up Next", ShowText: true),
+        ["reveal-track"] = new("reveal-track", "Klasörde Göster", "Show in Explorer"),
+        ["copy-track-title"] = new("copy-track-title", "Adı Kopyala", "Copy Title"),
+        ["copy-track-path"] = new("copy-track-path", "Yolu Kopyala", "Copy Path"),
+        ["copy-track-guid"] = new("copy-track-guid", "GUID Kopyala", "Copy GUID"),
+        ["edit-track-meta"] = new("edit-track-meta", "Bilgi Düzenle", "Edit Metadata"),
+        ["edit-track-note"] = new("edit-track-note", "Not / #Etiket", "Edit Note / #Tags"),
+        ["export-track-wav"] = new("export-track-wav", "WAV Dışa Aktar", "Export WAV", BulkOperationKind: "wav-export"),
+        ["measure-track-loudness"] = new("measure-track-loudness", "Ses Seviyesi Ölç", "Measure Loudness", BulkOperationKind: "loudness"),
+        ["add-track-folder"] = new("add-track-folder", "Klasörünü Ekle", "Add Track Folder"),
+        ["enqueue-track"] = new("enqueue-track", "Sıraya Ekle", "Enqueue Up Next"),
+        ["play-next-track"] = new("play-next-track", "Sonraki Çal", "Play Next"),
+        ["remove-track-active"] = new("remove-track-active", "Listeden Çıkar", "Remove from Playlist"),
+        ["remove-track-all"] = new("remove-track-all", "Tüm Listelerden Çıkar", "Remove from All Playlists"),
+        ["video-fullscreen"] = new("video-fullscreen", "Tam Ekran", "Fullscreen"),
+        ["video-aspect-cycle"] = new("video-aspect-cycle", "En-Boy Oranı", "Cycle Aspect Ratio", ShowText: true),
+        ["audio-dsp-cycle"] = new("audio-dsp-cycle", "Ses Profili", "Sound Enhancer Profile", ShowText: true)
     };
 
     static readonly object SaveLock = new();
@@ -443,6 +481,8 @@ public static partial class LayoutService
     static string NormalizePanelIdRaw(string panelId)
     {
         if (string.IsNullOrWhiteSpace(panelId)) return PanelPlayer;
+        if (panelId.Equals(PanelQueue, StringComparison.OrdinalIgnoreCase))
+            return PanelTracks;
         if (panelId.Equals(PanelInspector, StringComparison.OrdinalIgnoreCase) ||
             panelId.Equals(PanelSidecar, StringComparison.OrdinalIgnoreCase))
             return PanelCulture;
@@ -467,10 +507,44 @@ public static partial class LayoutService
     {
         if (!_config.Zones.TryGetValue(zoneId, out var list))
         {
-            list = [];
+            list = zoneId.Equals(ZoneVideoTransport, StringComparison.OrdinalIgnoreCase)
+                ? BuildDefaultVideoTransportButtons()
+                : [];
             _config.Zones[zoneId] = list;
         }
         return list;
+    }
+
+    /// <summary>Resolves a built-in toolbar action spec or a dynamic custom button / live badge spec.</summary>
+    /// <param name="actionId">Action identifier.</param>
+    /// <param name="spec">Resolved action specification when found.</param>
+    /// <returns><see langword="true"/> when <paramref name="actionId"/> exists in the built-in or dynamic catalog.</returns>
+    public static bool TryGetActionSpec(string? actionId, out ButtonActionSpec spec)
+    {
+        if (!string.IsNullOrWhiteSpace(actionId) && ActionCatalog.TryGetValue(actionId, out var builtIn) && builtIn is not null)
+        {
+            spec = builtIn;
+            return true;
+        }
+        return CustomButtonCatalog.TryResolveDynamicSpec(actionId, out spec);
+    }
+
+    /// <summary>Removes every toolbar instance matching <paramref name="actionId"/> across all configured zones.</summary>
+    /// <param name="actionId">Action identifier to purge.</param>
+    public static void PurgeActionFromAllZones(string actionId)
+    {
+        if (string.IsNullOrWhiteSpace(actionId)) return;
+        bool changed = false;
+        foreach (var list in _config.Zones.Values)
+        {
+            if (list.RemoveAll(b => string.Equals(b.ActionId, actionId, StringComparison.OrdinalIgnoreCase)) > 0)
+                changed = true;
+        }
+        if (changed)
+        {
+            ScheduleSave();
+            NotifyChanged();
+        }
     }
 
     public static void SetCustomizeMode(bool enabled)
@@ -576,9 +650,36 @@ public static partial class LayoutService
         NotifyChanged();
     }
 
+    /// <summary>Places a newly dragged action into <paramref name="targetZone"/> or moves/clones an existing zone instance.</summary>
+    /// <param name="sourceZone">Origin toolbar zone ID, or empty when dragged from a menu, factory, or live badge.</param>
+    /// <param name="instanceId">Existing button instance ID when moving or cloning from a toolbar zone.</param>
+    /// <param name="actionId">Action identifier to insert when not dragging an existing toolbar instance.</param>
+    /// <param name="targetZone">Destination toolbar zone ID.</param>
+    /// <param name="targetIndex">Zero-based insertion index inside <paramref name="targetZone"/>.</param>
+    /// <param name="copy"><see langword="true"/> to clone instead of moving an existing zone button.</param>
+    public static void PlaceOrMoveButton(string sourceZone, string instanceId, string actionId, string targetZone, int targetIndex, bool copy)
+    {
+        if (!string.IsNullOrWhiteSpace(sourceZone) &&
+            !string.IsNullOrWhiteSpace(instanceId) &&
+            GetZoneButtons(sourceZone).Any(b => b.InstanceId == instanceId))
+        {
+            MoveOrCloneButton(sourceZone, instanceId, targetZone, targetIndex, copy);
+            return;
+        }
+
+        if (!TryGetActionSpec(actionId, out _))
+            return;
+
+        var dstList = GetZoneButtons(targetZone);
+        int idx = targetIndex < 0 ? dstList.Count : Math.Clamp(targetIndex, 0, dstList.Count);
+        dstList.Insert(idx, new ToolbarButtonItem { ActionId = actionId });
+        ScheduleSave();
+        NotifyChanged();
+    }
+
     public static void AddButton(string targetZone, string actionId, int targetIndex = -1)
     {
-        if (!ActionCatalog.ContainsKey(actionId)) return;
+        if (!TryGetActionSpec(actionId, out _)) return;
         var list = GetZoneButtons(targetZone);
         int idx = targetIndex < 0 ? list.Count : Math.Clamp(targetIndex, 0, list.Count);
         list.Insert(idx, new ToolbarButtonItem { ActionId = actionId });
@@ -1001,6 +1102,7 @@ public static partial class LayoutService
                 new() { Id = PanelEq, X = originX + deckW - eqW - 12, Y = originY + 34, Width = eqW, Height = eqH, Visible = false },
                 new() { Id = PanelCulture, X = originX + Math.Max(0, deckW - culW), Y = originY + 28, Width = culW, Height = culH, Visible = false },
                 new() { Id = PanelChipLab, X = originX + 24, Y = originY + 48, Width = labW, Height = labH, Visible = false },
+                new() { Id = PanelVideo, X = workX + Math.Max(20, (workW - 720) / 2), Y = workY + Math.Max(20, (workH - 460) / 2), Width = 720, Height = 460, Visible = false },
                 new() { Id = PanelSettings, X = workX + (workW - setW) / 2, Y = workY + (workH - setH) / 2, Width = setW, Height = setH, Visible = false }
             ],
             Zones = BuildDefaultZones()
@@ -1031,8 +1133,20 @@ public static partial class LayoutService
             new() { ActionId = "add-folder" },
             new() { ActionId = "dedup" },
             new() { ActionId = "export-m3u8" }
-        ]
+        ],
+        [ZoneVideoTransport] = BuildDefaultVideoTransportButtons()
     };
+
+    static List<ToolbarButtonItem> BuildDefaultVideoTransportButtons() =>
+    [
+        new() { ActionId = "prev" },
+        new() { ActionId = "play" },
+        new() { ActionId = "stop" },
+        new() { ActionId = "next" },
+        new() { ActionId = "repeat" },
+        new() { ActionId = "mute" },
+        new() { ActionId = "video-fullscreen" }
+    ];
 
     static void NotifyChanged()
     {

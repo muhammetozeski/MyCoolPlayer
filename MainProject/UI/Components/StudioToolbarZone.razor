@@ -18,14 +18,21 @@
     {
         int idx = i;
         var item = buttons[idx];
-        if (!LayoutService.Actions.TryGetValue(item.ActionId, out var spec)) continue;
+        if (!LayoutService.TryGetActionSpec(item.ActionId, out var spec)) continue;
+        bool isLiveBadge = item.ActionId.StartsWith(CustomButtonCatalog.LivePrefix, StringComparison.OrdinalIgnoreCase);
+        bool isCustomBtn = item.ActionId.StartsWith(CustomButtonCatalog.CustomPrefix, StringComparison.OrdinalIgnoreCase);
+        (string Text, string Tooltip) live = isLiveBadge ? CustomButtonCatalog.EvaluateLiveBadge(item.ActionId) : (string.Empty, string.Empty);
         bool activeState = IsActionActive?.Invoke(item.ActionId) ?? false;
         bool isBusyOp = !string.IsNullOrEmpty(spec.BulkOperationKind) && PlaylistService.IsOperationKindRunning(spec.BulkOperationKind);
-        string label = LocManager.Current == "tr" ? spec.LabelTr : spec.LabelEn;
-        bool showText = spec.ShowText && !IsTransport;
-        string tip = isBusyOp
-            ? string.Format(Strings.ToolbarBusyCancelTooltipFormat, label)
-            : (BuildButtonTooltip is not null ? BuildButtonTooltip(item.ActionId, label) : label);
+        string label = isLiveBadge
+            ? live.Text
+            : (LocManager.Current == "tr" ? spec.LabelTr : spec.LabelEn);
+        bool showText = isCustomBtn || isLiveBadge || (spec.ShowText && !IsTransport);
+        string tip = isLiveBadge
+            ? live.Tooltip
+            : (isBusyOp
+                ? string.Format(Strings.ToolbarBusyCancelTooltipFormat, label)
+                : (BuildButtonTooltip is not null ? BuildButtonTooltip(item.ActionId, label) : label));
         string btnClass = $"{StudioToolbarZoneClasses.Button} {(IsTransport ? StudioToolbarZoneClasses.ButtonTransport : string.Empty)} {(spec.IsAccent ? StudioToolbarZoneClasses.ButtonPrimary : string.Empty)} {(isBusyOp ? StudioToolbarZoneClasses.ButtonBusy : activeState ? StudioToolbarZoneClasses.ButtonActive : string.Empty)} {(LayoutService.CustomizeMode ? StudioToolbarZoneClasses.ButtonEditing : string.Empty)}".Trim();
 
         <StudioButton @key="item.InstanceId"
@@ -34,9 +41,10 @@
                       data-dnd-zone="@ZoneId"
                       data-dnd-instance="@item.InstanceId"
                       data-dnd-action="@item.ActionId"
+                      data-hotkey-action="@item.ActionId"
                       data-dnd-index="@idx"
                       data-dnd-label="@label"
-                      title="@tip"
+                      data-tooltip="@tip"
                       aria-label="@tip"
                       PreventContextMenuDefault="true"
                       StopContextMenuPropagation="true"
@@ -45,6 +53,10 @@
             @if (item.ActionId == "ab-loop")
             {
                 <span class="@StudioToolbarZoneClasses.AbLoopText">@(AbLoopLabel ?? "A-B")</span>
+            }
+            else if (isLiveBadge || isCustomBtn)
+            {
+                <span>@label</span>
             }
             else
             {

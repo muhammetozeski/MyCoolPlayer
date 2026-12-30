@@ -85,6 +85,8 @@ public static partial class AudioEngine
 
     public static SpectrumAnalyzer Spectrum { get; } = new();
     public static EqualizerDsp Equalizer { get; } = new();
+    public static StudioAudioEnhancerDsp Enhancer { get; } = new();
+    static readonly Lock UpNextLock = new();
     public static TimeSpan? LoopA { get; private set; }
     public static TimeSpan? LoopB { get; private set; }
     public static IReadOnlyList<TrackItem> History => _history;
@@ -792,6 +794,7 @@ public static partial class AudioEngine
             Settings.EqPreampDb.Value,
             Settings.StereoBalance.Value,
             Settings.StereoWidth.Value);
+        Enhancer.LoadFromSettings();
         if (Interlocked.Exchange(ref _initialized, 1) == 0)
         {
             MasterPipe.StreamEnded += OnActiveStreamEnded;
@@ -840,6 +843,9 @@ public static partial class AudioEngine
 
         try { LayoutService.FlushPendingSaves(); }
         catch (Exception ex) { LogSafely($"AudioEngine.Shutdown LayoutService flush failed: {ex}", isRun: IsLogEnabled); }
+
+        try { Video.LocalVideoStreamServer.Stop(); }
+        catch (Exception ex) { LogSafely($"AudioEngine.Shutdown LocalVideoStreamServer stop failed: {ex.Message}", isRun: IsLogEnabled); }
 
         SafeCancelAndDispose(ref _automationCts, nameof(_automationCts));
         SafeCancelAndDispose(ref _deviceRecoveryCts, nameof(_deviceRecoveryCts));
@@ -1477,6 +1483,27 @@ public static partial class AudioEngine
                     if (Settings.AutoStampGuid.Value)
                         _ = Task.Run(() => TrackIdentityService.EnsureTrackGuidAsync(track, writeCommentTag: false));
 
+                    // Probe for a real moving video stream in background and auto-open Video panel when enabled
+                    _ = Task.Run(async () =>
+                    {
+                        try
+                        {
+                            var probe = await Video.LocalVideoStreamServer.PrepareForTrackAsync(filePath).ConfigureAwait(false);
+                            if (probe is { HasRealVideoStream: true } &&
+                                gen == Interlocked.Read(ref _loadGeneration) &&
+                                string.Equals(CurrentTrack?.FilePath, filePath, StringComparison.OrdinalIgnoreCase))
+                            {
+                                if (Settings.VideoAutoOpenPanel.Value)
+                                    Platform.WindowHostBridge.OpenPanelWindow?.Invoke(Layout.LayoutService.PanelVideo);
+                                NotifyStateChanged();
+                            }
+                        }
+                        catch (Exception vidEx)
+                        {
+                            LogSafely($"Background video probe failed for '{track.FileName}': {vidEx.Message}", isRun: IsLogEnabled);
+                        }
+                    });
+
                     return true;
                 }
                 finally
@@ -1549,6 +1576,7 @@ public static partial class AudioEngine
         MasterPipe.SetPlaying(false);
         _activeStream?.Seek(TimeSpan.Zero);
         Spectrum.Clear();
+        _ = Video.LocalVideoStreamServer.PrepareForTrackAsync(null);
         NotifyStateChanged();
     }
 
@@ -1588,10 +1616,20 @@ public static partial class AudioEngine
         }
 
         // Priority Up Next queue plays first without disturbing main playlist cursor
-        if (_upNext.Count > 0)
+        TrackItem? nextUp = null;
+        TrackItem[]? upNextSnapshot = null;
+        lock (UpNextLock)
         {
-            var nextUp = _upNext[0];
-            _upNext.RemoveAt(0);
+            if (_upNext.Count > 0)
+            {
+                nextUp = _upNext[0];
+                _upNext.RemoveAt(0);
+                upNextSnapshot = [.. _upNext];
+            }
+        }
+        if (nextUp is not null)
+        {
+            Playlists.PlaylistService.SyncUpNextFromAudioQueue(upNextSnapshot!);
             NotifyStateChanged();
             return PlayTrackAsync(nextUp);
         }
@@ -1719,10 +1757,33 @@ public static partial class AudioEngine
         return PlayTrackAsync(_queue[_queueIndex]);
     }
 
+    /// <summary>Replaces the priority Up Next queue from the in-RAM ephemeral playlist without re-triggering playlist sync.</summary>
+    /// <param name="tracks">New ordered snapshot for the Up Next queue.</param>
+    public static void SyncUpNextFromEphemeralPlaylist(IReadOnlyList<TrackItem> tracks)
+    {
+        lock (UpNextLock)
+        {
+            _upNext.Clear();
+            if (tracks is { Count: > 0 })
+                _upNext.AddRange(tracks);
+        }
+        NotifyStateChanged();
+    }
+
+    static void SyncUpNextToEphemeralPlaylist()
+    {
+        TrackItem[] snapshot;
+        lock (UpNextLock)
+            snapshot = [.. _upNext];
+        Playlists.PlaylistService.SyncUpNextFromAudioQueue(snapshot);
+    }
+
     /// <summary>Places a track at the very front of the priority Up Next queue.</summary>
     public static void PlayNextInQueue(TrackItem track)
     {
-        _upNext.Insert(0, track);
+        lock (UpNextLock)
+            _upNext.Insert(0, track);
+        SyncUpNextToEphemeralPlaylist();
         NotifyStateChanged();
     }
 
@@ -1731,101 +1792,142 @@ public static partial class AudioEngine
     {
         var list = tracks.ToList();
         if (list.Count == 0) return;
-        _upNext.InsertRange(0, list);
+        lock (UpNextLock)
+            _upNext.InsertRange(0, list);
+        SyncUpNextToEphemeralPlaylist();
         NotifyStateChanged();
     }
 
     /// <summary>Appends a track to the end of the priority Up Next queue.</summary>
     public static void EnqueueUpNext(TrackItem track)
     {
-        _upNext.Add(track);
+        lock (UpNextLock)
+            _upNext.Add(track);
+        SyncUpNextToEphemeralPlaylist();
         NotifyStateChanged();
     }
 
     public static void EnqueueUpNextRange(IEnumerable<TrackItem> tracks)
     {
-        int before = _upNext.Count;
-        foreach (var t in tracks) _upNext.Add(t);
-        if (_upNext.Count != before) NotifyStateChanged();
+        bool changed;
+        lock (UpNextLock)
+        {
+            int before = _upNext.Count;
+            foreach (var t in tracks) _upNext.Add(t);
+            changed = _upNext.Count != before;
+        }
+        if (changed)
+        {
+            SyncUpNextToEphemeralPlaylist();
+            NotifyStateChanged();
+        }
     }
 
     public static void RemoveFromUpNext(int index)
     {
-        if (index < 0 || index >= _upNext.Count) return;
-        _upNext.RemoveAt(index);
+        lock (UpNextLock)
+        {
+            if (index < 0 || index >= _upNext.Count) return;
+            _upNext.RemoveAt(index);
+        }
+        SyncUpNextToEphemeralPlaylist();
         NotifyStateChanged();
     }
 
     public static void MoveUpNext(int fromIndex, int toIndex)
     {
-        if (fromIndex < 0 || fromIndex >= _upNext.Count) return;
-        toIndex = Math.Clamp(toIndex, 0, _upNext.Count - 1);
-        if (fromIndex == toIndex) return;
-        var item = _upNext[fromIndex];
-        _upNext.RemoveAt(fromIndex);
-        _upNext.Insert(toIndex, item);
+        lock (UpNextLock)
+        {
+            if (fromIndex < 0 || fromIndex >= _upNext.Count) return;
+            toIndex = Math.Clamp(toIndex, 0, _upNext.Count - 1);
+            if (fromIndex == toIndex) return;
+            var item = _upNext[fromIndex];
+            _upNext.RemoveAt(fromIndex);
+            _upNext.Insert(toIndex, item);
+        }
+        SyncUpNextToEphemeralPlaylist();
         NotifyStateChanged();
     }
 
     public static void ClearUpNext()
     {
-        if (_upNext.Count == 0) return;
-        _upNext.Clear();
+        lock (UpNextLock)
+        {
+            if (_upNext.Count == 0) return;
+            _upNext.Clear();
+        }
+        SyncUpNextToEphemeralPlaylist();
         NotifyStateChanged();
     }
 
     public static void ShuffleUpNext()
     {
-        if (_upNext.Count < 2) return;
-        if (_upNext.Count == 2)
+        lock (UpNextLock)
         {
-            (_upNext[0], _upNext[1]) = (_upNext[1], _upNext[0]);
-            NotifyStateChanged();
-            return;
+            if (_upNext.Count < 2) return;
+            if (_upNext.Count == 2)
+                (_upNext[0], _upNext[1]) = (_upNext[1], _upNext[0]);
+            else
+                RandomNumberGenerator.Shuffle(CollectionsMarshal.AsSpan(_upNext));
         }
-        RandomNumberGenerator.Shuffle(CollectionsMarshal.AsSpan(_upNext));
+        SyncUpNextToEphemeralPlaylist();
         NotifyStateChanged();
     }
 
     public static int DeduplicateUpNext()
     {
-        if (_upNext.Count < 2) return 0;
-        HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
         int removed = 0;
-        for (int i = 0; i < _upNext.Count;)
+        lock (UpNextLock)
         {
-            string key = !string.IsNullOrWhiteSpace(_upNext[i].TrackGuid) ? _upNext[i].TrackGuid! : _upNext[i].FilePath;
-            if (!seen.Add(key))
+            if (_upNext.Count < 2) return 0;
+            HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < _upNext.Count;)
             {
-                _upNext.RemoveAt(i);
-                removed++;
+                string key = !string.IsNullOrWhiteSpace(_upNext[i].TrackGuid) ? _upNext[i].TrackGuid! : _upNext[i].FilePath;
+                if (!seen.Add(key))
+                {
+                    _upNext.RemoveAt(i);
+                    removed++;
+                }
+                else i++;
             }
-            else i++;
         }
-        if (removed > 0) NotifyStateChanged();
+        if (removed > 0)
+        {
+            SyncUpNextToEphemeralPlaylist();
+            NotifyStateChanged();
+        }
         return removed;
     }
 
     public static void ReverseUpNext()
     {
-        if (_upNext.Count < 2) return;
-        _upNext.Reverse();
+        lock (UpNextLock)
+        {
+            if (_upNext.Count < 2) return;
+            _upNext.Reverse();
+        }
+        SyncUpNextToEphemeralPlaylist();
         NotifyStateChanged();
     }
 
     public static void SortUpNext(string mode)
     {
-        if (_upNext.Count < 2) return;
-        List<TrackItem> sorted = mode switch
+        lock (UpNextLock)
         {
-            "rating" => [.. _upNext.OrderByDescending(t => t.Rating).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
-            "duration-asc" => [.. _upNext.OrderBy(t => t.DurationSeconds <= 0 ? double.MaxValue : t.DurationSeconds).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
-            "title" => [.. _upNext.OrderBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
-            _ => _upNext
-        };
-        if (ReferenceEquals(sorted, _upNext)) return;
-        _upNext.Clear();
-        _upNext.AddRange(sorted);
+            if (_upNext.Count < 2) return;
+            List<TrackItem> sorted = mode switch
+            {
+                "rating" => [.. _upNext.OrderByDescending(t => t.Rating).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
+                "duration-asc" => [.. _upNext.OrderBy(t => t.DurationSeconds <= 0 ? double.MaxValue : t.DurationSeconds).ThenBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
+                "title" => [.. _upNext.OrderBy(t => t.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)],
+                _ => _upNext
+            };
+            if (ReferenceEquals(sorted, _upNext)) return;
+            _upNext.Clear();
+            _upNext.AddRange(sorted);
+        }
+        SyncUpNextToEphemeralPlaylist();
         NotifyStateChanged();
     }
 
@@ -1839,9 +1941,14 @@ public static partial class AudioEngine
 
     public static Task PlayFromUpNextAtAsync(int index)
     {
-        if (index < 0 || index >= _upNext.Count) return Task.CompletedTask;
-        var item = _upNext[index];
-        _upNext.RemoveAt(index);
+        TrackItem item;
+        lock (UpNextLock)
+        {
+            if (index < 0 || index >= _upNext.Count) return Task.CompletedTask;
+            item = _upNext[index];
+            _upNext.RemoveAt(index);
+        }
+        SyncUpNextToEphemeralPlaylist();
         NotifyStateChanged();
         return PlayTrackAsync(item);
     }

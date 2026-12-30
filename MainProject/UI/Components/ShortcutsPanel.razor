@@ -32,43 +32,32 @@
                     @foreach (var item in grp)
                     {
                         string actionId = item.ActionId;
-                        bool capturing = string.Equals(_capturingActionId, actionId, StringComparison.Ordinal);
+                        string itemLabel = IsTr ? item.LabelTr : item.LabelEn;
                         string activeChord = HotkeyRegistry.GetActiveChord(actionId);
                         bool isCustom = HotkeyRegistry.IsCustomized(actionId);
+                        bool isGlobal = HotkeyRegistry.IsGlobal(actionId);
+                        string displayChord = isGlobal && !string.IsNullOrWhiteSpace(HotkeyRegistry.GetGlobalChord(actionId))
+                            ? HotkeyRegistry.GetGlobalChord(actionId)
+                            : activeChord;
                         <div @key="actionId" class="@StudioToolPanelClasses.ShortcutCard">
-                            <span style="flex:1;min-width:0;">@(IsTr ? item.LabelTr : item.LabelEn)</span>
+                            <span style="flex:1;min-width:0;">@itemLabel</span>
                             <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
-                                <kbd style="@(isCustom ? "outline:1px solid currentColor;" : "")">@activeChord</kbd>
+                                @if (isGlobal)
+                                {
+                                    <span class="@StudioToolPanelClasses.FormatTag">@Strings.HotkeyGlobalBadge</span>
+                                }
+                                <kbd style="@(isCustom ? "outline:1px solid currentColor;" : "")">@displayChord</kbd>
                                 @if (item.Customizable)
                                 {
-                                    @if (capturing)
-                                    {
-                                        <div data-hotkey-capture="true"
-                                             @onkeydown="@(e => CaptureKeyDown(actionId, e))"
-                                             @onkeydown:preventDefault="true"
-                                             @onkeydown:stopPropagation="true">
-                                            <CoreInput @ref="_captureInput"
-                                                       IsGrouped="false"
-                                                       Value="@Strings.ShortcutsPressKeyPrompt"
-                                                       CustomClass="@StudioToolPanelClasses.RawInput"
-                                                       Style="width:110px;text-align:center;font-weight:700;cursor:pointer;"
-                                                       data-hotkey-capture="true"
-                                                       readonly="readonly"
-                                                       @onblur="CancelCapture" />
-                                        </div>
-                                    }
-                                    else
+                                    <CoreButton Appearance="ControlAppearance.Bare"
+                                                CustomClass="@StudioToolPanelClasses.Button"
+                                                OnClick="@(() => OpenCaptureDialog(actionId, itemLabel, displayChord, isGlobal))">@Strings.ShortcutsRebindButton</CoreButton>
+                                    @if (isCustom)
                                     {
                                         <CoreButton Appearance="ControlAppearance.Bare"
                                                     CustomClass="@StudioToolPanelClasses.Button"
-                                                    OnClick="@(() => BeginCapture(actionId))">@Strings.ShortcutsRebindButton</CoreButton>
-                                    }
-                                    @if (isCustom && !capturing)
-                                    {
-                                        <CoreButton Appearance="ControlAppearance.Bare"
-                                                    CustomClass="@StudioToolPanelClasses.Button"
-                                                    title="@Strings.ShortcutsResetSingleTooltip"
-                                                    OnClick="@(() => HotkeyRegistry.ResetAction(actionId))">↺</CoreButton>
+                                                    data-tooltip="@Strings.ShortcutsResetSingleTooltip"
+                                                    OnClick="@(() => ConfirmResetSingleAction(actionId, itemLabel))">↺</CoreButton>
                                     }
                                 }
                             </div>
@@ -87,13 +76,7 @@
 </div>
 
 @code {
-    const bool IsLogEnabled = true;
-
     [Parameter] public EventCallback OnClose { get; set; }
-
-    string? _capturingActionId;
-    CoreInput? _captureInput;
-    bool _pendingCaptureFocus;
 
     bool IsTr => LocManager.Current == "tr";
 
@@ -103,17 +86,6 @@
         HotkeyRegistry.BindingsChanged += HandleBindingsChanged;
     }
 
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        await base.OnAfterRenderAsync(firstRender);
-        if (_pendingCaptureFocus && _captureInput is not null)
-        {
-            _pendingCaptureFocus = false;
-            try { await _captureInput.FocusAsync(); }
-            catch (Exception ex) { Log($"Shortcut capture input focus skipped: {ex.Message}", isRun: IsLogEnabled); }
-        }
-    }
-
     public void Dispose()
     {
         HotkeyRegistry.BindingsChanged -= HandleBindingsChanged;
@@ -121,35 +93,24 @@
 
     void HandleBindingsChanged() => _ = InvokeAsync(StateHasChanged);
 
-    void BeginCapture(string actionId)
+    static void OpenCaptureDialog(string actionId, string label, string activeChord, bool isGlobal) =>
+        DialogWindowState.OpenHotkeyCaptureDialog(actionId, label, activeChord, isGlobal);
+
+    static void ConfirmResetSingleAction(string actionId, string label)
     {
-        _capturingActionId = actionId;
-        _pendingCaptureFocus = true;
+        DestructiveActionGuard.RequestConfirmed(
+            Strings.ConfirmResetHotkeysTitle,
+            label,
+            () => HotkeyRegistry.ResetAction(actionId),
+            Strings.ConfirmDestructiveDefaultButton);
     }
 
-    void CancelCapture()
+    static void ResetAllBindings()
     {
-        _capturingActionId = null;
-    }
-
-    void CaptureKeyDown(string actionId, KeyboardEventArgs e)
-    {
-        if (e.Key == "Escape")
-        {
-            _capturingActionId = null;
-            return;
-        }
-        string chord = HotkeyRegistry.BuildChordFromEvent(e.Code ?? string.Empty, e.Key ?? string.Empty, e.CtrlKey, e.ShiftKey, e.AltKey);
-        if (string.IsNullOrEmpty(chord))
-            return;
-
-        HotkeyRegistry.SetCustomChord(actionId, chord);
-        _capturingActionId = null;
-    }
-
-    void ResetAllBindings()
-    {
-        _capturingActionId = null;
-        HotkeyRegistry.ResetAll();
+        DestructiveActionGuard.RequestConfirmed(
+            Strings.ConfirmResetHotkeysTitle,
+            Strings.ConfirmResetHotkeysMessage,
+            HotkeyRegistry.ResetAll,
+            Strings.ShortcutsResetDefaults);
     }
 }

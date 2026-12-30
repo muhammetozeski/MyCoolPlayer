@@ -112,16 +112,26 @@ public static class StudioPlaylistController
         }
     }
 
-    /// <summary>Deletes all selected playlists while keeping at least one playlist.</summary>
+    /// <summary>Deletes all selected playlists while keeping at least one playlist after confirmation.</summary>
     public static void DeleteSelectedPlaylists()
     {
         IReadOnlyList<PlaylistDocument> selected = PlaylistService.GetSelectedPlaylists();
         if (selected.Count == 0) return;
-        int deleted = PlaylistService.DeletePlaylists(selected);
-        PlaylistService.ClearPlaylistSelection();
-        StudioStageController.ShowToast(deleted > 0
-            ? string.Format(Strings.ToastPlaylistsDeletedUndoFormat, deleted)
-            : Strings.ToastAtLeastOnePlaylistRequired);
+        List<PlaylistDocument> snapshot = selected.ToList();
+        string msg = snapshot.Count == 1
+            ? string.Format(Strings.ConfirmDeletePlaylistMessageFormat, snapshot[0].Name)
+            : string.Format(Strings.ConfirmDeletePlaylistsMessageFormat, snapshot.Count);
+        DestructiveActionGuard.RequestConfirmed(
+            Strings.ConfirmDeletePlaylistTitle,
+            msg,
+            () =>
+            {
+                int deleted = PlaylistService.DeletePlaylists(snapshot);
+                PlaylistService.ClearPlaylistSelection();
+                StudioStageController.ShowToast(deleted > 0
+                    ? string.Format(Strings.ToastPlaylistsDeletedUndoFormat, deleted)
+                    : Strings.ToastAtLeastOnePlaylistRequired);
+            });
     }
 
     /// <summary>Merges all selected playlists into the first selected playlist as an undoable batch.</summary>
@@ -462,38 +472,64 @@ public static class StudioPlaylistController
         }
     }
 
-    /// <summary>Removes all selected tracks from the active playlist.</summary>
+    /// <summary>Removes all selected tracks from the active playlist after confirmation.</summary>
     public static void RemoveSelectedTracksFromActive()
     {
         if (StudioStageController.ActivePlaylist is not { } pl) return;
         List<TrackItem> sel = PlaylistService.SelectedTracks.ToList();
         if (sel.Count == 0) return;
-        int n = PlaylistService.RemoveTracks(pl, sel);
-        PlaylistService.ClearTrackSelection();
-        if (n > 0)
-            StudioStageController.ShowToast(string.Format(Strings.ToastTracksRemovedUndoFormat, n));
+        string msg = sel.Count == 1
+            ? string.Format(Strings.ConfirmRemoveTrackMessageFormat, sel[0].DisplayTitle)
+            : string.Format(Strings.ConfirmRemoveTracksMessageFormat, sel.Count);
+        DestructiveActionGuard.RequestConfirmed(
+            Strings.ConfirmRemoveTrackTitle,
+            msg,
+            () =>
+            {
+                int n = PlaylistService.RemoveTracks(pl, sel);
+                PlaylistService.ClearTrackSelection();
+                if (n > 0)
+                    StudioStageController.ShowToast(string.Format(Strings.ToastTracksRemovedUndoFormat, n));
+            });
     }
 
-    /// <summary>Removes selected tracks or the single track at <paramref name="fallbackIndex"/>.</summary>
+    /// <summary>Removes selected tracks or the single track at <paramref name="fallbackIndex"/> after confirmation.</summary>
     public static void RemoveSelectedOrSingleTracks(int fallbackIndex)
     {
         if (StudioStageController.ActivePlaylist is not { } pl) return;
         if (PlaylistService.SelectedTracks.Count > 1)
         {
-            int n = PlaylistService.RemoveTracks(pl, PlaylistService.SelectedTracks.ToList());
-            StudioStageController.ShowToast(string.Format(Strings.ToastTracksRemovedUndoFormat, n));
+            List<TrackItem> sel = PlaylistService.SelectedTracks.ToList();
+            DestructiveActionGuard.RequestConfirmed(
+                Strings.ConfirmRemoveTrackTitle,
+                string.Format(Strings.ConfirmRemoveTracksMessageFormat, sel.Count),
+                () =>
+                {
+                    int n = PlaylistService.RemoveTracks(pl, sel);
+                    StudioStageController.ShowToast(string.Format(Strings.ToastTracksRemovedUndoFormat, n));
+                });
         }
         else if (fallbackIndex >= 0 && fallbackIndex < pl.TrackCount)
         {
-            PlaylistService.RemoveTrackAt(pl, fallbackIndex);
+            TrackItem[] snap = pl.GetTracksSnapshot();
+            string title = fallbackIndex < snap.Length ? snap[fallbackIndex].DisplayTitle : pl.Name;
+            DestructiveActionGuard.RequestConfirmed(
+                Strings.ConfirmRemoveTrackTitle,
+                string.Format(Strings.ConfirmRemoveTrackMessageFormat, title),
+                () => PlaylistService.RemoveTrackAt(pl, fallbackIndex));
         }
     }
 
-    /// <summary>Removes one track by original index from the active playlist.</summary>
+    /// <summary>Removes one track by original index from the active playlist after confirmation.</summary>
     public static void RemoveTrackFromActive(int index)
     {
-        if (StudioStageController.ActivePlaylist is { } pl)
-            PlaylistService.RemoveTrackAt(pl, index);
+        if (StudioStageController.ActivePlaylist is not { } pl || index < 0 || index >= pl.TrackCount) return;
+        TrackItem[] snap = pl.GetTracksSnapshot();
+        string title = index < snap.Length ? snap[index].DisplayTitle : pl.Name;
+        DestructiveActionGuard.RequestConfirmed(
+            Strings.ConfirmRemoveTrackTitle,
+            string.Format(Strings.ConfirmRemoveTrackMessageFormat, title),
+            () => PlaylistService.RemoveTrackAt(pl, index));
     }
 
     /// <summary>Opens note editing for one or multiple selected tracks.</summary>
@@ -547,19 +583,29 @@ public static class StudioPlaylistController
         StudioStageController.ShowToast(added ? $"'{track.DisplayTitle}' → {target.Name}" : string.Format(Strings.ToastAlreadyInPlaylist, target.Name));
     }
 
-    /// <summary>Moves tracks from the active playlist to <paramref name="target"/>.</summary>
+    /// <summary>Moves tracks from the active playlist to <paramref name="target"/> after confirmation.</summary>
     public static void MoveTracksToAnotherPlaylist(List<TrackItem> tracks, int fallbackIndex, PlaylistDocument target)
     {
         PlaylistDocument? active = StudioStageController.ActivePlaylist;
         if (active is null || ReferenceEquals(active, target) || tracks.Count == 0) return;
-        PlaylistService.AddTracks(target, tracks, preventDuplicates: true);
-        if (tracks.Count > 1)
-            PlaylistService.RemoveTracks(active, tracks);
-        else if (fallbackIndex >= 0 && fallbackIndex < active.TrackCount)
-            PlaylistService.RemoveTrackAt(active, fallbackIndex);
-        StudioStageController.ShowToast(tracks.Count > 1
-            ? string.Format(Strings.ToastTracksMovedCountFormat, tracks.Count, target.Name)
-            : string.Format(Strings.ToastSingleTrackMovedFormat, tracks[0].DisplayTitle, target.Name));
+        List<TrackItem> snapshot = tracks.ToList();
+        string msg = snapshot.Count > 1
+            ? string.Format(Strings.ConfirmRemoveTracksMessageFormat, snapshot.Count)
+            : string.Format(Strings.ConfirmRemoveTrackMessageFormat, snapshot[0].DisplayTitle);
+        DestructiveActionGuard.RequestConfirmed(
+            Strings.ConfirmRemoveTrackTitle,
+            msg,
+            () =>
+            {
+                PlaylistService.AddTracks(target, snapshot, preventDuplicates: true);
+                if (snapshot.Count > 1)
+                    PlaylistService.RemoveTracks(active, snapshot);
+                else if (fallbackIndex >= 0 && fallbackIndex < active.TrackCount)
+                    PlaylistService.RemoveTrackAt(active, fallbackIndex);
+                StudioStageController.ShowToast(snapshot.Count > 1
+                    ? string.Format(Strings.ToastTracksMovedCountFormat, snapshot.Count, target.Name)
+                    : string.Format(Strings.ToastSingleTrackMovedFormat, snapshot[0].DisplayTitle, target.Name));
+            });
     }
 
     /// <summary>Handles click, Ctrl toggle, Shift range, and Alt Inspector on a track row.</summary>
@@ -666,14 +712,20 @@ public static class StudioPlaylistController
             return;
         }
         string title = cur.DisplayTitle;
-        PlaylistService.RemoveTrackAt(active, idx);
-        TrackItem[] afterSnap = active.GetTracksSnapshot();
-        Log($"Removed playing track from active playlist; track='{title}'; playlist='{active.Name}'; index={idx}; remainingCount={afterSnap.Length}", isRun: IsLogEnabled);
-        StudioStageController.ShowToast(string.Format(Strings.ToastTrackRemovedUndoFormat, title));
-        if (afterSnap.Length > 0)
-            await AudioEngine.PlayFromListAsync(afterSnap, afterSnap[Math.Clamp(idx, 0, afterSnap.Length - 1)]);
-        else
-            AudioEngine.Stop();
+        await DestructiveActionGuard.RunConfirmedAsync(
+            Strings.ConfirmRemoveTrackTitle,
+            string.Format(Strings.ConfirmRemoveTrackMessageFormat, title),
+            async () =>
+            {
+                PlaylistService.RemoveTrackAt(active, idx);
+                TrackItem[] afterSnap = active.GetTracksSnapshot();
+                Log($"Removed playing track from active playlist; track='{title}'; playlist='{active.Name}'; index={idx}; remainingCount={afterSnap.Length}", isRun: IsLogEnabled);
+                StudioStageController.ShowToast(string.Format(Strings.ToastTrackRemovedUndoFormat, title));
+                if (afterSnap.Length > 0)
+                    await AudioEngine.PlayFromListAsync(afterSnap, afterSnap[Math.Clamp(idx, 0, afterSnap.Length - 1)]);
+                else
+                    AudioEngine.Stop();
+            });
     }
 
     /// <summary>Plays a track and immediately jumps to its first bookmark.</summary>
@@ -1270,36 +1322,45 @@ public static class StudioPlaylistController
     /// <summary>Removes duplicate tracks in the active playlist.</summary>
     public static void DeduplicateActivePlaylist() => _ = DeduplicateActivePlaylistAsync();
 
-    /// <summary>Asynchronously removes duplicate tracks in the active playlist.</summary>
+    /// <summary>Asynchronously removes duplicate tracks in the active playlist after confirmation.</summary>
     public static Task DeduplicateActivePlaylistAsync()
     {
         if (StudioStageController.ActivePlaylist is not { } pl) return Task.CompletedTask;
-        return StudioStageController.RunUiBoundaryAsync("DeduplicateActivePlaylist", async () =>
-        {
-            int removed = await PlaylistService.RemoveDuplicatesAsync(pl);
-            StudioStageController.SafeUiInvoke(() => StudioStageController.ShowToast(removed > 0 ? string.Format(Strings.ToastDuplicatesRemovedCountFormat, removed) : Strings.ToastNoDuplicates));
-        });
+        return DestructiveActionGuard.RunConfirmedAsync(
+            Strings.ConfirmRemoveTrackTitle,
+            Strings.ConfirmDeduplicateMessage,
+            () => StudioStageController.RunUiBoundaryAsync("DeduplicateActivePlaylist", async () =>
+            {
+                int removed = await PlaylistService.RemoveDuplicatesAsync(pl);
+                StudioStageController.SafeUiInvoke(() => StudioStageController.ShowToast(removed > 0 ? string.Format(Strings.ToastDuplicatesRemovedCountFormat, removed) : Strings.ToastNoDuplicates));
+            }));
     }
 
-    /// <summary>Removes duplicate tracks across all playlists.</summary>
+    /// <summary>Removes duplicate tracks across all playlists after confirmation.</summary>
     public static void DeduplicateAllPlaylists() => _ = DeduplicateAllPlaylistsAsync();
 
-    /// <summary>Asynchronously removes duplicate tracks across all playlists.</summary>
-    public static Task DeduplicateAllPlaylistsAsync() => StudioStageController.RunUiBoundaryAsync("DeduplicateAllPlaylists", async () =>
-    {
-        (int lists, int total) = await PlaylistService.RemoveDuplicatesAllPlaylistsAsync();
-        StudioStageController.SafeUiInvoke(() => StudioStageController.ShowToast(total > 0 ? string.Format(Strings.ToastDedupAllDoneFormat, lists, total) : Strings.ToastNoDuplicatesInAnyPlaylist));
-    });
+    /// <summary>Asynchronously removes duplicate tracks across all playlists after confirmation.</summary>
+    public static Task DeduplicateAllPlaylistsAsync() => DestructiveActionGuard.RunConfirmedAsync(
+        Strings.ConfirmRemoveTrackTitle,
+        Strings.ConfirmDeduplicateMessage,
+        () => StudioStageController.RunUiBoundaryAsync("DeduplicateAllPlaylists", async () =>
+        {
+            (int lists, int total) = await PlaylistService.RemoveDuplicatesAllPlaylistsAsync();
+            StudioStageController.SafeUiInvoke(() => StudioStageController.ShowToast(total > 0 ? string.Format(Strings.ToastDedupAllDoneFormat, lists, total) : Strings.ToastNoDuplicatesInAnyPlaylist));
+        }));
 
-    /// <summary>Removes missing tracks across all playlists.</summary>
+    /// <summary>Removes missing tracks across all playlists after confirmation.</summary>
     public static void RemoveMissingAllPlaylists() => _ = RemoveMissingAllPlaylistsAsync();
 
-    /// <summary>Asynchronously removes missing tracks across all playlists.</summary>
-    public static Task RemoveMissingAllPlaylistsAsync() => StudioStageController.RunUiBoundaryAsync("RemoveMissingAllPlaylists", async () =>
-    {
-        (int lists, int total) = await PlaylistService.RemoveMissingAllPlaylistsAsync();
-        StudioStageController.SafeUiInvoke(() => StudioStageController.ShowToast(total > 0 ? string.Format(Strings.ToastRemoveMissingAllDoneFormat, lists, total) : Strings.ToastNoMissingInAnyPlaylist));
-    });
+    /// <summary>Asynchronously removes missing tracks across all playlists after confirmation.</summary>
+    public static Task RemoveMissingAllPlaylistsAsync() => DestructiveActionGuard.RunConfirmedAsync(
+        Strings.ConfirmRemoveTrackTitle,
+        Strings.ConfirmRemoveMissingMessage,
+        () => StudioStageController.RunUiBoundaryAsync("RemoveMissingAllPlaylists", async () =>
+        {
+            (int lists, int total) = await PlaylistService.RemoveMissingAllPlaylistsAsync();
+            StudioStageController.SafeUiInvoke(() => StudioStageController.ShowToast(total > 0 ? string.Format(Strings.ToastRemoveMissingAllDoneFormat, lists, total) : Strings.ToastNoMissingInAnyPlaylist));
+        }));
 
     /// <summary>Creates a new playlist from the currently visible filtered tracks.</summary>
     public static void CreatePlaylistFromFilteredTracks()
@@ -1331,17 +1392,26 @@ public static class StudioPlaylistController
         StudioStageController.ShowToast(string.Format(Strings.ToastPlaylistCreatedCountFormat, created.Name, list.Count));
     }
 
-    /// <summary>Creates a new playlist from selected tracks and removes them from the active playlist.</summary>
+    /// <summary>Creates a new playlist from selected tracks and removes them from the active playlist after confirmation.</summary>
     public static void MoveSelectedTracksToNewPlaylist(List<TrackItem>? explicitTracks = null)
     {
         PlaylistDocument? source = StudioStageController.ActivePlaylist;
         if (source is null) return;
         List<TrackItem> list = explicitTracks ?? PlaylistService.SelectedTracks.ToList();
         if (list.Count == 0) return;
-        PlaylistDocument created = PlaylistService.CreatePlaylistFromTracks(string.Format(Strings.MovedPlaylistSuffixFormat, source.Name), list);
-        int removed = PlaylistService.RemoveTracks(source, list);
-        PlaylistService.SetActivePlaylist(created);
-        StudioStageController.ShowToast(string.Format(Strings.ToastMovedToNewPlaylistFormat, created.Name, removed, source.Name));
+        string msg = list.Count == 1
+            ? string.Format(Strings.ConfirmRemoveTrackMessageFormat, list[0].DisplayTitle)
+            : string.Format(Strings.ConfirmRemoveTracksMessageFormat, list.Count);
+        DestructiveActionGuard.RequestConfirmed(
+            Strings.ConfirmRemoveTrackTitle,
+            msg,
+            () =>
+            {
+                PlaylistDocument created = PlaylistService.CreatePlaylistFromTracks(string.Format(Strings.MovedPlaylistSuffixFormat, source.Name), list);
+                int removed = PlaylistService.RemoveTracks(source, list);
+                PlaylistService.SetActivePlaylist(created);
+                StudioStageController.ShowToast(string.Format(Strings.ToastMovedToNewPlaylistFormat, created.Name, removed, source.Name));
+            });
     }
 
     /// <summary>Creates a playlist containing all tracks from the same folder as <paramref name="track"/>.</summary>
@@ -2294,23 +2364,36 @@ public static class StudioPlaylistController
         await AudioEngine.NextAsync();
     }
 
-    /// <summary>Removes the missing track from the active playlist or all playlists.</summary>
+    /// <summary>Removes the missing track from the active playlist or all playlists after confirmation.</summary>
     public static void RemoveMissingTrackFromList()
     {
         TrackItem? missing = DialogWindowState.MissingTrack;
-        CloseMissingModal();
-        if (missing is null) return;
-        if (StudioStageController.ActivePlaylist is { } ap && ap.ContainsTrack(missing))
+        if (missing is null)
         {
-            PlaylistService.RemoveTracks(ap, [missing]);
-            StudioStageController.ShowToast(string.Format(Strings.ToastTrackRemovedUndoFormat, missing.DisplayTitle));
+            CloseMissingModal();
+            return;
         }
-        else
-        {
-            int removed = PlaylistService.RemoveTrackFromAllPlaylists(missing);
-            if (removed > 0)
-                StudioStageController.ShowToast(string.Format(Strings.ToastTrackRemovedUndoFormat, missing.DisplayTitle));
-        }
+        bool inActive = StudioStageController.ActivePlaylist is { } apCheck && apCheck.ContainsTrack(missing);
+        string msg = inActive
+            ? string.Format(Strings.ConfirmRemoveTrackMessageFormat, missing.DisplayTitle)
+            : string.Format(Strings.ConfirmRemoveTrackAllPlaylistsMessageFormat, missing.DisplayTitle);
+        DestructiveActionGuard.RequestConfirmed(
+            Strings.ConfirmRemoveTrackTitle,
+            msg,
+            () =>
+            {
+                if (StudioStageController.ActivePlaylist is { } ap && ap.ContainsTrack(missing))
+                {
+                    PlaylistService.RemoveTracks(ap, [missing]);
+                    StudioStageController.ShowToast(string.Format(Strings.ToastTrackRemovedUndoFormat, missing.DisplayTitle));
+                }
+                else
+                {
+                    int removed = PlaylistService.RemoveTrackFromAllPlaylists(missing);
+                    if (removed > 0)
+                        StudioStageController.ShowToast(string.Format(Strings.ToastTrackRemovedUndoFormat, missing.DisplayTitle));
+                }
+            });
     }
 
     /// <summary>Collects known playlist and parent folders as candidate search roots for GUID relocation.</summary>

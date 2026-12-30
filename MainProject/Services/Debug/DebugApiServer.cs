@@ -13,6 +13,7 @@ using MyCoolPlayer.MainProject.Services.Identity;
 using MyCoolPlayer.MainProject.Services.Layout;
 using MyCoolPlayer.MainProject.Services.Platform;
 using MyCoolPlayer.MainProject.Services.Playlists;
+using MyCoolPlayer.MainProject.Services.Video;
 
 namespace MyCoolPlayer.MainProject.Services.Debug;
 
@@ -224,12 +225,14 @@ public static class DebugApiServer
                 "/api/loop-policy" => HandleLoopPolicy(ctx.Request.QueryString, body),
                 "/api/panel/open" or "/panel/open" => HandlePanelOpen(ctx.Request.QueryString, body),
                 "/load-paths" => HandleLoadPaths(body),
+                "/external-open" => await HandleExternalOpenAsync(body).ConfigureAwait(false),
                 "/play" => await HandlePlayAsync(body).ConfigureAwait(false),
                 "/stop" => HandleStop(),
                 "/mute" => HandleMute(body),
                 "/key" => HandleKey(body),
                 "/click" => await HandleClickAsync(panel, body).ConfigureAwait(false),
                 "/mouse-click" => await HandleMouseClickAsync(body).ConfigureAwait(false),
+                "/mouse-drag" => await HandleMouseDragAsync(body).ConfigureAwait(false),
                 "/eval" => await HandleEvalAsync(panel, body).ConfigureAwait(false),
                 "/panel/toggle" => HandlePanelToggle(body),
                 "/panel/arrange" => HandleArrange(),
@@ -428,6 +431,14 @@ public static class DebugApiServer
             bulkProgress = PlaylistService.CurrentBulkProgress,
             windows = openWindows,
             activePlaylist = PlaylistService.ActivePlaylist?.Name,
+            isUpNextActive = PlaylistService.IsUpNextActive,
+            upNextTrackCount = PlaylistService.UpNextPlaylist.TrackCount,
+            enhancerEnabled = AudioEngine.Enhancer.Enabled,
+            enhancerPreset = AudioEngine.Enhancer.ActivePreset,
+            hasActiveVideo = LocalVideoStreamServer.ActiveProbe?.HasRealVideoStream ?? false,
+            videoSummary = LocalVideoStreamServer.ActiveProbe?.ColorSpaceSummary,
+            customButtonCount = CustomButtonCatalog.GetCustomButtons().Count,
+            activeDialog = DialogWindowState.ActiveDialog.ToString(),
             playlists = PlaylistService.Playlists.Select(static p => new { p.Id, p.Name, p.HotkeySlot, count = p.TrackCount, missing = p.MissingCount }),
             zones = LayoutService.Config.Zones.ToDictionary(static kv => kv.Key, static kv => kv.Value.Select(static b => new { b.InstanceId, b.ActionId }))
         };
@@ -773,6 +784,23 @@ public static class DebugApiServer
         return new { ok = true, submitted = paths.Length };
     }
 
+    static async Task<object> HandleExternalOpenAsync(string body)
+    {
+        using var doc = JsonDocument.Parse(body);
+        string[] paths = doc.RootElement.GetProperty("paths").EnumerateArray().Select(static e => e.GetString() ?? "").Where(static s => s.Length > 0).ToArray();
+        Log($"Debug API external-open submitting {paths.Length} path(s)", isRun: IsLogEnabled);
+        int added = await PlaylistService.OpenExternalPathsInEphemeralUpNextAsync(paths).ConfigureAwait(false);
+        return new
+        {
+            ok = true,
+            submitted = paths.Length,
+            added,
+            isUpNextActive = PlaylistService.IsUpNextActive,
+            upNextTrackCount = PlaylistService.UpNextPlaylist.TrackCount,
+            activePlaylist = PlaylistService.ActivePlaylist?.Name
+        };
+    }
+
     static async Task<object> HandlePlayAsync(string body)
     {
         Stopwatch stopwatch = Stopwatch.StartNew();
@@ -912,6 +940,24 @@ public static class DebugApiServer
             && await WindowHostBridge.DispatchMouseClickAsync(x, y, right).ConfigureAwait(false);
         Log($"Debug API CDP mouse click; x={x:F1}; y={y:F1}; right={right}; ok={ok}", isRun: IsLogEnabled);
         return new { ok, x, y, right };
+    }
+
+    static async Task<object> HandleMouseDragAsync(string body)
+    {
+        using var doc = JsonDocument.Parse(body);
+        var r = doc.RootElement;
+        double startX = r.GetProperty("startX").GetDouble();
+        double startY = r.GetProperty("startY").GetDouble();
+        double endX = r.GetProperty("endX").GetDouble();
+        double endY = r.GetProperty("endY").GetDouble();
+        int steps = r.TryGetProperty("steps", out var stEl) ? stEl.GetInt32() : 10;
+        bool alt = r.TryGetProperty("alt", out var altEl) && altEl.GetBoolean();
+        bool ctrl = r.TryGetProperty("ctrl", out var ctrlEl) && ctrlEl.GetBoolean();
+
+        bool ok = WindowHostBridge.DispatchMouseDragAsync is not null
+            && await WindowHostBridge.DispatchMouseDragAsync(startX, startY, endX, endY, steps, alt, ctrl).ConfigureAwait(false);
+        Log($"Debug API CDP mouse drag; start=({startX:F1},{startY:F1}); end=({endX:F1},{endY:F1}); steps={steps}; alt={alt}; ctrl={ctrl}; ok={ok}", isRun: IsLogEnabled);
+        return new { ok, startX, startY, endX, endY };
     }
 
     static async Task<object> HandleEvalAsync(string panel, string body)

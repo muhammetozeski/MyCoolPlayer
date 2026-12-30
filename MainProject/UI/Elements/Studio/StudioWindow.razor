@@ -14,7 +14,8 @@
          data-min-w="@MinWidth.ToString(CultureInfo.InvariantCulture)"
          data-min-h="@((IsShadeMode ? 44 : MinHeight).ToString(CultureInfo.InvariantCulture))"
          data-max-h="@((IsShadeMode ? 44 : 2160).ToString(CultureInfo.InvariantCulture))"
-         class="@($"{StudioWindowClasses.Box} {(IsShadeMode ? StudioWindowClasses.BoxShade : string.Empty)} {CustomClass}".Trim())"
+         data-maximized="@(IsMaximized ? "true" : null)"
+         class="@($"{StudioWindowClasses.Box} {(IsShadeMode ? StudioWindowClasses.BoxShade : string.Empty)} {(IsMaximized ? StudioWindowClasses.BoxMaximized : string.Empty)} {CustomClass}".Trim())"
          @oncontextmenu:preventDefault="true"
          @oncontextmenu="OnContextMenu">
 
@@ -30,7 +31,7 @@
             @ChildContent
         </div>
 
-        @if (CanResize)
+        @if (CanResize && !IsMaximized)
         {
             <div class="@StudioWindowClasses.EdgeW" data-resize-edge="w"></div>
             <div class="@StudioWindowClasses.EdgeE" data-resize-edge="e"></div>
@@ -75,6 +76,9 @@
 
     /// <summary>True when this window is the compact 44px Shade strip.</summary>
     [Parameter] public bool IsShadeMode { get; set; }
+
+    /// <summary>True when this window is maximized across the desktop stage work area.</summary>
+    [Parameter] public bool IsMaximized { get; set; }
 
     /// <summary>True to enable 8-edge and corner resizing inside the opaque frame.</summary>
     [Parameter] public bool CanResize { get; set; } = true;

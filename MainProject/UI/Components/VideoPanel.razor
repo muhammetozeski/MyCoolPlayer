@@ -1,0 +1,245 @@
+@namespace MyCoolPlayer.MainProject.UI.Components
+@inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
+@implements IAsyncDisposable
+@using System.Globalization
+@using MyCoolPlayer.MainProject.DataModels
+@using MyCoolPlayer.MainProject.Localization
+@using MyCoolPlayer.MainProject.Services.Audio
+@using MyCoolPlayer.MainProject.Services.Layout
+@using MyCoolPlayer.MainProject.Services.Video
+@using MyCoolPlayer.MainProject.UI.Elements.Buttons
+@using MyCoolPlayer.MainProject.UI.Elements.Core
+@using MyCoolPlayer.MainProject.UI.Elements.Studio
+@using MyCoolPlayer.MainProject.UI.Studio
+@using AppSettings = MyCoolPlayer.MainProject.Infrastructure.Settings
+
+<div class="@VideoPanelClasses.Root">
+    <div class="@VideoPanelClasses.Stage">
+        @if (_activeProbe is { HasRealVideoStream: true } probe)
+        {
+            <CoreVideoSurface @ref="_videoSurface"
+                              CustomClass="@VideoPanelClasses.Surface"
+                              VideoUrl="@_videoUrl"
+                              SubtitleUrl="@_subtitleUrl"
+                              MasterPositionSec="@AudioEngine.Position.TotalSeconds"
+                              IsPlaying="@AudioEngine.IsPlaying"
+                              PlaybackSpeed="@AudioEngine.PlaybackSpeed"
+                              UsesLiveStream="@(!probe.UsesDirectRangeStream)"
+                              StreamBaseOffsetSec="@_streamBaseOffsetSec"
+                              Sharpness="@Sharpness"
+                              Deband="@Deband"
+                              HdrToneBoost="@HdrToneBoost"
+                              Denoise="@Denoise"
+                              AspectMode="@AspectMode"
+                              OnTogglePlayPause="HandleTogglePlayPause"
+                              OnLiveReseekNeeded="HandleLiveReseekNeeded"
+                              OnToggleFullscreen="HandleToggleFullscreenAsync"
+                              OnSurfaceContextMenu="HandleSurfaceContextMenu" />
+        }
+        else
+        {
+            <div class="@VideoPanelClasses.EmptySlate">
+                <span class="@VideoPanelClasses.EmptyTitle">@Strings.PanelVideoTitle</span>
+                <span class="@VideoPanelClasses.EmptySubtitle">@Strings.VideoEmptySubtitle</span>
+                <CoreButton Appearance="ControlAppearance.Bare"
+                            CustomClass="@VideoPanelClasses.OpenFileButton"
+                            data-tooltip="@Strings.VideoOpenFileTooltip"
+                            OnClick="HandleOpenFilesAsync">@Strings.VideoOpenFileButton</CoreButton>
+            </div>
+        }
+
+        <div class="@($"{VideoPanelClasses.OverlayTop} {(_qualityDrawerOpen || _activeProbe is null ? VideoPanelClasses.OverlayTopVisible : string.Empty)}".Trim())">
+            <div class="@VideoPanelClasses.OverlayGroup">
+                @if (_activeProbe is { HasRealVideoStream: true } badgeProbe)
+                {
+                    <span class="@($"{VideoPanelClasses.InfoPill} {(badgeProbe.IsHdr ? VideoPanelClasses.HdrPill : string.Empty)}".Trim())">@badgeProbe.ColorSpaceSummary</span>
+                }
+                else
+                {
+                    <span class="@VideoPanelClasses.InfoPill">@Strings.VideoStatusReady</span>
+                }
+            </div>
+
+            <div class="@VideoPanelClasses.OverlayGroup">
+                <CoreButton Appearance="ControlAppearance.Bare"
+                            CustomClass="@VideoPanelClasses.OverlayButton"
+                            data-tooltip="@Strings.VideoAspectRatioTooltip"
+                            OnClick="CycleAspectMode">@AspectMode</CoreButton>
+
+                @if (_activeProbe is { HasRealVideoStream: true, Subtitles.Count: > 0 } subProbe)
+                {
+                    <CoreSelect CustomClass="@VideoPanelClasses.SubtitleSelect"
+                                Value="@_selectedSubtitleId"
+                                ValueChanged="HandleSubtitleChanged"
+                                data-tooltip="@Strings.VideoSubtitleSelectTooltip">
+                        <option value="">@Strings.VideoSubtitleOff</option>
+                        @foreach (var sub in subProbe.Subtitles)
+                        {
+                            <option @key="sub.Id" value="@sub.Id">@sub.Label</option>
+                        }
+                    </CoreSelect>
+                }
+
+                <CoreButton Appearance="ControlAppearance.Bare"
+                            CustomClass="@($"{VideoPanelClasses.OverlayButton} {(_qualityDrawerOpen ? VideoPanelClasses.OverlayButtonOn : string.Empty)}".Trim())"
+                            data-tooltip="@Strings.VideoPictureControlsTooltip"
+                            OnClick="@(() => _qualityDrawerOpen = !_qualityDrawerOpen)">
+                    @AppIcons.Settings(12)
+                    <span>@Strings.VideoPictureButton</span>
+                </CoreButton>
+
+                <CoreButton Appearance="ControlAppearance.Bare"
+                            CustomClass="@VideoPanelClasses.OverlayButton"
+                            data-tooltip="@Strings.VideoFullscreenTooltip"
+                            aria-label="@Strings.VideoFullscreenLabel"
+                            OnClick="HandleToggleFullscreenAsync">⛶</CoreButton>
+            </div>
+        </div>
+
+        @if (_qualityDrawerOpen)
+        {
+            <div class="@VideoPanelClasses.QualityDrawer" @onclick:stopPropagation="true">
+                <div class="@VideoPanelClasses.QualityHeader">
+                    <span class="@VideoPanelClasses.QualityTitle">@Strings.VideoQualityTitle</span>
+                    <CoreButton Appearance="ControlAppearance.Bare"
+                                CustomClass="@VideoPanelClasses.OverlayButton"
+                                data-tooltip="@Strings.VideoClosePictureTooltip"
+                                OnClick="@(() => _qualityDrawerOpen = false)">×</CoreButton>
+                </div>
+
+                <div class="@VideoPanelClasses.PresetRow">
+                    @foreach (var preset in VideoPresets)
+                    {
+                        var capPreset = preset;
+                        bool isActive = string.Equals(ActivePresetId, capPreset.Id, StringComparison.OrdinalIgnoreCase);
+                        <CoreButton @key="capPreset.Id"
+                                    Appearance="ControlAppearance.Bare"
+                                    CustomClass="@($"{VideoPanelClasses.PresetChip} {(isActive ? VideoPanelClasses.PresetChipOn : string.Empty)}".Trim())"
+                                    OnClick="@(() => ApplyVideoPreset(capPreset))">@capPreset.Label()</CoreButton>
+                    }
+                </div>
+
+                <div class="@VideoPanelClasses.SliderGrid">
+                    <div class="@VideoPanelClasses.SliderRow">
+                        <span class="@VideoPanelClasses.SliderLabel">@Strings.VideoSharpnessLabel</span>
+                        <CoreSlider Min="0" Max="100" Step="1"
+                                    Value="@ToPercentString(Sharpness)"
+                                    CustomClass="@VideoPanelClasses.SliderControl"
+                                    data-tooltip="@Strings.VideoSharpnessTooltip"
+                                    OnInput="@(e => HandleSliderInput(e, v => AppSettings.VideoSharpness.Value = v))" />
+                        <span class="@VideoPanelClasses.SliderValue">@($"{ToPercent(Sharpness)}%")</span>
+                    </div>
+
+                    <div class="@VideoPanelClasses.SliderRow">
+                        <span class="@VideoPanelClasses.SliderLabel">@Strings.VideoDebandLabel</span>
+                        <CoreSlider Min="0" Max="100" Step="1"
+                                    Value="@ToPercentString(Deband)"
+                                    CustomClass="@VideoPanelClasses.SliderControl"
+                                    data-tooltip="@Strings.VideoDebandTooltip"
+                                    OnInput="@(e => HandleSliderInput(e, v => AppSettings.VideoDeband.Value = v))" />
+                        <span class="@VideoPanelClasses.SliderValue">@($"{ToPercent(Deband)}%")</span>
+                    </div>
+
+                    <div class="@VideoPanelClasses.SliderRow">
+                        <span class="@VideoPanelClasses.SliderLabel">@Strings.VideoDynamicToneLabel</span>
+                        <CoreSlider Min="0" Max="100" Step="1"
+                                    Value="@ToPercentString(HdrToneBoost)"
+                                    CustomClass="@VideoPanelClasses.SliderControl"
+                                    data-tooltip="@Strings.VideoDynamicToneTooltip"
+                                    OnInput="@(e => HandleSliderInput(e, v => AppSettings.VideoHdrToneBoost.Value = v))" />
+                        <span class="@VideoPanelClasses.SliderValue">@($"{ToPercent(HdrToneBoost)}%")</span>
+                    </div>
+
+                    <div class="@VideoPanelClasses.SliderRow">
+                        <span class="@VideoPanelClasses.SliderLabel">@Strings.VideoDenoiseLabel</span>
+                        <CoreSlider Min="0" Max="100" Step="1"
+                                    Value="@ToPercentString(Denoise)"
+                                    CustomClass="@VideoPanelClasses.SliderControl"
+                                    data-tooltip="@Strings.VideoDenoiseTooltip"
+                                    OnInput="@(e => HandleSliderInput(e, v => AppSettings.VideoDenoise.Value = v))" />
+                        <span class="@VideoPanelClasses.SliderValue">@($"{ToPercent(Denoise)}%")</span>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+
+    <div class="@VideoPanelClasses.Deck"
+         @onwheel="StudioAudioController.OnVolumeWheel"
+         @onwheel:preventDefault="true">
+        <div class="@VideoPanelClasses.SeekRow"
+             @onwheel="StudioAudioController.OnSeekWheel"
+             @onwheel:preventDefault="true"
+             @onwheel:stopPropagation="true">
+            <StudioButton CustomClass="@VideoPanelClasses.TimeButton"
+                          data-tooltip="@Strings.PlayerLeftTimeTooltip"
+                          OnClick="StudioAudioController.OnLeftTimeClick">@TrackItem.FormatTime(DisplayPosition)</StudioButton>
+
+            <StudioSeekBar SliderValue="@SeekSliderValue"
+                           PositionSeconds="@DisplayPosition.TotalSeconds"
+                           DurationSeconds="@AudioEngine.Duration.TotalSeconds"
+                           Disabled="@(!AudioEngine.CanSeek || AudioEngine.Duration <= TimeSpan.Zero)"
+                           ShowWaveform="@AppSettings.ShowSeekWaveform.Value"
+                           WaveformBins="@AudioEngine.ActiveWaveformBins"
+                           LoopASeconds="@AudioEngine.LoopA?.TotalSeconds"
+                           LoopBSeconds="@AudioEngine.LoopB?.TotalSeconds"
+                           Bookmarks="@AudioEngine.CurrentTrack?.Bookmarks"
+                           OnPointerDown="StudioAudioController.OnSeekPointerDown"
+                           OnInput="HandleSeekInput"
+                           OnBookmarkClick="@(bm => AudioEngine.Seek(TimeSpan.FromSeconds(bm.Seconds)))"
+                           OnBookmarkContextMenu="@(ev => { if (AudioEngine.CurrentTrack is { } curBm) StudioContextMenus.OpenCueBookmarkContextMenu(ev.Args, curBm, ev.Bookmark); })" />
+
+            <StudioButton CustomClass="@VideoPanelClasses.TimeButton"
+                          data-tooltip="@Strings.PlayerRightTimeTooltip"
+                          OnClick="@(_ => StudioAudioController.ToggleRemainingTimeDisplay())"
+                          OnContextMenu="StudioContextMenus.OpenRightTimeContextMenu"
+                          PreventContextMenuDefault="true"
+                          StopContextMenuPropagation="true">@RightDurationText</StudioButton>
+        </div>
+
+        <div class="@VideoPanelClasses.TransportRow">
+            <div class="@VideoPanelClasses.ToolbarWrap">
+                <StudioToolbarZone ZoneId="@LayoutService.ZoneVideoTransport"
+                                   IsTransport="true"
+                                   AbLoopLabel="@AbLoopLabel"
+                                   IsActionActive="StudioAudioController.IsActionActive"
+                                   BuildButtonTooltip="StudioAudioController.BuildButtonTooltip"
+                                   OnExecuteAction="StudioAudioController.ExecuteActionAsync"
+                                   OnZoneContextMenu="@(ev => StudioContextMenus.OpenZoneContextMenu(ev.Args, ev.ZoneId))"
+                                   OnButtonContextMenu="@(ev => StudioContextMenus.OpenButtonContextMenu(ev.Args, ev.ZoneId, ev.Item, ev.Spec))" />
+            </div>
+
+            <div class="@VideoPanelClasses.RightControls"
+                 @oncontextmenu:preventDefault="true"
+                 @oncontextmenu:stopPropagation="true"
+                 @oncontextmenu="StudioContextMenus.OpenVolumeContextMenu">
+                <CoreButton Appearance="ControlAppearance.Bare"
+                            CustomClass="@($"{VideoPanelClasses.IconButton} {(AudioEngine.IsMuted ? VideoPanelClasses.IconButtonMuted : string.Empty)}".Trim())"
+                            data-tooltip="@Strings.Mute"
+                            aria-label="@Strings.Mute"
+                            OnClick="StudioAudioController.ToggleMute">
+                    @AppIcons.ForAction("mute", false, AudioEngine.IsMuted, AudioEngine.Volume)
+                </CoreButton>
+
+                <div class="@VideoPanelClasses.VolumeWrap">
+                    <CoreSlider Min="0" Max="150" Step="1"
+                                Value="@(((int)Math.Round(AudioEngine.Volume * 100)).ToString(CultureInfo.InvariantCulture))"
+                                OnInput="StudioAudioController.OnVolumeInput"
+                                OnDoubleClick="StudioAudioController.ResetVolumeQuick"
+                                data-tooltip="@Strings.PlayerVolumeResetTooltip"
+                                CustomClass="@VideoPanelClasses.VolumeSlider" />
+                </div>
+
+                <StudioButton CustomClass="@($"{VideoPanelClasses.VolumePercent} {((AudioEngine.IsMuted || AudioEngine.IsDimmed) ? VideoPanelClasses.VolumePercentMuted : (AudioEngine.Volume > 1.005f ? VideoPanelClasses.VolumePercentBoost : string.Empty))}".Trim())"
+                              data-tooltip="@VolumePctTooltip"
+                              OnClick="StudioAudioController.OnVolumePctClick">@($"{(int)Math.Round(AudioEngine.Volume * 100)}%")</StudioButton>
+
+                <CoreButton Appearance="ControlAppearance.Bare"
+                            CustomClass="@VideoPanelClasses.IconButton"
+                            data-tooltip="@Strings.VideoFullscreenTooltip"
+                            aria-label="@Strings.VideoFullscreenLabel"
+                            OnClick="HandleToggleFullscreenAsync">⛶</CoreButton>
+            </div>
+        </div>
+    </div>
+</div>

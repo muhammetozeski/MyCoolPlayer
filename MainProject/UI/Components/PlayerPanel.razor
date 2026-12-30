@@ -105,7 +105,12 @@
         @if (AudioEngine.UpNextQueue.Count > 0)
         {
             <StudioButton CustomClass="@($"{PlayerPanelClasses.StatusPill} {PlayerPanelClasses.StatusPillQueue}")"
-                          title="@UpNextTooltip"
+                          data-hotkey-action="switch-upnext"
+                          data-dnd-kind="btn"
+                          data-dnd-zone="player"
+                          data-dnd-action="switch-upnext"
+                          data-dnd-label="@Strings.EphemeralUpNextTab"
+                          data-tooltip="@UpNextTooltip"
                           OnClick="@(_ => StudioStageController.OpenQueueWindow())"
                           OnMouseUp="StudioAudioController.OnUpNextPillAuxClick"
                           OnContextMenu="StudioContextMenus.OpenUpNextContextMenu" PreventContextMenuDefault="true" StopContextMenuPropagation="true">Q:@AudioEngine.UpNextQueue.Count</StudioButton>
@@ -191,7 +196,12 @@ else
                             }
                         </div>
                         <StudioButton CustomClass="@PlayerPanelClasses.NowMeta"
-                                      title="@($"{(LocManager.Current == "tr" ? desc.CultureNoteTr : desc.CultureNoteEn)}")"
+                                      data-hotkey-action="toggle-eq"
+                                      data-dnd-kind="btn"
+                                      data-dnd-zone="player"
+                                      data-dnd-action="toggle-eq"
+                                      data-dnd-label="@Strings.PanelEqTitle"
+                                      data-tooltip="@($"{(LocManager.Current == "tr" ? desc.CultureNoteTr : desc.CultureNoteEn)}")"
                                       OnClick="@(_ => StudioAudioController.OnNowMetaClick(cur))"
                                       OnContextMenu="@(e => StudioContextMenus.OpenDecoderMetaContextMenu(e, cur))"
                                       PreventContextMenuDefault="true"
@@ -362,7 +372,12 @@ else
                 else
                 {
                     <StudioButton CustomClass="@($"{PlayerPanelClasses.InfoBadge} {(IsCultureOpen ? PlayerPanelClasses.InfoBadgeOn : string.Empty)}")"
-                                  title="@InfoButtonTooltip"
+                                  data-hotkey-action="toggle-culture"
+                                  data-dnd-kind="btn"
+                                  data-dnd-zone="player"
+                                  data-dnd-action="toggle-culture"
+                                  data-dnd-label="@Strings.PanelCultureTitle"
+                                  data-tooltip="@InfoButtonTooltip"
                                   OnClick="StudioAudioController.HandlePlayerInfoBadgeClick"
                                   OnMouseUp="StudioAudioController.HandlePlayerInfoBadgeAuxClick">
                         @AppIcons.Culture(11)
@@ -449,7 +464,11 @@ else
                                     CustomClass="@PlayerPanelClasses.VolumeSlider" />
                     </div>
                     <StudioButton CustomClass="@($"{PlayerPanelClasses.VolumePercent} {((AudioEngine.IsMuted || AudioEngine.IsDimmed) ? PlayerPanelClasses.VolumePercentMuted : (AudioEngine.Volume > 1.005f ? PlayerPanelClasses.VolumePercentBoost : string.Empty))}")"
-                                  title="@VolumePctTooltip"
+                                  data-dnd-kind="btn"
+                                  data-dnd-zone="player"
+                                  data-dnd-action="@CustomButtonCatalog.LiveVolume"
+                                  data-dnd-label="@($"{(int)Math.Round(AudioEngine.Volume * 100)}%")"
+                                  data-tooltip="@VolumePctTooltip"
                                   OnClick="StudioAudioController.OnVolumePctClick">@($"{(int)Math.Round(AudioEngine.Volume * 100)}%")</StudioButton>
                 </div>
             </CoreTooltip>

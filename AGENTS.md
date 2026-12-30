@@ -12,7 +12,11 @@ Projeyi devralırken [Walkthrough rehberini](Walkthrough/Walkthrough-Rehberi.md)
 
 ## TODOs
 
-Proje yapılacaklar klasörü kök dizindeki [TODOs](TODOs) klasörüdür (`TODOs/*.md`). Yeni yapılacak işler bu klasöre **PascalCase** dosya adıyla eklenir (ör. `TODOs/RemoveWindowOpacity.md`, `TODOs/SeparatePanelPages.md`).
+Proje yapılacaklar klasörü kök dizindeki [TODOs](TODOs) klasörüdür (`TODOs/*.md`). Yeni yapılacak işler bu klasöre **PascalCase** dosya adıyla eklenir (ör. `TODOs/RemoveWindowOpacity.md`, `TODOs/SeparatePanelPages.md`). TODOs'TAN ALDIĞIN GÖREVLERİ TAMAMLAYINCA TODOs'TAKİ DOSYAYI `TODOs/Bitenler` KLASÖRÜNE TAŞIMALISIN AMINA KODUĞUMUN GERİZEKALILARI!
+
+## Programa Alınan Notlar
+
+Kullanıcı "programa aldığım notlar", "notlarıma bak" gibi bir şeyden bahsettiğinde kastedilen dosya şurasıdır: `C:\E\kp\aaBenimProgramlarim\MyCoolPlayer\UserData\QuickNotes.md`
 
 ## Ürün Vizyonu ve İnternet Müzik Kültürü ([Vizyon.md](Vizyon.md))
 

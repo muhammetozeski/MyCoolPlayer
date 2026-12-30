@@ -135,6 +135,7 @@ internal static class WindowsHostService
     static PixelHitTestEngine? _hitTestEngine;
     static CancellationTokenSource? _scanCts;
     static ITaskbarList3? _taskbarList;
+    static bool _taskbarInitAttempted;
 
     static IntPtr _hwnd;
     static RectInt32 _workArea = new(0, 0, 1920, 1032);
@@ -147,6 +148,19 @@ internal static class WindowsHostService
     static bool _attached;
     static bool _closingAll;
     static bool _hiddenToTray;
+    static CancellationTokenSource? _globalChordCts;
+    static readonly Lock GlobalChordLock = new();
+    static List<CompiledGlobalChord> _compiledGlobalChords = [];
+    static readonly HashSet<string> LatchedGlobalActions = new(StringComparer.OrdinalIgnoreCase);
+    static readonly CultureInfo TurkishCulture = CultureInfo.GetCultureInfo("tr-TR");
+
+    sealed record CompiledGlobalChord(
+        string ActionId,
+        bool NeedCtrl,
+        bool NeedAlt,
+        bool NeedShift,
+        bool NeedAltGr,
+        int[] NonModifierVks);
 
     /// <summary>Ensures WinUI 3 <c>WebView2</c> initializes with a <c>(0,0,0,0)</c> background before <c>CoreWebView2</c> starts.</summary>
     public static void RegisterBlazorWebViewTransparency()
@@ -301,6 +315,7 @@ internal static class WindowsHostService
         }, ct);
 
         nativeWindow.Closed += (_, _) => Shutdown();
+        StartGlobalChordWatcher();
 
         sw.Stop();
         Log($"Frameless transparent stage attached in {sw.Elapsed.TotalMilliseconds:F1}ms; hwnd=0x{_hwnd.ToInt64():X}; workArea={_workArea.Width}x{_workArea.Height}; cssStage={WindowHostBridge.StageCssWidth}x{WindowHostBridge.StageCssHeight}; minAlpha={Settings.MinimumClickableAlpha.Value}", isRun: IsLogEnabled);
@@ -323,6 +338,7 @@ internal static class WindowsHostService
     {
         if (_closingAll) return;
         _closingAll = true;
+        StopGlobalChordWatcher();
         var scanCts = Interlocked.Exchange(ref _scanCts, null);
         if (scanCts is not null)
         {
@@ -831,6 +847,40 @@ internal static class WindowsHostService
             });
         }
 
+        public Task<bool> DispatchMouseDragAsync(double startX, double startY, double endX, double endY, int steps, bool altKey, bool ctrlKey)
+        {
+            if (_nativeWindow is null) return Task.FromResult(false);
+            return RunOnUiAsync(_nativeWindow, async () =>
+            {
+                if (_stageWebView is null) return false;
+                int mods = (altKey ? 1 : 0) | (ctrlKey ? 2 : 0);
+                int count = Math.Clamp(steps, 4, 24);
+                string sx = startX.ToString("F1", CultureInfo.InvariantCulture);
+                string sy = startY.ToString("F1", CultureInfo.InvariantCulture);
+                string ex = endX.ToString("F1", CultureInfo.InvariantCulture);
+                string ey = endY.ToString("F1", CultureInfo.InvariantCulture);
+
+                await _stageWebView.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",
+                    $"{{\"type\":\"mouseMoved\",\"x\":{sx},\"y\":{sy},\"button\":\"none\",\"buttons\":0,\"modifiers\":{mods}}}");
+                await _stageWebView.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",
+                    $"{{\"type\":\"mousePressed\",\"x\":{sx},\"y\":{sy},\"button\":\"left\",\"buttons\":1,\"modifiers\":{mods},\"clickCount\":1}}");
+
+                for (int s = 1; s <= count; s++)
+                {
+                    double t = (double)s / count;
+                    string x = (startX + (endX - startX) * t).ToString("F1", CultureInfo.InvariantCulture);
+                    string y = (startY + (endY - startY) * t).ToString("F1", CultureInfo.InvariantCulture);
+                    await _stageWebView.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",
+                        $"{{\"type\":\"mouseMoved\",\"x\":{x},\"y\":{y},\"button\":\"left\",\"buttons\":1,\"modifiers\":{mods}}}");
+                    await Task.Delay(14);
+                }
+
+                await _stageWebView.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",
+                    $"{{\"type\":\"mouseReleased\",\"x\":{ex},\"y\":{ey},\"button\":\"left\",\"buttons\":0,\"modifiers\":{mods},\"clickCount\":1}}");
+                return true;
+            });
+        }
+
         public Task<string[]> PickAudioFilesAsync() => RunOnUiAsync(mainNative, async () =>
         {
             var picker = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.MusicLibrary };
@@ -950,9 +1000,34 @@ internal static class WindowsHostService
         CrossWindowDragPayload payload, string targetPanel, double cssX, double cssY, bool copy)
     {
         if (_nativeWindow is null || _stageWebView is null) return "NO_STAGE";
-        var targetBox = LayoutService.GetPanel(targetPanel);
-        double stageX = targetBox.X + cssX;
-        double stageY = targetBox.Y + cssY;
+
+        double stageX;
+        double stageY;
+        if (string.IsNullOrWhiteSpace(targetPanel) || string.Equals(targetPanel, "stage", StringComparison.OrdinalIgnoreCase))
+        {
+            stageX = cssX;
+            stageY = cssY;
+        }
+        else
+        {
+            var targetBox = LayoutService.GetPanel(targetPanel);
+            double relX = targetBox.X + cssX;
+            double relY = targetBox.Y + cssY;
+            bool relInBox = relX >= targetBox.X && relX <= targetBox.X + targetBox.Width &&
+                            relY >= targetBox.Y && relY <= targetBox.Y + targetBox.Height;
+            bool clientInBox = cssX >= targetBox.X && cssX <= targetBox.X + targetBox.Width &&
+                               cssY >= targetBox.Y && cssY <= targetBox.Y + targetBox.Height;
+            if (!relInBox && clientInBox)
+            {
+                stageX = cssX;
+                stageY = cssY;
+            }
+            else
+            {
+                stageX = relX;
+                stageY = relY;
+            }
+        }
 
         var (kind, id, idx) = await RunOnUiAsync(_nativeWindow, async () =>
         {
@@ -979,12 +1054,29 @@ internal static class WindowsHostService
 
     static string ApplyPointerDrop(CrossWindowDragPayload payload, string targetKind, string targetId, int targetIndex, bool copy)
     {
+        if (string.Equals(payload.Zone, "ctx-menu", StringComparison.OrdinalIgnoreCase))
+            MyCoolPlayer.MainProject.UI.Studio.StudioStageController.SafeUiInvoke(MyCoolPlayer.MainProject.UI.Studio.StudioContextMenuService.DismissIfOpen);
+
         if (string.IsNullOrEmpty(targetKind)) return "NO_TARGET";
 
         if (payload.Kind == "btn" && targetKind == "zone")
         {
-            LayoutService.MoveOrCloneButton(payload.Zone, payload.InstanceId, targetId, targetIndex, copy);
-            return copy ? $"BTN_CLONED:{payload.ActionId}->{targetId}[{targetIndex}]" : $"BTN_MOVED:{payload.ActionId}->{targetId}[{targetIndex}]";
+            if (payload.Zone.StartsWith("dock:", StringComparison.OrdinalIgnoreCase))
+            {
+                LayoutService.PlaceOrMoveButton(string.Empty, string.Empty, payload.ActionId, targetId, targetIndex, copy: true);
+                return $"BTN_PLACED:{payload.ActionId}->{targetId}[{targetIndex}]";
+            }
+
+            LayoutService.PlaceOrMoveButton(payload.Zone, payload.InstanceId, payload.ActionId, targetId, targetIndex, copy);
+            bool movedExisting = !string.IsNullOrWhiteSpace(payload.Zone) && !string.IsNullOrWhiteSpace(payload.InstanceId);
+            return movedExisting
+                ? (copy ? $"BTN_CLONED:{payload.ActionId}->{targetId}[{targetIndex}]" : $"BTN_MOVED:{payload.ActionId}->{targetId}[{targetIndex}]")
+                : $"BTN_PLACED:{payload.ActionId}->{targetId}[{targetIndex}]";
+        }
+        if (payload.Kind == "btn" && targetKind == "dock-zone" && !string.IsNullOrWhiteSpace(payload.ItemId))
+        {
+            LayoutService.MoveDockWidget(payload.ItemId, targetId);
+            return $"WIDGET_MOVED:{payload.ItemId}->{targetId}";
         }
         if (payload.Kind == "track" && targetKind == "playlist-add")
         {
@@ -1070,7 +1162,8 @@ internal static class WindowsHostService
 
     static void EnsureTaskbarList()
     {
-        if (_taskbarList is not null) return;
+        if (_taskbarList is not null || _taskbarInitAttempted) return;
+        _taskbarInitAttempted = true;
         try
         {
             var type = Type.GetTypeFromCLSID(new Guid("56FDF344-FD6D-11d0-958A-006097C9A090"));
@@ -1419,8 +1512,247 @@ internal static class WindowsHostService
     [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr hWnd);
     [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr hWnd, out RECT lpRect);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool SetWindowTextW(IntPtr hWnd, string lpString);
+    static void StartGlobalChordWatcher()
+    {
+        StopGlobalChordWatcher();
+        HotkeyRegistry.BindingsChanged += RebuildCompiledGlobalChords;
+        RebuildCompiledGlobalChords();
+
+        var cts = new CancellationTokenSource();
+        _globalChordCts = cts;
+        CancellationToken ct = cts.Token;
+
+        _ = Task.Run(async () =>
+        {
+            PeriodicTimer? timer = null;
+            try
+            {
+                timer = new PeriodicTimer(TimeSpan.FromMilliseconds(22));
+                while (!ct.IsCancellationRequested && await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
+                {
+                    List<CompiledGlobalChord> snapshot;
+                    lock (GlobalChordLock)
+                        snapshot = _compiledGlobalChords;
+
+                    if (snapshot.Count == 0)
+                    {
+                        await Task.Delay(200, ct).ConfigureAwait(false);
+                        continue;
+                    }
+
+                    bool isForeground = _hwnd != IntPtr.Zero && GetForegroundWindow() == _hwnd;
+                    bool ctrlDown = (GetAsyncKeyState(VkControl) & 0x8000) != 0;
+                    bool altDown = (GetAsyncKeyState(VkMenu) & 0x8000) != 0;
+                    bool rAltDown = (GetAsyncKeyState(VkRMenu) & 0x8000) != 0;
+                    bool shiftDown = (GetAsyncKeyState(VkShift) & 0x8000) != 0;
+                    bool altGrDown = rAltDown || (ctrlDown && altDown);
+
+                    foreach (var chord in snapshot)
+                    {
+                        bool nonModsDown = true;
+                        for (int i = 0; i < chord.NonModifierVks.Length; i++)
+                        {
+                            if ((GetAsyncKeyState(chord.NonModifierVks[i]) & 0x8000) == 0)
+                            {
+                                nonModsDown = false;
+                                break;
+                            }
+                        }
+
+                        if (!nonModsDown)
+                        {
+                            lock (GlobalChordLock)
+                                LatchedGlobalActions.Remove(chord.ActionId);
+                            continue;
+                        }
+
+                        bool modsMatch = chord.NeedShift == shiftDown &&
+                            (chord.NeedAltGr
+                                ? altGrDown
+                                : (chord.NeedCtrl == ctrlDown && chord.NeedAlt == altDown));
+
+                        if (!modsMatch)
+                        {
+                            if (chord.NonModifierVks.Length == 0)
+                            {
+                                lock (GlobalChordLock)
+                                    LatchedGlobalActions.Remove(chord.ActionId);
+                            }
+                            continue;
+                        }
+
+                        if (isForeground)
+                            continue;
+
+                        bool shouldFire;
+                        lock (GlobalChordLock)
+                            shouldFire = LatchedGlobalActions.Add(chord.ActionId);
+
+                        if (shouldFire)
+                        {
+                            string actionId = chord.ActionId;
+                            Log($"Global chord matched in background; actionId={actionId}", isRun: IsLogEnabled);
+                            if (_nativeWindow is { DispatcherQueue: { } dq })
+                                dq.TryEnqueue(() => WindowHostBridge.RaiseGlobalHotkeyTriggered(actionId));
+                            else
+                                WindowHostBridge.RaiseGlobalHotkeyTriggered(actionId);
+                        }
+                    }
+                }
+            }
+            catch (OperationCanceledException) { }
+            catch (ObjectDisposedException) { }
+            catch (Exception ex) { LogSafely($"Global chord watcher loop failed: {ex.Message}", isRun: IsLogEnabled); }
+            finally
+            {
+                try { timer?.Dispose(); }
+                catch (ObjectDisposedException) { }
+            }
+        }, ct);
+    }
+
+    static void StopGlobalChordWatcher()
+    {
+        HotkeyRegistry.BindingsChanged -= RebuildCompiledGlobalChords;
+        var cts = Interlocked.Exchange(ref _globalChordCts, null);
+        if (cts is not null)
+        {
+            try { cts.Cancel(); }
+            catch (ObjectDisposedException) { }
+            try { cts.Dispose(); }
+            catch (ObjectDisposedException) { }
+        }
+        lock (GlobalChordLock)
+            LatchedGlobalActions.Clear();
+    }
+
+    static void RebuildCompiledGlobalChords()
+    {
+        var bindings = HotkeyRegistry.GetAllGlobalBindings();
+        List<CompiledGlobalChord> compiled = new(bindings.Count);
+        foreach (var entry in bindings)
+        {
+            if (TryCompileGlobalChord(entry.Key, entry.Value, out var chord))
+                compiled.Add(chord);
+        }
+
+        lock (GlobalChordLock)
+        {
+            _compiledGlobalChords = compiled;
+            LatchedGlobalActions.Clear();
+        }
+        Log($"Rebuilt Win32 global chord watcher table; count={compiled.Count}", isRun: IsLogEnabled);
+    }
+
+    static bool TryCompileGlobalChord(string actionId, string chordText, out CompiledGlobalChord compiled)
+    {
+        compiled = default!;
+        var tokens = HotkeyRegistry.ParseChordTokens(chordText);
+        if (tokens.Count == 0)
+            return false;
+
+        bool needCtrl = false;
+        bool needAlt = false;
+        bool needShift = false;
+        bool needAltGr = false;
+        HashSet<int> vks = [];
+
+        foreach (string token in tokens)
+        {
+            switch (token)
+            {
+                case "Ctrl": needCtrl = true; break;
+                case "Alt": needAlt = true; break;
+                case "Shift": needShift = true; break;
+                case "AltGr": needAltGr = true; break;
+                default:
+                    int vk = ResolveWin32VirtualKey(token);
+                    if (vk <= 0)
+                    {
+                        Log($"Skipping unmappable global chord token '{token}' for action '{actionId}' ({chordText})", LogLevel.Warning, isRun: IsLogEnabled);
+                        return false;
+                    }
+                    vks.Add(vk);
+                    break;
+            }
+        }
+
+        if (vks.Count == 0 && !needCtrl && !needAlt && !needShift && !needAltGr)
+            return false;
+
+        compiled = new CompiledGlobalChord(actionId, needCtrl, needAlt, needShift, needAltGr, [.. vks]);
+        return true;
+    }
+
+    static int ResolveWin32VirtualKey(string token)
+    {
+        switch (token)
+        {
+            case "Space": return 0x20;
+            case "Enter": return 0x0D;
+            case "Escape": return 0x1B;
+            case "Backspace": return 0x08;
+            case "Delete": return 0x2E;
+            case "Tab": return 0x09;
+            case "Home": return 0x24;
+            case "End": return 0x23;
+            case "PageUp": return 0x21;
+            case "PageDown": return 0x22;
+            case "ArrowLeft": return 0x25;
+            case "ArrowUp": return 0x26;
+            case "ArrowRight": return 0x27;
+            case "ArrowDown": return 0x28;
+            case "Plus":
+            {
+                short mapped = VkKeyScanW('+');
+                int vk = mapped & 0xFF;
+                return vk is > 0 and < 0xFF ? vk : 0xBB;
+            }
+            case "Minus":
+            {
+                short mapped = VkKeyScanW('-');
+                int vk = mapped & 0xFF;
+                return vk is > 0 and < 0xFF ? vk : 0xBD;
+            }
+        }
+
+        if (token.Length is 2 or 3 && token[0] == 'F' &&
+            int.TryParse(token[1..], NumberStyles.None, CultureInfo.InvariantCulture, out int fnNum) &&
+            fnNum is >= 1 and <= 24)
+            return 0x70 + (fnNum - 1);
+
+        if (token.Length == 1)
+        {
+            char ch = token[0];
+            if (ch is >= 'A' and <= 'Z' or >= 'a' and <= 'z')
+                return char.ToUpperInvariant(ch);
+            if (ch is >= '0' and <= '9')
+                return ch;
+
+            short lowerScan = VkKeyScanW(char.ToLower(ch, TurkishCulture));
+            int lowerVk = lowerScan & 0xFF;
+            if (lowerVk is > 0 and < 0xFF)
+                return lowerVk;
+
+            short rawScan = VkKeyScanW(ch);
+            int rawVk = rawScan & 0xFF;
+            if (rawVk is > 0 and < 0xFF)
+                return rawVk;
+        }
+
+        return 0;
+    }
+
+    const int VkShift = 0x10;
+    const int VkControl = 0x11;
+    const int VkMenu = 0x12;
+    const int VkRMenu = 0xA5;
+
     [DllImport("user32.dll", SetLastError = true)] static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
     [DllImport("user32.dll", SetLastError = true)] static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vKey);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern short VkKeyScanW(char ch);
     [DllImport("user32.dll", SetLastError = true)] static extern bool OpenClipboard(IntPtr hWndNewOwner);
     [DllImport("user32.dll", SetLastError = true)] static extern bool CloseClipboard();
     [DllImport("user32.dll", SetLastError = true)] static extern bool EmptyClipboard();

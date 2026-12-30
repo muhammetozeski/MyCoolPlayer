@@ -68,7 +68,6 @@ public partial class CulturePanel : ThemeComponent, IAsyncDisposable
     enum CultureTab
     {
         Overview = 0,
-        Inspector = 1,
         History = 2,
         Notepad = 3,
         Nfo = 4,
@@ -262,7 +261,7 @@ public partial class CulturePanel : ThemeComponent, IAsyncDisposable
         if (string.IsNullOrWhiteSpace(tabKey)) return;
         CultureTab target = tabKey.Trim().ToLowerInvariant() switch
         {
-            "inspector" or "tags" or "livedata" or "info" => CultureTab.Inspector,
+            "inspector" or "tags" or "livedata" or "info" => CultureTab.Overview,
             "history" => CultureTab.History,
             "notepad" or "notes" => CultureTab.Notepad,
             "nfo" or "diz" or "sidecar" => ResolvePreferredSidecarTab(Model),
@@ -281,7 +280,7 @@ public partial class CulturePanel : ThemeComponent, IAsyncDisposable
             if (bundle.HasNfo) return CultureTab.Nfo;
             if (bundle.HasLyrics) return CultureTab.Lyrics;
         }
-        return !string.IsNullOrWhiteSpace(vm?.SidecarNfoText) ? CultureTab.Nfo : CultureTab.Inspector;
+        return !string.IsNullOrWhiteSpace(vm?.SidecarNfoText) ? CultureTab.Nfo : CultureTab.Overview;
     }
 
     void SelectTab(CultureTab tab) => activeTab = tab;
@@ -444,8 +443,7 @@ public partial class CulturePanel : ThemeComponent, IAsyncDisposable
         return tab switch
         {
             CultureTab.Overview => true,
-            CultureTab.Inspector => hasInspectorSlot || vm.Track is not null || HasLiveData(vm),
-            CultureTab.History => vm.Encyclopedia is not null,
+            CultureTab.History => vm.Encyclopedia is not null || ShouldShowCompressionMiracle(vm.Compression),
             CultureTab.Notepad => ResolveNotepad(vm) is { Lines.Count: > 0 },
             CultureTab.Nfo => (vm.SidecarBundle?.HasNfo ?? false) || !string.IsNullOrWhiteSpace(vm.SidecarNfoText),
             CultureTab.Lyrics => ResolveEffectiveSyncedLyrics(vm).Count > 0 || !string.IsNullOrWhiteSpace(ResolvePlainLyrics(vm)),
@@ -463,11 +461,7 @@ public partial class CulturePanel : ThemeComponent, IAsyncDisposable
     {
         List<CultureTabDescriptor> tabs = [new(CultureTab.Overview, Strings.CultureTabOverview, 0)];
 
-        int liveCount = (vm.LiveMetadata?.Fields.Count ?? 0) + (vm.LiveMetadata?.Sections.Count ?? 0);
-        if (hasInspectorSlot || vm.Track is not null || liveCount > 0)
-            tabs.Add(new(CultureTab.Inspector, Strings.CultureTabInspector, liveCount));
-
-        if (vm.Encyclopedia is not null)
+        if (vm.Encyclopedia is not null || ShouldShowCompressionMiracle(vm.Compression))
             tabs.Add(new(CultureTab.History, Strings.CultureTabHistory, 0));
 
         if (notepad is { Lines.Count: > 0 })
@@ -488,9 +482,6 @@ public partial class CulturePanel : ThemeComponent, IAsyncDisposable
         "stream" => Strings.TrackInfoFileSection,
         _ => groupKey
     };
-
-    static bool HasLiveData(CulturePanelViewModel? vm) =>
-        vm?.LiveMetadata is { } live && (live.Fields.Count > 0 || live.Sections.Count > 0 || live.Warnings.Count > 0);
 
     static bool HasHistoryLore(FormatCultureEntry? enc) =>
         enc is not null

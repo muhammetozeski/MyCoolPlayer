@@ -1,11 +1,14 @@
 @namespace MyCoolPlayer.MainProject.UI.Components
 @inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
+@implements IDisposable
 @using MyCoolPlayer.MainProject.DataModels
 @using MyCoolPlayer.MainProject.Services.Platform
 @using MyCoolPlayer.MainProject.Services.Playlists
 @using MyCoolPlayer.MainProject.UI.Elements.Core
 
-<div class="@StudioToolPanelClasses.Panel">
+<div class="@StudioToolPanelClasses.Panel"
+     data-confirm-destructive-modal="@(DialogWindowState.ActiveDialog == CompactDialogKind.ConfirmDestructive ? "true" : null)"
+     data-hotkey-capture-modal="@(DialogWindowState.ActiveDialog == CompactDialogKind.HotkeyCapture ? "true" : null)">
     @switch (DialogWindowState.ActiveDialog)
     {
         case CompactDialogKind.MissingTrackRepair when DialogWindowState.MissingTrack is { } missingItem:
@@ -179,6 +182,71 @@
             </div>
             break;
 
+        case CompactDialogKind.ConfirmDestructive:
+            <div class="@StudioToolPanelClasses.Scroll">
+                <h3 class="@StudioToolPanelClasses.Heading">@DialogWindowState.ConfirmTitle</h3>
+                <p class="@StudioToolPanelClasses.Muted">@DialogWindowState.ConfirmMessage</p>
+            </div>
+            <div class="@StudioToolPanelClasses.Actions">
+                <CoreButton Appearance="ControlAppearance.Bare"
+                            CustomClass="@StudioToolPanelClasses.Button"
+                            OnClick="@(() => DialogWindowState.ResolveDestructiveConfirmation(false))">@Strings.Cancel</CoreButton>
+                <CoreButton Appearance="ControlAppearance.Bare"
+                            CustomClass="@($"{StudioToolPanelClasses.Button} {StudioToolPanelClasses.ButtonDanger}")"
+                            OnClick="@(() => DialogWindowState.ResolveDestructiveConfirmation(true))">@(string.IsNullOrWhiteSpace(DialogWindowState.ConfirmButtonLabel) ? Strings.ConfirmDestructiveDefaultButton : DialogWindowState.ConfirmButtonLabel)</CoreButton>
+            </div>
+            break;
+
+        case CompactDialogKind.SaveEphemeralPlaylist:
+            <div class="@StudioToolPanelClasses.Scroll">
+                <h3 class="@StudioToolPanelClasses.Heading">@Strings.SaveEphemeralDialogTitle</h3>
+                <CoreInput @key="@($"dlg-eph-{DialogWindowState.Revision}")"
+                           @ref="PrimaryInput"
+                           IsGrouped="false"
+                           Value="@_saveEphemeralName"
+                           ValueChanged="@(v => _saveEphemeralName = v ?? string.Empty)"
+                           CustomClass="@StudioToolPanelClasses.RawInput"
+                           @onkeydown="HandleSaveEphemeralKeyDown" />
+            </div>
+            <div class="@StudioToolPanelClasses.Actions">
+                <CoreButton Appearance="ControlAppearance.Bare"
+                            CustomClass="@StudioToolPanelClasses.Button"
+                            OnClick="@(() => DialogWindowState.CloseCompactDialog())">@Strings.Cancel</CoreButton>
+                <CoreButton Appearance="ControlAppearance.Bare"
+                            CustomClass="@($"{StudioToolPanelClasses.Button} {StudioToolPanelClasses.ButtonPrimary}")"
+                            Disabled="@string.IsNullOrWhiteSpace(_saveEphemeralName)"
+                            HideWhenDisabled="false"
+                            OnClick="CommitSaveEphemeralPlaylist">@Strings.Save</CoreButton>
+            </div>
+            break;
+
+        case CompactDialogKind.HotkeyCapture:
+            <div class="@StudioToolPanelClasses.Scroll">
+                <h3 class="@StudioToolPanelClasses.Heading">@Strings.HotkeyCaptureDialogTitle</h3>
+                <div class="@StudioToolPanelClasses.Subheading">@DialogWindowState.HotkeyTargetLabel</div>
+                <p class="@StudioToolPanelClasses.Muted">@Strings.HotkeyCapturePrompt</p>
+                <div style="display:flex;align-items:center;justify-content:center;padding:14px 12px;border-radius:6px;border:1px solid currentColor;margin:6px 0;">
+                    <kbd style="font-size:1.25em;font-weight:700;letter-spacing:0.6px;">@(string.IsNullOrWhiteSpace(DialogWindowState.HotkeyDraftChord) ? "—" : DialogWindowState.HotkeyDraftChord)</kbd>
+                </div>
+                <CoreCheckBox Checked="@DialogWindowState.HotkeyDraftIsGlobal"
+                              CheckedChanged="@(v => DialogWindowState.UpdateHotkeyDraft(DialogWindowState.HotkeyDraftChord, v))"
+                              Label="@Strings.HotkeyCaptureGlobalToggle" />
+            </div>
+            <div class="@StudioToolPanelClasses.Actions">
+                <CoreButton Appearance="ControlAppearance.Bare"
+                            CustomClass="@StudioToolPanelClasses.Button"
+                            OnClick="@(() => DialogWindowState.CloseCompactDialog())">@Strings.Cancel</CoreButton>
+                <CoreButton Appearance="ControlAppearance.Bare"
+                            CustomClass="@($"{StudioToolPanelClasses.Button} {StudioToolPanelClasses.ButtonDanger}")"
+                            OnClick="ConfirmClearHotkeyBinding">@Strings.HotkeyCaptureClearButton</CoreButton>
+                <CoreButton Appearance="ControlAppearance.Bare"
+                            CustomClass="@($"{StudioToolPanelClasses.Button} {StudioToolPanelClasses.ButtonPrimary}")"
+                            Disabled="@string.IsNullOrWhiteSpace(DialogWindowState.HotkeyDraftChord)"
+                            HideWhenDisabled="false"
+                            OnClick="SaveHotkeyBinding">@Strings.Save</CoreButton>
+            </div>
+            break;
+
         default:
             <div class="@StudioToolPanelClasses.Scroll">
                 <p class="@StudioToolPanelClasses.Muted">—</p>
@@ -228,16 +296,78 @@
 
     bool _showTechnicalDetails;
     bool _isRetryingError;
+    string _saveEphemeralName = string.Empty;
     int _lastSeenRevision = -1;
 
-    protected override void OnParametersSet()
+    protected override void OnInitialized()
+    {
+        SyncRevisionState();
+        DialogWindowState.StateChanged += HandleDialogStateChanged;
+    }
+
+    protected override void OnParametersSet() => SyncRevisionState();
+
+    void HandleDialogStateChanged() => _ = InvokeAsync(() =>
+    {
+        SyncRevisionState();
+        StateHasChanged();
+    });
+
+    void SyncRevisionState()
     {
         if (_lastSeenRevision != DialogWindowState.Revision)
         {
             _lastSeenRevision = DialogWindowState.Revision;
             _showTechnicalDetails = false;
             _isRetryingError = false;
+            if (DialogWindowState.ActiveDialog == CompactDialogKind.SaveEphemeralPlaylist)
+                _saveEphemeralName = DialogWindowState.PrimaryInputText ?? string.Empty;
         }
+    }
+
+    /// <summary>Unsubscribes from shared dialog payload updates when the window closes.</summary>
+    public void Dispose()
+    {
+        DialogWindowState.StateChanged -= HandleDialogStateChanged;
+    }
+
+    void HandleSaveEphemeralKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") CommitSaveEphemeralPlaylist();
+        else if (e.Key == "Escape") DialogWindowState.CloseCompactDialog();
+    }
+
+    void CommitSaveEphemeralPlaylist()
+    {
+        string trimmed = _saveEphemeralName.Trim();
+        if (trimmed.Length == 0) return;
+        PlaylistService.SaveUpNextAsPersistentPlaylist(trimmed);
+        DialogWindowState.CloseCompactDialog();
+    }
+
+    void ConfirmClearHotkeyBinding()
+    {
+        string actionId = DialogWindowState.HotkeyTargetActionId;
+        string targetLabel = DialogWindowState.HotkeyTargetLabel;
+        DestructiveActionGuard.RequestConfirmed(
+            Strings.ConfirmResetHotkeysTitle,
+            targetLabel,
+            () =>
+            {
+                HotkeyRegistry.ClearActionBinding(actionId);
+                DialogWindowState.CloseCompactDialog();
+            },
+            Strings.HotkeyCaptureClearButton);
+    }
+
+    void SaveHotkeyBinding()
+    {
+        if (string.IsNullOrWhiteSpace(DialogWindowState.HotkeyDraftChord)) return;
+        HotkeyRegistry.SetCustomBinding(
+            DialogWindowState.HotkeyTargetActionId,
+            DialogWindowState.HotkeyDraftChord,
+            DialogWindowState.HotkeyDraftIsGlobal);
+        DialogWindowState.CloseCompactDialog();
     }
 
     void ToggleErrorDetails() => _showTechnicalDetails = !_showTechnicalDetails;

@@ -10,6 +10,7 @@ using MyCoolPlayer.MainProject.Services.Audio;
 using MyCoolPlayer.MainProject.Services.Audio.Capabilities;
 using MyCoolPlayer.MainProject.Services.Audio.Decoders;
 using MyCoolPlayer.MainProject.Services.Culture;
+using MyCoolPlayer.MainProject.Services.Identity;
 using MyCoolPlayer.MainProject.Services.Layout;
 using MyCoolPlayer.MainProject.Services.Platform;
 using MyCoolPlayer.MainProject.Services.Playlists;
@@ -144,7 +145,12 @@ public static class StudioAudioController
         "command-palette" => StudioStageController.IsWindowOpen(LayoutService.PanelPalette),
         "shortcuts" => StudioStageController.IsWindowOpen(LayoutService.PanelShortcuts),
         "history" => StudioStageController.IsWindowOpen(LayoutService.PanelHistory),
-        "queue-mgr" => StudioStageController.IsWindowOpen(LayoutService.PanelQueue),
+        "queue-mgr" => PlaylistService.IsUpNextActive,
+        "switch-upnext" => PlaylistService.IsUpNextActive,
+        "toggle-video" => StudioStageController.IsWindowOpen(LayoutService.PanelVideo),
+        "toggle-video-maximize" => StudioStageController.IsPanelMaximized(LayoutService.PanelVideo),
+        "toggle-button-factory" => StudioStageController.IsWindowOpen(LayoutService.PanelButtonFactory),
+        "audio-dsp-cycle" => AudioEngine.Enhancer.Enabled,
         "track-inspector" => StudioStageController.IsWindowOpen(LayoutService.PanelCulture),
         "library-stats" => StudioStageController.IsWindowOpen(LayoutService.PanelLibraryStats),
         _ => false
@@ -211,7 +217,110 @@ public static class StudioAudioController
         "arrange-windows" => RunAction(StudioStageController.ArrangeWindows),
         "random-jump" => StudioPlaylistController.PlayRandomDiscoveryAsync(),
         "history" => RunAction(() => StudioStageController.ToggleEphemeralWindow(LayoutService.PanelHistory, StudioStageController.OpenHistoryWindow)),
-        "queue-mgr" => RunAction(() => StudioStageController.ToggleEphemeralWindow(LayoutService.PanelQueue, StudioStageController.OpenQueueWindow)),
+        "queue-mgr" or "switch-upnext" => RunAction(StudioStageController.OpenQueueWindow),
+        "save-upnext" => RunAction(() =>
+        {
+            if (PlaylistService.UpNextPlaylist.TrackCount > 0)
+                DialogWindowState.OpenSaveEphemeralPlaylistDialog($"Liste {DateTime.Now:HH:mm}");
+        }),
+        "clear-upnext" => PlaylistService.UpNextPlaylist.TrackCount > 0
+            ? DestructiveActionGuard.RunConfirmedAsync(
+                Strings.ConfirmClearUpNextTitle,
+                string.Format(Strings.ConfirmClearUpNextMessageFormat, PlaylistService.UpNextPlaylist.TrackCount),
+                static () =>
+                {
+                    PlaylistService.ClearUpNextPlaylist();
+                    StudioStageController.ShowToast(Strings.ToastQueueCleared);
+                })
+            : Task.CompletedTask,
+        "toggle-video" => RunAction(() => WindowHostBridge.TogglePanelWindow?.Invoke(LayoutService.PanelVideo)),
+        "toggle-video-maximize" => RunAction(() =>
+        {
+            if (!StudioStageController.IsWindowOpen(LayoutService.PanelVideo))
+                WindowHostBridge.OpenPanelWindow?.Invoke(LayoutService.PanelVideo);
+            StudioStageController.TogglePanelMaximize(LayoutService.PanelVideo);
+        }),
+        "toggle-button-factory" => RunAction(() => WindowHostBridge.TogglePanelWindow?.Invoke(LayoutService.PanelButtonFactory)),
+        "video-fullscreen" => RunAction(() =>
+        {
+            LayoutService.SetPanelOpen(LayoutService.PanelVideo, true);
+            WindowHostBridge.OpenPanelWindow?.Invoke(LayoutService.PanelVideo);
+            MainEvents.Trigger("RequestVideoFullscreen");
+        }),
+        "video-aspect-cycle" => RunAction(CycleVideoAspectMode),
+        "audio-dsp-cycle" => RunAction(() =>
+        {
+            AudioEngine.Enhancer.CyclePreset(1);
+            StudioStageController.ShowToast($"{Strings.EqTabEnhancer}: {AudioEngine.Enhancer.ActivePreset}");
+        }),
+        "reveal-track" => RunAction(() =>
+        {
+            if (ResolveTargetTrack() is { } rt)
+                WindowHostBridge.OpenInExplorer?.Invoke(rt.FilePath);
+        }),
+        "copy-track-title" => RunAction(() =>
+        {
+            if (ResolveTargetTrack() is { } rt)
+                StudioPlaylistController.CopyTrackNamesToClipboard([rt]);
+        }),
+        "copy-track-path" => RunAction(() =>
+        {
+            if (ResolveTargetTrack() is { } rt)
+                StudioPlaylistController.CopyTrackPathsToClipboard([rt]);
+        }),
+        "copy-track-guid" => RunAction(() =>
+        {
+            if (ResolveTargetTrack() is { } rt)
+                StampAndCopyTrackGuid(rt);
+        }),
+        "edit-track-meta" => RunAction(() =>
+        {
+            if (ResolveTargetTrack() is { } rt)
+                StudioPlaylistController.StartEditTrackMetadata(rt);
+        }),
+        "edit-track-note" => RunAction(() =>
+        {
+            if (ResolveTargetTrack() is { } rt)
+                StudioPlaylistController.StartEditTrackNote(rt);
+        }),
+        "export-track-wav" => ResolveTargetTrack() is { } expTr
+            ? StudioPlaylistController.ExportTrackToWavAsync(expTr, null, null)
+            : Task.CompletedTask,
+        "measure-track-loudness" => ResolveTargetTrack() is { } measTr
+            ? StudioPlaylistController.AnalyzeInspectedTrackLoudnessAsync(measTr)
+            : Task.CompletedTask,
+        "add-track-folder" => RunAction(() =>
+        {
+            if (ResolveTargetTrack() is { } fldTr)
+                StudioPlaylistController.AddTrackFolderToActivePlaylist(fldTr);
+        }),
+        "enqueue-track" => RunAction(() =>
+        {
+            if (ResolveTargetTrack() is { } enqTr)
+            {
+                AudioEngine.EnqueueUpNext(enqTr);
+                StudioStageController.ShowToast(string.Format(Strings.ToastEnqueuedFormat, enqTr.DisplayTitle));
+            }
+        }),
+        "play-next-track" => RunAction(() =>
+        {
+            if (ResolveTargetTrack() is { } nxtTr)
+            {
+                AudioEngine.PlayNextInQueue(nxtTr);
+                StudioStageController.ShowToast(string.Format(Strings.ToastPlayNextFormat, nxtTr.DisplayTitle));
+            }
+        }),
+        "remove-track-active" => StudioPlaylistController.RemoveCurrentTrackAndPlayNextAsync(),
+        "remove-track-all" => ResolveTargetTrack() is { } remAllTr
+            ? DestructiveActionGuard.RunConfirmedAsync(
+                Strings.ConfirmRemoveTrackTitle,
+                string.Format(Strings.ConfirmRemoveTrackAllPlaylistsMessageFormat, remAllTr.DisplayTitle),
+                () =>
+                {
+                    int n = PlaylistService.RemoveTrackFromAllPlaylists(remAllTr);
+                    StudioStageController.ShowToast(n > 0 ? string.Format(Strings.ToastRemovedFromPlaylistsCountFormat, remAllTr.DisplayTitle, n) : Strings.ToastNoPlaylistsToRemoveFrom);
+                })
+            : Task.CompletedTask,
         "named-bookmark" => RunAction(StudioPlaylistController.OpenNamedBookmarkDialog),
         "analyze-loudness" => StudioPlaylistController.AnalyzePlaylistLoudnessFromMenuAsync(StudioStageController.ActivePlaylist),
         "library-stats" => RunAction(StudioStageController.OpenLibraryOverviewModal),
@@ -228,8 +337,187 @@ public static class StudioAudioController
         "waveform-toggle" => RunAction(ToggleSeekWaveform),
         "auto-rms" => RunAction(ToggleAutoNormalizeLoudness),
         "reverse-pl" => StudioPlaylistController.ReverseActivePlaylistAsync(),
+        _ when actionId.StartsWith(CustomButtonCatalog.CustomPrefix, StringComparison.OrdinalIgnoreCase) => ExecuteCustomButtonAction(actionId),
+        _ when actionId.StartsWith(CustomButtonCatalog.LivePrefix, StringComparison.OrdinalIgnoreCase) => RunAction(() => ExecuteLiveBadgeAction(actionId)),
         _ => Task.CompletedTask
     };
+
+    static TrackItem? ResolveTargetTrack() => AudioEngine.CurrentTrack ?? PlaylistService.SelectedTrack;
+
+    static void CycleVideoAspectMode()
+    {
+        string[] modes = ["Fit", "Fill", "16:9", "4:3"];
+        string current = AppSettings.VideoAspectMode.Value;
+        int idx = Array.FindIndex(modes, m => string.Equals(m, current, StringComparison.OrdinalIgnoreCase));
+        string next = modes[(idx + 1) % modes.Length];
+        AppSettings.VideoAspectMode.Value = next;
+        ApplicationServices.ScheduleSaveSettings();
+        StudioStageController.ShowToast($"{Strings.PanelVideoTitle}: {next}");
+    }
+
+    static void StampAndCopyTrackGuid(TrackItem track)
+    {
+        string? guid = TrackIdentityService.EnsureTrackGuid(
+            track,
+            writeCommentTag: !string.Equals(AudioEngine.CurrentTrack?.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase));
+        if (!string.IsNullOrEmpty(guid))
+        {
+            string full = TrackIdentityService.FormatDelimitedGuid(guid);
+            WindowHostBridge.CopyTextToClipboard?.Invoke(full);
+            StudioStageController.ShowToast(string.Format(Strings.ToastGuidCopiedFormat, full));
+        }
+    }
+
+    static Task ExecuteCustomButtonAction(string actionId)
+    {
+        CustomUserButtonDefinition? def = CustomButtonCatalog.FindCustomButton(actionId);
+        if (def is null)
+            return Task.CompletedTask;
+
+        switch (def.Kind)
+        {
+            case CustomButtonKind.SeekSeconds:
+                if (AudioEngine.CanSeek)
+                {
+                    TimeSpan target = AudioEngine.Position + TimeSpan.FromSeconds(def.NumericValue);
+                    if (target < TimeSpan.Zero) target = TimeSpan.Zero;
+                    if (AudioEngine.Duration > TimeSpan.Zero && target > AudioEngine.Duration) target = AudioEngine.Duration;
+                    AudioEngine.Seek(target);
+                }
+                break;
+            case CustomButtonKind.SetSpeed:
+                SetPlaybackSpeed((float)Math.Clamp(def.NumericValue, 0.5, 2.0));
+                break;
+            case CustomButtonKind.StepSpeed:
+                SetPlaybackSpeed(MathF.Round((float)Math.Clamp(AudioEngine.PlaybackSpeed + def.NumericValue, 0.5, 2.0), 2));
+                break;
+            case CustomButtonKind.SetVolume:
+                AudioEngine.Volume = (float)Math.Clamp(def.NumericValue / 100.0, 0.0, 1.5);
+                ApplicationServices.ScheduleSaveSettings();
+                StudioStageController.ShowToast(string.Format(Strings.ToastVolumePctFormat, (int)Math.Round(AudioEngine.Volume * 100)));
+                break;
+            case CustomButtonKind.StepVolume:
+                AudioEngine.Volume = (float)Math.Clamp(AudioEngine.Volume + def.NumericValue / 100.0, 0.0, 1.5);
+                ApplicationServices.ScheduleSaveSettings();
+                StudioStageController.ShowToast(string.Format(Strings.ToastVolumePctFormat, (int)Math.Round(AudioEngine.Volume * 100)));
+                break;
+            case CustomButtonKind.QuickAbLoop:
+                AudioEngine.SetQuickAbLoop(Math.Max(0.5, def.NumericValue));
+                if (AudioEngine.LoopA is { } qa && AudioEngine.LoopB is { } qb)
+                    StudioStageController.ShowToast($"A-B: {TrackItem.FormatTime(qa)} – {TrackItem.FormatTime(qb)}");
+                break;
+            case CustomButtonKind.StampHashtag:
+                if (ResolveTargetTrack() is { } tagTrack)
+                {
+                    string tag = CustomButtonCatalog.NormalizeHashtag(def.TextValue);
+                    if (!string.IsNullOrEmpty(tag))
+                    {
+                        string nextNote = ToggleHashtagInNote(tagTrack.Note, tag);
+                        PlaylistService.SetTrackNote(tagTrack, nextNote);
+                        StudioStageController.ShowToast($"{tag} → {tagTrack.DisplayTitle}");
+                    }
+                }
+                break;
+            case CustomButtonKind.AddToTargetPlaylist:
+                if (ResolveTargetTrack() is { } addTrack && !string.IsNullOrWhiteSpace(def.TextValue))
+                {
+                    PlaylistDocument? targetPl = PlaylistService.Playlists.FirstOrDefault(p =>
+                        string.Equals(p.Id, def.TextValue, StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(p.Name, def.TextValue, StringComparison.OrdinalIgnoreCase));
+                    if (targetPl is not null)
+                    {
+                        bool added = PlaylistService.AddTrack(targetPl, addTrack);
+                        StudioStageController.ShowToast(added
+                            ? string.Format(Strings.ToastTracksAddedToPlCountFormat, 1, targetPl.Name)
+                            : string.Format(Strings.ToastSelectedAlreadyInPlFormat, targetPl.Name));
+                    }
+                }
+                break;
+            case CustomButtonKind.ApplyAudioProfile:
+                if (!string.IsNullOrWhiteSpace(def.TextValue))
+                {
+                    if (StudioAudioEnhancerDsp.BuiltInPresets.Any(p => string.Equals(p, def.TextValue, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        AudioEngine.Enhancer.ApplyPreset(def.TextValue);
+                        StudioStageController.ShowToast($"{Strings.EqTabEnhancer}: {AudioEngine.Enhancer.ActivePreset}");
+                    }
+                    else
+                    {
+                        ApplyEqPreset(def.TextValue);
+                    }
+                }
+                break;
+        }
+        return Task.CompletedTask;
+    }
+
+    static string ToggleHashtagInNote(string? existing, string tag)
+    {
+        List<string> tokens = string.IsNullOrWhiteSpace(existing)
+            ? []
+            : existing.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+        int existingIdx = tokens.FindIndex(t => string.Equals(t, tag, StringComparison.OrdinalIgnoreCase));
+        if (existingIdx >= 0)
+            tokens.RemoveAt(existingIdx);
+        else
+            tokens.Add(tag);
+        return string.Join(' ', tokens);
+    }
+
+    static void ExecuteLiveBadgeAction(string actionId)
+    {
+        TrackItem? cur = ResolveTargetTrack();
+        switch (actionId)
+        {
+            case CustomButtonCatalog.LiveGuid:
+                if (cur is not null) StampAndCopyTrackGuid(cur);
+                break;
+            case CustomButtonCatalog.LiveFolder:
+                if (cur is not null) WindowHostBridge.OpenInExplorer?.Invoke(cur.FilePath);
+                break;
+            case CustomButtonCatalog.LiveTitle:
+                if (cur is not null)
+                {
+                    WindowHostBridge.CopyTextToClipboard?.Invoke(cur.DisplayTitle);
+                    StudioStageController.ShowToast(string.Format(Strings.ToastCopiedItemFormat, cur.DisplayTitle));
+                }
+                break;
+            case CustomButtonCatalog.LiveArtist:
+                if (cur is not null && !string.IsNullOrWhiteSpace(cur.Artist))
+                {
+                    WindowHostBridge.CopyTextToClipboard?.Invoke(cur.Artist);
+                    StudioStageController.ShowToast(string.Format(Strings.ToastCopiedItemFormat, cur.Artist));
+                }
+                break;
+            case CustomButtonCatalog.LiveAlbum:
+                if (cur is not null && !string.IsNullOrWhiteSpace(cur.Album))
+                {
+                    WindowHostBridge.CopyTextToClipboard?.Invoke(cur.Album);
+                    StudioStageController.ShowToast(string.Format(Strings.ToastCopiedItemFormat, cur.Album));
+                }
+                break;
+            case CustomButtonCatalog.LiveRating:
+                if (cur is not null)
+                {
+                    int nextRating = (cur.Rating + 1) % 6;
+                    StudioPlaylistController.RateTrackOrSelection(cur, nextRating);
+                }
+                break;
+            case CustomButtonCatalog.LiveSpeed:
+                SetPlaybackSpeed(1.0f);
+                break;
+            case CustomButtonCatalog.LiveVolume:
+                ToggleMute();
+                break;
+            case CustomButtonCatalog.LiveDspMode:
+                AudioEngine.Enhancer.CyclePreset(1);
+                StudioStageController.ShowToast($"{Strings.EqTabEnhancer}: {AudioEngine.Enhancer.ActivePreset}");
+                break;
+            default:
+                StudioStageController.OpenPanel(LayoutService.PanelCulture);
+                break;
+        }
+    }
 
     static Task RunAction(Action action) { action(); return Task.CompletedTask; }
 
@@ -239,6 +527,17 @@ public static class StudioAudioController
     /// <returns>Complete tooltip string.</returns>
     public static string BuildButtonTooltip(string actionId, string label)
     {
+        if (actionId.StartsWith(CustomButtonCatalog.CustomPrefix, StringComparison.OrdinalIgnoreCase) &&
+            CustomButtonCatalog.FindCustomButton(actionId) is { } customDef)
+        {
+            return CustomButtonCatalog.BuildButtonTooltip(customDef, LocManager.Current) + Strings.ToolbarDragHintSuffix;
+        }
+        if (actionId.StartsWith(CustomButtonCatalog.LivePrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            var (_, liveTip) = CustomButtonCatalog.EvaluateLiveBadge(actionId, ResolveTargetTrack());
+            return (!string.IsNullOrWhiteSpace(liveTip) ? liveTip : label) + Strings.ToolbarDragHintSuffix;
+        }
+
         string extra = actionId switch
         {
             "next" when AudioEngine.PeekNextTrack() is { } nxt && SanitizeTooltipTitle(nxt.DisplayTitle) is { Length: > 0 } nt => $" ({nt})",
@@ -347,12 +646,20 @@ public static class StudioAudioController
         StudioStageController.ShowToast(AudioEngine.StopAfterCurrentTrack ? Strings.ToastStopAfterEnabled : Strings.ToastStopAfterCanceled);
     }
 
-    /// <summary>Truncates upcoming shuffled tracks after the current position.</summary>
+    /// <summary>Truncates upcoming shuffled tracks after the current position after confirmation.</summary>
     public static void TruncateShuffleFutureFromUi()
     {
-        int removed = AudioEngine.TruncateShuffleFuture();
-        if (removed > 0)
-            StudioStageController.ShowToast(string.Format(Strings.ToastShuffleFutureClearedFormat, removed));
+        int count = AudioEngine.ShuffleFutureCount;
+        if (count <= 0) return;
+        DestructiveActionGuard.RequestConfirmed(
+            Strings.ConfirmDestructiveDefaultTitle,
+            string.Format(Strings.ConfirmRemoveTracksMessageFormat, count),
+            static () =>
+            {
+                int removed = AudioEngine.TruncateShuffleFuture();
+                if (removed > 0)
+                    StudioStageController.ShowToast(string.Format(Strings.ToastShuffleFutureClearedFormat, removed));
+            });
     }
 
     /// <summary>Restarts the current track from zero and resumes playback if paused.</summary>
@@ -918,13 +1225,19 @@ public static class StudioAudioController
         }
     }
 
-    /// <summary>Deletes a saved custom equalizer preset.</summary>
+    /// <summary>Deletes a saved custom equalizer preset after confirmation.</summary>
     public static void DeleteCustomEqPreset(string name)
     {
-        bool deleted = AudioEngine.Equalizer.DeleteCustomPreset(name);
-        Log($"DeleteCustomEqPreset executed; name='{name}'; deleted={deleted}", isRun: IsLogEnabled);
-        if (deleted)
-            StudioStageController.ShowToast(string.Format(Strings.ToastEqPresetDeletedFormat, name));
+        DestructiveActionGuard.RequestConfirmed(
+            Strings.ConfirmDeletePresetTitle,
+            string.Format(Strings.ConfirmDeletePresetMessageFormat, name),
+            () =>
+            {
+                bool deleted = AudioEngine.Equalizer.DeleteCustomPreset(name);
+                Log($"DeleteCustomEqPreset executed; name='{name}'; deleted={deleted}", isRun: IsLogEnabled);
+                if (deleted)
+                    StudioStageController.ShowToast(string.Format(Strings.ToastEqPresetDeletedFormat, name));
+            });
     }
 
     /// <summary>Updates a single equalizer band gain from slider input.</summary>
@@ -1092,16 +1405,22 @@ public static class StudioAudioController
         }
     }
 
-    /// <summary>Resets equalizer gains, preamp, balance, stereo width, and bypass state.</summary>
+    /// <summary>Resets equalizer gains, preamp, balance, stereo width, and bypass state after confirmation.</summary>
     public static void ResetAllEqSettings()
     {
-        AudioEngine.Equalizer.Bypassed = false;
-        AudioEngine.Equalizer.ApplyPreset("Flat");
-        AudioEngine.Equalizer.PreampDb = 0f;
-        AudioEngine.Equalizer.Balance = 0f;
-        AudioEngine.Equalizer.StereoWidth = 1.0f;
-        AudioEngine.Equalizer.SaveToSettings();
-        StudioStageController.ShowToast(Strings.ToastEqAllReset);
+        DestructiveActionGuard.RequestConfirmed(
+            Strings.ConfirmResetValuesTitle,
+            string.Format(Strings.ConfirmResetValuesMessageFormat, Strings.EqTabBands),
+            static () =>
+            {
+                AudioEngine.Equalizer.Bypassed = false;
+                AudioEngine.Equalizer.ApplyPreset("Flat");
+                AudioEngine.Equalizer.PreampDb = 0f;
+                AudioEngine.Equalizer.Balance = 0f;
+                AudioEngine.Equalizer.StereoWidth = 1.0f;
+                AudioEngine.Equalizer.SaveToSettings();
+                StudioStageController.ShowToast(Strings.ToastEqAllReset);
+            });
     }
 
     /// <summary>Switches the active audio output device.</summary>
@@ -1789,11 +2108,17 @@ public static class StudioAudioController
         }
     }
 
-    /// <summary>Deletes a saved window layout profile.</summary>
+    /// <summary>Deletes a saved window layout profile after confirmation.</summary>
     public static void DeleteLayoutPreset(string name)
     {
-        if (LayoutService.DeleteLayoutPreset(name))
-            StudioStageController.ShowToast(string.Format(Strings.ToastProfileDeletedFormat, name));
+        DestructiveActionGuard.RequestConfirmed(
+            Strings.ConfirmDeletePresetTitle,
+            string.Format(Strings.ConfirmDeletePresetMessageFormat, name),
+            () =>
+            {
+                if (LayoutService.DeleteLayoutPreset(name))
+                    StudioStageController.ShowToast(string.Format(Strings.ToastProfileDeletedFormat, name));
+            });
     }
 
     /// <summary>Creates a ZIP backup of the user workspace and reveals it in Explorer.</summary>
@@ -1917,17 +2242,23 @@ public static class StudioAudioController
         StudioStageController.ShowToast($"{Strings.FontWeightOffsetLabel}: 0");
     }
 
-    /// <summary>Resets font family, size, weight offset, and search query to defaults.</summary>
+    /// <summary>Resets font family, size, weight offset, and search query to defaults after confirmation.</summary>
     public static void ResetAllTypography()
     {
-        AppSettings.UiFontFamily.Value = "Segoe UI";
-        AppSettings.UiFontSizePx.Value = AppStyles.DefaultFontSizePx;
-        AppSettings.UiFontWeightOffset.Value = 0;
-        _fontSearchQuery = string.Empty;
-        ApplicationServices.SaveSettings();
-        MainEvents.Trigger("OnThemeChanged");
-        Log("All UI typography settings reset to defaults (Segoe UI, 12px, offset=0)", isRun: IsLogEnabled);
-        StudioStageController.ShowToast($"{Strings.FontFamilyLabel}: Segoe UI (12 px)");
+        DestructiveActionGuard.RequestConfirmed(
+            Strings.ConfirmResetValuesTitle,
+            string.Format(Strings.ConfirmResetValuesMessageFormat, Strings.FontFamilyLabel),
+            static () =>
+            {
+                AppSettings.UiFontFamily.Value = "Segoe UI";
+                AppSettings.UiFontSizePx.Value = AppStyles.DefaultFontSizePx;
+                AppSettings.UiFontWeightOffset.Value = 0;
+                _fontSearchQuery = string.Empty;
+                ApplicationServices.SaveSettings();
+                MainEvents.Trigger("OnThemeChanged");
+                Log("All UI typography settings reset to defaults (Segoe UI, 12px, offset=0)", isRun: IsLogEnabled);
+                StudioStageController.ShowToast($"{Strings.FontFamilyLabel}: Segoe UI (12 px)");
+            });
     }
     #endregion
 }

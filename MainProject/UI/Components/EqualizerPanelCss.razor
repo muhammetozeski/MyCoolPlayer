@@ -246,4 +246,61 @@
         gap: 3px;
         flex-shrink: 0;
     }
+
+    .@EqualizerPanelClasses.ModeTabs {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        flex-wrap: wrap;
+        padding-bottom: 4px;
+        border-bottom: 1px solid @borderDef;
+        flex-shrink: 0;
+    }
+
+    .@EqualizerPanelClasses.EnhancerBody {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+        overflow-y: auto;
+    }
+
+    .@EqualizerPanelClasses.EnhancerPresets {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 4px;
+    }
+
+    .@EqualizerPanelClasses.EnhancerList {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    .@EqualizerPanelClasses.EnhancerRow {
+        display: grid;
+        grid-template-columns: minmax(110px, 148px) minmax(0, 1fr) 42px;
+        align-items: center;
+        gap: 8px;
+        padding: 3px 6px;
+        border-radius: 4px;
+        border: 1px solid @borderDef;
+        background: @surfDark;
+    }
+
+    .@EqualizerPanelClasses.EnhancerLabel {
+        font-size: @Fs(10.5);
+        font-weight: @Fw(600);
+        color: @textSecondary;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .@EqualizerPanelClasses.EnhancerSlider {
+        width: 100%;
+        min-width: 0;
+    }
 </style>

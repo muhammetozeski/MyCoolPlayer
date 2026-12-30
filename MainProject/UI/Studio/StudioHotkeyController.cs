@@ -110,6 +110,11 @@ public static class StudioHotkeyController
             new(cmdBadge, Strings.PaletteMergeAllTitle, Strings.PaletteMergeAllSub, static () => { StudioPlaylistController.MergeAllPlaylistsFromMenu(); return Task.CompletedTask; }),
             new(cmdBadge, Strings.PaletteHistoryTitle, Strings.PaletteHistorySub, static () => { StudioStageController.OpenHistoryWindow(); return Task.CompletedTask; }),
             new(cmdBadge, Strings.PaletteQueueTitle, string.Format(Strings.PaletteQueueSubFormat, AudioEngine.UpNextQueue.Count), static () => { StudioStageController.OpenQueueWindow(); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PanelVideoTitle, Strings.PanelVideoTitle, static () => { WindowHostBridge.TogglePanelWindow?.Invoke(LayoutService.PanelVideo); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PanelButtonFactoryTitle, Strings.PanelButtonFactoryTitle, static () => { WindowHostBridge.TogglePanelWindow?.Invoke(LayoutService.PanelButtonFactory); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.EphemeralSaveAsPlaylist, Strings.SaveEphemeralDialogTitle, static () => { if (PlaylistService.UpNextPlaylist.TrackCount > 0) DialogWindowState.OpenSaveEphemeralPlaylistDialog($"Liste {DateTime.Now:HH:mm}"); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.MenuAddFolderEllipsis, Strings.MenuAddFolderEllipsis, StudioPlaylistController.AddFolderFilesAsync),
+            new(cmdBadge, Strings.InspectorActionReveal, Strings.InspectorActionReveal, static () => { if ((AudioEngine.CurrentTrack ?? StudioStageController.SelectedTrack) is { } rt) WindowHostBridge.OpenInExplorer?.Invoke(rt.FilePath); return Task.CompletedTask; }),
             new(cmdBadge, Strings.PaletteShuffleQueueTitle, Strings.PaletteShuffleQueueSub, static () => { AudioEngine.ShuffleUpNext(); StudioStageController.ShowToast(AudioEngine.UpNextQueue.Count >= 2 ? Strings.ToastQueueShuffled : Strings.ToastQueueNeed2Shuffle); return Task.CompletedTask; }),
             new(cmdBadge, Strings.PaletteReverseQueueTitle, Strings.PaletteReverseQueueSub, static () => { AudioEngine.ReverseUpNext(); StudioStageController.ShowToast(AudioEngine.UpNextQueue.Count >= 2 ? Strings.ToastQueueReversed : Strings.ToastQueueNeed2Reverse); return Task.CompletedTask; }),
             new(cmdBadge, Strings.PaletteOpenUserDataTitle, Strings.PaletteOpenUserDataSub, static () => { StudioAudioController.OpenUserDataFolder(); return Task.CompletedTask; }),
@@ -187,6 +192,16 @@ public static class StudioHotkeyController
             new(cmdBadge, Strings.PaletteSettingsWinTitle, Strings.PaletteSettingsWinSub, static () => { StudioStageController.ToggleWindow(LayoutService.PanelSettings); return Task.CompletedTask; }),
             new(cmdBadge, Strings.PaletteCustomizeTitle, Strings.PaletteCustomizeSub, static () => { StudioStageController.ToggleCustomizeMode(); return Task.CompletedTask; })
         ];
+        foreach (string enhancerPreset in StudioAudioEnhancerDsp.BuiltInPresets)
+        {
+            string ep = enhancerPreset;
+            commands.Add(new(Strings.PaletteBadgeProfile, $"{Strings.EqTabEnhancer}: {ep}", Strings.EqTabEnhancer, () =>
+            {
+                AudioEngine.Enhancer.ApplyPreset(ep);
+                StudioStageController.ShowToast($"{Strings.EqTabEnhancer}: {ep}");
+                return Task.CompletedTask;
+            }));
+        }
         foreach (AppTheme th in AppThemes.All)
         {
             string tn = th.Name;
@@ -271,11 +286,18 @@ public static class StudioHotkeyController
     public static void HandleDebugKeyDispatched(string code, string key) => _ = HandleGlobalKeyAsync(code, key, false, false);
 
     /// <summary>Handles keyboard events routed from <see cref="CoreSurfaceHost.OnGlobalKey"/>.</summary>
-    public static Task HandleGlobalKeyEventAsync(CoreSurfaceHost.GlobalKeyEvent ev) => HandleGlobalKeyAsync(ev.Code, ev.Key, ev.Ctrl, ev.Shift);
+    public static Task HandleGlobalKeyEventAsync(CoreSurfaceHost.GlobalKeyEvent ev) =>
+        HandleGlobalKeyAsync(ev.Code, ev.Key, ev.Ctrl, ev.Shift, ev.Alt, ev.Chord);
 
     /// <summary>Dispatches global hotkeys, remappable registry bindings, and fallback single-key controls.</summary>
-    public static async Task HandleGlobalKeyAsync(string code, string key, bool ctrl, bool shift)
+    public static async Task HandleGlobalKeyAsync(string code, string key, bool ctrl, bool shift, bool alt = false, string? chord = null)
     {
+        if (DialogWindowState.ActiveDialog == CompactDialogKind.ConfirmDestructive && (code == "Enter" || key == "Enter"))
+        {
+            DialogWindowState.ResolveDestructiveConfirmation(true);
+            return;
+        }
+
         if (key == "Escape")
         {
             MainEvents.Trigger("OnEscapeTransientPopups");
@@ -289,7 +311,10 @@ public static class StudioHotkeyController
         if ((StudioStageController.IsWindowOpen(LayoutService.PanelDialog) || StudioStageController.IsWindowOpen(LayoutService.PanelPalette)) && key != "Escape" && code != "Escape")
             return;
 
-        if (HotkeyRegistry.TryResolveAction(code, key, ctrl, shift, out string resolvedActionId, out bool defaultWasReassigned))
+        string effectiveChord = !string.IsNullOrWhiteSpace(chord)
+            ? chord
+            : HotkeyRegistry.BuildChordFromEvent(code, key, ctrl, shift, alt);
+        if (HotkeyRegistry.TryResolveChord(effectiveChord, out string resolvedActionId, out bool defaultWasReassigned))
         {
             await ExecuteHotkeyActionAsync(resolvedActionId, shift);
             StudioStageController.NotifyStageStateChanged();
@@ -410,8 +435,18 @@ public static class StudioHotkeyController
                 }
                 else if (StudioStageController.ActivePlaylist is { } delPl && PlaylistService.SelectedTracks.Count > 0)
                 {
-                    int n = PlaylistService.RemoveTracks(delPl, PlaylistService.SelectedTracks.ToList());
-                    if (n > 0) StudioStageController.ShowToast(string.Format(Strings.ToastTracksRemovedUndoFormat, n));
+                    List<TrackItem> sel = PlaylistService.SelectedTracks.ToList();
+                    string msg = sel.Count == 1
+                        ? string.Format(Strings.ConfirmRemoveTrackMessageFormat, sel[0].DisplayTitle)
+                        : string.Format(Strings.ConfirmRemoveTracksMessageFormat, sel.Count);
+                    await DestructiveActionGuard.RunConfirmedAsync(
+                        Strings.ConfirmRemoveTrackTitle,
+                        msg,
+                        () =>
+                        {
+                            int n = PlaylistService.RemoveTracks(delPl, sel);
+                            if (n > 0) StudioStageController.ShowToast(string.Format(Strings.ToastTracksRemovedUndoFormat, n));
+                        });
                 }
                 break;
             case "ArrowRight":
@@ -530,7 +565,7 @@ public static class StudioHotkeyController
         else if (key is "k" or "K") StudioPlaylistController.StepSelectedTrack(-1, extendSelection: shift);
         else if (key is "q" or "Q")
         {
-            if (shift) StudioStageController.ToggleEphemeralWindow(LayoutService.PanelQueue, StudioStageController.OpenQueueWindow);
+            if (shift) StudioStageController.OpenQueueWindow();
             else StudioPlaylistController.EnqueueSelectedToUpNext();
         }
         else if (key is "s" or "S")
@@ -641,7 +676,41 @@ public static class StudioHotkeyController
             case "bookmark-named": StudioPlaylistController.OpenNamedBookmarkDialog(); break;
             case "palette": StudioStageController.ToggleEphemeralWindow(LayoutService.PanelPalette, OpenCommandPalette); break;
             case "history": StudioStageController.ToggleEphemeralWindow(LayoutService.PanelHistory, StudioStageController.OpenHistoryWindow); break;
-            case "queue-window": StudioStageController.ToggleEphemeralWindow(LayoutService.PanelQueue, StudioStageController.OpenQueueWindow); break;
+            case "queue-window":
+            case "switch-upnext":
+                StudioStageController.OpenQueueWindow();
+                break;
+            case "add-folder":
+                await StudioPlaylistController.AddFolderFilesAsync();
+                break;
+            case "reveal-track":
+                if ((AudioEngine.CurrentTrack ?? StudioStageController.SelectedTrack) is { } rt)
+                    WindowHostBridge.OpenInExplorer?.Invoke(rt.FilePath);
+                break;
+            case "save-upnext":
+                if (PlaylistService.UpNextPlaylist.TrackCount > 0)
+                    DialogWindowState.OpenSaveEphemeralPlaylistDialog($"Liste {DateTime.Now:HH:mm}");
+                break;
+            case "toggle-video":
+                WindowHostBridge.TogglePanelWindow?.Invoke(LayoutService.PanelVideo);
+                break;
+            case "toggle-video-maximize":
+                if (!StudioStageController.IsWindowOpen(LayoutService.PanelVideo))
+                    WindowHostBridge.OpenPanelWindow?.Invoke(LayoutService.PanelVideo);
+                StudioStageController.TogglePanelMaximize(LayoutService.PanelVideo);
+                break;
+            case "video-fullscreen":
+                LayoutService.SetPanelOpen(LayoutService.PanelVideo, true);
+                WindowHostBridge.OpenPanelWindow?.Invoke(LayoutService.PanelVideo);
+                MainEvents.Trigger("RequestVideoFullscreen");
+                break;
+            case "toggle-button-factory":
+                WindowHostBridge.TogglePanelWindow?.Invoke(LayoutService.PanelButtonFactory);
+                break;
+            case "audio-dsp-cycle":
+                AudioEngine.Enhancer.CyclePreset(shift ? -1 : 1);
+                StudioStageController.ShowToast($"{Strings.EqTabEnhancer}: {AudioEngine.Enhancer.ActivePreset}");
+                break;
             case "shade-mode": StudioStageController.TogglePlayerShadeMode(); break;
             case "toggle-eq": StudioStageController.ToggleWindow(LayoutService.PanelEq); break;
             case "toggle-tracker": StudioStageController.ToggleWindow(LayoutService.PanelTracker); break;
@@ -670,6 +739,9 @@ public static class StudioHotkeyController
             case "rename-playlist": if (StudioStageController.ActivePlaylist is { } plR) StudioPlaylistController.StartRenamePlaylist(plR); break;
             case "undo": StudioPlaylistController.UndoLastPlaylistAction(); break;
             case "redo": StudioPlaylistController.RedoLastPlaylistAction(); break;
+            default:
+                await StudioAudioController.ExecuteActionAsync(actionId);
+                break;
         }
     }
     #endregion

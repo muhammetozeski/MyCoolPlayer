@@ -365,7 +365,9 @@ public static class StudioStageController
         LayoutService.PanelLibraryStats => ToHeaderUpper(Strings.LibraryOverviewTitle),
         LayoutService.PanelPlaylistStats => ToHeaderUpper(DialogWindowState.StatsPlaylist?.Name ?? Strings.PanelPlaylistsTitle),
         LayoutService.PanelHistory => Strings.PanelHistoryTitle,
-        LayoutService.PanelQueue => Strings.PanelQueueTitle,
+        LayoutService.PanelQueue => Strings.EphemeralUpNextTab,
+        LayoutService.PanelVideo => Strings.PanelVideoTitle,
+        LayoutService.PanelButtonFactory => Strings.PanelButtonFactoryTitle,
         LayoutService.PanelPalette => Strings.PanelPaletteTitle,
         LayoutService.PanelShortcuts => ToHeaderUpper(Strings.ShortcutsTitle),
         LayoutService.PanelNotes => Strings.PanelNotesTitle,
@@ -377,6 +379,9 @@ public static class StudioStageController
             CompactDialogKind.TrackNote => ToHeaderUpper(Strings.NotesTagsTitle),
             CompactDialogKind.TrackMetadata => ToHeaderUpper(Strings.EditTitleArtistTitle),
             CompactDialogKind.NamedBookmark => Strings.DialogNamedBookmarkHeader,
+            CompactDialogKind.ConfirmDestructive => ToHeaderUpper(string.IsNullOrWhiteSpace(DialogWindowState.ConfirmTitle) ? Strings.ConfirmDestructiveDefaultTitle : DialogWindowState.ConfirmTitle),
+            CompactDialogKind.SaveEphemeralPlaylist => ToHeaderUpper(Strings.SaveEphemeralDialogTitle),
+            CompactDialogKind.HotkeyCapture => ToHeaderUpper(Strings.HotkeyCaptureDialogTitle),
             _ => "DIALOG"
         },
         _ => ToHeaderUpper(id)
@@ -399,6 +404,8 @@ public static class StudioStageController
         LayoutService.PanelPlaylistStats => AppIcons.ListMusic(13),
         LayoutService.PanelHistory => AppIcons.Music(13),
         LayoutService.PanelQueue => AppIcons.ListMusic(13),
+        LayoutService.PanelVideo => new MarkupString(@"<svg width=""13"" height=""13"" viewBox=""0 0 24 24"" fill=""none"" stroke=""currentColor"" stroke-width=""1.85"" stroke-linecap=""round"" stroke-linejoin=""round"" aria-hidden=""true""><rect x=""2"" y=""4"" width=""20"" height=""16"" rx=""2""/><polygon points=""10,9 16,12 10,15""/></svg>"),
+        LayoutService.PanelButtonFactory => new MarkupString(@"<svg width=""13"" height=""13"" viewBox=""0 0 24 24"" fill=""none"" stroke=""currentColor"" stroke-width=""1.85"" stroke-linecap=""round"" stroke-linejoin=""round"" aria-hidden=""true""><rect x=""3"" y=""3"" width=""18"" height=""18"" rx=""3""/><line x1=""12"" y1=""8"" x2=""12"" y2=""16""/><line x1=""8"" y1=""12"" x2=""16"" y2=""12""/></svg>"),
         LayoutService.PanelPalette => AppIcons.Bolt(13),
         LayoutService.PanelShortcuts => AppIcons.Bolt(13),
         LayoutService.PanelNotes => AppIcons.Notes(13),
@@ -446,8 +453,13 @@ public static class StudioStageController
     /// <summary>Opens the History window.</summary>
     public static void OpenHistoryWindow() => DialogWindowState.OpenHistory();
 
-    /// <summary>Opens the Up Next Queue window.</summary>
-    public static void OpenQueueWindow() => DialogWindowState.OpenQueue();
+    /// <summary>Activates the in-RAM Up Next playlist inside the Tracks window.</summary>
+    public static void OpenQueueWindow()
+    {
+        PlaylistService.ActivateUpNextPlaylist();
+        LayoutService.SetPanelOpen(LayoutService.PanelTracks, true);
+        WindowHostBridge.OpenPanelWindow?.Invoke(LayoutService.PanelTracks);
+    }
 
     /// <summary>Opens the Keyboard Shortcuts window.</summary>
     public static void OpenShortcutsWindow() => DialogWindowState.OpenShortcuts();
@@ -472,18 +484,41 @@ public static class StudioStageController
     /// <summary>Toggles compact single-bar Shade Mode on the Player deck.</summary>
     public static void TogglePlayerShadeMode() => WindowHostBridge.TogglePlayerShadeMode?.Invoke();
 
+    /// <summary>Returns <see langword="true"/> when <paramref name="panelId"/> is maximized across the desktop work area.</summary>
+    /// <param name="panelId">Target studio panel identifier.</param>
+    public static bool IsPanelMaximized(string panelId) => WindowHostBridge.IsPanelMaximized(LayoutService.NormalizePanelId(panelId));
+
+    /// <summary>Toggles work-area maximize/restore state on <paramref name="panelId"/> while preserving its saved floating bounds.</summary>
+    /// <param name="panelId">Target studio panel identifier (such as <see cref="LayoutService.PanelVideo"/>).</param>
+    public static void TogglePanelMaximize(string panelId)
+    {
+        string norm = LayoutService.NormalizePanelId(panelId);
+        bool next = !WindowHostBridge.IsPanelMaximized(norm);
+        WindowHostBridge.SetPanelMaximized(norm, next);
+        WindowHostBridge.RequestSyncStageLayout(norm);
+        WindowHostBridge.RequestBringPanelToFront(norm);
+        NotifyStageStateChanged();
+    }
+
     /// <summary>Restores the default studio window layout.</summary>
     public static void ArrangeWindows()
     {
+        WindowHostBridge.ClearAllMaximizedPanels();
         WindowHostBridge.ArrangeDefaultWindows?.Invoke();
         ShowToast(Strings.ToastWindowsArranged);
     }
 
-    /// <summary>Resets all customizable toolbar zones to their defaults.</summary>
+    /// <summary>Resets all customizable toolbar zones to their defaults after user confirmation.</summary>
     public static void ResetToolbarZones()
     {
-        LayoutService.ResetZonesToDefault();
-        ShowToast(Strings.ToastButtonsReset);
+        DestructiveActionGuard.RequestConfirmed(
+            Strings.ConfirmResetLayoutTitle,
+            Strings.ConfirmResetLayoutMessage,
+            static () =>
+            {
+                LayoutService.ResetZonesToDefault();
+                ShowToast(Strings.ToastButtonsReset);
+            });
     }
 
     /// <summary>Toggles toolbar customization edit mode.</summary>
@@ -741,6 +776,7 @@ public static class StudioStageController
             switch (DialogWindowState.ActiveDialog)
             {
                 case CompactDialogKind.RenamePlaylist:
+                case CompactDialogKind.SaveEphemeralPlaylist:
                     RenamePlaylistValue = DialogWindowState.PrimaryInputText;
                     PendingInputFocusRequested?.Invoke();
                     break;

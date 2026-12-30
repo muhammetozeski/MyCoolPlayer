@@ -7,11 +7,15 @@ public static class InspectorTabViewClasses
     public const string HeadRow = "InspectorTabViewHeadRow";
     public const string TitleButton = "InspectorTabViewTitleButton";
     public const string HeadActions = "InspectorTabViewHeadActions";
+    public const string RatingRow = "InspectorTabViewRatingRow";
+    public const string ActionStrip = "InspectorTabViewActionStrip";
+    public const string ActionStripButton = "InspectorTabViewActionStripButton";
     public const string Stars = "InspectorTabViewStars";
     public const string StarButton = "InspectorTabViewStarButton";
     public const string StarButtonLit = "InspectorTabViewStarButtonLit";
     public const string ModeButton = "InspectorTabViewModeButton";
     public const string ModeButtonOn = "InspectorTabViewModeButtonOn";
+    public const string MetricPill = "InspectorTabViewMetricPill";
 
     public const string Grid = "InspectorTabViewGrid";
     public const string Row = "InspectorTabViewRow";

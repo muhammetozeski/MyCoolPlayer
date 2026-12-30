@@ -64,28 +64,98 @@
         flex-wrap: wrap;
     }
 
+    .@InspectorTabViewClasses.RatingRow {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+
+    .@InspectorTabViewClasses.ActionStrip {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+        padding: 4px 0 2px 0;
+    }
+
+    .@InspectorTabViewClasses.ActionStripButton {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        min-height: 26px;
+        padding: 3px 10px;
+        border-radius: 5px;
+        border: 1px solid @borderDef;
+        background: @surfNormal;
+        color: @textPrimary;
+        font-size: @Fs(11);
+        font-weight: @Fw(600);
+        cursor: pointer;
+        white-space: nowrap;
+    }
+
+    .@InspectorTabViewClasses.ActionStripButton:hover {
+        background: @surfStrong;
+        border-color: @primary;
+        color: @primaryLight;
+    }
+
     .@InspectorTabViewClasses.Stars {
         display: inline-flex;
         align-items: center;
-        gap: 1px;
+        gap: 3px;
     }
 
     .@InspectorTabViewClasses.StarButton {
-        border: none;
+        width: 30px;
+        height: 30px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid transparent;
+        border-radius: 5px;
         outline: none;
         background: transparent;
         cursor: pointer;
-        padding: 0 1px;
-        font-size: @Fs(13);
+        padding: 0;
+        font-size: @Fs(21);
         line-height: 1;
         color: @textMuted;
-        opacity: 0.45;
+        opacity: 0.42;
     }
 
-    .@InspectorTabViewClasses.StarButton:hover,
+    .@InspectorTabViewClasses.StarButton:hover {
+        background: @surfNormal;
+        border-color: @borderDef;
+        color: @accent;
+        opacity: 0.9;
+    }
+
     .@InspectorTabViewClasses.StarButtonLit {
         color: @accent;
         opacity: 1;
+    }
+
+    .@InspectorTabViewClasses.MetricPill {
+        display: inline-flex;
+        align-items: center;
+        min-height: 22px;
+        padding: 2px 8px;
+        border-radius: 4px;
+        border: 1px solid @borderDef;
+        background: @surfDark;
+        color: @textSecondary;
+        font-size: @Fs(10.5);
+        font-weight: @Fw(600);
+        font-variant-numeric: tabular-nums;
+        cursor: pointer;
+        white-space: nowrap;
+    }
+
+    .@InspectorTabViewClasses.MetricPill:hover {
+        border-color: @primary;
+        color: @primaryLight;
     }
 
     .@InspectorTabViewClasses.ModeButton {

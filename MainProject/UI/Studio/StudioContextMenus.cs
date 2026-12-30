@@ -27,30 +27,33 @@ public static class StudioContextMenus
         List<StudioMenuItem> items =
         [
             StudioMenuItem.Section(Strings.TabWindowsProfiles),
-            StudioMenuItem.Cmd(Strings.MenuPlaylistsItem, static () => StudioStageController.ToggleWindow(LayoutService.PanelPlaylists), isChecked: StudioStageController.IsWindowOpen(LayoutService.PanelPlaylists)),
-            StudioMenuItem.Cmd(Strings.MenuTracksItem, static () => StudioStageController.ToggleWindow(LayoutService.PanelTracks), isChecked: StudioStageController.IsWindowOpen(LayoutService.PanelTracks)),
-            StudioMenuItem.Cmd("Keygen Tracker", static () => StudioStageController.ToggleWindow(LayoutService.PanelTracker), isChecked: StudioStageController.IsWindowOpen(LayoutService.PanelTracker)),
-            StudioMenuItem.Cmd("10-Band Equalizer", static () => StudioStageController.ToggleWindow(LayoutService.PanelEq), isChecked: StudioStageController.IsWindowOpen(LayoutService.PanelEq)),
-            StudioMenuItem.Cmd(Strings.PanelCultureTitle, static () => StudioStageController.ToggleWindow(LayoutService.PanelCulture), isChecked: StudioStageController.IsWindowOpen(LayoutService.PanelCulture)),
-            StudioMenuItem.Cmd(Strings.PanelChipLabTitle, static () => StudioStageController.ToggleWindow(LayoutService.PanelChipLab), isChecked: StudioStageController.IsWindowOpen(LayoutService.PanelChipLab)),
+            StudioMenuItem.Cmd(Strings.MenuPlaylistsItem, static () => StudioStageController.ToggleWindow(LayoutService.PanelPlaylists), isChecked: StudioStageController.IsWindowOpen(LayoutService.PanelPlaylists), actionId: "toggle-playlists"),
+            StudioMenuItem.Cmd(Strings.MenuTracksItem, static () => StudioStageController.ToggleWindow(LayoutService.PanelTracks), isChecked: StudioStageController.IsWindowOpen(LayoutService.PanelTracks), actionId: "toggle-tracks"),
+            StudioMenuItem.Cmd("Keygen Tracker", static () => StudioStageController.ToggleWindow(LayoutService.PanelTracker), isChecked: StudioStageController.IsWindowOpen(LayoutService.PanelTracker), actionId: "toggle-tracker"),
+            StudioMenuItem.Cmd("10-Band Equalizer", static () => StudioStageController.ToggleWindow(LayoutService.PanelEq), isChecked: StudioStageController.IsWindowOpen(LayoutService.PanelEq), actionId: "toggle-eq"),
+            StudioMenuItem.Cmd(Strings.PanelCultureTitle, static () => StudioStageController.ToggleWindow(LayoutService.PanelCulture), isChecked: StudioStageController.IsWindowOpen(LayoutService.PanelCulture), actionId: "toggle-culture"),
+            StudioMenuItem.Cmd(Strings.PanelChipLabTitle, static () => StudioStageController.ToggleWindow(LayoutService.PanelChipLab), isChecked: StudioStageController.IsWindowOpen(LayoutService.PanelChipLab), actionId: "toggle-chiplab"),
+            StudioMenuItem.Cmd(Strings.PanelVideoTitle, static () => WindowHostBridge.TogglePanelWindow?.Invoke(LayoutService.PanelVideo), isChecked: StudioStageController.IsWindowOpen(LayoutService.PanelVideo), actionId: "toggle-video"),
+            StudioMenuItem.Cmd(Strings.PanelButtonFactoryTitle, static () => WindowHostBridge.TogglePanelWindow?.Invoke(LayoutService.PanelButtonFactory), isChecked: StudioStageController.IsWindowOpen(LayoutService.PanelButtonFactory), actionId: "toggle-button-factory"),
+            StudioMenuItem.Cmd(Strings.EphemeralUpNextTab, static () => { PlaylistService.ActivateUpNextPlaylist(); LayoutService.SetPanelOpen(LayoutService.PanelTracks, true); WindowHostBridge.OpenPanelWindow?.Invoke(LayoutService.PanelTracks); }, isChecked: PlaylistService.IsUpNextActive, actionId: "switch-upnext"),
             StudioMenuItem.Sep(),
             StudioMenuItem.Section(Strings.MenuSleepTimerSection),
-            StudioMenuItem.Cmd(Strings.MenuStopWhenTrackEnds, static () => { AudioEngine.StopAfterCurrentTrack = !AudioEngine.StopAfterCurrentTrack; StudioStageController.ShowToast(AudioEngine.StopAfterCurrentTrack ? Strings.ToastStopAfterEnabled : Strings.ToastCanceledShort); }, isChecked: AudioEngine.StopAfterCurrentTrack),
+            StudioMenuItem.Cmd(Strings.MenuStopWhenTrackEnds, static () => { AudioEngine.StopAfterCurrentTrack = !AudioEngine.StopAfterCurrentTrack; StudioStageController.ShowToast(AudioEngine.StopAfterCurrentTrack ? Strings.ToastStopAfterEnabled : Strings.ToastCanceledShort); }, isChecked: AudioEngine.StopAfterCurrentTrack, actionId: "stop-after"),
             StudioMenuItem.Cmd(Strings.MenuMinutes15, static () => StudioAudioController.SetSleepTimer(15)),
             StudioMenuItem.Cmd(Strings.MenuMinutes30, static () => StudioAudioController.SetSleepTimer(30)),
             StudioMenuItem.Cmd(Strings.MenuMinutes60, static () => StudioAudioController.SetSleepTimer(60)),
             StudioMenuItem.Cmd(Strings.MenuCancelTimer, static () => StudioAudioController.SetSleepTimer(null), disabled: AudioEngine.SleepTimerRemaining is null),
             StudioMenuItem.Sep(),
-            StudioMenuItem.Cmd(Strings.MenuKeepAlwaysOnTop, StudioStageController.ToggleAlwaysOnTop, isChecked: StudioStageController.IsAlwaysOnTop),
+            StudioMenuItem.Cmd(Strings.MenuKeepAlwaysOnTop, StudioStageController.ToggleAlwaysOnTop, isChecked: StudioStageController.IsAlwaysOnTop, actionId: "always-top"),
             StudioMenuItem.Cmd(Strings.HideToTrayLabel, static () => WindowHostBridge.HideToTray?.Invoke()),
-            StudioMenuItem.Cmd(Strings.MenuCommandPalette, StudioHotkeyController.OpenCommandPalette, "Ctrl+K"),
-            StudioMenuItem.Cmd(Strings.MenuPlaybackHistory, StudioStageController.OpenHistoryWindow, "Ctrl+H"),
-            StudioMenuItem.Cmd(Strings.LibraryOverviewTitle, StudioStageController.OpenLibraryOverviewModal),
-            StudioMenuItem.Cmd(Strings.MenuKeyboardShortcuts, StudioStageController.OpenShortcutsWindow, "F1"),
-            StudioMenuItem.Cmd(Strings.PaletteShadeTitle, StudioStageController.TogglePlayerShadeMode, Strings.ShortcutDoubleClick, isChecked: WindowHostBridge.IsPlayerShadeMode),
-            StudioMenuItem.Cmd(Strings.ArrangeWindows, StudioStageController.ArrangeWindows),
+            StudioMenuItem.Cmd(Strings.MenuCommandPalette, StudioHotkeyController.OpenCommandPalette, "Ctrl+K", actionId: "command-palette"),
+            StudioMenuItem.Cmd(Strings.MenuPlaybackHistory, StudioStageController.OpenHistoryWindow, "Ctrl+H", actionId: "history"),
+            StudioMenuItem.Cmd(Strings.LibraryOverviewTitle, StudioStageController.OpenLibraryOverviewModal, actionId: "library-stats"),
+            StudioMenuItem.Cmd(Strings.MenuKeyboardShortcuts, StudioStageController.OpenShortcutsWindow, "F1", actionId: "shortcuts"),
+            StudioMenuItem.Cmd(Strings.PaletteShadeTitle, StudioStageController.TogglePlayerShadeMode, Strings.ShortcutDoubleClick, isChecked: WindowHostBridge.IsPlayerShadeMode, actionId: "shade-mode"),
+            StudioMenuItem.Cmd(Strings.ArrangeWindows, StudioStageController.ArrangeWindows, actionId: "arrange-windows"),
             StudioMenuItem.Cmd(Strings.PaletteCustomizeTitle, StudioStageController.ToggleCustomizeMode, isChecked: LayoutService.CustomizeMode),
-            StudioMenuItem.Cmd(Strings.OpenSettings, static () => StudioStageController.ToggleWindow(LayoutService.PanelSettings)),
+            StudioMenuItem.Cmd(Strings.OpenSettings, static () => StudioStageController.ToggleWindow(LayoutService.PanelSettings), actionId: "settings"),
             StudioMenuItem.Sep(),
             StudioMenuItem.Cmd(isMain ? Strings.MenuQuitApplication : Strings.MenuHideThisWindow, () => StudioStageController.ClosePanelWindow(panelId), danger: isMain)
         ];
@@ -101,16 +104,17 @@ public static class StudioContextMenus
         items.Add(StudioMenuItem.Sep());
         items.Add(StudioMenuItem.Section(Strings.MenuVisualizerAudioSection));
         items.Add(StudioMenuItem.CmdAsync(Strings.MenuPeakHold, StudioAudioController.ToggleVisualizerPeakHoldAsync, isChecked: AppSettings.VisualizerPeakHold.Value));
-        items.Add(StudioMenuItem.Cmd(Strings.MenuSeekWaveform, StudioAudioController.ToggleSeekWaveform, isChecked: AppSettings.ShowSeekWaveform.Value));
+        items.Add(StudioMenuItem.Cmd(Strings.MenuSeekWaveform, StudioAudioController.ToggleSeekWaveform, isChecked: AppSettings.ShowSeekWaveform.Value, actionId: "waveform-toggle"));
         items.Add(StudioMenuItem.Cmd(Strings.MenuFps60Smooth, static () => StudioAudioController.SetVisualizerFps(60), isChecked: AppSettings.VisualizerFps.Value > 30));
         items.Add(StudioMenuItem.Cmd(Strings.MenuFps30LowCpu, static () => StudioAudioController.SetVisualizerFps(30), isChecked: AppSettings.VisualizerFps.Value <= 30));
-        items.Add(StudioMenuItem.Cmd(Strings.PaletteSkipSilenceTitle, StudioAudioController.ToggleSkipSilence, isChecked: AppSettings.SkipSilenceEnabled.Value));
+        items.Add(StudioMenuItem.Cmd(Strings.PaletteSkipSilenceTitle, StudioAudioController.ToggleSkipSilence, isChecked: AppSettings.SkipSilenceEnabled.Value, actionId: "skip-silence"));
 
         items.Add(StudioMenuItem.Sep());
-        items.Add(StudioMenuItem.Cmd(Strings.PaletteTrackerWinTitle, static () => StudioStageController.ToggleWindow(LayoutService.PanelTracker), isChecked: StudioStageController.IsWindowOpen(LayoutService.PanelTracker)));
-        items.Add(StudioMenuItem.Cmd(Strings.PaletteEqWinTitle, static () => StudioStageController.ToggleWindow(LayoutService.PanelEq), isChecked: StudioStageController.IsWindowOpen(LayoutService.PanelEq)));
-        items.Add(StudioMenuItem.Cmd(Strings.PanelCultureTitle, static () => StudioStageController.ToggleWindow(LayoutService.PanelCulture), isChecked: StudioStageController.IsWindowOpen(LayoutService.PanelCulture)));
-        items.Add(StudioMenuItem.Cmd(Strings.PanelChipLabTitle, static () => StudioStageController.ToggleWindow(LayoutService.PanelChipLab), isChecked: StudioStageController.IsWindowOpen(LayoutService.PanelChipLab)));
+        items.Add(StudioMenuItem.Cmd(Strings.PaletteTrackerWinTitle, static () => StudioStageController.ToggleWindow(LayoutService.PanelTracker), isChecked: StudioStageController.IsWindowOpen(LayoutService.PanelTracker), actionId: "toggle-tracker"));
+        items.Add(StudioMenuItem.Cmd(Strings.PaletteEqWinTitle, static () => StudioStageController.ToggleWindow(LayoutService.PanelEq), isChecked: StudioStageController.IsWindowOpen(LayoutService.PanelEq), actionId: "toggle-eq"));
+        items.Add(StudioMenuItem.Cmd(Strings.PanelCultureTitle, static () => StudioStageController.ToggleWindow(LayoutService.PanelCulture), isChecked: StudioStageController.IsWindowOpen(LayoutService.PanelCulture), actionId: "toggle-culture"));
+        items.Add(StudioMenuItem.Cmd(Strings.PanelChipLabTitle, static () => StudioStageController.ToggleWindow(LayoutService.PanelChipLab), isChecked: StudioStageController.IsWindowOpen(LayoutService.PanelChipLab), actionId: "toggle-chiplab"));
+        items.Add(StudioMenuItem.Cmd(Strings.PanelVideoTitle, static () => WindowHostBridge.TogglePanelWindow?.Invoke(LayoutService.PanelVideo), isChecked: StudioStageController.IsWindowOpen(LayoutService.PanelVideo), actionId: "toggle-video"));
         StudioContextMenuService.Open(e, Strings.MenuPlayerVisualizerHeader, items);
     }
 
@@ -196,7 +200,14 @@ public static class StudioContextMenus
             StudioMenuItem.Cmd(Strings.MenuZonePlaylistsBar, () => { LayoutService.MoveOrCloneButton(zoneId, btn.InstanceId, LayoutService.ZonePlaylistBar, 999, copy: true); StudioStageController.ShowToast(Strings.ToastClonedToPlaylists); }),
             StudioMenuItem.Cmd(Strings.MenuZoneTracksBar, () => { LayoutService.MoveOrCloneButton(zoneId, btn.InstanceId, LayoutService.ZoneTracksBar, 999, copy: true); StudioStageController.ShowToast(Strings.ToastClonedToTracks); }),
             StudioMenuItem.Sep(),
-            StudioMenuItem.Cmd(Strings.MenuRemoveFromZone, () => { LayoutService.RemoveButton(zoneId, btn.InstanceId); StudioStageController.ShowToast(Strings.ToastButtonRemoved); }, danger: true),
+            StudioMenuItem.Cmd(Strings.MenuRemoveFromZone, () => DestructiveActionGuard.RequestConfirmed(
+                Strings.ConfirmRemoveButtonTitle,
+                string.Format(Strings.ConfirmRemoveButtonMessageFormat, btnLabel),
+                () =>
+                {
+                    LayoutService.RemoveButton(zoneId, btn.InstanceId);
+                    StudioStageController.ShowToast(Strings.ToastButtonRemoved);
+                }), danger: true),
             StudioMenuItem.Cmd(Strings.MenuResetToolbarDefault, StudioStageController.ResetToolbarZones)
         ]);
         StudioContextMenuService.Open(e, btnLabel, items);
@@ -237,7 +248,7 @@ public static class StudioContextMenus
                 }
                 items.Add(StudioMenuItem.Sep());
             }
-            items.Add(StudioMenuItem.Cmd(Strings.MenuManageUpNextQueue, StudioStageController.OpenQueueWindow, "Shift+Q"));
+            items.Add(StudioMenuItem.Cmd(Strings.MenuManageUpNextQueue, static () => { PlaylistService.ActivateUpNextPlaylist(); LayoutService.SetPanelOpen(LayoutService.PanelTracks, true); WindowHostBridge.OpenPanelWindow?.Invoke(LayoutService.PanelTracks); }, "Shift+Q", actionId: "switch-upnext"));
         }
         else
         {
@@ -262,6 +273,11 @@ public static class StudioContextMenus
             string lbl = LocManager.Current == "tr" ? spec.LabelTr : spec.LabelEn;
             items.Add(StudioMenuItem.Cmd($"+ {lbl}", () => { LayoutService.AddButton(zoneId, actId); StudioStageController.ShowToast(string.Format(Strings.ToastButtonAddedFormat, lbl)); }));
         }
+        items.Add(StudioMenuItem.Sep());
+        items.Add(StudioMenuItem.Section(Strings.TabWindowsProfiles));
+        items.Add(StudioMenuItem.Cmd(Strings.PanelVideoTitle, static () => WindowHostBridge.TogglePanelWindow?.Invoke(LayoutService.PanelVideo), isChecked: StudioStageController.IsWindowOpen(LayoutService.PanelVideo), actionId: "toggle-video"));
+        items.Add(StudioMenuItem.Cmd(Strings.PanelButtonFactoryTitle, static () => WindowHostBridge.TogglePanelWindow?.Invoke(LayoutService.PanelButtonFactory), isChecked: StudioStageController.IsWindowOpen(LayoutService.PanelButtonFactory), actionId: "toggle-button-factory"));
+        items.Add(StudioMenuItem.Cmd(Strings.EqTabEnhancer, static () => { AudioEngine.Enhancer.CyclePreset(1); StudioStageController.ShowToast($"{Strings.EqTabEnhancer}: {AudioEngine.Enhancer.ActivePreset}"); }, isChecked: AudioEngine.Enhancer.Enabled, actionId: "audio-dsp-cycle"));
         items.Add(StudioMenuItem.Sep());
         items.Add(StudioMenuItem.Cmd(Strings.PaletteCustomizeTitle, StudioStageController.ToggleCustomizeMode, isChecked: LayoutService.CustomizeMode));
         items.Add(StudioMenuItem.Cmd(Strings.MenuResetToolbarDefault, StudioStageController.ResetToolbarZones));
@@ -374,14 +390,14 @@ public static class StudioContextMenus
 
         List<StudioMenuItem> items =
         [
-            StudioMenuItem.Cmd(Strings.MenuTrackInfoGuid, () => StudioStageController.OpenTrackInspector(cur), "I"),
-            StudioMenuItem.Cmd(Strings.MenuEditTitleArtistEllipsis, () => StudioPlaylistController.StartEditTrackMetadata(cur)),
-            StudioMenuItem.Cmd(Strings.MenuEditNoteTagEllipsis, () => StudioPlaylistController.StartEditTrackNote(cur), "E"),
-            StudioMenuItem.Cmd(Strings.MenuBookmarkHere, StudioPlaylistController.AddCurrentTrackBookmark, "B", disabled: !AudioEngine.CanSeek || AudioEngine.Duration <= TimeSpan.Zero),
-            StudioMenuItem.Cmd(Strings.MenuNamedBookmarkEllipsis, StudioPlaylistController.OpenNamedBookmarkDialog, "Shift+B", disabled: !AudioEngine.CanSeek || AudioEngine.Duration <= TimeSpan.Zero),
+            StudioMenuItem.Cmd(Strings.MenuTrackInfoGuid, () => StudioStageController.OpenTrackInspector(cur), "I", actionId: "track-inspector"),
+            StudioMenuItem.Cmd(Strings.MenuEditTitleArtistEllipsis, () => StudioPlaylistController.StartEditTrackMetadata(cur), actionId: "edit-track-meta"),
+            StudioMenuItem.Cmd(Strings.MenuEditNoteTagEllipsis, () => StudioPlaylistController.StartEditTrackNote(cur), "E", actionId: "edit-track-note"),
+            StudioMenuItem.Cmd(Strings.MenuBookmarkHere, StudioPlaylistController.AddCurrentTrackBookmark, "B", disabled: !AudioEngine.CanSeek || AudioEngine.Duration <= TimeSpan.Zero, actionId: "add-bookmark"),
+            StudioMenuItem.Cmd(Strings.MenuNamedBookmarkEllipsis, StudioPlaylistController.OpenNamedBookmarkDialog, "Shift+B", disabled: !AudioEngine.CanSeek || AudioEngine.Duration <= TimeSpan.Zero, actionId: "named-bookmark"),
             StudioMenuItem.Sep(),
-            StudioMenuItem.Cmd(Strings.MenuPlayNextSingle, () => { AudioEngine.PlayNextInQueue(cur); StudioStageController.ShowToast(string.Format(Strings.ToastPlayNextFormat, cur.DisplayTitle)); }),
-            StudioMenuItem.Cmd(Strings.MenuEnqueueAtEnd, () => { AudioEngine.EnqueueUpNext(cur); StudioStageController.ShowToast(string.Format(Strings.ToastEnqueuedFormat, cur.DisplayTitle)); }, "Q"),
+            StudioMenuItem.Cmd(Strings.MenuPlayNextSingle, () => { AudioEngine.PlayNextInQueue(cur); StudioStageController.ShowToast(string.Format(Strings.ToastPlayNextFormat, cur.DisplayTitle)); }, actionId: "play-next-track"),
+            StudioMenuItem.Cmd(Strings.MenuEnqueueAtEnd, () => { AudioEngine.EnqueueUpNext(cur); StudioStageController.ShowToast(string.Format(Strings.ToastEnqueuedFormat, cur.DisplayTitle)); }, "Q", actionId: "enqueue-track"),
             StudioMenuItem.Sep(),
             StudioMenuItem.Section(Strings.MenuPlaylistMembershipSection)
         ];
@@ -405,12 +421,12 @@ public static class StudioContextMenus
             }
         }
         items.Add(StudioMenuItem.Sep());
-        items.Add(StudioMenuItem.Cmd(Strings.MenuCopyTrackName, StudioAudioController.CopyCurrentTrackTitle));
-        items.Add(StudioMenuItem.Cmd(Strings.TrackInfoOpenFolder, () => WindowHostBridge.OpenInExplorer?.Invoke(cur.FilePath)));
-        items.Add(StudioMenuItem.Cmd(Strings.MenuAddAllFolderToActive, () => StudioPlaylistController.AddTrackFolderToActivePlaylist(cur), disabled: StudioStageController.ActivePlaylist is null || string.IsNullOrWhiteSpace(Path.GetDirectoryName(cur.FilePath))));
-        items.Add(StudioMenuItem.Cmd(Strings.MenuCopyFilePath, () => { WindowHostBridge.CopyTextToClipboard?.Invoke(cur.FilePath); StudioStageController.ShowToast(Strings.ToastFilePathCopied); }));
+        items.Add(StudioMenuItem.Cmd(Strings.MenuCopyTrackName, StudioAudioController.CopyCurrentTrackTitle, actionId: "copy-track-title"));
+        items.Add(StudioMenuItem.Cmd(Strings.TrackInfoOpenFolder, () => WindowHostBridge.OpenInExplorer?.Invoke(cur.FilePath), actionId: "reveal-track"));
+        items.Add(StudioMenuItem.Cmd(Strings.MenuAddAllFolderToActive, () => StudioPlaylistController.AddTrackFolderToActivePlaylist(cur), disabled: StudioStageController.ActivePlaylist is null || string.IsNullOrWhiteSpace(Path.GetDirectoryName(cur.FilePath)), actionId: "add-track-folder"));
+        items.Add(StudioMenuItem.Cmd(Strings.MenuCopyFilePath, () => { WindowHostBridge.CopyTextToClipboard?.Invoke(cur.FilePath); StudioStageController.ShowToast(Strings.ToastFilePathCopied); }, actionId: "copy-track-path"));
         items.Add(StudioMenuItem.Sep());
-        items.Add(StudioMenuItem.CmdAsync(Strings.MenuRemoveFromActiveAndNext, StudioPlaylistController.RemoveCurrentTrackAndPlayNextAsync, "Ctrl+Del", danger: true, disabled: StudioStageController.ActivePlaylist is null));
+        items.Add(StudioMenuItem.CmdAsync(Strings.MenuRemoveFromActiveAndNext, StudioPlaylistController.RemoveCurrentTrackAndPlayNextAsync, "Ctrl+Del", danger: true, disabled: StudioStageController.ActivePlaylist is null, actionId: "remove-track-active"));
         StudioContextMenuService.Open(e, cur.DisplayTitle, items);
     }
 
@@ -474,7 +490,14 @@ public static class StudioContextMenus
             {
                 double sec = bm.Seconds;
                 string lbl = bm.Label;
-                items.Add(StudioMenuItem.Cmd(string.Format(Strings.MenuDeleteNamedBookmarkFormat, lbl), () => { PlaylistService.RemoveTrackBookmark(cur, sec); StudioStageController.ShowToast(string.Format(Strings.ToastBookmarkRemovedFormat, lbl)); }, danger: true));
+                items.Add(StudioMenuItem.Cmd(string.Format(Strings.MenuDeleteNamedBookmarkFormat, lbl), () => DestructiveActionGuard.RequestConfirmed(
+                    Strings.ConfirmRemoveBookmarkTitle,
+                    lbl,
+                    () =>
+                    {
+                        PlaylistService.RemoveTrackBookmark(cur, sec);
+                        StudioStageController.ShowToast(string.Format(Strings.ToastBookmarkRemovedFormat, lbl));
+                    }), danger: true));
             }
         }
         StudioContextMenuService.Open(e, Strings.MenuSeekBookmarksHeader, items);
@@ -508,11 +531,14 @@ public static class StudioContextMenus
                 StudioStageController.ShowToast(string.Format(Strings.ToastCopiedItemFormat, ts));
             }),
             StudioMenuItem.Sep(),
-            StudioMenuItem.Cmd(Strings.MenuDeleteThisBookmark, () =>
-            {
-                PlaylistService.RemoveTrackBookmark(track, sec);
-                StudioStageController.ShowToast(string.Format(Strings.ToastBookmarkRemovedFormat, lbl));
-            }, danger: true)
+            StudioMenuItem.Cmd(Strings.MenuDeleteThisBookmark, () => DestructiveActionGuard.RequestConfirmed(
+                Strings.ConfirmRemoveBookmarkTitle,
+                lbl,
+                () =>
+                {
+                    PlaylistService.RemoveTrackBookmark(track, sec);
+                    StudioStageController.ShowToast(string.Format(Strings.ToastBookmarkRemovedFormat, lbl));
+                }), danger: true)
         ];
         StudioContextMenuService.Open(e, $"⚑ {lbl}", items);
     }
@@ -547,18 +573,25 @@ public static class StudioContextMenus
             items.Add(StudioMenuItem.CmdAsync($"{idx + 1}. {t.DisplayTitle}", () => AudioEngine.PlayFromUpNextAtAsync(idx), t.FormatBadge));
         }
         items.Add(StudioMenuItem.Sep());
-        items.Add(StudioMenuItem.Cmd(Strings.MenuOpenQueueManager, StudioStageController.OpenQueueWindow));
+        items.Add(StudioMenuItem.Cmd(Strings.MenuOpenQueueManager, static () => { PlaylistService.ActivateUpNextPlaylist(); LayoutService.SetPanelOpen(LayoutService.PanelTracks, true); WindowHostBridge.OpenPanelWindow?.Invoke(LayoutService.PanelTracks); }, actionId: "switch-upnext"));
         items.Add(StudioMenuItem.Cmd(Strings.MenuShuffleQueue, static () => { AudioEngine.ShuffleUpNext(); StudioStageController.ShowToast(Strings.ToastQueueShuffled); }, disabled: AudioEngine.UpNextQueue.Count < 2));
         items.Add(StudioMenuItem.Cmd(Strings.MenuReverseQueue, static () => { AudioEngine.ReverseUpNext(); StudioStageController.ShowToast(Strings.ToastQueueReversed); }, disabled: AudioEngine.UpNextQueue.Count < 2));
         items.Add(StudioMenuItem.Cmd(Strings.MenuSortByRatingDesc, static () => { AudioEngine.SortUpNext("rating"); StudioStageController.ShowToast(Strings.ToastQueueSortedByRating); }, disabled: AudioEngine.UpNextQueue.Count < 2));
         items.Add(StudioMenuItem.Cmd(Strings.MenuSortShortToLong, static () => { AudioEngine.SortUpNext("duration-asc"); StudioStageController.ShowToast(Strings.ToastQueueSortedByDuration); }, disabled: AudioEngine.UpNextQueue.Count < 2));
         items.Add(StudioMenuItem.Cmd(Strings.RemoveDuplicates, static () => { int rem = AudioEngine.DeduplicateUpNext(); StudioStageController.ShowToast(rem > 0 ? string.Format(Strings.ToastQueueDeduplicatedFormat, rem) : Strings.ToastQueueNoDuplicates); }, disabled: AudioEngine.UpNextQueue.Count < 2));
-        items.Add(StudioMenuItem.Cmd(Strings.MenuCreatePlaylistFromQueue, StudioPlaylistController.CreatePlaylistFromUpNextQueue, disabled: AudioEngine.UpNextQueue.Count == 0));
+        items.Add(StudioMenuItem.Cmd(Strings.MenuCreatePlaylistFromQueue, StudioPlaylistController.CreatePlaylistFromUpNextQueue, disabled: AudioEngine.UpNextQueue.Count == 0, actionId: "save-upnext"));
         if (StudioStageController.ActivePlaylist is { } activePl)
             items.Add(StudioMenuItem.Cmd(string.Format(Strings.MenuAddQueueToActiveFormat, activePl.Name), StudioPlaylistController.AddUpNextToActivePlaylist, disabled: AudioEngine.UpNextQueue.Count == 0));
         items.Add(StudioMenuItem.Cmd(Strings.MenuCopyQueuePaths, static () => StudioPlaylistController.CopyTrackPathsToClipboard(AudioEngine.UpNextQueue.ToList()), disabled: AudioEngine.UpNextQueue.Count == 0));
         items.Add(StudioMenuItem.CmdAsync(Strings.MenuPlayNextUpNext, AudioEngine.NextAsync, disabled: AudioEngine.UpNextQueue.Count == 0));
-        items.Add(StudioMenuItem.Cmd(Strings.MenuClearQueue, static () => { AudioEngine.ClearUpNext(); StudioStageController.ShowToast(Strings.ToastQueueCleared); }, danger: true, disabled: AudioEngine.UpNextQueue.Count == 0));
+        items.Add(StudioMenuItem.Cmd(Strings.MenuClearQueue, static () => DestructiveActionGuard.RequestConfirmed(
+            Strings.ConfirmClearUpNextTitle,
+            string.Format(Strings.ConfirmClearUpNextMessageFormat, Math.Max(AudioEngine.UpNextQueue.Count, PlaylistService.UpNextPlaylist.TrackCount)),
+            static () =>
+            {
+                PlaylistService.ClearUpNextPlaylist();
+                StudioStageController.ShowToast(Strings.ToastQueueCleared);
+            }), danger: true, disabled: AudioEngine.UpNextQueue.Count == 0, actionId: "clear-upnext"));
         StudioContextMenuService.Open(e, Strings.MenuUpNextHeader, items);
     }
     #endregion
@@ -647,9 +680,9 @@ public static class StudioContextMenus
             StudioMenuItem.CmdAsync(Strings.MenuScanAllDurationsArtists, StudioPlaylistController.EnrichActivePlaylistMetadataAsync, disabled: pl is null),
             StudioMenuItem.Cmd(Strings.PaletteParseArtistTitle, () => { if (pl is not null) { int c = PlaylistService.ParseArtistsFromFilenames(pl); StudioStageController.ShowToast(c > 0 ? string.Format(Strings.ToastParsedArtistCountFormat, c) : Strings.ToastParsedArtistNone); } }, disabled: pl is null),
             StudioMenuItem.CmdAsync(Strings.MenuMeasureAllLoudness, () => StudioPlaylistController.AnalyzePlaylistLoudnessFromMenuAsync(pl), disabled: pl is null || StudioStageController.IsAnalyzingLoudness),
-            StudioMenuItem.Cmd(Strings.MenuResetTrackGains, () => { if (pl is not null) { int c = PlaylistService.ResetPlaylistTrackGains(pl); StudioStageController.ShowToast(c > 0 ? string.Format(Strings.ToastTrackGainsResetCountFormat, c) : Strings.ToastNoCustomTrackGains); } }, disabled: pl is null),
-            StudioMenuItem.Cmd(Strings.RemoveDuplicates, StudioPlaylistController.DeduplicateActivePlaylist, disabled: pl is null),
-            StudioMenuItem.CmdAsync(Strings.MenuRemoveMissingTracks, async () => { if (pl is not null) { int r = await PlaylistService.RemoveMissingTracksAsync(pl); StudioStageController.SafeUiInvoke(() => StudioStageController.ShowToast(r > 0 ? string.Format(Strings.ToastMissingRemovedCountFormat, r) : Strings.ToastNoMissingTracks)); } }, disabled: pl is null)
+            StudioMenuItem.Cmd(Strings.MenuResetTrackGains, () => { if (pl is not null) DestructiveActionGuard.RequestConfirmed(Strings.ConfirmResetValuesTitle, string.Format(Strings.ConfirmResetValuesMessageFormat, Strings.MenuResetTrackGains), () => { int c = PlaylistService.ResetPlaylistTrackGains(pl); StudioStageController.ShowToast(c > 0 ? string.Format(Strings.ToastTrackGainsResetCountFormat, c) : Strings.ToastNoCustomTrackGains); }); }, disabled: pl is null),
+            StudioMenuItem.Cmd(Strings.RemoveDuplicates, StudioPlaylistController.DeduplicateActivePlaylist, disabled: pl is null, actionId: "dedup"),
+            StudioMenuItem.CmdAsync(Strings.MenuRemoveMissingTracks, () => pl is not null ? DestructiveActionGuard.RunConfirmedAsync(Strings.ConfirmRemoveTrackTitle, Strings.ConfirmRemoveMissingMessage, async () => { int r = await PlaylistService.RemoveMissingTracksAsync(pl); StudioStageController.SafeUiInvoke(() => StudioStageController.ShowToast(r > 0 ? string.Format(Strings.ToastMissingRemovedCountFormat, r) : Strings.ToastNoMissingTracks)); }) : Task.CompletedTask, disabled: pl is null)
         ];
         List<(string Tag, int Count)> hashTags = StudioPlaylistController.ExtractTopHashTags(pl);
         if (hashTags.Count > 0)
@@ -683,15 +716,15 @@ public static class StudioContextMenus
                 : StudioMenuItem.CmdAsync(Strings.Play, () => StudioAudioController.PlayTrackFromActivePlaylistAsync(track), "Enter"),
             selected is not null
                 ? StudioMenuItem.Cmd(string.Format(Strings.MenuPlayNextSelectedCountFormat, selected.Count), () => { AudioEngine.PlayNextRangeInQueue(selected); StudioStageController.ShowToast(string.Format(Strings.ToastEnqueuedFrontCountFormat, selected.Count)); })
-                : StudioMenuItem.Cmd(Strings.MenuPlayNextSingle, () => { AudioEngine.PlayNextInQueue(track); StudioStageController.ShowToast(string.Format(Strings.ToastPlayNextFormat, track.DisplayTitle)); }),
+                : StudioMenuItem.Cmd(Strings.MenuPlayNextSingle, () => { AudioEngine.PlayNextInQueue(track); StudioStageController.ShowToast(string.Format(Strings.ToastPlayNextFormat, track.DisplayTitle)); }, actionId: "play-next-track"),
             selected is not null
                 ? StudioMenuItem.Cmd(string.Format(Strings.MenuEnqueueSelectedCountFormat, selected.Count), () => { AudioEngine.EnqueueUpNextRange(selected); StudioStageController.ShowToast(string.Format(Strings.ToastEnqueuedCountSimpleFormat, selected.Count)); })
-                : StudioMenuItem.Cmd(Strings.MenuEnqueueAtEnd, () => { AudioEngine.EnqueueUpNext(track); StudioStageController.ShowToast(string.Format(Strings.ToastEnqueuedFormat, track.DisplayTitle)); }),
-            StudioMenuItem.Cmd(Strings.MenuTrackInfoGuid, () => StudioStageController.OpenTrackInspector(track)),
-            StudioMenuItem.Cmd(Strings.MenuEditTitleArtistEllipsis, () => StudioPlaylistController.StartEditTrackMetadata(track), disabled: selected is not null),
+                : StudioMenuItem.Cmd(Strings.MenuEnqueueAtEnd, () => { AudioEngine.EnqueueUpNext(track); StudioStageController.ShowToast(string.Format(Strings.ToastEnqueuedFormat, track.DisplayTitle)); }, actionId: "enqueue-track"),
+            StudioMenuItem.Cmd(Strings.MenuTrackInfoGuid, () => StudioStageController.OpenTrackInspector(track), actionId: "track-inspector"),
+            StudioMenuItem.Cmd(Strings.MenuEditTitleArtistEllipsis, () => StudioPlaylistController.StartEditTrackMetadata(track), disabled: selected is not null, actionId: "edit-track-meta"),
             selected is not null
                 ? StudioMenuItem.Cmd(string.Format(Strings.MenuBatchNoteSelectedFormat, selected.Count), () => StudioPlaylistController.StartBatchEditTrackNotes(selected))
-                : StudioMenuItem.Cmd(Strings.MenuEditNoteTagEllipsis, () => StudioPlaylistController.StartEditTrackNote(track)),
+                : StudioMenuItem.Cmd(Strings.MenuEditNoteTagEllipsis, () => StudioPlaylistController.StartEditTrackNote(track), actionId: "edit-track-note"),
             StudioMenuItem.Sep(),
             StudioMenuItem.Section(selected is not null ? string.Format(Strings.MenuAddSelectedToPlaylistSectionFormat, selected.Count) : Strings.MenuPlaylistMembershipSection)
         ];
@@ -788,10 +821,10 @@ public static class StudioContextMenus
 
         items.Add(selected is not null
             ? StudioMenuItem.Cmd(string.Format(Strings.MenuCopySelectedNamesFormat, selected.Count), () => StudioPlaylistController.CopyTrackNamesToClipboard(selected))
-            : StudioMenuItem.Cmd(Strings.MenuCopyTrackName, () => StudioPlaylistController.CopyTrackNamesToClipboard([track])));
+            : StudioMenuItem.Cmd(Strings.MenuCopyTrackName, () => StudioPlaylistController.CopyTrackNamesToClipboard([track]), actionId: "copy-track-title"));
         items.Add(selected is not null
             ? StudioMenuItem.Cmd(string.Format(Strings.MenuCopySelectedPathsFormat, selected.Count), () => StudioPlaylistController.CopyTrackPathsToClipboard(selected))
-            : StudioMenuItem.Cmd(Strings.MenuCopyFilePath, () => StudioPlaylistController.CopyTrackPathsToClipboard([track])));
+            : StudioMenuItem.Cmd(Strings.MenuCopyFilePath, () => StudioPlaylistController.CopyTrackPathsToClipboard([track]), actionId: "copy-track-path"));
         items.Add(StudioMenuItem.Cmd(Strings.MenuStampAndCopyGuid, () =>
         {
             string? g = TrackIdentityService.EnsureTrackGuid(track, writeCommentTag: !string.Equals(AudioEngine.CurrentTrack?.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase));
@@ -801,7 +834,7 @@ public static class StudioContextMenus
                 WindowHostBridge.CopyTextToClipboard?.Invoke(full);
                 StudioStageController.ShowToast(string.Format(Strings.ToastGuidCopiedFormat, full));
             }
-        }));
+        }, actionId: "copy-track-guid"));
         items.Add(StudioMenuItem.Cmd(Strings.MenuAddSiblingFolderTracks, () => StudioPlaylistController.AddSiblingTracksFromFolder(track)));
         if (!string.IsNullOrWhiteSpace(track.FolderName))
         {
@@ -833,37 +866,46 @@ public static class StudioContextMenus
             : StudioMenuItem.CmdAsync(Strings.MenuCopyFileToFolderEllipsis, () => StudioPlaylistController.CopyTracksToFolderAsync([track]), disabled: track.IsMissing));
         items.Add(selected is not null
             ? StudioMenuItem.CmdAsync(string.Format(Strings.MenuMeasureLoudnessSelectedFormat, selected.Count), () => StudioPlaylistController.AnalyzeTracksLoudnessAsync(selected), disabled: StudioStageController.IsAnalyzingLoudness)
-            : StudioMenuItem.CmdAsync(Strings.MenuMeasureTrackLoudness, () => StudioPlaylistController.AnalyzeInspectedTrackLoudnessAsync(track), disabled: StudioStageController.IsAnalyzingLoudness || track.IsMissing));
+            : StudioMenuItem.CmdAsync(Strings.MenuMeasureTrackLoudness, () => StudioPlaylistController.AnalyzeInspectedTrackLoudnessAsync(track), disabled: StudioStageController.IsAnalyzingLoudness || track.IsMissing, actionId: "measure-track-loudness"));
         if ((selected is not null && selected.Any(static t => MathF.Abs(t.GainDb) >= 0.1f)) || MathF.Abs(track.GainDb) >= 0.1f)
         {
             List<TrackItem> gainTargets = selected ?? [track];
-            items.Add(StudioMenuItem.Cmd(selected is not null ? string.Format(Strings.MenuResetSelectedGainsFormat, selected.Count) : Strings.MenuResetSingleGain, () =>
-            {
-                foreach (TrackItem gt in gainTargets) PlaylistService.SetTrackGain(gt, 0f);
-                StudioStageController.ShowToast(gainTargets.Count == 1 ? Strings.ToastTrackGainZero : string.Format(Strings.ToastTrackGainsResetCountFormat, gainTargets.Count));
-            }));
+            items.Add(StudioMenuItem.Cmd(selected is not null ? string.Format(Strings.MenuResetSelectedGainsFormat, selected.Count) : Strings.MenuResetSingleGain, () => DestructiveActionGuard.RequestConfirmed(
+                Strings.ConfirmResetValuesTitle,
+                string.Format(Strings.ConfirmResetValuesMessageFormat, selected is not null ? string.Format(Strings.MenuResetSelectedGainsFormat, selected.Count) : track.DisplayTitle),
+                () =>
+                {
+                    foreach (TrackItem gt in gainTargets) PlaylistService.SetTrackGain(gt, 0f);
+                    StudioStageController.ShowToast(gainTargets.Count == 1 ? Strings.ToastTrackGainZero : string.Format(Strings.ToastTrackGainsResetCountFormat, gainTargets.Count));
+                }), danger: true));
         }
         if ((selected is not null && selected.Any(static t => t.PlayCount > 0)) || track.PlayCount > 0)
         {
             List<TrackItem> pcTargets = selected ?? [track];
-            items.Add(StudioMenuItem.Cmd(selected is not null ? string.Format(Strings.MenuResetSelectedPlayCountsFormat, selected.Count) : string.Format(Strings.MenuResetSinglePlayCountFormat, track.PlayCount), () =>
-            {
-                foreach (TrackItem pt in pcTargets) PlaylistService.ResetTrackPlayCount(pt);
-                StudioStageController.ShowToast(pcTargets.Count == 1 ? Strings.ToastPlayCountReset : string.Format(Strings.ToastPlayCountsResetCountFormat, pcTargets.Count));
-            }));
+            items.Add(StudioMenuItem.Cmd(selected is not null ? string.Format(Strings.MenuResetSelectedPlayCountsFormat, selected.Count) : string.Format(Strings.MenuResetSinglePlayCountFormat, track.PlayCount), () => DestructiveActionGuard.RequestConfirmed(
+                Strings.ConfirmResetPlayCountTitle,
+                string.Format(Strings.ConfirmResetValuesMessageFormat, selected is not null ? string.Format(Strings.MenuResetSelectedPlayCountsFormat, selected.Count) : track.DisplayTitle),
+                () =>
+                {
+                    foreach (TrackItem pt in pcTargets) PlaylistService.ResetTrackPlayCount(pt);
+                    StudioStageController.ShowToast(pcTargets.Count == 1 ? Strings.ToastPlayCountReset : string.Format(Strings.ToastPlayCountsResetCountFormat, pcTargets.Count));
+                }), danger: true));
         }
         items.Add(selected is not null
             ? StudioMenuItem.CmdAsync(string.Format(Strings.MenuExportWavSelectedFormat, selected.Count), () => StudioPlaylistController.ExportTracksToWavFolderAsync(selected))
-            : StudioMenuItem.CmdAsync(Strings.MenuExportTrackWav, () => StudioPlaylistController.ExportTrackToWavAsync(track, null, null)));
+            : StudioMenuItem.CmdAsync(Strings.MenuExportTrackWav, () => StudioPlaylistController.ExportTrackToWavAsync(track, null, null), actionId: "export-track-wav"));
         if (memberLists.Count >= 2)
         {
-            items.Add(StudioMenuItem.Cmd(string.Format(Strings.MenuRemoveFromAllPlaylistsFormat, memberLists.Count), () =>
-            {
-                int n = PlaylistService.RemoveTrackFromAllPlaylists(track);
-                StudioStageController.ShowToast(n > 0 ? string.Format(Strings.ToastRemovedFromPlaylistsCountFormat, track.DisplayTitle, n) : Strings.ToastNoPlaylistsToRemoveFrom);
-            }, danger: true));
+            items.Add(StudioMenuItem.Cmd(string.Format(Strings.MenuRemoveFromAllPlaylistsFormat, memberLists.Count), () => DestructiveActionGuard.RequestConfirmed(
+                Strings.ConfirmRemoveTrackTitle,
+                string.Format(Strings.ConfirmRemoveTrackAllPlaylistsMessageFormat, track.DisplayTitle),
+                () =>
+                {
+                    int n = PlaylistService.RemoveTrackFromAllPlaylists(track);
+                    StudioStageController.ShowToast(n > 0 ? string.Format(Strings.ToastRemovedFromPlaylistsCountFormat, track.DisplayTitle, n) : Strings.ToastNoPlaylistsToRemoveFrom);
+                }), danger: true, actionId: "remove-track-all"));
         }
-        items.Add(StudioMenuItem.Cmd(Strings.TrackInfoOpenFolder, () => WindowHostBridge.OpenInExplorer?.Invoke(track.FilePath)));
+        items.Add(StudioMenuItem.Cmd(Strings.TrackInfoOpenFolder, () => WindowHostBridge.OpenInExplorer?.Invoke(track.FilePath), actionId: "reveal-track"));
         items.Add(StudioMenuItem.Sep());
         items.Add(StudioMenuItem.Cmd(Strings.MenuSelectAll, () => { PlaylistService.SelectAllTracks(filtered); StudioStageController.ShowToast(string.Format(Strings.ToastTracksSelectedCountFormat, filtered.Count)); }, "Ctrl+A"));
         items.Add(StudioMenuItem.Cmd(Strings.MenuInvertSelection, () => { int n = PlaylistService.InvertTrackSelection(filtered); StudioStageController.ShowToast(string.Format(Strings.ToastTracksSelectedCountFormat, n)); }));
@@ -957,16 +999,16 @@ public static class StudioContextMenus
             StudioMenuItem.CmdAsync(Strings.MenuSortBySizeDesc, async () => { await PlaylistService.SortTracksAsync(pl, "size-desc"); StudioStageController.SafeUiInvoke(() => StudioStageController.ShowToast(Strings.ToastSortedBySizeUndo)); }),
             StudioMenuItem.CmdAsync(Strings.MenuPermanentShuffle, async () => { await PlaylistService.SortTracksAsync(pl, "shuffle"); StudioStageController.SafeUiInvoke(() => StudioStageController.ShowToast(Strings.ToastListShuffledUndo)); }),
             StudioMenuItem.CmdAsync(Strings.MenuReverseOrder, async () => { await PlaylistService.SortTracksAsync(pl, "reverse"); StudioStageController.SafeUiInvoke(() => StudioStageController.ShowToast(Strings.ToastListOrderReversedUndo)); }),
-            StudioMenuItem.CmdAsync(Strings.RemoveDuplicates, async () => { int n = await PlaylistService.RemoveDuplicatesAsync(pl); StudioStageController.SafeUiInvoke(() => StudioStageController.ShowToast(n > 0 ? string.Format(Strings.ToastDuplicatesRemovedCountFormat, n) : Strings.ToastNoDuplicates)); }),
+            StudioMenuItem.CmdAsync(Strings.RemoveDuplicates, () => DestructiveActionGuard.RunConfirmedAsync(Strings.ConfirmRemoveTrackTitle, Strings.ConfirmDeduplicateMessage, async () => { int n = await PlaylistService.RemoveDuplicatesAsync(pl); StudioStageController.SafeUiInvoke(() => StudioStageController.ShowToast(n > 0 ? string.Format(Strings.ToastDuplicatesRemovedCountFormat, n) : Strings.ToastNoDuplicates)); }), danger: true, actionId: "dedup"),
             StudioMenuItem.Cmd(Strings.PaletteParseArtistTitle, () => { int c = PlaylistService.ParseArtistsFromFilenames(pl); StudioStageController.ShowToast(c > 0 ? string.Format(Strings.ToastParsedArtistCountFormat, c) : Strings.ToastParsedArtistNone); }),
             StudioMenuItem.Cmd(Strings.MenuBatchNoteAllTracks, () => StudioPlaylistController.StartBatchEditTrackNotes([.. pl.GetTracksSnapshot()]), disabled: plTracks.Length == 0),
             StudioMenuItem.CmdAsync(Strings.MenuRefreshTagsDurations, () => StudioPlaylistController.RefreshPlaylistMetadataAsync(pl), disabled: plTracks.Length == 0),
             StudioMenuItem.CmdAsync(Strings.PaletteScanFoldersTitle, () => StudioPlaylistController.ScanNewFilesInPlaylistFoldersAsync(pl), disabled: plTracks.Length == 0),
             StudioMenuItem.Cmd(Strings.MenuFindProbableDuplicates, () => { PlaylistDocument? d = PlaylistCurationService.CreateProbableDuplicatesPlaylist(pl); if (d is not null) { PlaylistService.SetActivePlaylist(d); StudioStageController.ShowToast(string.Format(Strings.ToastProbableDuplicatesListedFormat, d.TrackCount)); } else StudioStageController.ShowToast(Strings.ToastNoProbableDuplicates); }),
-            StudioMenuItem.CmdAsync(Strings.MenuRemoveMissingTracks, async () => { int r = await PlaylistService.RemoveMissingTracksAsync(pl); StudioStageController.SafeUiInvoke(() => StudioStageController.ShowToast(r > 0 ? string.Format(Strings.ToastMissingRemovedCountFormat, r) : Strings.ToastNoMissingTracks)); }),
-            StudioMenuItem.Cmd(Strings.MenuResetPlayCountsAll, () => { int c = PlaylistService.ResetPlaylistPlayCounts(pl); StudioStageController.ShowToast(c > 0 ? string.Format(Strings.ToastPlayCountsResetCountFormat, c) : Strings.ToastNoPlayCountsToReset); }, disabled: !plTracks.Any(static t => t.PlayCount > 0)),
-            ..(plTracks.Any(static t => t.Rating > 0) ? [StudioMenuItem.Cmd(Strings.MenuResetAllRatings, () => { int c = PlaylistService.ResetPlaylistRatings(pl); StudioStageController.ShowToast(string.Format(Strings.ToastRatingsResetCountFormat, c)); })] : Array.Empty<StudioMenuItem>()),
-            ..(plTracks.Any(static t => !string.IsNullOrWhiteSpace(t.Note)) ? [StudioMenuItem.Cmd(Strings.MenuClearAllNotes, () => { int c = PlaylistService.ClearPlaylistNotes(pl); StudioStageController.ShowToast(string.Format(Strings.ToastNotesClearedCountFormat, c)); })] : Array.Empty<StudioMenuItem>()),
+            StudioMenuItem.CmdAsync(Strings.MenuRemoveMissingTracks, () => DestructiveActionGuard.RunConfirmedAsync(Strings.ConfirmRemoveTrackTitle, Strings.ConfirmRemoveMissingMessage, async () => { int r = await PlaylistService.RemoveMissingTracksAsync(pl); StudioStageController.SafeUiInvoke(() => StudioStageController.ShowToast(r > 0 ? string.Format(Strings.ToastMissingRemovedCountFormat, r) : Strings.ToastNoMissingTracks)); }), danger: true),
+            StudioMenuItem.Cmd(Strings.MenuResetPlayCountsAll, () => DestructiveActionGuard.RequestConfirmed(Strings.ConfirmResetPlayCountTitle, string.Format(Strings.ConfirmResetValuesMessageFormat, pl.Name), () => { int c = PlaylistService.ResetPlaylistPlayCounts(pl); StudioStageController.ShowToast(c > 0 ? string.Format(Strings.ToastPlayCountsResetCountFormat, c) : Strings.ToastNoPlayCountsToReset); }), danger: true, disabled: !plTracks.Any(static t => t.PlayCount > 0)),
+            ..(plTracks.Any(static t => t.Rating > 0) ? [StudioMenuItem.Cmd(Strings.MenuResetAllRatings, () => DestructiveActionGuard.RequestConfirmed(Strings.ConfirmResetValuesTitle, string.Format(Strings.ConfirmResetValuesMessageFormat, Strings.MenuResetAllRatings), () => { int c = PlaylistService.ResetPlaylistRatings(pl); StudioStageController.ShowToast(string.Format(Strings.ToastRatingsResetCountFormat, c)); }), danger: true)] : Array.Empty<StudioMenuItem>()),
+            ..(plTracks.Any(static t => !string.IsNullOrWhiteSpace(t.Note)) ? [StudioMenuItem.Cmd(Strings.MenuClearAllNotes, () => DestructiveActionGuard.RequestConfirmed(Strings.ConfirmResetValuesTitle, string.Format(Strings.ConfirmResetValuesMessageFormat, Strings.MenuClearAllNotes), () => { int c = PlaylistService.ClearPlaylistNotes(pl); StudioStageController.ShowToast(string.Format(Strings.ToastNotesClearedCountFormat, c)); }), danger: true)] : Array.Empty<StudioMenuItem>()),
             StudioMenuItem.CmdAsync(Strings.MenuRepairWithGuid, async () => { var rep = await PlaylistCurationService.RepairPlaylistAsync(pl, StudioPlaylistController.BuildRepairSearchRoots()); StudioStageController.ShowToast(rep.RepairedCount > 0 ? string.Format(Strings.ToastRepairedCountFormat, rep.RepairedCount) : Strings.ToastNoMissingTracks); }),
             StudioMenuItem.CmdAsync(Strings.MenuRepairInCustomFolder, () => StudioPlaylistController.RepairPlaylistInCustomFolderAsync(pl)),
             StudioMenuItem.Cmd(PlaylistService.CanUndo ? string.Format(Strings.MenuUndoWithLabelFormat, PlaylistService.LastUndoLabel) : Strings.MenuUndoSimple, StudioPlaylistController.UndoLastPlaylistAction, "Ctrl+Z", disabled: !PlaylistService.CanUndo)
@@ -989,11 +1031,14 @@ public static class StudioContextMenus
             foreach (PlaylistDocument exc in others.Take(5))
             {
                 PlaylistDocument other = exc;
-                items.Add(StudioMenuItem.Cmd(string.Format(Strings.MenuSubtractFromOtherFormat, other.Name), () =>
-                {
-                    int removed = PlaylistService.SubtractPlaylist(pl, other);
-                    StudioStageController.ShowToast(removed > 0 ? string.Format(Strings.ToastSharedSubtractedFormat, removed) : Strings.ToastNoSharedTracksFound);
-                }));
+                items.Add(StudioMenuItem.Cmd(string.Format(Strings.MenuSubtractFromOtherFormat, other.Name), () => DestructiveActionGuard.RequestConfirmed(
+                    Strings.ConfirmRemoveTrackTitle,
+                    string.Format(Strings.ConfirmSubtractPlaylistMessageFormat, pl.Name, other.Name),
+                    () =>
+                    {
+                        int removed = PlaylistService.SubtractPlaylist(pl, other);
+                        StudioStageController.ShowToast(removed > 0 ? string.Format(Strings.ToastSharedSubtractedFormat, removed) : Strings.ToastNoSharedTracksFound);
+                    }), danger: true));
             }
             items.Add(StudioMenuItem.Section(Strings.MenuIntersectSection));
             foreach (PlaylistDocument cmp in others.Take(4))
@@ -1101,11 +1146,14 @@ public static class StudioContextMenus
         items.Add(StudioMenuItem.CmdAsync(Strings.MenuExportPortableUsbBundle, () => StudioPlaylistController.ExportPlaylistBundleAsync(pl)));
         items.Add(StudioMenuItem.Cmd(Strings.MenuShowPlaylistFileInFolder, () => WindowHostBridge.OpenInExplorer?.Invoke(pl.FilePath)));
         items.Add(StudioMenuItem.Sep());
-        items.Add(StudioMenuItem.Cmd(Strings.MenuDeletePlaylist, () =>
-        {
-            if (PlaylistService.DeletePlaylist(pl)) StudioStageController.ShowToast(string.Format(Strings.ToastPlaylistDeletedFormat, pl.Name));
-            else StudioStageController.ShowToast(Strings.ToastKeepAtLeastOnePlaylist);
-        }, danger: true, disabled: PlaylistService.Playlists.Count <= 1));
+        items.Add(StudioMenuItem.Cmd(Strings.MenuDeletePlaylist, () => DestructiveActionGuard.RequestConfirmed(
+            Strings.ConfirmDeletePlaylistTitle,
+            string.Format(Strings.ConfirmDeletePlaylistMessageFormat, pl.Name),
+            () =>
+            {
+                if (PlaylistService.DeletePlaylist(pl)) StudioStageController.ShowToast(string.Format(Strings.ToastPlaylistDeletedFormat, pl.Name));
+                else StudioStageController.ShowToast(Strings.ToastKeepAtLeastOnePlaylist);
+            }), danger: true, disabled: PlaylistService.Playlists.Count <= 1));
 
         double totalSec = plTracks.Where(static t => t.DurationSeconds > 0).Sum(static t => t.DurationSeconds);
         string plHdr = totalSec >= 1.0
@@ -1293,7 +1341,8 @@ public static class StudioContextMenus
             StudioMenuItem.Cmd(Strings.MenuEqInvert, StudioAudioController.InvertEqCurve),
             StudioMenuItem.Cmd(Strings.PaletteCopyEqTitle, StudioAudioController.CopyEqToClipboard),
             StudioMenuItem.CmdAsync(Strings.PalettePasteEqTitle, StudioAudioController.PasteEqFromClipboardAsync),
-            StudioMenuItem.Cmd(Strings.MenuResetAllEq, StudioAudioController.ResetAllEqSettings),
+            StudioMenuItem.Cmd(Strings.EqTabEnhancer, static () => { AudioEngine.Enhancer.CyclePreset(1); StudioStageController.ShowToast($"{Strings.EqTabEnhancer}: {AudioEngine.Enhancer.ActivePreset}"); }, isChecked: AudioEngine.Enhancer.Enabled, actionId: "audio-dsp-cycle"),
+            StudioMenuItem.Cmd(Strings.MenuResetAllEq, StudioAudioController.ResetAllEqSettings, danger: true),
             StudioMenuItem.Sep(),
             StudioMenuItem.Section(Strings.MenuEqPresetsSection)
         ];

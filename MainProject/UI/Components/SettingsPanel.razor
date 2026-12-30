@@ -355,7 +355,7 @@
                               CheckedChanged="@(v => OnToggleMinimizeToTray.InvokeAsync(v))" />
                 <div class="@SettingsPanelClasses.Row">
                     <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@SettingsPanelClasses.Button" OnClick="OnArrangeWindows">@AppIcons.Grid(13)<span>@Strings.ArrangeWindows</span></CoreButton>
-                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@SettingsPanelClasses.Button" OnClick="@(() => { LayoutService.ResetDockLayout(); OnResetToolbarZones.InvokeAsync(); })">@Strings.ResetButtons</CoreButton>
+                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@SettingsPanelClasses.Button" OnClick="ConfirmResetDockAndToolbars">@Strings.ResetButtons</CoreButton>
                 </div>
                 <div class="@SettingsPanelClasses.Row">
                     <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@SettingsPanelClasses.Button" OnClick="OnBackupWorkspace">@AppIcons.Export(13)<span>@Strings.BackupWorkspaceLabel</span></CoreButton>
@@ -624,6 +624,19 @@
         if (trimmed.Length == 0) return;
         await OnSaveLayoutPreset.InvokeAsync(trimmed);
         _newPresetName = string.Empty;
+    }
+
+    void ConfirmResetDockAndToolbars()
+    {
+        DestructiveActionGuard.RequestConfirmed(
+            Strings.ResetButtons,
+            Strings.WindowsToolbarsTitle,
+            () =>
+            {
+                LayoutService.ResetDockLayout();
+                _ = OnResetToolbarZones.InvokeAsync();
+            },
+            Strings.ResetButtons);
     }
 
     List<FontFamilyInfo> GetFilteredFeaturedFonts()

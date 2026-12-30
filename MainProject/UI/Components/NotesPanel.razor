@@ -22,10 +22,6 @@
                         CustomClass="@StudioToolPanelClasses.Button"
                         Disabled="@(string.IsNullOrEmpty(_notesText))"
                         OnClick="CopyAllAsync">@Strings.NotesCopyAll</CoreButton>
-            <CoreButton Appearance="ControlAppearance.Bare"
-                        CustomClass="@StudioToolPanelClasses.Button"
-                        Disabled="@(string.IsNullOrEmpty(_notesText))"
-                        OnClick="ClearNotes">@Strings.ClearLabel</CoreButton>
         </div>
     </div>
 
@@ -58,6 +54,8 @@
     [Parameter] public EventCallback<string> OnCopyText { get; set; }
 
     string _notesText = string.Empty;
+    FileSystemWatcher? _externalWatcher;
+    long _lastSelfWriteTicks;
     volatile bool _hasPendingWrite;
     bool _disposed;
 
@@ -67,6 +65,36 @@
     {
         base.OnInitialized();
         _notesText = AppSettings.QuickNotesText.Value ?? string.Empty;
+        StartExternalFileWatcher();
+        _ = LoadNotesFromDiskAsync();
+    }
+
+    void StartExternalFileWatcher()
+    {
+        try
+        {
+            Directory.CreateDirectory(AppPaths.UserData);
+            _externalWatcher = new FileSystemWatcher(AppPaths.UserData, "QuickNotes.md")
+            {
+                NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size,
+                EnableRaisingEvents = true
+            };
+            _externalWatcher.Changed += HandleExternalFileChanged;
+            _externalWatcher.Created += HandleExternalFileChanged;
+            _externalWatcher.Renamed += HandleExternalFileChanged;
+        }
+        catch (Exception ex)
+        {
+            Log($"NotesPanel external watcher unavailable: {ex.Message}", LogLevel.Warning, isRun: IsLogEnabled);
+        }
+    }
+
+    void HandleExternalFileChanged(object sender, FileSystemEventArgs e)
+    {
+        if (_disposed || _hasPendingWrite)
+            return;
+        if (DateTime.UtcNow.Ticks - Interlocked.Read(ref _lastSelfWriteTicks) < TimeSpan.FromMilliseconds(900).Ticks)
+            return;
         _ = LoadNotesFromDiskAsync();
     }
 
@@ -137,16 +165,11 @@
 
     Task CopyAllAsync() => OnCopyText.InvokeAsync(_notesText);
 
-    void ClearNotes()
-    {
-        _notesText = string.Empty;
-        SchedulePersist();
-    }
-
     void SchedulePersist()
     {
         string snapshot = _notesText;
         _hasPendingWrite = true;
+        Interlocked.Exchange(ref _lastSelfWriteTicks, DateTime.UtcNow.Ticks);
         AppSettings.QuickNotesText.Value = snapshot.Length <= MaxInlineSettingsFallbackChars ? snapshot : string.Empty;
         ApplicationServices.ScheduleSaveSettings(600);
 
@@ -227,6 +250,9 @@
     public void Dispose()
     {
         _disposed = true;
+        try { _externalWatcher?.Dispose(); }
+        catch (Exception ex) { Log($"NotesPanel watcher dispose failed: {ex.Message}", LogLevel.Warning, isRun: IsLogEnabled); }
+        _externalWatcher = null;
         if (_hasPendingWrite)
         {
             _hasPendingWrite = false;

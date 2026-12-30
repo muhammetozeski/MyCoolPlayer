@@ -1,0 +1,397 @@
+@namespace MyCoolPlayer.MainProject.UI.Components
+@inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
+@{
+    string Fs(double px) => AppStyles.ScaleFontSize(px);
+    int Fw(int w) => AppStyles.ResolveFontWeight(w);
+
+    string primary = AppColors.Primary.ToRgbaHex(true);
+    string accent = AppColors.Accent.ToRgbaHex(true);
+    string warning = AppColors.Warning.ToRgbaHex(true);
+    string error = AppColors.Error.ToRgbaHex(true);
+    string textPrimary = AppColors.TextPrimary.ToRgbaHex(true);
+    string textSecondary = AppColors.TextSecondary.ToRgbaHex(true);
+    string textMuted = AppColors.TextMuted.ToRgbaHex(true);
+    string textOnFill = AppColors.TextOnFilledSurface.ToRgbaHex(true);
+    string surfSubtle = AppColors.SurfaceSubtle.ToRgbaHex(true);
+    string surfNormal = AppColors.SurfaceNormal.ToRgbaHex(true);
+    string surfStrong = AppColors.SurfaceStrong.ToRgbaHex(true);
+    string surfDark = AppColors.SurfaceDarken.ToRgbaHex(true);
+    string surfTint = AppColors.SurfaceTintPrimary.ToRgbaHex(true);
+    string borderDef = AppColors.GlassBorderDefault.ToRgbaHex(true);
+    string borderTop = AppColors.GlassBorderTop.ToRgbaHex(true);
+    string bgDeep = AppColors.BackgroundDeep.ToRgbaHex(true);
+    string overlayBg = AppColors.BackgroundDeep.WithAlpha(0.76f).ToRgbaHex(true);
+    string drawerBg = AppColors.BackgroundDeep.WithAlpha(0.92f).ToRgbaHex(true);
+}
+<style>
+    .@VideoPanelClasses.Root {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+        min-height: 0;
+        overflow: hidden;
+        background: @bgDeep;
+        color: @textPrimary;
+        font-family: @((MarkupString)AppStyles.BuildUiFontFamily());
+    }
+
+    .@VideoPanelClasses.Stage {
+        position: relative;
+        flex: 1;
+        min-height: 140px;
+        overflow: hidden;
+        background: @bgDeep;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .@VideoPanelClasses.Surface {
+        width: 100%;
+        height: 100%;
+    }
+
+    .@VideoPanelClasses.EmptySlate {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 20px;
+        text-align: center;
+        max-width: 360px;
+    }
+
+    .@VideoPanelClasses.EmptyTitle {
+        font-size: @Fs(13);
+        font-weight: @Fw(700);
+        color: @textPrimary;
+    }
+
+    .@VideoPanelClasses.EmptySubtitle {
+        font-size: @Fs(11);
+        color: @textMuted;
+        line-height: 1.45;
+    }
+
+    .@VideoPanelClasses.OpenFileButton {
+        min-height: 28px;
+        padding: 4px 14px;
+        border-radius: 6px;
+        border: 1px solid @primary;
+        background: @primary;
+        color: @textOnFill;
+        font-size: @Fs(11.5);
+        font-weight: @Fw(700);
+        cursor: pointer;
+    }
+
+    .@VideoPanelClasses.OpenFileButton:hover {
+        filter: brightness(1.08);
+    }
+
+    .@VideoPanelClasses.OverlayTop {
+        position: absolute;
+        top: 8px;
+        left: 8px;
+        right: 8px;
+        z-index: @AppMeasures.ZLayer.Dropdown;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        flex-wrap: wrap;
+        pointer-events: none;
+        opacity: 0.28;
+        transition: opacity 0.18s ease;
+    }
+
+    .@VideoPanelClasses.Stage:hover .@VideoPanelClasses.OverlayTop,
+    .@VideoPanelClasses.OverlayTopVisible {
+        opacity: 1;
+    }
+
+    .@VideoPanelClasses.OverlayGroup {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 3px 5px;
+        border-radius: 6px;
+        border: 1px solid @borderDef;
+        background: @overlayBg;
+        backdrop-filter: blur(8px);
+        pointer-events: auto;
+    }
+
+    .@VideoPanelClasses.InfoPill {
+        padding: 2px 6px;
+        border-radius: 4px;
+        background: @surfDark;
+        color: @textSecondary;
+        font-family: @((MarkupString)AppMeasures.Font.MonoStack);
+        font-size: @Fs(10);
+        font-weight: @Fw(700);
+        white-space: nowrap;
+    }
+
+    .@VideoPanelClasses.HdrPill {
+        color: @warning;
+        border: 1px solid @warning;
+    }
+
+    .@VideoPanelClasses.OverlayButton {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        min-height: 22px;
+        padding: 1px 7px;
+        border-radius: 4px;
+        border: 1px solid @borderDef;
+        background: @surfNormal;
+        color: @textSecondary;
+        font-size: @Fs(10.5);
+        font-weight: @Fw(600);
+        cursor: pointer;
+        white-space: nowrap;
+    }
+
+    .@VideoPanelClasses.OverlayButton:hover {
+        background: @surfStrong;
+        color: @textPrimary;
+        border-color: @borderTop;
+    }
+
+    .@VideoPanelClasses.OverlayButtonOn {
+        background: @surfTint;
+        border-color: @primary;
+        color: @primary;
+    }
+
+    .@VideoPanelClasses.SubtitleSelect {
+        min-height: 22px;
+        max-width: 140px;
+        padding: 1px 6px;
+        border-radius: 4px;
+        border: 1px solid @borderDef;
+        background: @bgDeep;
+        color: @textPrimary;
+        font-family: @((MarkupString)AppStyles.BuildUiFontFamily());
+        font-size: @Fs(10.5);
+        outline: none;
+    }
+
+    .@VideoPanelClasses.SubtitleSelect:focus {
+        border-color: @primary;
+    }
+
+    .@VideoPanelClasses.QualityDrawer {
+        position: absolute;
+        top: 44px;
+        right: 8px;
+        z-index: @AppMeasures.ZLayer.Sticky;
+        width: min(340px, calc(100% - 16px));
+        padding: 10px 12px;
+        border-radius: 8px;
+        border: 1px solid @borderTop;
+        background: @drawerBg;
+        backdrop-filter: blur(12px);
+        box-shadow: @AppStyles.ShadowMedium;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .@VideoPanelClasses.QualityHeader {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+    }
+
+    .@VideoPanelClasses.QualityTitle {
+        font-size: @Fs(11);
+        font-weight: @Fw(700);
+        color: @textPrimary;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+    }
+
+    .@VideoPanelClasses.PresetRow {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+    }
+
+    .@VideoPanelClasses.PresetChip {
+        min-height: 22px;
+        padding: 2px 7px;
+        border-radius: 4px;
+        border: 1px solid @borderDef;
+        background: @surfSubtle;
+        color: @textSecondary;
+        font-size: @Fs(10.5);
+        font-weight: @Fw(600);
+        cursor: pointer;
+    }
+
+    .@VideoPanelClasses.PresetChip:hover {
+        background: @surfStrong;
+        color: @textPrimary;
+    }
+
+    .@VideoPanelClasses.PresetChipOn {
+        background: @surfTint;
+        border-color: @primary;
+        color: @primary;
+    }
+
+    .@VideoPanelClasses.SliderGrid {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    .@VideoPanelClasses.SliderRow {
+        display: grid;
+        grid-template-columns: 128px 1fr 36px;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .@VideoPanelClasses.SliderLabel {
+        font-size: @Fs(10.5);
+        color: @textSecondary;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .@VideoPanelClasses.SliderControl {
+        width: 100%;
+    }
+
+    .@VideoPanelClasses.SliderValue {
+        font-family: @((MarkupString)AppMeasures.Font.MonoStack);
+        font-size: @Fs(10);
+        color: @accent;
+        text-align: right;
+    }
+
+    .@VideoPanelClasses.Deck {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        padding: 6px 10px 8px;
+        border-top: 1px solid @borderDef;
+        background: @surfDark;
+        flex-shrink: 0;
+    }
+
+    .@VideoPanelClasses.SeekRow {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+    }
+
+    .@VideoPanelClasses.TimeButton {
+        min-width: 44px;
+        padding: 1px 4px;
+        border: none;
+        border-radius: 3px;
+        background: transparent;
+        color: @textSecondary;
+        font-family: @((MarkupString)AppMeasures.Font.MonoStack);
+        font-size: @Fs(10.5);
+        font-weight: @Fw(600);
+        cursor: pointer;
+        white-space: nowrap;
+    }
+
+    .@VideoPanelClasses.TimeButton:hover {
+        background: @surfNormal;
+        color: @textPrimary;
+    }
+
+    .@VideoPanelClasses.TransportRow {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+        min-width: 0;
+    }
+
+    .@VideoPanelClasses.ToolbarWrap {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .@VideoPanelClasses.RightControls {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        flex-shrink: 0;
+    }
+
+    .@VideoPanelClasses.IconButton {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 26px;
+        height: 24px;
+        padding: 0;
+        border-radius: 4px;
+        border: 1px solid transparent;
+        background: transparent;
+        color: @textSecondary;
+        cursor: pointer;
+        font-size: @Fs(12);
+    }
+
+    .@VideoPanelClasses.IconButton:hover {
+        background: @surfNormal;
+        border-color: @borderDef;
+        color: @textPrimary;
+    }
+
+    .@VideoPanelClasses.IconButtonMuted {
+        color: @error;
+    }
+
+    .@VideoPanelClasses.VolumeWrap {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        width: 78px;
+    }
+
+    .@VideoPanelClasses.VolumeSlider {
+        width: 100%;
+    }
+
+    .@VideoPanelClasses.VolumePercent {
+        min-width: 34px;
+        padding: 1px 3px;
+        border: none;
+        border-radius: 3px;
+        background: transparent;
+        color: @textSecondary;
+        font-family: @((MarkupString)AppMeasures.Font.MonoStack);
+        font-size: @Fs(10);
+        font-weight: @Fw(700);
+        cursor: pointer;
+        text-align: right;
+    }
+
+    .@VideoPanelClasses.VolumePercentBoost {
+        color: @warning;
+    }
+
+    .@VideoPanelClasses.VolumePercentMuted {
+        color: @error;
+    }
+</style>

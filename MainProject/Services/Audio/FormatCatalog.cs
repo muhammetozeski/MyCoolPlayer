@@ -50,10 +50,16 @@ public static class FormatCatalog
 {
     static readonly Dictionary<string, AudioFormatDescriptor> Map = BuildMap();
 
+    static readonly HashSet<string> VideoContainerExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".mp4", ".m4v", ".mkv", ".webm", ".avi", ".mov", ".wmv", ".flv",
+        ".ts", ".m2ts", ".mts", ".3gp", ".3gpp", ".mpg", ".mpeg", ".vob", ".ogv", ".divx"
+    };
+
     /// <summary>Collection of all registered audio file extensions (including leading dots).</summary>
     public static IReadOnlyCollection<string> SupportedExtensions => Map.Keys;
 
-    /// <summary>Determines whether <paramref name="path"/> has a supported audio file extension.</summary>
+    /// <summary>Determines whether <paramref name="path"/> has a supported audio or video file extension.</summary>
     /// <param name="path">File path or filename to test.</param>
     /// <returns>True when the extension is registered in the catalog; otherwise false.</returns>
     public static bool IsSupportedAudioFile(string path)
@@ -61,6 +67,19 @@ public static class FormatCatalog
         if (string.IsNullOrWhiteSpace(path)) return false;
         string ext = Path.GetExtension(path);
         return ext.Length > 1 && Map.ContainsKey(ext);
+    }
+
+    /// <summary>Determines whether <paramref name="path"/> uses a multimedia container extension capable of carrying video frames.</summary>
+    /// <param name="path">File path, filename, or extension to test.</param>
+    /// <returns><see langword="true"/> when the extension is a known video container format.</returns>
+    public static bool IsVideoContainerFile(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return false;
+        string trimmed = path.Trim();
+        string ext = trimmed.StartsWith('.') && !trimmed.Contains(Path.DirectorySeparatorChar) && !trimmed.Contains(Path.AltDirectorySeparatorChar) && trimmed.IndexOf('.', 1) < 0
+            ? trimmed
+            : Path.GetExtension(trimmed);
+        return ext.Length > 1 && VideoContainerExtensions.Contains(ext);
     }
 
     /// <summary>Resolves the <see cref="AudioFormatDescriptor"/> for a file path or extension.</summary>
@@ -238,8 +257,10 @@ public static class FormatCatalog
         Add(AudioFormatCategory.Digital, "M4A", "MediaFoundation", "MPEG-4 AAC / ALAC", "MPEG-4 AAC / ALAC audio container", ".m4a", ".aac");
         Add(AudioFormatCategory.Digital, "WMA", "MediaFoundation", "Windows Media Audio", "Windows Media Audio", ".wma");
         Add(AudioFormatCategory.Digital, "MP2", "FFmpeg", "MPEG Layer-2 (MP2)", "MPEG Layer-2 broadcast audio", ".mp2");
-        Add(AudioFormatCategory.Digital, "WEBA", "FFmpeg", "WebM / Opus", "WebM / Opus audio stream", ".weba", ".webm");
-        Add(AudioFormatCategory.Digital, "VIDEO", "FFmpeg", Strings.CategoryDigital + " (Video)", "Direct audio stream from video container", ".mp4", ".mkv", ".flv", ".ts", ".avi", ".wmv", ".mka", ".mpc", ".ac3", ".dts");
+        Add(AudioFormatCategory.Digital, "WEBA", "FFmpeg", "WebM / Opus", "WebM / Opus media stream", ".weba", ".webm");
+        Add(AudioFormatCategory.Digital, "VIDEO", "FFmpeg", Strings.CategoryDigital + " (Video)", "Multimedia video & audio container",
+            ".mp4", ".m4v", ".mkv", ".flv", ".ts", ".m2ts", ".mts", ".avi", ".mov", ".wmv",
+            ".mpg", ".mpeg", ".vob", ".ogv", ".divx", ".mka", ".mpc", ".ac3", ".dts");
 
         return d;
     }

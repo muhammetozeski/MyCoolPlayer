@@ -126,6 +126,10 @@ public sealed class PlaylistDocument
     /// <summary>Gets or sets the optional 1..9 single-key assignment slot.</summary>
     public int? HotkeySlot { get; set; }
 
+    /// <summary>Gets a value indicating whether this playlist exists strictly in memory and is never persisted to disk.</summary>
+    [JsonIgnore]
+    public bool IsEphemeral { get; init; }
+
     /// <summary>
     /// Gets or sets the backing track list. Replacing the list under <see cref="SyncRoot"/> automatically rebuilds
     /// the <c>O(1)</c> path/GUID sets, missing counter, immutable snapshot, and <see cref="Revision"/>.

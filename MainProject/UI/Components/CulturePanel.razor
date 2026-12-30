@@ -36,87 +36,11 @@
         string activeNfoName = activeNfoDoc?.FileName ?? vm.SidecarNfoName ?? string.Empty;
         bool hasNfo = nfoDocs.Count > 0 || !string.IsNullOrWhiteSpace(vm.SidecarNfoText);
         bool hasNotepad = notepad is { Lines.Count: > 0 };
-        bool hasLiveData = fields.Count > 0 || sections.Count > 0 || InspectorContent is not null || vm.Track is not null;
         string displayTitle = !string.IsNullOrWhiteSpace(vm.TrackTitle) ? vm.TrackTitle : (live?.Title ?? string.Empty);
         string displayArtist = !string.IsNullOrWhiteSpace(live?.Artist) ? live.Artist : (vm.Track?.Artist ?? string.Empty);
         string formatBadgeText = enc?.DisplayName ?? (string.IsNullOrWhiteSpace(vm.FormatKey) ? Strings.FormatLabel : vm.FormatKey.ToUpperInvariant());
         string passportSubtitle = FormatPassportSubtitle(enc);
         List<CultureTabDescriptor> visibleTabs = BuildVisibleTabs(vm, notepad, nfoDocs, lyrics, plainLyrics, InspectorContent is not null);
-
-        <div class="@CulturePanelClasses.Header">
-            <div class="@CulturePanelClasses.HeaderHeroRow">
-                <StudioCoverArt Art="@vm.CoverArt"
-                                Category="@(vm.Track?.Category ?? AudioFormatCategory.Digital)"
-                                FormatBadge="@(vm.Track?.FormatBadge ?? vm.FormatKey.ToUpperInvariant())"
-                                SizePx="64"
-                                TrackTitle="@displayTitle"
-                                TrackSubtitle="@displayArtist" />
-
-                <div class="@CulturePanelClasses.HeaderHeroRight">
-                    <div class="@CulturePanelClasses.HeaderTop">
-                        <div class="@CulturePanelClasses.PassportRow">
-                            <CoreChip Text="@formatBadgeText"
-                                      Background="@AppColors.Primary"
-                                      TextColor="@AppColors.TextOnFilledSurface"
-                                      PaddingX="AppMeasures.Space.Px8"
-                                      PaddingY="AppMeasures.Space.Px2"
-                                      FontSize="AppMeasures.Font.XSmall"
-                                      BorderRadius="@($"{AppMeasures.Radius.Px4}px")" />
-                            @if (!string.IsNullOrWhiteSpace(enc?.EraYear))
-                            {
-                                <span class="@CulturePanelClasses.EraBadge">@enc.EraYear</span>
-                            }
-                            @if (vm.SidecarBundle is { HasAny: true } scb)
-                            {
-                                <StudioButton CustomClass="@CulturePanelClasses.MetaBadge"
-                                              OnClick="@(() => SelectTab(scb.HasNfo ? CultureTab.Nfo : CultureTab.Lyrics))">
-                                    @scb.BadgeText
-                                </StudioButton>
-                            }
-                        </div>
-
-                        @if (OnOpenChipLab.HasDelegate)
-                        {
-                            <StudioButton CustomClass="@CulturePanelClasses.ActionButton"
-                                          OnClick="HandleOpenChipLabAsync">
-                                @Strings.PanelChipLabTitle
-                            </StudioButton>
-                        }
-                    </div>
-
-                    <div class="@CulturePanelClasses.HeaderIdentity">
-                        @if (!string.IsNullOrWhiteSpace(displayTitle) || !string.IsNullOrWhiteSpace(displayArtist))
-                        {
-                            <div class="@CulturePanelClasses.TrackLine">
-                                @if (!string.IsNullOrWhiteSpace(displayTitle))
-                                {
-                                    <span class="@CulturePanelClasses.TrackTitle">@displayTitle</span>
-                                }
-                                @if (!string.IsNullOrWhiteSpace(displayTitle) && !string.IsNullOrWhiteSpace(displayArtist))
-                                {
-                                    <span class="@CulturePanelClasses.TrackMetaSeparator">·</span>
-                                }
-                                @if (!string.IsNullOrWhiteSpace(displayArtist))
-                                {
-                                    <span class="@CulturePanelClasses.TrackArtist">@displayArtist</span>
-                                }
-                            </div>
-                        }
-                        @if (!string.IsNullOrWhiteSpace(passportSubtitle))
-                        {
-                            <div class="@CulturePanelClasses.PassportSubtitle">@passportSubtitle</div>
-                        }
-                    </div>
-
-                    @if (HeaderActions is not null)
-                    {
-                        <div class="@CulturePanelClasses.HeaderActionsRow">
-                            @HeaderActions
-                        </div>
-                    }
-                </div>
-            </div>
-        </div>
 
         <div class="@CulturePanelClasses.TabBar">
             @foreach (CultureTabDescriptor tabInfo in visibleTabs)
@@ -134,49 +58,91 @@
         </div>
 
         <CoreScrollContainer CustomClass="@CulturePanelClasses.BodyScroll">
+            <div class="@CulturePanelClasses.Header">
+                <div class="@CulturePanelClasses.HeaderHeroRow">
+                    <StudioCoverArt Art="@vm.CoverArt"
+                                    Category="@(vm.Track?.Category ?? AudioFormatCategory.Digital)"
+                                    FormatBadge="@(vm.Track?.FormatBadge ?? vm.FormatKey.ToUpperInvariant())"
+                                    SizePx="64"
+                                    TrackTitle="@displayTitle"
+                                    TrackSubtitle="@displayArtist" />
+
+                    <div class="@CulturePanelClasses.HeaderHeroRight">
+                        <div class="@CulturePanelClasses.HeaderTop">
+                            <div class="@CulturePanelClasses.PassportRow">
+                                <CoreChip Text="@formatBadgeText"
+                                          Background="@AppColors.Primary"
+                                          TextColor="@AppColors.TextOnFilledSurface"
+                                          PaddingX="AppMeasures.Space.Px8"
+                                          PaddingY="AppMeasures.Space.Px2"
+                                          FontSize="AppMeasures.Font.XSmall"
+                                          BorderRadius="@($"{AppMeasures.Radius.Px4}px")" />
+                                @if (!string.IsNullOrWhiteSpace(enc?.EraYear))
+                                {
+                                    <span class="@CulturePanelClasses.EraBadge">@enc.EraYear</span>
+                                }
+                                @if (vm.SidecarBundle is { HasAny: true } scb)
+                                {
+                                    <StudioButton CustomClass="@CulturePanelClasses.MetaBadge"
+                                                  OnClick="@(() => SelectTab(scb.HasNfo ? CultureTab.Nfo : CultureTab.Lyrics))">
+                                        @scb.BadgeText
+                                    </StudioButton>
+                                }
+                            </div>
+
+                            @if (OnOpenChipLab.HasDelegate)
+                            {
+                                <StudioButton CustomClass="@CulturePanelClasses.ActionButton"
+                                              data-hotkey-action="toggle-chiplab"
+                                              OnClick="HandleOpenChipLabAsync">
+                                    @Strings.PanelChipLabTitle
+                                </StudioButton>
+                            }
+                        </div>
+
+                        <div class="@CulturePanelClasses.HeaderIdentity">
+                            @if (!string.IsNullOrWhiteSpace(displayTitle) || !string.IsNullOrWhiteSpace(displayArtist))
+                            {
+                                <div class="@CulturePanelClasses.TrackLine">
+                                    @if (!string.IsNullOrWhiteSpace(displayTitle))
+                                    {
+                                        <span class="@CulturePanelClasses.TrackTitle">@displayTitle</span>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(displayTitle) && !string.IsNullOrWhiteSpace(displayArtist))
+                                    {
+                                        <span class="@CulturePanelClasses.TrackMetaSeparator">·</span>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(displayArtist))
+                                    {
+                                        <span class="@CulturePanelClasses.TrackArtist">@displayArtist</span>
+                                    }
+                                </div>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(passportSubtitle))
+                            {
+                                <div class="@CulturePanelClasses.PassportSubtitle">@passportSubtitle</div>
+                            }
+                        </div>
+
+                        @if (HeaderActions is not null)
+                        {
+                            <div class="@CulturePanelClasses.HeaderActionsRow">
+                                @HeaderActions
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+
             <div class="@CulturePanelClasses.Stack">
                 @switch (activeTab)
                 {
                     case CultureTab.Overview:
                         bool isModernDigitalTrack = vm.Track is { Category: AudioFormatCategory.Digital or AudioFormatCategory.Lossless };
-                        @if (vm.Track is { } overviewTrack)
+                        @if (InspectorContent is not null)
                         {
                             <div class="@CulturePanelClasses.Card">
-                                <div class="@CulturePanelClasses.CardHeader">
-                                    <span class="@CulturePanelClasses.CardTitle">@Strings.CultureTrackOverviewTitle</span>
-                                    <span class="@CulturePanelClasses.MetaBadge">@overviewTrack.FormatBadge</span>
-                                </div>
-                                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:6px 12px;font-size:0.95em;">
-                                    <div><span class="@CulturePanelClasses.CardSubtitle">@Strings.CultureOverviewTitleField</span><div style="font-weight:700;">@displayTitle</div></div>
-                                    @if (!string.IsNullOrWhiteSpace(displayArtist))
-                                    {
-                                        <div><span class="@CulturePanelClasses.CardSubtitle">@Strings.MetaArtist</span><div style="font-weight:600;">@displayArtist</div></div>
-                                    }
-                                    @if (!string.IsNullOrWhiteSpace(overviewTrack.Album))
-                                    {
-                                        <div><span class="@CulturePanelClasses.CardSubtitle">@Strings.MetaAlbum</span><div>@overviewTrack.Album</div></div>
-                                    }
-                                    @if (overviewTrack.Year > 0)
-                                    {
-                                        <div><span class="@CulturePanelClasses.CardSubtitle">@Strings.MetaYear</span><div>@overviewTrack.Year</div></div>
-                                    }
-                                    @if (overviewTrack.TrackNumber > 0)
-                                    {
-                                        <div><span class="@CulturePanelClasses.CardSubtitle">@Strings.CultureOverviewTrackNoField</span><div>#@overviewTrack.TrackNumber</div></div>
-                                    }
-                                    @if (overviewTrack.DurationSeconds > 0.1)
-                                    {
-                                        <div><span class="@CulturePanelClasses.CardSubtitle">@Strings.HtmlReportColDuration</span><div>@overviewTrack.FormattedDuration</div></div>
-                                    }
-                                    @if (overviewTrack.BitrateKbps > 0)
-                                    {
-                                        <div><span class="@CulturePanelClasses.CardSubtitle">@Strings.MetaBitrate</span><div>@overviewTrack.BitrateKbps kbps</div></div>
-                                    }
-                                    @if (overviewTrack.Rating > 0)
-                                    {
-                                        <div><span class="@CulturePanelClasses.CardSubtitle">@Strings.CultureOverviewRatingField</span><div>@(new string('★', overviewTrack.Rating))</div></div>
-                                    }
-                                </div>
+                                @InspectorContent
                             </div>
                         }
                         @if (lyrics.Count > 0)
@@ -192,36 +158,6 @@
                                     </StudioButton>
                                 </div>
                             }
-                        }
-
-                        @if (!isModernDigitalTrack && ShouldShowCompressionMiracle(vm.Compression))
-                        {
-                            CompressionMiracleSummary comp = vm.Compression!;
-                            double encodedPercent = ComputeEncodedBarPercent(comp.OriginalBytes, comp.EstimatedPcmBytes, comp.Ratio);
-                            <div class="@($"{CulturePanelClasses.Card} {CulturePanelClasses.CardAccent}")">
-                                <div class="@CulturePanelClasses.CardHeader">
-                                    <span class="@CulturePanelClasses.CardTitle">@Strings.CultureCompressionMiracleTitle</span>
-                                    <span class="@CulturePanelClasses.MiracleRatioBadge">@FormatCultureCatalog.FormatRatioBadge(comp.Ratio)</span>
-                                </div>
-                                <div class="@CulturePanelClasses.MiracleFlow">
-                                    <span class="@CulturePanelClasses.MiracleSize">@comp.HumanOriginalSize</span>
-                                    <span class="@CulturePanelClasses.MiracleArrow">→</span>
-                                    <span class="@CulturePanelClasses.MiracleSize">@comp.HumanPcmSize</span>
-                                </div>
-                                <div class="@CulturePanelClasses.MiracleBars">
-                                    <div class="@CulturePanelClasses.MiracleBarTrack">
-                                        <div class="@CulturePanelClasses.MiracleBarEncoded"
-                                             style="@($"width:{encodedPercent.ToString("0.##", CultureInfo.InvariantCulture)}%;")"></div>
-                                    </div>
-                                    <div class="@CulturePanelClasses.MiracleBarTrack">
-                                        <div class="@CulturePanelClasses.MiracleBarDecoded"></div>
-                                    </div>
-                                </div>
-                                @if (!string.IsNullOrWhiteSpace(comp.HumanScaleNote))
-                                {
-                                    <div class="@CulturePanelClasses.MiracleScaleNote">@comp.HumanScaleNote</div>
-                                }
-                            </div>
                         }
 
                         @if (BuildSpotlightPreview(notepad, vm.SidecarNfoText, vm.SidecarNfoName) is { } spotlight && ShouldShowSpotlight(vm, spotlight))
@@ -396,6 +332,83 @@
                             </div>
                         }
 
+                        @foreach ((string groupName, List<CultureField> groupFields) in GroupFields(fields, Strings.CultureLiveTrackDataTitle))
+                        {
+                            string localizedGroupTitle = LocalizeGroupHeading(groupName);
+                            <div class="@CulturePanelClasses.Card">
+                                <div class="@CulturePanelClasses.CardHeader">
+                                    <span class="@CulturePanelClasses.CardTitle">@localizedGroupTitle</span>
+                                </div>
+                                <div class="@CulturePanelClasses.FieldGrid">
+                                    @foreach (CultureField field in groupFields)
+                                    {
+                                        <div class="@CulturePanelClasses.FieldCell">
+                                            <span class="@CulturePanelClasses.FieldLabel">@field.Label</span>
+                                            <span class="@($"{CulturePanelClasses.FieldValue} {(field.Monospace ? CulturePanelClasses.Monospace : string.Empty)}")">@field.Value</span>
+                                        </div>
+                                    }
+                                </div>
+                            </div>
+                        }
+
+                        @foreach (CultureSection section in sections)
+                        {
+                            <div class="@CulturePanelClasses.Card">
+                                <div class="@CulturePanelClasses.CardHeader">
+                                    <span class="@CulturePanelClasses.CardTitle">@(section.Title)</span>
+                                </div>
+                                @switch (section.Kind)
+                                {
+                                    case CultureSectionKind.Text:
+                                        @if (!string.IsNullOrWhiteSpace(section.Content))
+                                        {
+                                            <p class="@CulturePanelClasses.Prose">@(section.Content)</p>
+                                        }
+                                        @if (section.Lines.Count > 0)
+                                        {
+                                            <p class="@CulturePanelClasses.Prose">@string.Join('\n', section.Lines)</p>
+                                        }
+                                        break;
+
+                                    case CultureSectionKind.Preformatted:
+                                        <CoreScrollContainer CustomClass="@CulturePanelClasses.PreScroll">
+                                            <pre class="@CulturePanelClasses.PreBlock">@ResolveSectionText(section)</pre>
+                                        </CoreScrollContainer>
+                                        break;
+
+                                    case CultureSectionKind.KeyValue:
+                                        <div class="@CulturePanelClasses.FieldGrid">
+                                            @foreach (CultureField item in section.Items)
+                                            {
+                                                <div class="@CulturePanelClasses.FieldCell">
+                                                    <span class="@CulturePanelClasses.FieldLabel">@item.Label</span>
+                                                    <span class="@($"{CulturePanelClasses.FieldValue} {(item.Monospace ? CulturePanelClasses.Monospace : string.Empty)}")">@item.Value</span>
+                                                </div>
+                                            }
+                                        </div>
+                                        break;
+
+                                    case CultureSectionKind.Lyrics:
+                                        <div class="@CulturePanelClasses.LyricsContainer">
+                                            @foreach (string line in ResolveSectionLines(section))
+                                            {
+                                                <div class="@CulturePanelClasses.LyricText">@line</div>
+                                            }
+                                        </div>
+                                        break;
+
+                                    case CultureSectionKind.List:
+                                        <ul class="@CulturePanelClasses.BulletList">
+                                            @foreach (string item in ResolveSectionLines(section))
+                                            {
+                                                <li class="@CulturePanelClasses.BulletItem">@item</li>
+                                            }
+                                        </ul>
+                                        break;
+                                }
+                            </div>
+                        }
+
                         @if (warnings.Count > 0)
                         {
                             <div class="@($"{CulturePanelClasses.Card} {CulturePanelClasses.CardWarning}")">
@@ -412,122 +425,44 @@
                         }
                         break;
 
-                    case CultureTab.Inspector:
-                        @if (InspectorContent is not null)
-                        {
-                            @InspectorContent
-                        }
-
-                        @if (!hasLiveData && warnings.Count == 0 && InspectorContent is null)
-                        {
-                            <div class="@CulturePanelClasses.Card">
-                                <p class="@CulturePanelClasses.Prose">@Strings.CultureEmptyHint</p>
-                            </div>
-                        }
-                        else
-                        {
-                            @foreach ((string groupName, List<CultureField> groupFields) in GroupFields(fields, Strings.CultureLiveTrackDataTitle))
-                            {
-                                string localizedGroupTitle = LocalizeGroupHeading(groupName);
-                                <div class="@CulturePanelClasses.Card">
-                                    <div class="@CulturePanelClasses.CardHeader">
-                                        <span class="@CulturePanelClasses.CardTitle">@localizedGroupTitle</span>
-                                    </div>
-                                    <div class="@CulturePanelClasses.FieldGrid">
-                                        @foreach (CultureField field in groupFields)
-                                        {
-                                            <div class="@CulturePanelClasses.FieldCell">
-                                                <span class="@CulturePanelClasses.FieldLabel">@field.Label</span>
-                                                <span class="@($"{CulturePanelClasses.FieldValue} {(field.Monospace ? CulturePanelClasses.Monospace : string.Empty)}")">@field.Value</span>
-                                            </div>
-                                        }
-                                    </div>
-                                </div>
-                            }
-
-                            @foreach (CultureSection section in sections)
-                            {
-                                <div class="@CulturePanelClasses.Card">
-                                    <div class="@CulturePanelClasses.CardHeader">
-                                        <span class="@CulturePanelClasses.CardTitle">@(section.Title)</span>
-                                    </div>
-                                    @switch (section.Kind)
-                                    {
-                                        case CultureSectionKind.Text:
-                                            @if (!string.IsNullOrWhiteSpace(section.Content))
-                                            {
-                                                <p class="@CulturePanelClasses.Prose">@(section.Content)</p>
-                                            }
-                                            @if (section.Lines.Count > 0)
-                                            {
-                                                <p class="@CulturePanelClasses.Prose">@string.Join('\n', section.Lines)</p>
-                                            }
-                                            break;
-
-                                        case CultureSectionKind.Preformatted:
-                                            <CoreScrollContainer CustomClass="@CulturePanelClasses.PreScroll">
-                                                <pre class="@CulturePanelClasses.PreBlock">@ResolveSectionText(section)</pre>
-                                            </CoreScrollContainer>
-                                            break;
-
-                                        case CultureSectionKind.KeyValue:
-                                            <div class="@CulturePanelClasses.FieldGrid">
-                                                @foreach (CultureField item in section.Items)
-                                                {
-                                                    <div class="@CulturePanelClasses.FieldCell">
-                                                        <span class="@CulturePanelClasses.FieldLabel">@item.Label</span>
-                                                        <span class="@($"{CulturePanelClasses.FieldValue} {(item.Monospace ? CulturePanelClasses.Monospace : string.Empty)}")">@item.Value</span>
-                                                    </div>
-                                                }
-                                            </div>
-                                            break;
-
-                                        case CultureSectionKind.Lyrics:
-                                            <div class="@CulturePanelClasses.LyricsContainer">
-                                                @foreach (string line in ResolveSectionLines(section))
-                                                {
-                                                    <div class="@CulturePanelClasses.LyricText">@line</div>
-                                                }
-                                            </div>
-                                            break;
-
-                                        case CultureSectionKind.List:
-                                            <ul class="@CulturePanelClasses.BulletList">
-                                                @foreach (string item in ResolveSectionLines(section))
-                                                {
-                                                    <li class="@CulturePanelClasses.BulletItem">@item</li>
-                                                }
-                                            </ul>
-                                            break;
-                                    }
-                                </div>
-                            }
-
-                            @if (warnings.Count > 0)
-                            {
-                                <div class="@($"{CulturePanelClasses.Card} {CulturePanelClasses.CardWarning}")">
-                                    <div class="@CulturePanelClasses.CardHeader">
-                                        <span class="@CulturePanelClasses.CardTitle">@Strings.CultureWarningsTitle</span>
-                                    </div>
-                                    <ul class="@CulturePanelClasses.BulletList">
-                                        @foreach (string warning in warnings)
-                                        {
-                                            <li class="@CulturePanelClasses.BulletItem">@warning</li>
-                                        }
-                                    </ul>
-                                </div>
-                            }
-                        }
-                        break;
-
                     case CultureTab.History:
-                        @if (enc is null)
+                        @if (ShouldShowCompressionMiracle(vm.Compression))
+                        {
+                            CompressionMiracleSummary comp = vm.Compression!;
+                            double encodedPercent = ComputeEncodedBarPercent(comp.OriginalBytes, comp.EstimatedPcmBytes, comp.Ratio);
+                            <div class="@($"{CulturePanelClasses.Card} {CulturePanelClasses.CardAccent}")">
+                                <div class="@CulturePanelClasses.CardHeader">
+                                    <span class="@CulturePanelClasses.CardTitle">@Strings.CultureSizeAndRatioTitle</span>
+                                    <span class="@CulturePanelClasses.MiracleRatioBadge">@FormatCultureCatalog.FormatRatioBadge(comp.Ratio)</span>
+                                </div>
+                                <div class="@CulturePanelClasses.MiracleFlow">
+                                    <span class="@CulturePanelClasses.MiracleSize">@comp.HumanOriginalSize</span>
+                                    <span class="@CulturePanelClasses.MiracleArrow">→</span>
+                                    <span class="@CulturePanelClasses.MiracleSize">@comp.HumanPcmSize</span>
+                                </div>
+                                <div class="@CulturePanelClasses.MiracleBars">
+                                    <div class="@CulturePanelClasses.MiracleBarTrack">
+                                        <div class="@CulturePanelClasses.MiracleBarEncoded"
+                                             style="@($"width:{encodedPercent.ToString("0.##", CultureInfo.InvariantCulture)}%;")"></div>
+                                    </div>
+                                    <div class="@CulturePanelClasses.MiracleBarTrack">
+                                        <div class="@CulturePanelClasses.MiracleBarDecoded"></div>
+                                    </div>
+                                </div>
+                                @if (!string.IsNullOrWhiteSpace(comp.HumanScaleNote))
+                                {
+                                    <div class="@CulturePanelClasses.MiracleScaleNote">@comp.HumanScaleNote</div>
+                                }
+                            </div>
+                        }
+
+                        @if (enc is null && !ShouldShowCompressionMiracle(vm.Compression))
                         {
                             <div class="@CulturePanelClasses.Card">
                                 <p class="@CulturePanelClasses.Prose">@Strings.CultureEmptyHint</p>
                             </div>
                         }
-                        else
+                        else if (enc is not null)
                         {
                             @if (!string.IsNullOrWhiteSpace(enc.HistoryStory))
                             {

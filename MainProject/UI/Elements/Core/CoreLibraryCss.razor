@@ -27,6 +27,8 @@
 <StudioWindowHeaderCss />
 <StudioToolPanelCss />
 <NotesPanelCss />
+<ButtonFactoryPanelCss />
+<VideoPanelCss />
 
 <style>
     .core-spinner {
@@ -46,5 +48,33 @@
         width: @(AppMeasures.Size.Px40)px;
         height: @(AppMeasures.Size.Px40)px;
         flex-shrink: 0;
+    }
+
+    .CoreVideoSurfaceRoot {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: @AppColors.BackgroundDeep.ToRgbaHex(true);
+    }
+
+    .CoreVideoSubtitleOverlay {
+        position: absolute;
+        left: 6%;
+        right: 6%;
+        bottom: 6%;
+        z-index: @AppMeasures.ZLayer.Raised;
+        padding: 4px 10px;
+        border-radius: 5px;
+        background: @AppColors.BackgroundDeep.WithAlpha(0.78f).ToRgbaHex(true);
+        color: @AppColors.TextPrimary.ToRgbaHex(true);
+        font-family: @((MarkupString)AppStyles.BuildUiFontFamily());
+        font-size: @AppStyles.ScaleFontSize(14);
+        font-weight: @AppStyles.ResolveFontWeight(600);
+        line-height: 1.35;
+        text-align: center;
+        white-space: pre-wrap;
+        pointer-events: none;
+        text-shadow: @AppStyles.GetShadow(0, 1, 3, 0.85f);
     }
 </style>

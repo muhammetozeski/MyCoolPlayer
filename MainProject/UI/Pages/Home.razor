@@ -17,8 +17,12 @@
                  lang="@LocManager.Current"
                  PreventContextMenuDefault="true"
                  CloneDragMode="@LayoutService.CloneDragMode"
+                 CustomizeMode="@LayoutService.CustomizeMode"
                  OnPointerDown="@(_ => StudioContextMenuService.DismissIfOpen())"
                  OnGlobalKey="StudioHotkeyController.HandleGlobalKeyEventAsync"
+                 OnHotkeyCaptureDraft="@(chord => DialogWindowState.UpdateHotkeyDraft(chord))"
+                 OnCtrlClickHotkeyBind="@(req => OpenCtrlClickHotkeyCapture(req.ActionId, req.Label))"
+                 OnConfirmDialogEnterKey="@(() => DialogWindowState.ResolveDestructiveConfirmation(true))"
                  OnPointerDragStart="StartPointerDrag"
                  OnPointerDropOutcome="HandlePointerDropOutcome">
     @{
@@ -30,21 +34,27 @@
         var bounds = LayoutService.GetPanel(panelId);
         var minSize = StudioStageController.GetPanelMinSize(panelId);
         bool isMainPlayer = string.Equals(panelId, LayoutService.PanelPlayer, StringComparison.OrdinalIgnoreCase);
+        bool isVideoPanel = string.Equals(panelId, LayoutService.PanelVideo, StringComparison.OrdinalIgnoreCase);
         bool isShade = isMainPlayer && WindowHostBridge.IsPlayerShadeMode;
-        int initH = isShade ? 44 : Math.Max(minSize.MinHeight, (int)Math.Round(bounds.Height));
+        bool isMaximized = isVideoPanel && StudioStageController.IsPanelMaximized(panelId);
+        int initX = isMaximized ? 0 : (int)Math.Round(bounds.X);
+        int initY = isMaximized ? 0 : (int)Math.Round(bounds.Y);
+        int initW = isMaximized ? Math.Max(640, WindowHostBridge.StageCssWidth) : Math.Max(minSize.MinWidth, (int)Math.Round(bounds.Width));
+        int initH = isMaximized ? Math.Max(420, WindowHostBridge.StageCssHeight) : (isShade ? 44 : Math.Max(minSize.MinHeight, (int)Math.Round(bounds.Height)));
         int initZ = StudioStageController.GetInitialWindowZ(panelId, wi);
 
         <StudioWindow @key="panelId"
                       PanelId="@panelId"
-                      InitialX="@((int)Math.Round(bounds.X))"
-                      InitialY="@((int)Math.Round(bounds.Y))"
-                      InitialWidth="@Math.Max(minSize.MinWidth, (int)Math.Round(bounds.Width))"
+                      InitialX="@initX"
+                      InitialY="@initY"
+                      InitialWidth="@initW"
                       InitialHeight="@initH"
                       InitialZ="@initZ"
                       MinWidth="@minSize.MinWidth"
                       MinHeight="@(isShade ? 44 : minSize.MinHeight)"
                       IsShadeMode="@isShade"
-                      CanResize="@(!isShade)"
+                      IsMaximized="@isMaximized"
+                      CanResize="@(!isShade && !isMaximized)"
                       OnContextMenu="@(e => StudioContextMenus.OpenHeaderContextMenu(e, panelId))">
             <HeaderContent>
                 @if (!isShade)
@@ -52,6 +62,8 @@
                     <StudioWindowHeader Icon="@StudioStageController.GetPanelIcon(panelId)"
                                         Title="@StudioStageController.GetPanelTitle(panelId)"
                                         IsMainPlayer="@isMainPlayer"
+                                        CanMaximize="@isVideoPanel"
+                                        IsMaximized="@isMaximized"
                                         CustomizeMode="@LayoutService.CustomizeMode"
                                         CloneDragMode="@LayoutService.CloneDragMode"
                                         CheckWindowOpen="StudioStageController.IsWindowOpen"
@@ -60,10 +72,11 @@
                                         OnToggleCustomizeMode="StudioStageController.ToggleCustomizeMode"
                                         OnToggleCloneDragMode="StudioStageController.ToggleCloneDragMode"
                                         OnMinimizeAll="StudioStageController.MinimizeAllWindows"
+                                        OnToggleMaximize="@(() => StudioStageController.TogglePanelMaximize(panelId))"
                                         OnClose="@(() => StudioStageController.ClosePanelWindow(panelId))"
                                         OnHeaderContextMenu="@(e => StudioContextMenus.OpenHeaderContextMenu(e, panelId))"
                                         OnDragAuxClick="OnHeaderDragAuxClick"
-                                        OnDragDoubleClick="@(() => { if (isMainPlayer) StudioStageController.TogglePlayerShadeMode(); })" />
+                                        OnDragDoubleClick="@(() => { if (isMainPlayer) StudioStageController.TogglePlayerShadeMode(); else if (isVideoPanel) StudioStageController.TogglePanelMaximize(panelId); })" />
                 }
             </HeaderContent>
             <ChildContent>
@@ -311,23 +324,16 @@
                                       OnEnqueueAll="StudioPlaylistController.EnqueueFilteredHistory"
                                       OnAddAllToActive="StudioPlaylistController.AddFilteredHistoryToActivePlaylist"
                                       OnCreatePlaylist="StudioPlaylistController.CreatePlaylistFromHistory"
-                                      OnClearHistory="@(() => { AudioEngine.ClearHistory(); StudioStageController.ShowToast(Strings.ToastHistoryCleared); })"
+                                      OnClearHistory="@(static () => { AudioEngine.ClearHistory(); StudioStageController.ShowToast(Strings.ToastHistoryCleared); })"
                                       OnClose="@(() => StudioStageController.ClosePanelWindow(LayoutService.PanelHistory))" />
                         break;
 
-                    case LayoutService.PanelQueue:
-                        <QueuePanel ActivePlaylist="@StudioStageController.ActivePlaylist"
-                                    TotalDurationText="@StudioAudioController.FormatUpNextTotalDuration()"
-                                    OnAddTrackToPlaylist="@(ev => StudioPlaylistController.AddSpecificTrackToPlaylist(ev.Track, ev.Playlist))"
-                                    OnShuffleQueue="@(() => { AudioEngine.ShuffleUpNext(); StudioStageController.ShowToast(Strings.ToastQueueShuffled); })"
-                                    OnReverseQueue="@(() => { AudioEngine.ReverseUpNext(); StudioStageController.ShowToast(Strings.ToastQueueReversed); })"
-                                    OnSortByRating="@(() => { AudioEngine.SortUpNext("rating"); StudioStageController.ShowToast(Strings.ToastQueueSortedByRating); })"
-                                    OnSortByDuration="@(() => { AudioEngine.SortUpNext("duration-asc"); StudioStageController.ShowToast(Strings.ToastQueueSortedByDuration); })"
-                                    OnDeduplicateQueue="@(() => { int rem = AudioEngine.DeduplicateUpNext(); StudioStageController.ShowToast(rem > 0 ? string.Format(Strings.ToastQueueDeduplicatedFormat, rem) : Strings.ToastQueueNoDuplicates); })"
-                                    OnCreatePlaylist="StudioPlaylistController.CreatePlaylistFromUpNextQueue"
-                                    OnAddAllToActive="StudioPlaylistController.AddUpNextToActivePlaylist"
-                                    OnClearQueue="@(() => { AudioEngine.ClearUpNext(); StudioStageController.ShowToast(Strings.ToastQueueCleared); })"
-                                    OnClose="@(() => StudioStageController.ClosePanelWindow(LayoutService.PanelQueue))" />
+                    case LayoutService.PanelVideo:
+                        <VideoPanel />
+                        break;
+
+                    case LayoutService.PanelButtonFactory:
+                        <ButtonFactoryPanel />
                         break;
 
                     case LayoutService.PanelPalette:
@@ -410,7 +416,7 @@
                           @ondblclick="@(() => StudioPlaylistController.StartRenamePlaylist(ap))">@ap.Name</span>
                 </CoreTooltip>
                 <StudioButton CustomClass="@($"{StudioWindowHeaderClasses.Pill} {StudioWindowHeaderClasses.PillClickable}")"
-                              title="@StudioStageController.FilteredHeaderTooltip"
+                              data-tooltip="@StudioStageController.FilteredHeaderTooltip"
                               StopPointerDownPropagation="true" StopClickPropagation="true" StopMouseUpPropagation="true" StopDoubleClickPropagation="true"
                               OnClick="@(_ => StudioStageController.OpenPlaylistStatsModal(ap))"
                               OnContextMenu="@(_ => StudioPlaylistController.CopyPlaylistStatsSummary(ap))" PreventContextMenuDefault="true" StopContextMenuPropagation="true">
@@ -419,21 +425,21 @@
                 @if (ingest.IsActive)
                 {
                     <StudioButton CustomClass="@StudioWindowHeaderClasses.FilterChip"
-                                  title="@Strings.CancelActiveOperationHint"
+                                  data-tooltip="@Strings.CancelActiveOperationHint"
                                   StopPointerDownPropagation="true" StopClickPropagation="true" StopMouseUpPropagation="true" StopDoubleClickPropagation="true"
                                   OnClick="@(_ => StudioStageController.CancelActiveBulkOperationFromUi())">@StudioStageController.FormatStreamingBadgeText(ingest) ×</StudioButton>
                 }
                 else if (bulk.IsActive)
                 {
                     <StudioButton CustomClass="@StudioWindowHeaderClasses.FilterChip"
-                                  title="@Strings.CancelActiveOperationHint"
+                                  data-tooltip="@Strings.CancelActiveOperationHint"
                                   StopPointerDownPropagation="true" StopClickPropagation="true" StopMouseUpPropagation="true" StopDoubleClickPropagation="true"
                                   OnClick="@(_ => StudioStageController.CancelActiveBulkOperationFromUi())">@StudioStageController.FormatBulkBadgeText(bulk) ×</StudioButton>
                 }
                 @if (ap.MissingCount > 0 && !StudioStageController.OnlyMissingFilter)
                 {
                     <StudioButton CustomClass="@StudioWindowHeaderClasses.FilterChip"
-                                  title="@Strings.FindAndRepair"
+                                  data-tooltip="@Strings.FindAndRepair"
                                   StopPointerDownPropagation="true" StopClickPropagation="true" StopMouseUpPropagation="true" StopDoubleClickPropagation="true"
                                   OnClick="@(_ => StudioPlaylistController.SetMissingOnlyFilter(true))"
                                   OnContextMenu="@(_ => StudioPlaylistController.RepairActivePlaylistAsync())" PreventContextMenuDefault="true" StopContextMenuPropagation="true">!@ap.MissingCount</StudioButton>
@@ -441,7 +447,7 @@
                 @if (PlaylistService.SelectedTracks.Count > 1)
                 {
                     <StudioButton CustomClass="@($"{StudioWindowHeaderClasses.Pill} {StudioWindowHeaderClasses.PillSelection}")"
-                                  title="@Strings.ClearLabel"
+                                  data-tooltip="@Strings.ClearLabel"
                                   StopPointerDownPropagation="true" StopClickPropagation="true" StopMouseUpPropagation="true" StopDoubleClickPropagation="true"
                                   OnClick="@(_ => PlaylistService.ClearTrackSelection())"
                                   OnContextMenu="StudioContextMenus.OpenSelectionSummaryContextMenu" PreventContextMenuDefault="true" StopContextMenuPropagation="true">@StudioPlaylistController.FormatSelectionSummary() ×</StudioButton>
@@ -449,7 +455,7 @@
                 @if (StudioStageController.HasActiveTrackFilter)
                 {
                     <StudioButton CustomClass="@StudioWindowHeaderClasses.FilterChip"
-                                  title="@Strings.ClearLabel"
+                                  data-tooltip="@Strings.ClearLabel"
                                   StopPointerDownPropagation="true" StopClickPropagation="true" StopMouseUpPropagation="true" StopDoubleClickPropagation="true"
                                   OnClick="@(_ => StudioPlaylistController.ClearTrackFilters())"
                                   OnContextMenu="@(_ => StudioPlaylistController.CreatePlaylistFromFilteredTracks())" PreventContextMenuDefault="true" StopContextMenuPropagation="true">@StudioStageController.ActiveTrackFilterLabel ×</StudioButton>
@@ -463,20 +469,20 @@
             var bulk = PlaylistService.CurrentBulkProgress;
             return @<text>
                 <StudioButton CustomClass="@($"{StudioWindowHeaderClasses.Pill} {StudioWindowHeaderClasses.PillClickable}")"
-                              title="@Strings.LibraryOverviewTitle"
+                              data-tooltip="@Strings.LibraryOverviewTitle"
                               StopPointerDownPropagation="true" StopClickPropagation="true" StopMouseUpPropagation="true" StopDoubleClickPropagation="true"
                               OnClick="@(_ => StudioStageController.OpenLibraryOverviewModal())">@PlaylistService.Playlists.Count · @PlaylistService.TotalTrackCount</StudioButton>
                 @if (ingest.IsActive)
                 {
                     <StudioButton CustomClass="@StudioWindowHeaderClasses.FilterChip"
-                                  title="@Strings.CancelActiveOperationHint"
+                                  data-tooltip="@Strings.CancelActiveOperationHint"
                                   StopPointerDownPropagation="true" StopClickPropagation="true" StopMouseUpPropagation="true" StopDoubleClickPropagation="true"
                                   OnClick="@(_ => StudioStageController.CancelActiveBulkOperationFromUi())">@($"+{ingest.AddedCount} ×")</StudioButton>
                 }
                 else if (bulk.IsActive)
                 {
                     <StudioButton CustomClass="@StudioWindowHeaderClasses.FilterChip"
-                                  title="@Strings.CancelActiveOperationHint"
+                                  data-tooltip="@Strings.CancelActiveOperationHint"
                                   StopPointerDownPropagation="true" StopClickPropagation="true" StopMouseUpPropagation="true" StopDoubleClickPropagation="true"
                                   OnClick="@(_ => StudioStageController.CancelActiveBulkOperationFromUi())">@StudioStageController.FormatBulkBadgeCompactText(bulk)</StudioButton>
                 }
@@ -503,7 +509,7 @@
             {
                 string fullGuid = TrackIdentityService.FormatDelimitedGuid(rawG);
                 <StudioButton CustomClass="@PlayerPanelClasses.GuidChip"
-                              title="@string.Format(Strings.GuidClickToCopyTooltipFormat, fullGuid)"
+                              data-tooltip="@string.Format(Strings.GuidClickToCopyTooltipFormat, fullGuid)"
                               OnClick="@(_ => { WindowHostBridge.CopyTextToClipboard?.Invoke(fullGuid); StudioStageController.ShowToast(string.Format(Strings.ToastGuidCopiedFormat, fullGuid)); })">⧇@(rawG.Length > 8 ? rawG[..8] : rawG)</StudioButton>
             }
             else
@@ -513,15 +519,15 @@
         </text>,
 
         LayoutService.WidgetPassport when !string.IsNullOrEmpty(StudioAudioController.CurrentPlayerPassport?.PassportLabel) => @<StudioButton CustomClass="@PlayerPanelClasses.PassportPill"
-                                                                                                                                          title="@Strings.PlayerPassportTooltip"
+                                                                                                                                          data-tooltip="@Strings.PlayerPassportTooltip"
                                                                                                                                           OnClick="@(_ => { MainEvents.RequestCultureTab("overview"); StudioStageController.OpenPanel(LayoutService.PanelCulture); })">@StudioAudioController.CurrentPlayerPassport!.PassportLabel</StudioButton>,
 
         LayoutService.WidgetChipBadge when !string.IsNullOrEmpty(StudioAudioController.CurrentPlayerPassport?.ChipBadgeLabel) => @<StudioButton CustomClass="@PlayerPanelClasses.ChipBadge"
-                                                                                                                                            title="@Strings.PanelChipLabTitle"
+                                                                                                                                            data-tooltip="@Strings.PanelChipLabTitle"
                                                                                                                                             OnClick="@(_ => StudioStageController.OpenPanel(LayoutService.PanelChipLab))">@StudioAudioController.CurrentPlayerPassport!.ChipBadgeLabel</StudioButton>,
 
         LayoutService.WidgetSpeed => @<StudioButton CustomClass="@PlayerPanelClasses.StatusPill"
-                                                    title="@Strings.SpeedPillDockTooltip"
+                                                    data-tooltip="@Strings.SpeedPillDockTooltip"
                                                     OnClick="@(_ => StudioAudioController.SetPlaybackSpeed(1.0f))"
                                                     OnWheel="StudioAudioController.OnSpeedWheel" PreventWheelDefault="true"
                                                     OnContextMenu="StudioContextMenus.OpenSpeedContextMenu" PreventContextMenuDefault="true" StopContextMenuPropagation="true">@($"{AudioEngine.PlaybackSpeed:0.##}x")</StudioButton>,
@@ -529,39 +535,39 @@
         LayoutService.WidgetShuffleFuture => @<CoreButton Appearance="ControlAppearance.Bare"
                                                           CustomClass="@($"{PlayerPanelClasses.StatusPill} {PlayerPanelClasses.StatusPillWarn}")"
                                                           Disabled="@(!AudioEngine.HasShuffleFuture)"
-                                                          title="@string.Format(Strings.ShuffleFutureButtonTooltipFormat, AudioEngine.ShuffleFutureCount)"
+                                                          data-tooltip="@string.Format(Strings.ShuffleFutureButtonTooltipFormat, AudioEngine.ShuffleFutureCount)"
                                                           OnClick="StudioAudioController.TruncateShuffleFutureFromUi">@AppIcons.Scissors(11) <span>@(AudioEngine.ShuffleFutureCount)</span></CoreButton>,
 
         LayoutService.WidgetQueue => @<StudioButton CustomClass="@($"{PlayerPanelClasses.StatusPill} {(AudioEngine.UpNextQueue.Count > 0 ? PlayerPanelClasses.StatusPillQueue : string.Empty)}")"
-                                                    title="@StudioAudioController.BuildUpNextTooltip()"
-                                                    OnClick="@(_ => StudioStageController.OpenQueueWindow())"
+                                                    data-tooltip="@StudioAudioController.BuildUpNextTooltip()"
+                                                    OnClick="@(_ => { PlaylistService.ActivateUpNextPlaylist(); LayoutService.SetPanelOpen(LayoutService.PanelTracks, true); WindowHostBridge.OpenPanelWindow?.Invoke(LayoutService.PanelTracks); })"
                                                     OnMouseUp="StudioAudioController.OnUpNextPillAuxClick"
                                                     OnContextMenu="StudioContextMenus.OpenUpNextContextMenu" PreventContextMenuDefault="true" StopContextMenuPropagation="true">@(AudioEngine.UpNextQueue.Count > 0 ? $"Q:{AudioEngine.UpNextQueue.Count}" : "Q")</StudioButton>,
 
         LayoutService.WidgetHistory => @<CoreButton Appearance="ControlAppearance.Bare"
                                                     CustomClass="@PlayerPanelClasses.IconButton"
-                                                    title="@Strings.HistoryDockTooltip"
+                                                    data-tooltip="@Strings.HistoryDockTooltip"
                                                     OnClick="StudioStageController.OpenHistoryWindow">@AppIcons.Undo(12)</CoreButton>,
 
         LayoutService.WidgetNotes => @<CoreButton Appearance="ControlAppearance.Bare"
                                                   CustomClass="@($"{PlayerPanelClasses.IconButton} {(StudioStageController.IsWindowOpen(LayoutService.PanelNotes) ? PlayerPanelClasses.IconButtonOn : string.Empty)}")"
-                                                  title="@Strings.NotesTitleShort"
+                                                  data-tooltip="@Strings.NotesTitleShort"
                                                   OnClick="@(() => StudioStageController.ToggleWindow(LayoutService.PanelNotes))">@AppIcons.Notes(12)</CoreButton>,
 
         LayoutService.WidgetSleep => @<StudioButton CustomClass="@($"{PlayerPanelClasses.StatusPill} {(AudioEngine.SleepTimerRemaining is not null ? PlayerPanelClasses.StatusPillWarn : string.Empty)}")"
-                                                    title="@Strings.SleepPillDockTooltip"
+                                                    data-tooltip="@Strings.SleepPillDockTooltip"
                                                     OnClick="@(_ => StudioAudioController.CycleSleepTimer())"
                                                     OnWheel="StudioAudioController.OnSleepTimerWheel" PreventWheelDefault="true"
                                                     OnContextMenu="@(_ => StudioAudioController.CycleSleepTimer(cancel: true))" PreventContextMenuDefault="true" StopContextMenuPropagation="true">@(AudioEngine.SleepTimerRemaining is { } rem ? $"⏱ {(int)rem.TotalMinutes:D2}:{rem.Seconds:D2}" : "⏱")</StudioButton>,
 
         LayoutService.WidgetPalette => @<CoreButton Appearance="ControlAppearance.Bare"
                                                     CustomClass="@PlayerPanelClasses.IconButton"
-                                                    title="@Strings.PaletteDockTooltip"
+                                                    data-tooltip="@Strings.PaletteDockTooltip"
                                                     OnClick="StudioHotkeyController.OpenCommandPalette">@AppIcons.Bolt(12)</CoreButton>,
 
         LayoutService.WidgetShortcuts => @<CoreButton Appearance="ControlAppearance.Bare"
                                                       CustomClass="@PlayerPanelClasses.IconButton"
-                                                      title="@Strings.ShortcutsDockTooltip"
+                                                      data-tooltip="@Strings.ShortcutsDockTooltip"
                                                       OnClick="StudioStageController.OpenShortcutsWindow">@AppIcons.Keyboard(12)</CoreButton>,
 
         _ => null

@@ -2,6 +2,8 @@
 @inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
 @using MyCoolPlayer.MainProject.Services.Layout
 
+<StudioDockZoneCss />
+
 @{
     var widgets = LayoutService.GetDockZoneWidgets(ZoneId);
     bool isCustomizing = LayoutService.CustomizeMode;
@@ -10,9 +12,7 @@
 @if (widgets.Count > 0 || isCustomizing)
 {
     <div class="StudioDockZone @(isCustomizing ? "StudioDockZoneEditing" : string.Empty) @CustomClass"
-         data-dock-zone="@ZoneId"
-         @ondragover:preventDefault="true"
-         @ondrop="HandleZoneDrop">
+         data-dock-zone="@ZoneId">
         @if (widgets.Count == 0 && isCustomizing)
         {
             <span class="StudioDockPlaceholder">@PlaceholderText</span>
@@ -20,15 +20,16 @@
         @foreach (string wid in widgets)
         {
             string capturedId = wid;
+            string mappedActionId = ResolveDockWidgetActionId(capturedId);
             <div @key="capturedId"
                  class="StudioDockItem @(isCustomizing ? "StudioDockItemEditing" : string.Empty)"
-                 draggable="@(isCustomizing ? "true" : "false")"
                  data-dock-widget="@capturedId"
-                 @ondragstart="@(() => HandleDragStart(capturedId))"
-                 @ondragend="HandleDragEnd"
-                 @ondragover:preventDefault="true"
-                 @ondrop:stopPropagation="true"
-                 @ondrop="@(() => HandleItemDrop(capturedId))">
+                 data-dnd-kind="btn"
+                 data-dnd-zone="@($"dock:{ZoneId}")"
+                 data-dnd-id="@capturedId"
+                 data-dnd-action="@mappedActionId"
+                 data-hotkey-action="@mappedActionId"
+                 data-dnd-label="@ResolveDockWidgetLabel(capturedId)">
                 @WidgetTemplate?.Invoke(capturedId)
             </div>
         }
@@ -51,31 +52,33 @@
     /// <summary>Optional callback invoked after a widget snaps into a zone.</summary>
     [Parameter] public EventCallback<(string WidgetId, string TargetZoneId)> OnWidgetMoved { get; set; }
 
-    void HandleDragStart(string widgetId)
+    static string ResolveDockWidgetActionId(string widgetId) => widgetId switch
     {
-        if (!LayoutService.CustomizeMode) return;
-        LayoutService.DraggingDockWidgetId = widgetId;
-    }
+        LayoutService.WidgetGuid => CustomButtonCatalog.LiveGuid,
+        LayoutService.WidgetPassport => CustomButtonCatalog.LiveFormat,
+        LayoutService.WidgetSpeed => CustomButtonCatalog.LiveSpeed,
+        LayoutService.WidgetChipBadge => "toggle-chiplab",
+        LayoutService.WidgetShuffleFuture => "truncate-shuffle",
+        LayoutService.WidgetQueue => "switch-upnext",
+        LayoutService.WidgetHistory => "toggle-history",
+        LayoutService.WidgetNotes => "toggle-notes",
+        LayoutService.WidgetSleep => "sleep-timer",
+        LayoutService.WidgetPalette => "command-palette",
+        LayoutService.WidgetShortcuts => "toggle-shortcuts",
+        _ => widgetId
+    };
 
-    void HandleDragEnd() => LayoutService.DraggingDockWidgetId = null;
-
-    async Task HandleZoneDrop()
+    static string ResolveDockWidgetLabel(string widgetId) => widgetId switch
     {
-        if (!LayoutService.CustomizeMode) return;
-        string? dragged = LayoutService.DraggingDockWidgetId;
-        LayoutService.DraggingDockWidgetId = null;
-        if (string.IsNullOrWhiteSpace(dragged)) return;
-        if (LayoutService.MoveDockWidget(dragged, ZoneId))
-            await OnWidgetMoved.InvokeAsync((dragged, ZoneId));
-    }
-
-    async Task HandleItemDrop(string targetWidgetId)
-    {
-        if (!LayoutService.CustomizeMode) return;
-        string? dragged = LayoutService.DraggingDockWidgetId;
-        LayoutService.DraggingDockWidgetId = null;
-        if (string.IsNullOrWhiteSpace(dragged) || string.Equals(dragged, targetWidgetId, StringComparison.OrdinalIgnoreCase)) return;
-        if (LayoutService.MoveDockWidget(dragged, ZoneId, insertBeforeWidgetId: targetWidgetId))
-            await OnWidgetMoved.InvokeAsync((dragged, ZoneId));
-    }
+        LayoutService.WidgetGuid => "GUID",
+        LayoutService.WidgetPassport => Strings.PanelCultureTitle,
+        LayoutService.WidgetSpeed => Strings.PlaybackSpeedLabel,
+        LayoutService.WidgetChipBadge => Strings.PanelChipLabTitle,
+        LayoutService.WidgetQueue => Strings.EphemeralUpNextTab,
+        LayoutService.WidgetHistory => Strings.MenuPlaybackHistory,
+        LayoutService.WidgetNotes => Strings.NotesTitleShort,
+        LayoutService.WidgetPalette => Strings.MenuCommandPalette,
+        LayoutService.WidgetShortcuts => Strings.ShortcutsTitle,
+        _ => widgetId
+    };
 }

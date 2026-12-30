@@ -50,6 +50,8 @@ public static class AppIcons
     public static MarkupString Copy(int s = 13) => Svg(@"<rect x=""9"" y=""9"" width=""13"" height=""13"" rx=""2""/><path d=""M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1""/>", s);
     public static MarkupString Grid(int s = 13) => Svg(@"<rect x=""3"" y=""3"" width=""18"" height=""7"" rx=""1.5""/><rect x=""3"" y=""13"" width=""7"" height=""8"" rx=""1.5""/><rect x=""13"" y=""13"" width=""8"" height=""8"" rx=""1.5""/>", s);
     public static MarkupString Minimize(int s = 12) => Svg(@"<line x1=""5"" y1=""12"" x2=""19"" y2=""12""/>", s);
+    public static MarkupString MaximizeWindow(int s = 11) => Svg(@"<rect x=""4.5"" y=""4.5"" width=""15"" height=""15"" rx=""1.5""/>", s);
+    public static MarkupString RestoreWindow(int s = 11) => Svg(@"<rect x=""4"" y=""7.5"" width=""12.5"" height=""12.5"" rx=""1.3""/><path d=""M7.5 7.5V5.3A1.3 1.3 0 0 1 8.8 4h9.9A1.3 1.3 0 0 1 20 5.3v9.9a1.3 1.3 0 0 1-1.3 1.3H16.5""/>", s);
     public static MarkupString Close(int s = 12) => Svg(@"<line x1=""6"" y1=""6"" x2=""18"" y2=""18""/><line x1=""18"" y1=""6"" x2=""6"" y2=""18""/>", s);
     public static MarkupString Trash(int s = 13) => Svg(@"<polyline points=""3 6 5 6 21 6""/><path d=""M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6""/><path d=""M10 11v6""/><path d=""M14 11v6""/>", s);
     public static MarkupString ArrowUp(int s = 12) => Svg(@"<line x1=""12"" y1=""19"" x2=""12"" y2=""5""/><polyline points=""6 11 12 5 18 11""/>", s);
@@ -71,6 +73,14 @@ public static class AppIcons
     /// <summary>Returns a hardware microchip icon for the Chip &amp; Math Wave Lab panel.</summary>
     /// <param name="s">Icon width and height in pixels.</param>
     public static MarkupString ChipLab(int s = 13) => Svg(@"<rect x=""6"" y=""6"" width=""12"" height=""12"" rx=""2""/><rect x=""9.5"" y=""9.5"" width=""5"" height=""5""/><line x1=""9"" y1=""2"" x2=""9"" y2=""6""/><line x1=""15"" y1=""2"" x2=""15"" y2=""6""/><line x1=""9"" y1=""18"" x2=""9"" y2=""22""/><line x1=""15"" y1=""18"" x2=""15"" y2=""22""/><line x1=""2"" y1=""9"" x2=""6"" y2=""9""/><line x1=""2"" y1=""15"" x2=""6"" y2=""15""/><line x1=""18"" y1=""9"" x2=""22"" y2=""9""/><line x1=""18"" y1=""15"" x2=""22"" y2=""15""/>", s);
+
+    /// <summary>Returns a video frame icon for the embedded Video Player panel.</summary>
+    /// <param name="size">Icon width and height in pixels.</param>
+    public static MarkupString Video(int size = 13) => Svg(@"<rect x=""2"" y=""5"" width=""15"" height=""14"" rx=""2""/><polygon points=""22 7 17 12 22 17 22 7""/>", size);
+
+    /// <summary>Returns a custom-button factory icon for the Button Factory panel.</summary>
+    /// <param name="size">Icon width and height in pixels.</param>
+    public static MarkupString ButtonFactory(int size = 13) => Svg(@"<rect x=""3"" y=""5"" width=""18"" height=""14"" rx=""3""/><line x1=""12"" y1=""9"" x2=""12"" y2=""15""/><line x1=""9"" y1=""12"" x2=""15"" y2=""12""/>", size);
 
     public static MarkupString ForAction(string actionId, bool isPlaying = false, bool isMuted = false, float volume = 0.85f, int repeatMode = 0) => actionId switch
     {
@@ -98,6 +108,18 @@ public static class AppIcons
         "toggle-eq" => Equalizer(13),
         "toggle-culture" => Culture(13),
         "toggle-chiplab" => ChipLab(13),
+        "toggle-video" => Video(13),
+        "toggle-video-maximize" => MaximizeWindow(12),
+        "toggle-button-factory" => ButtonFactory(13),
+        "switch-upnext" => ListMusic(13),
+        "save-upnext" => Plus(13),
+        "clear-upnext" => Close(13),
+        "reveal-track" => FolderOpen(13),
+        "edit-track-meta" => Edit(13),
+        "edit-track-note" => Notes(13),
+        "enqueue-track" => Plus(13),
+        "video-fullscreen" => Grid(13),
+        "audio-dsp-cycle" => Equalizer(13),
         "always-top" => Pin(13),
         "settings" => Settings(13),
         "shade-mode" => Shade(13),

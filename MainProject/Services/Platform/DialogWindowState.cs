@@ -14,7 +14,10 @@ public enum CompactDialogKind
     TrackNote,
     TrackMetadata,
     NamedBookmark,
-    OperationError
+    OperationError,
+    ConfirmDestructive,
+    SaveEphemeralPlaylist,
+    HotkeyCapture
 }
 
 /// <summary>
@@ -84,6 +87,29 @@ public static class DialogWindowState
 
     /// <summary>Monotonic revision incremented whenever a dialog payload is replaced so open windows refresh local input fields.</summary>
     public static int Revision { get; private set; }
+
+    /// <summary>Gets the localized title shown by <see cref="CompactDialogKind.ConfirmDestructive"/>.</summary>
+    public static string ConfirmTitle { get; private set; } = string.Empty;
+
+    /// <summary>Gets the localized explanation shown by <see cref="CompactDialogKind.ConfirmDestructive"/>.</summary>
+    public static string ConfirmMessage { get; private set; } = string.Empty;
+
+    /// <summary>Gets the localized confirm button caption shown by <see cref="CompactDialogKind.ConfirmDestructive"/>.</summary>
+    public static string ConfirmButtonLabel { get; private set; } = string.Empty;
+
+    /// <summary>Gets the target action identifier edited by <see cref="CompactDialogKind.HotkeyCapture"/>.</summary>
+    public static string HotkeyTargetActionId { get; private set; } = string.Empty;
+
+    /// <summary>Gets the human-readable action label edited by <see cref="CompactDialogKind.HotkeyCapture"/>.</summary>
+    public static string HotkeyTargetLabel { get; private set; } = string.Empty;
+
+    /// <summary>Gets the pending captured key chord inside <see cref="CompactDialogKind.HotkeyCapture"/>.</summary>
+    public static string HotkeyDraftChord { get; private set; } = string.Empty;
+
+    /// <summary>Gets a value indicating whether the pending captured hotkey is configured as a global system chord.</summary>
+    public static bool HotkeyDraftIsGlobal { get; private set; }
+
+    static TaskCompletionSource<bool>? _pendingConfirmTcs;
 
     /// <summary>Raised when any shared dialog/tool window payload changes.</summary>
     public static event Action? StateChanged;
@@ -269,13 +295,97 @@ public static class DialogWindowState
         }
     }
 
+    /// <summary>Opens the unified destructive action confirmation dialog and awaits the user's explicit decision.</summary>
+    /// <param name="title">Localized confirmation heading.</param>
+    /// <param name="message">Localized body describing what will be removed, cleared, or reset.</param>
+    /// <param name="confirmLabel">Optional custom caption for the confirm button.</param>
+    /// <returns><see langword="true"/> when confirmed; <see langword="false"/> when canceled, closed, or superseded.</returns>
+    public static Task<bool> ConfirmDestructiveAsync(string title, string message, string? confirmLabel = null)
+    {
+        TaskCompletionSource<bool>? previousTcs;
+        TaskCompletionSource<bool> tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        lock (ErrorSync)
+        {
+            previousTcs = _pendingConfirmTcs;
+            _pendingConfirmTcs = tcs;
+            ClearCompactTargets();
+            ActiveDialog = CompactDialogKind.ConfirmDestructive;
+            ConfirmTitle = title ?? string.Empty;
+            ConfirmMessage = message ?? string.Empty;
+            ConfirmButtonLabel = confirmLabel ?? string.Empty;
+        }
+
+        previousTcs?.TrySetResult(false);
+        BumpAndOpen(LayoutService.PanelDialog);
+        return tcs.Task;
+    }
+
+    /// <summary>Resolves the active destructive confirmation dialog and closes <see cref="LayoutService.PanelDialog"/>.</summary>
+    /// <param name="confirmed"><see langword="true"/> to authorize the destructive action; otherwise <see langword="false"/>.</param>
+    public static void ResolveDestructiveConfirmation(bool confirmed)
+    {
+        TaskCompletionSource<bool>? tcs;
+        lock (ErrorSync)
+        {
+            tcs = _pendingConfirmTcs;
+            _pendingConfirmTcs = null;
+        }
+
+        CloseCompactDialog();
+        tcs?.TrySetResult(confirmed);
+    }
+
+    /// <summary>Opens the compact dialog to save the in-RAM Up Next playlist as a persistent <c>.mcppl</c> file.</summary>
+    /// <param name="suggestedName">Default playlist name populated in the input box.</param>
+    public static void OpenSaveEphemeralPlaylistDialog(string suggestedName)
+    {
+        CancelPendingConfirmationLocked();
+        ClearCompactTargets();
+        ActiveDialog = CompactDialogKind.SaveEphemeralPlaylist;
+        PrimaryInputText = suggestedName ?? string.Empty;
+        BumpAndOpen(LayoutService.PanelDialog);
+    }
+
+    /// <summary>Opens the compact hotkey capture dialog for assigning a local or global multi-key chord to any action.</summary>
+    /// <param name="actionId">Target shortcut or button action identifier.</param>
+    /// <param name="actionLabel">Localized human-readable action label.</param>
+    /// <param name="currentChord">Current chord text prefilled as the initial draft.</param>
+    /// <param name="isGlobal">Whether the shortcut starts flagged as a global OS chord.</param>
+    public static void OpenHotkeyCaptureDialog(string actionId, string actionLabel, string currentChord, bool isGlobal)
+    {
+        CancelPendingConfirmationLocked();
+        ClearCompactTargets();
+        ActiveDialog = CompactDialogKind.HotkeyCapture;
+        HotkeyTargetActionId = actionId ?? string.Empty;
+        HotkeyTargetLabel = actionLabel ?? string.Empty;
+        HotkeyDraftChord = currentChord ?? string.Empty;
+        HotkeyDraftIsGlobal = isGlobal;
+        BumpAndOpen(LayoutService.PanelDialog);
+    }
+
+    /// <summary>Updates the draft chord and optional global scope inside <see cref="CompactDialogKind.HotkeyCapture"/>.</summary>
+    /// <param name="chord">Updated normalized multi-key chord.</param>
+    /// <param name="isGlobal">Optional override for the global scope flag.</param>
+    public static void UpdateHotkeyDraft(string chord, bool? isGlobal = null)
+    {
+        HotkeyDraftChord = chord ?? string.Empty;
+        if (isGlobal.HasValue)
+            HotkeyDraftIsGlobal = isGlobal.Value;
+        Revision++;
+        NotifyChanged();
+    }
+
     /// <summary>Clears compact dialog state and closes <see cref="LayoutService.PanelDialog"/>, or advances to the next queued error report.</summary>
     public static void CloseCompactDialog()
     {
         OperationErrorReport? nextQueuedError = null;
         int remainingQueued = 0;
+        TaskCompletionSource<bool>? canceledConfirm = null;
         lock (ErrorSync)
         {
+            canceledConfirm = _pendingConfirmTcs;
+            _pendingConfirmTcs = null;
+
             if (DeferredErrors.Count > 0)
             {
                 nextQueuedError = DeferredErrors.Dequeue();
@@ -295,6 +405,7 @@ public static class DialogWindowState
             }
         }
 
+        canceledConfirm?.TrySetResult(false);
         Revision++;
         NotifyChanged();
         if (nextQueuedError is not null)
@@ -333,6 +444,17 @@ public static class DialogWindowState
         NotifyChanged();
     }
 
+    static void CancelPendingConfirmationLocked()
+    {
+        TaskCompletionSource<bool>? pending;
+        lock (ErrorSync)
+        {
+            pending = _pendingConfirmTcs;
+            _pendingConfirmTcs = null;
+        }
+        pending?.TrySetResult(false);
+    }
+
     static void ClearCompactTargets()
     {
         MissingTrack = null;
@@ -343,6 +465,13 @@ public static class DialogWindowState
         BookmarkSeconds = 0;
         PrimaryInputText = string.Empty;
         SecondaryInputText = string.Empty;
+        ConfirmTitle = string.Empty;
+        ConfirmMessage = string.Empty;
+        ConfirmButtonLabel = string.Empty;
+        HotkeyTargetActionId = string.Empty;
+        HotkeyTargetLabel = string.Empty;
+        HotkeyDraftChord = string.Empty;
+        HotkeyDraftIsGlobal = false;
     }
 
     static void NotifyChanged()

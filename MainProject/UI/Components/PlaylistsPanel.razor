@@ -42,7 +42,7 @@
                         OnClick="OnCreateNewPlaylist">@Strings.Create</CoreButton>
             <CoreButton Appearance="ControlAppearance.Bare"
                         CustomClass="@PlaylistsPanelClasses.SecondaryButton"
-                        title="@Strings.Cancel"
+                        data-tooltip="@Strings.Cancel"
                         aria-label="@Strings.Cancel"
                         OnClick="OnCancelNewPlaylist">×</CoreButton>
         </div>
@@ -61,7 +61,7 @@
                             OnClick="OnDeleteSelectedPlaylists">@Strings.PlaylistsDeleteSelected</CoreButton>
                 <CoreButton Appearance="ControlAppearance.Bare"
                             CustomClass="@PlaylistsPanelClasses.SecondaryButton"
-                            title="@Strings.ClearLabel"
+                            data-tooltip="@Strings.ClearLabel"
                             OnClick="@(() => PlaylistService.ClearPlaylistSelection())">×</CoreButton>
             </div>
         </div>
