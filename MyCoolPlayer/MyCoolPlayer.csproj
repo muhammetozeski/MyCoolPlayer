@@ -88,6 +88,13 @@
           CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <ItemGroup Condition="Exists('ShellExt\MyCoolPlayerShellExt.dll')">
+    <None Include="ShellExt\MyCoolPlayerShellExt.dll"
+          Link="ShellExt\MyCoolPlayerShellExt.dll"
+          CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <!-- =========================================================================================
        MANUEL DAĞITIM FİLTRELERİ (BOYUT VE TEMİZLİK OPTİMİZASYONU — MyLovelyMail'den uyarlandı)
 

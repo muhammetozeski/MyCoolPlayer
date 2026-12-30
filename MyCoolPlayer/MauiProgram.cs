@@ -36,6 +36,22 @@ public static class MauiProgram
             string[] cliArgs = Environment.GetCommandLineArgs();
             Log($"MauiProgram.CreateMauiApp starting; processId={Environment.ProcessId}; argCount={cliArgs.Length}", isRun: IsLogEnabled);
 
+#if WINDOWS
+            if (cliArgs.Any(static a => string.Equals(a, "--register-shell", StringComparison.OrdinalIgnoreCase)))
+            {
+                bool registered = WindowsShellIntegrationService.Register();
+                Log($"CLI --register-shell completed; succeeded={registered}", isRun: IsLogEnabled);
+                Environment.Exit(registered ? 0 : 1);
+            }
+
+            if (cliArgs.Any(static a => string.Equals(a, "--unregister-shell", StringComparison.OrdinalIgnoreCase)))
+            {
+                bool unregistered = WindowsShellIntegrationService.Unregister();
+                Log($"CLI --unregister-shell completed; succeeded={unregistered}", isRun: IsLogEnabled);
+                Environment.Exit(unregistered ? 0 : 1);
+            }
+#endif
+
             if (!SingleInstanceService.TryAcquireOrForward())
             {
                 Log("Secondary instance detected; forwarded launch arguments to primary instance and exiting.", isRun: IsLogEnabled);
@@ -57,6 +73,7 @@ public static class MauiProgram
             Log($"Configured WebView2 portable user data folder; path='{wvCache}'", isRun: IsLogEnabled);
 
 #if WINDOWS
+            WindowsShellIntegrationService.RefreshRegistrationIfActive();
             WindowsHostService.RegisterBlazorWebViewTransparency();
 #endif
 

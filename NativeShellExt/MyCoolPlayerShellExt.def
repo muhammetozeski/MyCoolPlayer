@@ -1,0 +1,4 @@
+LIBRARY MyCoolPlayerShellExt
+EXPORTS
+    DllCanUnloadNow     PRIVATE
+    DllGetClassObject   PRIVATE

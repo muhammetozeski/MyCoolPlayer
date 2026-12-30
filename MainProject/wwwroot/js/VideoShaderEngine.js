@@ -393,9 +393,11 @@ window.mcpVideo = (() => {
             program = null;
         }
 
+        const fsRoot = container.closest(".VideoPanelRoot") || container.parentElement || container;
         const inst = {
             containerId,
             container,
+            fsRoot,
             stage,
             video,
             canvas,
@@ -424,20 +426,100 @@ window.mcpVideo = (() => {
             lastReseekMs: 0,
             rafId: 0,
             vfcId: 0,
+            fsIdleTimer: 0,
+            fsPointerOverControls: false,
             disposed: false,
             onFrameReady: null,
             onPlay: null,
-            onPause: null
+            onPause: null,
+            onFsChange: null,
+            onFsActivity: null,
+            onFsLeave: null
+        };
+
+        const FS_IDLE_MS = 2400;
+        const isFullscreenActive = () => document.fullscreenElement === inst.fsRoot;
+
+        const clearFsIdleTimer = () => {
+            if (inst.fsIdleTimer) {
+                clearTimeout(inst.fsIdleTimer);
+                inst.fsIdleTimer = 0;
+            }
+        };
+
+        const shouldKeepHudVisible = () => {
+            if (!inst.fsRoot) return true;
+            if (inst.video.paused) return true;
+            if (inst.fsPointerOverControls) return true;
+            if (inst.fsRoot.querySelector(".VideoPanelQualityDrawer")) return true;
+            return false;
+        };
+
+        const scheduleFsIdleHide = () => {
+            clearFsIdleTimer();
+            if (!isFullscreenActive() || inst.disposed) return;
+            inst.fsIdleTimer = setTimeout(() => {
+                inst.fsIdleTimer = 0;
+                if (inst.disposed || !isFullscreenActive()) return;
+                if (shouldKeepHudVisible()) {
+                    scheduleFsIdleHide();
+                    return;
+                }
+                inst.fsRoot.classList.remove("VideoPanelFullscreenHudActive");
+                inst.fsRoot.classList.add("VideoPanelFullscreenIdle");
+            }, FS_IDLE_MS);
+        };
+
+        const revealFsHud = () => {
+            if (!inst.fsRoot) return;
+            if (!isFullscreenActive()) {
+                clearFsIdleTimer();
+                inst.fsRoot.classList.remove("VideoPanelFullscreenHudActive", "VideoPanelFullscreenIdle");
+                inst.fsPointerOverControls = false;
+                return;
+            }
+            inst.fsRoot.classList.add("VideoPanelFullscreenHudActive");
+            inst.fsRoot.classList.remove("VideoPanelFullscreenIdle");
+            scheduleFsIdleHide();
+        };
+
+        inst.onFsActivity = (e) => {
+            if (!isFullscreenActive()) return;
+            const t = e && e.target && typeof e.target.closest === "function" ? e.target : null;
+            inst.fsPointerOverControls = !!(t && t.closest(".VideoPanelOverlayTop, .VideoPanelDeck, .VideoPanelQualityDrawer"));
+            revealFsHud();
+        };
+
+        inst.onFsLeave = () => {
+            inst.fsPointerOverControls = false;
+        };
+
+        inst.onFsChange = () => {
+            revealFsHud();
         };
 
         inst.onFrameReady = () => { if (hasActiveEnhancements(inst)) renderGlFrame(inst); };
-        inst.onPlay = () => scheduleNextFrame(inst);
-        inst.onPause = () => stopLoop(inst);
+        inst.onPlay = () => {
+            scheduleNextFrame(inst);
+            if (isFullscreenActive()) scheduleFsIdleHide();
+        };
+        inst.onPause = () => {
+            stopLoop(inst);
+            if (isFullscreenActive()) revealFsHud();
+        };
 
         video.addEventListener("loadeddata", inst.onFrameReady);
         video.addEventListener("seeked", inst.onFrameReady);
         video.addEventListener("play", inst.onPlay);
         video.addEventListener("pause", inst.onPause);
+        document.addEventListener("fullscreenchange", inst.onFsChange);
+        if (inst.fsRoot) {
+            inst.fsRoot.addEventListener("pointermove", inst.onFsActivity, { passive: true });
+            inst.fsRoot.addEventListener("pointerdown", inst.onFsActivity, { passive: true });
+            inst.fsRoot.addEventListener("wheel", inst.onFsActivity, { passive: true });
+            inst.fsRoot.addEventListener("keydown", inst.onFsActivity);
+            inst.fsRoot.addEventListener("pointerleave", inst.onFsLeave, { passive: true });
+        }
 
         applyAspectStyle(inst);
         applyPipelineMode(inst);
@@ -570,7 +652,10 @@ window.mcpVideo = (() => {
 
     async function toggleFullscreen(containerId) {
         const inst = instances.get(containerId);
-        const target = inst ? (inst.container.parentElement || inst.container) : document.getElementById(containerId);
+        const container = inst ? inst.container : document.getElementById(containerId);
+        const target = inst
+            ? (inst.fsRoot || (container && container.closest(".VideoPanelRoot")) || container?.parentElement || container)
+            : ((container && container.closest(".VideoPanelRoot")) || container);
         if (!target) return false;
 
         try {
@@ -592,8 +677,23 @@ window.mcpVideo = (() => {
         inst.disposed = true;
         instances.delete(containerId);
         stopLoop(inst);
+        if (inst.fsIdleTimer) {
+            clearTimeout(inst.fsIdleTimer);
+            inst.fsIdleTimer = 0;
+        }
 
         try {
+            if (inst.onFsChange) document.removeEventListener("fullscreenchange", inst.onFsChange);
+            if (inst.fsRoot) {
+                if (inst.onFsActivity) {
+                    inst.fsRoot.removeEventListener("pointermove", inst.onFsActivity);
+                    inst.fsRoot.removeEventListener("pointerdown", inst.onFsActivity);
+                    inst.fsRoot.removeEventListener("wheel", inst.onFsActivity);
+                    inst.fsRoot.removeEventListener("keydown", inst.onFsActivity);
+                }
+                if (inst.onFsLeave) inst.fsRoot.removeEventListener("pointerleave", inst.onFsLeave);
+                inst.fsRoot.classList.remove("VideoPanelFullscreenHudActive", "VideoPanelFullscreenIdle");
+            }
             if (inst.onFrameReady) {
                 inst.video.removeEventListener("loadeddata", inst.onFrameReady);
                 inst.video.removeEventListener("seeked", inst.onFrameReady);

@@ -303,12 +303,14 @@ public static partial class LayoutService
 
                 string json = ReadUtf8TextWithSharedRetry(primaryPath);
                 WorkspaceLayoutConfig? loaded = JsonSerializer.Deserialize<WorkspaceLayoutConfig>(json);
-                if (!TryApplyLoadedConfig(loaded, out bool fullSchema3))
+                if (!TryApplyLoadedConfig(loaded, out bool fullSchema3, out bool sanitized))
                     throw new InvalidDataException("Primary LayoutConfig.json contained an empty or unrecognized layout schema.");
 
                 _loadedFromDisk = fullSchema3;
-                _isDirty = false;
-                Log($"Loaded LayoutConfig from '{primaryPath}'; fullSchema3={fullSchema3}; panels={_config.Panels.Count}", isRun: IsLogEnabled);
+                _isDirty = sanitized;
+                if (sanitized)
+                    Save();
+                Log($"Loaded LayoutConfig from '{primaryPath}'; fullSchema3={fullSchema3}; sanitized={sanitized}; panels={_config.Panels.Count}", isRun: IsLogEnabled);
                 return;
             }
             catch (Exception primaryEx)
@@ -320,11 +322,11 @@ public static partial class LayoutService
                     {
                         string backupJson = ReadUtf8TextWithSharedRetry(backupPath);
                         WorkspaceLayoutConfig? recovered = JsonSerializer.Deserialize<WorkspaceLayoutConfig>(backupJson);
-                        if (!TryApplyLoadedConfig(recovered, out bool recoveredSchema3))
+                        if (!TryApplyLoadedConfig(recovered, out bool recoveredSchema3, out bool recoveredSanitized))
                             throw new InvalidDataException("Backup LayoutConfig.json.bak contained an empty or invalid schema.");
 
                         _loadedFromDisk = recoveredSchema3;
-                        _isDirty = false;
+                        _isDirty = recoveredSanitized;
                         try
                         {
                             string? dir = Path.GetDirectoryName(primaryPath);
@@ -336,6 +338,8 @@ public static partial class LayoutService
                             _isDirty = true;
                             LogSafely($"Recovered LayoutConfig in memory from '{backupPath}', but restoring primary file failed: {restoreEx}", isRun: IsLogEnabled);
                         }
+                        if (recoveredSanitized)
+                            Save();
 
                         LogSafely($"Recovered LayoutConfig from backup '{backupPath}'; panels={_config.Panels.Count}; presets={_config.SavedPresets.Count}", isRun: IsLogEnabled);
                         return;
@@ -353,9 +357,13 @@ public static partial class LayoutService
         _config = BuildDefaultConfig(0, 0, 1600, 900);
     }
 
-    static bool TryApplyLoadedConfig(WorkspaceLayoutConfig? loaded, out bool isFullSchema3)
+    static readonly string[] LegacyDefaultVideoTransportActionIds =
+        ["prev", "play", "stop", "next", "repeat", "mute", "video-fullscreen"];
+
+    static bool TryApplyLoadedConfig(WorkspaceLayoutConfig? loaded, out bool isFullSchema3, out bool sanitized)
     {
         isFullSchema3 = false;
+        sanitized = false;
         if (loaded is null) return false;
 
         if (loaded.SchemaVersion >= 3 && loaded.Panels is { Count: >= 3 } && loaded.Zones is { Count: >= 3 })
@@ -364,6 +372,8 @@ public static partial class LayoutService
                 p.Id.Equals(PanelInspector, StringComparison.OrdinalIgnoreCase) ||
                 p.Id.Equals(PanelSidecar, StringComparison.OrdinalIgnoreCase));
             loaded.Zones = new Dictionary<string, List<ToolbarButtonItem>>(loaded.Zones, StringComparer.OrdinalIgnoreCase);
+            if (SanitizeLegacyVideoTransportZone(loaded.Zones))
+                sanitized = true;
             loaded.SavedPresets ??= [];
             foreach (var preset in loaded.SavedPresets)
             {
@@ -374,6 +384,8 @@ public static partial class LayoutService
                 preset.Zones = preset.Zones is null
                     ? new Dictionary<string, List<ToolbarButtonItem>>(StringComparer.OrdinalIgnoreCase)
                     : new Dictionary<string, List<ToolbarButtonItem>>(preset.Zones, StringComparer.OrdinalIgnoreCase);
+                if (SanitizeLegacyVideoTransportZone(preset.Zones))
+                    sanitized = true;
             }
             _config = loaded;
             isFullSchema3 = true;
@@ -385,12 +397,34 @@ public static partial class LayoutService
             // Preserve customized toolbar zones and presets when upgrading SchemaVersion 2 -> 3 stage CSS coordinates
             var upgraded = BuildDefaultConfig(0, 0, 1600, 900);
             upgraded.Zones = new Dictionary<string, List<ToolbarButtonItem>>(loaded.Zones, StringComparer.OrdinalIgnoreCase);
+            if (SanitizeLegacyVideoTransportZone(upgraded.Zones))
+                sanitized = true;
             upgraded.SavedPresets = loaded.SavedPresets ?? [];
+            foreach (var preset in upgraded.SavedPresets)
+            {
+                if (preset.Zones is not null && SanitizeLegacyVideoTransportZone(preset.Zones))
+                    sanitized = true;
+            }
             _config = upgraded;
             return true;
         }
 
         return false;
+    }
+
+    static bool SanitizeLegacyVideoTransportZone(Dictionary<string, List<ToolbarButtonItem>> zones)
+    {
+        if (!zones.TryGetValue(ZoneVideoTransport, out var items) || items is null || items.Count != LegacyDefaultVideoTransportActionIds.Length)
+            return false;
+
+        for (int i = 0; i < LegacyDefaultVideoTransportActionIds.Length; i++)
+        {
+            if (!string.Equals(items[i].ActionId, LegacyDefaultVideoTransportActionIds[i], StringComparison.OrdinalIgnoreCase))
+                return false;
+        }
+
+        zones[ZoneVideoTransport] = BuildDefaultVideoTransportButtons();
+        return true;
     }
 
     static string ReadUtf8TextWithSharedRetry(string path)
@@ -1143,9 +1177,7 @@ public static partial class LayoutService
         new() { ActionId = "play" },
         new() { ActionId = "stop" },
         new() { ActionId = "next" },
-        new() { ActionId = "repeat" },
-        new() { ActionId = "mute" },
-        new() { ActionId = "video-fullscreen" }
+        new() { ActionId = "repeat" }
     ];
 
     static void NotifyChanged()

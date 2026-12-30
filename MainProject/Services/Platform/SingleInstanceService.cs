@@ -15,9 +15,21 @@ public static class SingleInstanceService
     const bool IsLogEnabled = true;
     const int ClientForwardAttempts = 3;
     const int ServerReadTimeoutMs = 5000;
+    static readonly JsonSerializerOptions PipeJsonOptions = new() { PropertyNameCaseInsensitive = true };
     static Mutex? _mutex;
     static bool _ownsMutex;
     static CancellationTokenSource? _serverCts;
+
+    sealed class PipeCommandEnvelope
+    {
+        public string? Action { get; set; }
+        public string? Source { get; set; }
+        public string[]? Paths { get; set; }
+    }
+
+    /// <summary>Returns the deterministic per-installation Named Pipe identifier for this portable root.</summary>
+    /// <returns>Named Pipe name without the <c>\\.\pipe\</c> prefix.</returns>
+    public static string GetPipeName() => BuildScopeId();
 
     static string BuildScopeId()
     {
@@ -116,10 +128,10 @@ public static class SingleInstanceService
                 consecutivePipeFailures = 0;
 
                 string payloadText = await ReadPipePayloadBoundedAsync(server, ct).ConfigureAwait(false);
-                string[] paths = ParseForwardedPathsWithFallback(payloadText);
+                WindowHostBridge.ExternalOpenRequest? request = ParseForwardedRequestWithFallback(payloadText);
 
-                if (paths.Length > 0)
-                    WindowHostBridge.RaiseExternalOpenPaths(paths);
+                if (request is { Paths.Length: > 0 })
+                    WindowHostBridge.RaiseExternalOpenRequest(request);
                 WindowHostBridge.BringAllToFront?.Invoke();
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -188,6 +200,44 @@ public static class SingleInstanceService
         readTimeoutCts.CancelAfter(ServerReadTimeoutMs);
         using var reader = new StreamReader(server, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, bufferSize: 4096, leaveOpen: true);
         return await reader.ReadToEndAsync(readTimeoutCts.Token).WaitAsync(readTimeoutCts.Token).ConfigureAwait(false);
+    }
+
+    static WindowHostBridge.ExternalOpenRequest? ParseForwardedRequestWithFallback(string rawPayload)
+    {
+        if (string.IsNullOrWhiteSpace(rawPayload))
+            return null;
+
+        string trimmed = rawPayload.Trim();
+        if (trimmed.StartsWith('{'))
+        {
+            try
+            {
+                PipeCommandEnvelope? env = JsonSerializer.Deserialize<PipeCommandEnvelope>(trimmed, PipeJsonOptions);
+                if (env?.Paths is { Length: > 0 })
+                {
+                    WindowHostBridge.ExternalOpenAction action = env.Action?.Trim().ToLowerInvariant() switch
+                    {
+                        "play" => WindowHostBridge.ExternalOpenAction.ShellPlay,
+                        "enqueue" => WindowHostBridge.ExternalOpenAction.ShellEnqueue,
+                        _ => WindowHostBridge.ExternalOpenAction.DefaultOpen
+                    };
+                    string[] cleanPaths = env.Paths
+                        .Where(static p => !string.IsNullOrWhiteSpace(p))
+                        .Select(static p => p.Trim().Trim('"'))
+                        .ToArray();
+                    return cleanPaths.Length > 0 ? new WindowHostBridge.ExternalOpenRequest(action, cleanPaths) : null;
+                }
+            }
+            catch (JsonException jsonEx)
+            {
+                LogSafely($"SingleInstance IPC envelope JSON parse failed; falling back to raw path parser: {jsonEx.Message}", isRun: IsLogEnabled);
+            }
+        }
+
+        string[] legacyPaths = ParseForwardedPathsWithFallback(trimmed);
+        return legacyPaths.Length > 0
+            ? new WindowHostBridge.ExternalOpenRequest(WindowHostBridge.ExternalOpenAction.DefaultOpen, legacyPaths)
+            : null;
     }
 
     static string[] ParseForwardedPathsWithFallback(string rawPayload)

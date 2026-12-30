@@ -52,7 +52,7 @@ public partial class Home
         LayoutService.LayoutChanged += HandleDiscreteRefresh;
         WindowHostBridge.OpenWindowsChanged += HandleOpenWindowsChanged;
         WindowHostBridge.NativeFilesDropped += HandleNativeFilesDropped;
-        WindowHostBridge.ExternalOpenPathsReceived += HandleExternalOpenPaths;
+        WindowHostBridge.ExternalOpenRequestReceived += HandleExternalOpenRequest;
         WindowHostBridge.DebugKeyDispatched += StudioHotkeyController.HandleDebugKeyDispatched;
         WindowHostBridge.StageDeactivated += HandleStageDeactivated;
         WindowHostBridge.GlobalHotkeyTriggered += HandleWin32GlobalHotkey;
@@ -112,6 +112,21 @@ public partial class Home
             return;
         _startupArgsProcessed = true;
 
+        WindowHostBridge.ExternalOpenRequest[] bufferedRequests = WindowHostBridge.DrainPendingExternalOpenRequests();
+        if (bufferedRequests.Length > 0)
+        {
+            for (int i = 0; i < bufferedRequests.Length; i++)
+                await PlaylistService.HandleExternalOpenRequestAsync(bufferedRequests[i]).ConfigureAwait(false);
+            StudioStageController.SafeUiInvoke(() =>
+            {
+                LayoutService.SetPanelOpen(LayoutService.PanelTracks, true);
+                WindowHostBridge.OpenPanelWindow?.Invoke(LayoutService.PanelTracks);
+                StudioStageController.RefreshFilteredTracks();
+                StateHasChanged();
+            });
+            return;
+        }
+
         string[] paths = await Task.Run(static () =>
             Environment.GetCommandLineArgs()
                 .Skip(1)
@@ -123,7 +138,8 @@ public partial class Home
         {
             StudioStageController.SafeUiInvoke(() =>
             {
-                AudioEngine.RestoreLastSessionIfAvailable(StudioStageController.ActivePlaylist);
+                if (AudioEngine.CurrentTrack is null && !AudioEngine.IsPlaying && !AudioEngine.IsLoading)
+                    AudioEngine.RestoreLastSessionIfAvailable(StudioStageController.ActivePlaylist);
                 StudioAudioController.RefreshPlayerPassportState(forceRebuild: true);
                 StudioStageController.NotifyInspectedTrackChanged();
                 StateHasChanged();
@@ -292,14 +308,14 @@ public partial class Home
     static void HandleNativeFilesDropped(string[] paths) =>
         _ = StudioPlaylistController.IngestDroppedOrPickedPathsAsync(paths);
 
-    static void HandleExternalOpenPaths(string[] paths)
+    static void HandleExternalOpenRequest(WindowHostBridge.ExternalOpenRequest request)
     {
-        if (paths.Length == 0)
+        if (request is null || request.Paths.Length == 0)
             return;
 
-        _ = StudioStageController.RunUiBoundaryAsync("ExternalOpenPaths", async () =>
+        _ = StudioStageController.RunUiBoundaryAsync("ExternalOpenRequest", async () =>
         {
-            await PlaylistService.OpenExternalPathsInEphemeralUpNextAsync(paths).ConfigureAwait(false);
+            await PlaylistService.HandleExternalOpenRequestAsync(request).ConfigureAwait(false);
             StudioStageController.SafeUiInvoke(() =>
             {
                 LayoutService.SetPanelOpen(LayoutService.PanelTracks, true);
@@ -405,7 +421,7 @@ public partial class Home
         LayoutService.LayoutChanged -= HandleDiscreteRefresh;
         WindowHostBridge.OpenWindowsChanged -= HandleOpenWindowsChanged;
         WindowHostBridge.NativeFilesDropped -= HandleNativeFilesDropped;
-        WindowHostBridge.ExternalOpenPathsReceived -= HandleExternalOpenPaths;
+        WindowHostBridge.ExternalOpenRequestReceived -= HandleExternalOpenRequest;
         WindowHostBridge.DebugKeyDispatched -= StudioHotkeyController.HandleDebugKeyDispatched;
         WindowHostBridge.StageDeactivated -= HandleStageDeactivated;
         WindowHostBridge.GlobalHotkeyTriggered -= HandleWin32GlobalHotkey;

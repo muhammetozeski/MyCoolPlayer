@@ -42,4 +42,6 @@ public static class VideoPanelClasses
     public const string VolumePercent = "VideoPanelVolumePercent";
     public const string VolumePercentBoost = "VideoPanelVolumePercentBoost";
     public const string VolumePercentMuted = "VideoPanelVolumePercentMuted";
+    public const string FullscreenHudActive = "VideoPanelFullscreenHudActive";
+    public const string FullscreenIdle = "VideoPanelFullscreenIdle";
 }

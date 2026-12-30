@@ -223,8 +223,12 @@ public static class WindowHostBridge
         Log($"Attached platform stage host: {host.GetType().FullName}", isRun: IsLogEnabled);
     }
 
+    static readonly Lock PendingExternalOpenLock = new();
+    static readonly Queue<ExternalOpenRequest> PendingExternalOpenRequests = new();
+
     public static event Action<string[]>? NativeFilesDropped;
     public static event Action<string[]>? ExternalOpenPathsReceived;
+    public static event Action<ExternalOpenRequest>? ExternalOpenRequestReceived;
     public static event Action<string, string>? DebugKeyDispatched;
     public static event Action? OpenWindowsChanged;
     public static event Action? InteractionEndedFromHost;
@@ -233,6 +237,24 @@ public static class WindowHostBridge
     public static event Action<string>? BringPanelToFrontRequested;
     public static event Action<string>? GlobalHotkeyTriggered;
 
+    /// <summary>Action requested when external file or folder paths are forwarded to the running instance.</summary>
+    public enum ExternalOpenAction
+    {
+        /// <summary>Standard file-open invocation (playlist files open directly; media files play in Up Next).</summary>
+        DefaultOpen = 0,
+
+        /// <summary>Windows Explorer "MyCoolPlayer ile oynat" action.</summary>
+        ShellPlay = 1,
+
+        /// <summary>Windows Explorer "MyCoolPlayer listesine ekle" action.</summary>
+        ShellEnqueue = 2
+    }
+
+    /// <summary>Immutable external open command envelope forwarded from CLI startup or the native Windows Explorer shell extension.</summary>
+    /// <param name="Action">Requested playback or enqueue behavior.</param>
+    /// <param name="Paths">Selected file or folder paths.</param>
+    public sealed record ExternalOpenRequest(ExternalOpenAction Action, string[] Paths);
+
     public static void RaiseNativeFilesDropped(string[] paths)
     {
         if (paths.Length == 0) return;
@@ -240,10 +262,52 @@ public static class WindowHostBridge
         catch (Exception ex) { Log($"NativeFilesDropped handler failed: {ex.Message}", isRun: IsLogEnabled); }
     }
 
+    /// <summary>Raises a legacy external open-paths notification using <see cref="ExternalOpenAction.DefaultOpen"/>.</summary>
+    /// <param name="paths">External file or folder paths.</param>
     public static void RaiseExternalOpenPaths(string[] paths)
     {
+        if (paths is not { Length: > 0 }) return;
         try { ExternalOpenPathsReceived?.Invoke(paths); }
         catch (Exception ex) { Log($"ExternalOpenPathsReceived handler failed: {ex.Message}", isRun: IsLogEnabled); }
+        RaiseExternalOpenRequest(new ExternalOpenRequest(ExternalOpenAction.DefaultOpen, paths));
+    }
+
+    /// <summary>
+    /// Dispatches an <see cref="ExternalOpenRequest"/> to subscribers, or buffers it when the UI stage has not yet attached
+    /// (for example during cold-start Named Pipe delivery from the native Windows shell extension).
+    /// </summary>
+    /// <param name="request">External command envelope to dispatch or queue.</param>
+    public static void RaiseExternalOpenRequest(ExternalOpenRequest request)
+    {
+        if (request is null || request.Paths is not { Length: > 0 }) return;
+        Action<ExternalOpenRequest>? handler;
+        lock (PendingExternalOpenLock)
+        {
+            handler = ExternalOpenRequestReceived;
+            if (handler is null)
+            {
+                PendingExternalOpenRequests.Enqueue(request);
+                return;
+            }
+        }
+
+        try { handler(request); }
+        catch (Exception ex) { Log($"ExternalOpenRequestReceived handler failed: {ex.Message}", isRun: IsLogEnabled); }
+    }
+
+    /// <summary>Atomically drains any <see cref="ExternalOpenRequest"/> items buffered prior to UI attachment.</summary>
+    /// <returns>Ordered array of pending requests.</returns>
+    public static ExternalOpenRequest[] DrainPendingExternalOpenRequests()
+    {
+        lock (PendingExternalOpenLock)
+        {
+            if (PendingExternalOpenRequests.Count == 0)
+                return [];
+
+            ExternalOpenRequest[] drained = [.. PendingExternalOpenRequests];
+            PendingExternalOpenRequests.Clear();
+            return drained;
+        }
     }
 
     public static void RaiseDebugKey(string code, string key)

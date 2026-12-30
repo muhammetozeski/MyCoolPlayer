@@ -1215,9 +1215,111 @@ public static partial class AudioEngine
         }
     }
 
+    /// <summary>Gets the identifier of the playlist currently backing the active playback queue, if any.</summary>
+    public static string? ActiveQueuePlaylistId
+    {
+        get
+        {
+            lock (ShuffleHistoryLock)
+                return _activeQueuePlaylistId;
+        }
+    }
+
+    /// <summary>Returns an immutable snapshot of the active playback queue tracks.</summary>
+    /// <returns>Ordered array of tracks currently in the playback queue.</returns>
+    public static TrackItem[] GetQueueSnapshot()
+    {
+        lock (ShuffleHistoryLock)
+            return _queue.Count > 0 ? [.. _queue] : [];
+    }
+
+    /// <summary>
+    /// Seamlessly transfers the active playback queue ownership to another playlist (such as the in-RAM Up Next list)
+    /// while keeping the currently playing stream running without interruption.
+    /// </summary>
+    /// <param name="list">New ordered playlist tracks.</param>
+    /// <param name="playlistId">Identifier of the new owning playlist.</param>
+    /// <param name="anchorTrack">Currently playing track used to anchor the cursor index.</param>
+    public static void SwitchQueueToPlaylistSeamlessly(IReadOnlyList<TrackItem> list, string playlistId, TrackItem? anchorTrack)
+    {
+        lock (ShuffleHistoryLock)
+        {
+            _queue = list is { Count: > 0 } ? [.. list] : [];
+            TrackItem? anchor = anchorTrack ?? CurrentTrack;
+            _queueIndex = FindTrackIndexInQueueLocked(anchor);
+            ResetShuffleSessionLocked(playlistId, _queueIndex >= 0 ? _queue[_queueIndex] : anchor);
+        }
+        NotifyStateChanged();
+    }
+
+    /// <summary>
+    /// Live-updates the active playback queue when tracks are appended to the playlist currently owning playback,
+    /// preserving the current track cursor without interrupting playback.
+    /// </summary>
+    /// <param name="playlistId">Playlist identifier whose tracks changed.</param>
+    /// <param name="latestTracks">Latest ordered track snapshot of that playlist.</param>
+    public static void SyncActiveQueueFromPlaylist(string playlistId, IReadOnlyList<TrackItem> latestTracks)
+    {
+        bool updated = false;
+        lock (ShuffleHistoryLock)
+        {
+            if (!string.Equals(_activeQueuePlaylistId, playlistId, StringComparison.Ordinal))
+                return;
+
+            _queue = latestTracks is { Count: > 0 } ? [.. latestTracks] : [];
+            int idx = FindTrackIndexInQueueLocked(CurrentTrack);
+            if (idx >= 0)
+                _queueIndex = idx;
+            else if (_queue.Count == 0)
+                _queueIndex = -1;
+            else
+                _queueIndex = Math.Clamp(_queueIndex, 0, _queue.Count - 1);
+            updated = true;
+        }
+        if (updated)
+            NotifyStateChanged();
+    }
+
+    static int FindTrackIndexInQueueLocked(TrackItem? target)
+    {
+        if (target is null || _queue.Count == 0)
+            return -1;
+
+        for (int i = 0; i < _queue.Count; i++)
+        {
+            if (ReferenceEquals(_queue[i], target))
+                return i;
+        }
+
+        if (!string.IsNullOrWhiteSpace(target.TrackGuid))
+        {
+            for (int i = 0; i < _queue.Count; i++)
+            {
+                if (string.Equals(_queue[i].TrackGuid, target.TrackGuid, StringComparison.OrdinalIgnoreCase))
+                    return i;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(target.FilePath))
+        {
+            for (int i = 0; i < _queue.Count; i++)
+            {
+                if (string.Equals(_queue[i].FilePath, target.FilePath, StringComparison.OrdinalIgnoreCase))
+                    return i;
+            }
+        }
+
+        return -1;
+    }
+
     /// <summary>Sets the active playback queue and starts playing the selected track immediately.</summary>
     public static Task PlayFromListAsync(IReadOnlyList<TrackItem> list, TrackItem track, string? playlistId = null)
     {
+        if (string.Equals(playlistId, Playlists.PlaylistService.EphemeralUpNextId, StringComparison.Ordinal))
+        {
+            lock (UpNextLock)
+                _upNext.Clear();
+        }
         lock (ShuffleHistoryLock)
         {
             RecordManualTrackSelectionInShuffle(list, track, playlistId);

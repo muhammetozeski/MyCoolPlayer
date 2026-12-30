@@ -13,6 +13,7 @@ using MyCoolPlayer.MainProject.DataModels;
 using MyCoolPlayer.MainProject.Services.Audio;
 using MyCoolPlayer.MainProject.Services.Audio.Decoders;
 using MyCoolPlayer.MainProject.Services.Identity;
+using MyCoolPlayer.MainProject.Services.Platform;
 
 namespace MyCoolPlayer.MainProject.Services.Playlists;
 
@@ -46,6 +47,12 @@ public static partial class PlaylistService
     static readonly HashSet<string> SupportedPlaylistExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".mcppl", ".dpl", ".m3u8", ".m3u", ".pls"
+    };
+    static readonly HashSet<string> ExcludedShellPlaylistExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".m3u", ".m3u8", ".pls", ".dpl", ".mcppl", ".cue",
+        ".asx", ".wpl", ".xspf", ".mpcpl", ".fpl",
+        ".aimppl", ".aimppl4", ".zpl", ".b4s"
     };
     static readonly HashSet<string> WindowsReservedNames = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -473,6 +480,188 @@ public static partial class PlaylistService
     }
 
     /// <summary>
+    /// Dispatches an external open command from CLI startup or the native Windows Explorer shell extension.
+    /// </summary>
+    /// <param name="request">External command envelope specifying the action and selected paths.</param>
+    /// <returns>Number of tracks added (or playlists imported for playlist-only default opens).</returns>
+    public static Task<int> HandleExternalOpenRequestAsync(WindowHostBridge.ExternalOpenRequest request)
+    {
+        if (request is null || request.Paths is not { Length: > 0 })
+            return Task.FromResult(0);
+
+        return request.Action switch
+        {
+            WindowHostBridge.ExternalOpenAction.ShellPlay => PlayExternalPathsInUpNextAsync(request.Paths),
+            WindowHostBridge.ExternalOpenAction.ShellEnqueue => EnqueueExternalPathsInUpNextAsync(request.Paths),
+            _ => OpenExternalPathsInEphemeralUpNextAsync(request.Paths)
+        };
+    }
+
+    /// <summary>
+    /// Executes Windows Explorer "MyCoolPlayer ile oynat": stops current playback, resets the in-RAM Up Next list,
+    /// ingests selected media files and folders while strictly skipping playlist files, and plays from the start.
+    /// </summary>
+    /// <param name="paths">Selected file and folder paths from Windows Explorer.</param>
+    /// <returns>Number of media tracks added to Up Next.</returns>
+    public static async Task<int> PlayExternalPathsInUpNextAsync(string[] paths)
+    {
+        if (paths is null || paths.Length == 0)
+            return 0;
+
+        await EnsureInitializedAsync().ConfigureAwait(false);
+
+        Audio.AudioEngine.Stop();
+        Audio.AudioEngine.SyncUpNextFromEphemeralPlaylist([]);
+        UpNextPlaylist.Tracks = [];
+        Audio.AudioEngine.SwitchQueueToPlaylistSeamlessly([], UpNextPlaylist.Id, anchorTrack: null);
+        SetActivePlaylist(UpNextPlaylist);
+        NotifyChanged();
+
+        var progress = await IngestPathsStreamingAsync(
+            paths,
+            targetPlaylist: UpNextPlaylist,
+            onFirstPlayableTrack: static tr => _ = Audio.AudioEngine.PlayFromListAsync(UpNextPlaylist.GetTracksSnapshot(), tr, UpNextPlaylist.Id),
+            skipAllPlaylistFiles: true)
+            .ConfigureAwait(false);
+
+        Audio.AudioEngine.SyncActiveQueueFromPlaylist(UpNextPlaylist.Id, UpNextPlaylist.GetTracksSnapshot());
+        NotifyChanged();
+        Log($"ShellPlay completed; inputCount={paths.Length}; added={progress.AddedCount}; upNextTotal={UpNextPlaylist.TrackCount}", isRun: IsLogEnabled);
+        return progress.AddedCount;
+    }
+
+    /// <summary>
+    /// Executes Windows Explorer "MyCoolPlayer listesine ekle":
+    /// copies the currently playing list into in-RAM Up Next instantaneously without disk re-probing (or opens a fresh Up Next list),
+    /// appends newly selected media/folders while excluding playlist files, keeps playback seamless when the playing track belongs to the list,
+    /// and starts Up Next playback when nothing is playing or an outside track was playing.
+    /// </summary>
+    /// <param name="paths">Selected file and folder paths from Windows Explorer.</param>
+    /// <returns>Number of newly added media tracks.</returns>
+    public static async Task<int> EnqueueExternalPathsInUpNextAsync(string[] paths)
+    {
+        if (paths is null || paths.Length == 0)
+            return 0;
+
+        await EnsureInitializedAsync().ConfigureAwait(false);
+
+        bool wasPlaying = Audio.AudioEngine.IsPlaying;
+        TrackItem? currentTrack = Audio.AudioEngine.CurrentTrack;
+        string? playingPlaylistId = Audio.AudioEngine.ActiveQueuePlaylistId;
+
+        bool sourceIsUpNext = string.Equals(playingPlaylistId, UpNextPlaylist.Id, StringComparison.Ordinal);
+        TrackItem[] sourceTracks = [];
+        bool currentTrackInSource = false;
+
+        if (wasPlaying)
+        {
+            sourceTracks = ResolveCurrentlyPlayingListSnapshot(playingPlaylistId, sourceIsUpNext);
+            currentTrackInSource = currentTrack is not null && ContainsTrackInSnapshot(sourceTracks, currentTrack);
+        }
+
+        Audio.AudioEngine.SyncUpNextFromEphemeralPlaylist([]);
+
+        if (wasPlaying && currentTrackInSource)
+        {
+            // Instant O(1) in-memory snapshot copy from currently playing persistent list into UpNextPlaylist
+            if (!sourceIsUpNext)
+                UpNextPlaylist.Tracks = [.. sourceTracks];
+
+            SetActivePlaylist(UpNextPlaylist);
+            Audio.AudioEngine.SwitchQueueToPlaylistSeamlessly(UpNextPlaylist.GetTracksSnapshot(), UpNextPlaylist.Id, currentTrack);
+        }
+        else if (wasPlaying && !currentTrackInSource)
+        {
+            // Outside track is playing: stop it, prepare UpNextPlaylist, append new files, and start playing UpNextPlaylist
+            Audio.AudioEngine.Stop();
+            if (sourceTracks.Length > 0 && !sourceIsUpNext)
+                UpNextPlaylist.Tracks = [.. sourceTracks];
+            else if (sourceTracks.Length == 0)
+                UpNextPlaylist.Tracks = [];
+
+            Audio.AudioEngine.SwitchQueueToPlaylistSeamlessly(UpNextPlaylist.GetTracksSnapshot(), UpNextPlaylist.Id, anchorTrack: null);
+            SetActivePlaylist(UpNextPlaylist);
+        }
+        else
+        {
+            // Nothing is currently playing: keep already-active non-empty UpNextPlaylist, otherwise start a fresh empty UpNextPlaylist
+            bool keepActiveUpNext = ReferenceEquals(ActivePlaylist, UpNextPlaylist) && UpNextPlaylist.TrackCount > 0;
+            if (!keepActiveUpNext)
+                UpNextPlaylist.Tracks = [];
+
+            Audio.AudioEngine.SwitchQueueToPlaylistSeamlessly(UpNextPlaylist.GetTracksSnapshot(), UpNextPlaylist.Id, anchorTrack: null);
+            SetActivePlaylist(UpNextPlaylist);
+        }
+
+        NotifyChanged();
+
+        bool shouldStartPlayback = !wasPlaying || !currentTrackInSource;
+        bool startFromListHead = wasPlaying && !currentTrackInSource && UpNextPlaylist.TrackCount > 0;
+        int startedPlaybackFlag = 0;
+
+        var progress = await IngestPathsStreamingAsync(
+            paths,
+            targetPlaylist: UpNextPlaylist,
+            onFirstPlayableTrack: shouldStartPlayback
+                ? firstAdded =>
+                {
+                    if (Interlocked.Exchange(ref startedPlaybackFlag, 1) != 0)
+                        return;
+                    TrackItem[] snap = UpNextPlaylist.GetTracksSnapshot();
+                    TrackItem targetTrack = startFromListHead && snap.Length > 0 ? snap[0] : firstAdded;
+                    _ = Audio.AudioEngine.PlayFromListAsync(snap, targetTrack, UpNextPlaylist.Id);
+                }
+                : null,
+            skipAllPlaylistFiles: true)
+            .ConfigureAwait(false);
+
+        TrackItem[] finalSnapshot = UpNextPlaylist.GetTracksSnapshot();
+        if (shouldStartPlayback && Interlocked.Exchange(ref startedPlaybackFlag, 1) == 0 && finalSnapshot.Length > 0)
+            await Audio.AudioEngine.PlayFromListAsync(finalSnapshot, finalSnapshot[0], UpNextPlaylist.Id).ConfigureAwait(false);
+        else
+            Audio.AudioEngine.SyncActiveQueueFromPlaylist(UpNextPlaylist.Id, finalSnapshot);
+
+        NotifyChanged();
+        Log($"ShellEnqueue completed; wasPlaying={wasPlaying}; currentInSource={currentTrackInSource}; inputCount={paths.Length}; added={progress.AddedCount}; upNextTotal={finalSnapshot.Length}", isRun: IsLogEnabled);
+        return progress.AddedCount;
+    }
+
+    static TrackItem[] ResolveCurrentlyPlayingListSnapshot(string? playingPlaylistId, bool sourceIsUpNext)
+    {
+        if (sourceIsUpNext)
+            return UpNextPlaylist.GetTracksSnapshot();
+
+        if (!string.IsNullOrWhiteSpace(playingPlaylistId))
+        {
+            PlaylistDocument[] all = Volatile.Read(ref _playlistsSnapshot);
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (string.Equals(all[i].Id, playingPlaylistId, StringComparison.Ordinal))
+                    return all[i].GetTracksSnapshot();
+            }
+        }
+
+        return Audio.AudioEngine.GetQueueSnapshot();
+    }
+
+    static bool ContainsTrackInSnapshot(TrackItem[] snapshot, TrackItem target)
+    {
+        for (int i = 0; i < snapshot.Length; i++)
+        {
+            TrackItem item = snapshot[i];
+            if (ReferenceEquals(item, target))
+                return true;
+            if (!string.IsNullOrWhiteSpace(target.TrackGuid) &&
+                string.Equals(item.TrackGuid, target.TrackGuid, StringComparison.OrdinalIgnoreCase))
+                return true;
+            if (!string.IsNullOrWhiteSpace(target.FilePath) &&
+                string.Equals(item.FilePath, target.FilePath, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>
     /// Handles external Windows shell "Open With" paths: playlist-only inputs open normally, while media files or folders
     /// populate and play inside the ephemeral Up Next playlist without touching any persistent playlist.
     /// </summary>
@@ -508,15 +697,17 @@ public static partial class PlaylistService
 
         UpNextPlaylist.Tracks = [];
         Audio.AudioEngine.SyncUpNextFromEphemeralPlaylist([]);
+        Audio.AudioEngine.SwitchQueueToPlaylistSeamlessly([], UpNextPlaylist.Id, anchorTrack: null);
         SetActivePlaylist(UpNextPlaylist);
 
         var progress = await IngestPathsStreamingAsync(
             paths,
             targetPlaylist: UpNextPlaylist,
-            onFirstPlayableTrack: tr => _ = Audio.AudioEngine.PlayFromListAsync(UpNextPlaylist.GetTracksSnapshot(), tr, UpNextPlaylist.Id))
+            onFirstPlayableTrack: static tr => _ = Audio.AudioEngine.PlayFromListAsync(UpNextPlaylist.GetTracksSnapshot(), tr, UpNextPlaylist.Id),
+            skipAllPlaylistFiles: true)
             .ConfigureAwait(false);
 
-        Audio.AudioEngine.SyncUpNextFromEphemeralPlaylist(UpNextPlaylist.GetTracksSnapshot());
+        Audio.AudioEngine.SyncActiveQueueFromPlaylist(UpNextPlaylist.Id, UpNextPlaylist.GetTracksSnapshot());
         NotifyChanged();
         return progress.AddedCount;
     }
@@ -539,8 +730,14 @@ public static partial class PlaylistService
 
     static void SyncIfEphemeral(PlaylistDocument playlist)
     {
-        if (playlist.IsEphemeral)
-            Audio.AudioEngine.SyncUpNextFromEphemeralPlaylist(playlist.GetTracksSnapshot());
+        if (!playlist.IsEphemeral)
+            return;
+
+        TrackItem[] snapshot = playlist.GetTracksSnapshot();
+        if (string.Equals(Audio.AudioEngine.ActiveQueuePlaylistId, playlist.Id, StringComparison.Ordinal))
+            Audio.AudioEngine.SyncActiveQueueFromPlaylist(playlist.Id, snapshot);
+        else
+            Audio.AudioEngine.SyncUpNextFromEphemeralPlaylist(snapshot);
     }
 
     /// <summary>Selects a single track and sets it as the range-selection anchor.</summary>
@@ -1383,7 +1580,8 @@ public static partial class PlaylistService
         PlaylistDocument? targetPlaylist = null,
         Action<TrackItem>? onFirstPlayableTrack = null,
         CancellationToken ct = default,
-        bool importNestedPlaylists = false)
+        bool importNestedPlaylists = false,
+        bool skipAllPlaylistFiles = false)
     {
         if (paths is null || paths.Count == 0)
             return default;
@@ -1532,9 +1730,12 @@ public static partial class PlaylistService
                                     break;
 
                                 string ext = fi.Extension;
+                                if (skipAllPlaylistFiles && ExcludedShellPlaylistExtensions.Contains(ext))
+                                    continue;
+
                                 if (SupportedPlaylistExtensions.Contains(ext))
                                 {
-                                    if (!importNestedPlaylists)
+                                    if (!importNestedPlaylists || skipAllPlaylistFiles)
                                     {
                                         // Dropping a folder into a playlist adds only audio files; never silently import nested .m3u8/.pls playlists.
                                         continue;
@@ -1562,6 +1763,9 @@ public static partial class PlaylistService
                         else if (File.Exists(rawPath))
                         {
                             string ext = Path.GetExtension(rawPath);
+                            if (skipAllPlaylistFiles && (ExcludedShellPlaylistExtensions.Contains(ext) || SupportedPlaylistExtensions.Contains(ext)))
+                                continue;
+
                             if (SupportedPlaylistExtensions.Contains(ext))
                             {
                                 FlushPendingBatch();

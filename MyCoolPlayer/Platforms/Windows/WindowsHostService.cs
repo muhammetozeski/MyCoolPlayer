@@ -98,6 +98,10 @@ internal static class WindowsHostService
     const uint WmHotkey = 0x0312;
 
     const uint SwpFlags = 0x0020 | 0x0004 | 0x0010; // SWP_FRAMECHANGED | SWP_NOZORDER | SWP_NOACTIVATE
+    const uint SwpFullscreenFlags = 0x0020 | 0x0040; // SWP_FRAMECHANGED | SWP_SHOWWINDOW
+    const uint SwpRestoreZFlags = 0x0020 | 0x0010; // SWP_FRAMECHANGED | SWP_NOACTIVATE
+    static readonly IntPtr HwndTopmost = new(-1);
+    static readonly IntPtr HwndNotopmost = new(-2);
     const uint DwmBbEnableAndRegion = 0x00000003;
     const int DwmwaNcRenderingPolicy = 2;
     const int DwmwaWindowCornerPreference = 33;
@@ -148,6 +152,7 @@ internal static class WindowsHostService
     static bool _attached;
     static bool _closingAll;
     static bool _hiddenToTray;
+    static bool _isWebViewFullscreen;
     static CancellationTokenSource? _globalChordCts;
     static readonly Lock GlobalChordLock = new();
     static List<CompiledGlobalChord> _compiledGlobalChords = [];
@@ -182,6 +187,8 @@ internal static class WindowsHostService
                     core.Settings.AreDefaultContextMenusEnabled = false;
                     core.Settings.IsStatusBarEnabled = false;
                     core.Settings.IsZoomControlEnabled = false;
+                    core.ContainsFullScreenElementChanged -= OnWebViewContainsFullScreenElementChanged;
+                    core.ContainsFullScreenElementChanged += OnWebViewContainsFullScreenElementChanged;
                     _stageWebView = core;
                     WindowHostBridge.RaiseOpenWindowsChanged();
                 }
@@ -321,9 +328,56 @@ internal static class WindowsHostService
         Log($"Frameless transparent stage attached in {sw.Elapsed.TotalMilliseconds:F1}ms; hwnd=0x{_hwnd.ToInt64():X}; workArea={_workArea.Width}x{_workArea.Height}; cssStage={WindowHostBridge.StageCssWidth}x{WindowHostBridge.StageCssHeight}; minAlpha={Settings.MinimumClickableAlpha.Value}", isRun: IsLogEnabled);
     }
 
+    static void OnWebViewContainsFullScreenElementChanged(CoreWebView2 sender, object args)
+    {
+        bool entering = sender.ContainsFullScreenElement;
+        var nativeWindow = _nativeWindow;
+        if (nativeWindow is null)
+            return;
+
+        nativeWindow.DispatcherQueue.TryEnqueue(() => ApplyWebViewFullscreenState(entering));
+    }
+
+    static void ApplyWebViewFullscreenState(bool entering)
+    {
+        if (_hwnd == IntPtr.Zero || _appWindow is null)
+            return;
+
+        if (entering)
+        {
+            _isWebViewFullscreen = true;
+            uint dpi = GetDpiForWindow(_hwnd);
+            _dpiScale = dpi > 0 ? dpi / 96.0 : 1.0;
+            WindowId windowId = Win32Interop.GetWindowIdFromWindow(_hwnd);
+            RectInt32 outer = DisplayArea.GetFromWindowId(windowId, DisplayAreaFallback.Primary)?.OuterBounds
+                ?? new RectInt32(0, 0, 1920, 1080);
+
+            _hitTestEngine?.SetInteractionLock(true);
+            _hitTestEngine?.UpdateOrigin(outer.X, outer.Y);
+            if (_presenter is not null)
+                _presenter.IsAlwaysOnTop = true;
+
+            _appWindow.MoveAndResize(outer);
+            SetWindowPos(_hwnd, HwndTopmost, outer.X, outer.Y, outer.Width, outer.Height, SwpFullscreenFlags);
+            Log($"Entered physical monitor fullscreen; outerBounds={outer.X},{outer.Y} {outer.Width}x{outer.Height}", isRun: IsLogEnabled);
+            return;
+        }
+
+        _isWebViewFullscreen = false;
+        _hitTestEngine?.SetInteractionLock(false);
+        bool keepTopmost = Settings.AlwaysOnTop.Value;
+        if (_presenter is not null)
+            _presenter.IsAlwaysOnTop = keepTopmost;
+
+        RefreshStageWorkAreaAndDpi();
+        _appWindow.MoveAndResize(_workArea);
+        SetWindowPos(_hwnd, keepTopmost ? HwndTopmost : HwndNotopmost, _workArea.X, _workArea.Y, _workArea.Width, _workArea.Height, SwpRestoreZFlags);
+        Log($"Exited physical monitor fullscreen; restored workArea={_workArea.X},{_workArea.Y} {_workArea.Width}x{_workArea.Height}", isRun: IsLogEnabled);
+    }
+
     static void RefreshStageWorkAreaAndDpi()
     {
-        if (_hwnd == IntPtr.Zero) return;
+        if (_hwnd == IntPtr.Zero || _isWebViewFullscreen) return;
         uint dpi = GetDpiForWindow(_hwnd);
         _dpiScale = dpi > 0 ? dpi / 96.0 : 1.0;
         WindowId windowId = Win32Interop.GetWindowIdFromWindow(_hwnd);
@@ -338,6 +392,12 @@ internal static class WindowsHostService
     {
         if (_closingAll) return;
         _closingAll = true;
+        _isWebViewFullscreen = false;
+        if (_stageWebView is not null)
+        {
+            try { _stageWebView.ContainsFullScreenElementChanged -= OnWebViewContainsFullScreenElementChanged; }
+            catch (Exception ex) { LogSafely($"WebView2 fullscreen unhook failed: {ex.Message}", isRun: IsLogEnabled); }
+        }
         StopGlobalChordWatcher();
         var scanCts = Interlocked.Exchange(ref _scanCts, null);
         if (scanCts is not null)
@@ -570,6 +630,7 @@ internal static class WindowsHostService
         public void ArrangeDefaultWindows() =>
             mainNative.DispatcherQueue.TryEnqueue(() =>
             {
+                if (_isWebViewFullscreen) return;
                 RefreshStageWorkAreaAndDpi();
                 WindowHostBridge.IsPlayerShadeMode = false;
                 LayoutService.ArrangeOpenPanelsForWorkArea(0, 0, WindowHostBridge.StageCssWidth, WindowHostBridge.StageCssHeight);
@@ -580,6 +641,7 @@ internal static class WindowsHostService
         public void SetAlwaysOnTopAll(bool alwaysOnTop) =>
             mainNative.DispatcherQueue.TryEnqueue(() =>
             {
+                if (_isWebViewFullscreen) return;
                 if (_presenter is not null)
                     _presenter.IsAlwaysOnTop = alwaysOnTop;
             });
