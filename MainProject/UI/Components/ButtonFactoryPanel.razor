@@ -225,10 +225,9 @@
                     string badgeName = LocManager.Current == "tr" ? badgeSpec.LabelTr : badgeSpec.LabelEn;
                     <StudioButton @key="kv.Key"
                                   CustomClass="@ButtonFactoryPanelClasses.LiveBadgeButton"
-                                  data-dnd-kind="btn"
+                                  ActionId="@kv.Key"
+                                  DragLabel="@liveVal"
                                   data-dnd-zone="factory"
-                                  data-dnd-action="@kv.Key"
-                                  data-dnd-label="@liveVal"
                                   data-tooltip="@liveTip"
                                   aria-label="@($"{badgeName}: {liveVal}")"
                                   OnClick="@(_ => StudioAudioController.ExecuteActionAsync(kv.Key))">

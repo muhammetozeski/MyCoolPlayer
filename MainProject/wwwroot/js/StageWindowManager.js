@@ -143,11 +143,16 @@ window.mcpStage = (() => {
     }
 
     function onPointerDown(e) {
-        const box = e.target.closest("[data-window-box]");
+        const target = e && e.target && typeof e.target.closest === "function"
+            ? e.target
+            : (e && e.target && e.target.parentElement && typeof e.target.parentElement.closest === "function" ? e.target.parentElement : null);
+        if (!target) return;
+
+        const box = target.closest("[data-window-box]");
         if (box) bumpWindowZ(box);
         if (!box || e.button !== 0 || box.dataset.maximized === "true") return;
 
-        const resizeEdgeEl = e.target.closest("[data-resize-edge]");
+        const resizeEdgeEl = target.closest("[data-resize-edge]");
         if (resizeEdgeEl) {
             const edge = resizeEdgeEl.dataset.resizeEdge || "se";
             e.preventDefault();
@@ -185,8 +190,8 @@ window.mcpStage = (() => {
             return;
         }
 
-        const dragHandle = e.target.closest("[data-drag-handle]");
-        if (dragHandle && !e.target.closest("button, input, textarea, select, a, [data-dnd-kind='btn'], [data-resize-edge], [data-no-drag], .no-drag")) {
+        const dragHandle = target.closest("[data-drag-handle]");
+        if (dragHandle && !target.closest("button, input, textarea, select, a, [data-dnd-kind='btn'], [data-resize-edge], [data-no-drag], .no-drag")) {
             const rect = readBoxRect(box);
             const isMainGroup = rect.id === "player" && !e.altKey;
             const members = isMainGroup ? collectDockedGroup(box) : [rect];

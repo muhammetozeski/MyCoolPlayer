@@ -35,10 +35,18 @@ public static class Settings
     public static readonly Setting<bool> EnableLogging = new(true);
     public static readonly Setting<string> ThemeName = new("Compact Graphite");
     public static readonly Setting<float> Volume = new(0.85f);
+    /// <summary>Custom mouse-wheel master volume step in normalized gain units (for example 0.05 = 5%, or ultra-fine float steps set via middle-click).</summary>
+    public static readonly Setting<float> VolumeWheelStep = new(0.05f);
     public static readonly Setting<bool> IsMuted = new(false);
     public static readonly Setting<bool> Shuffle = new(false);
     public static readonly Setting<int> RepeatMode = new(0); // 0=Off, 1=All, 2=One
     public static readonly Setting<float> PlaybackSpeed = new(1.0f);
+    /// <summary>Increment/decrement step for playback speed adjustments, controllable via Mouse 5 (+) and Mouse 4 (-).</summary>
+    public static readonly Setting<float> PlaybackSpeedStep = new(0.01f);
+    /// <summary>When true, phase-locked WSOLA time-stretching preserves original musical pitch across playback speed changes.</summary>
+    public static readonly Setting<bool> PreservePitchOnSpeed = new(true);
+    /// <summary>Independent pitch transposition in semitones (-12.0 to +12.0).</summary>
+    public static readonly Setting<float> PitchSemitones = new(0f);
     public static readonly Setting<string> VisualizerMode = new("PrecisionBars");
     public static readonly Setting<float> VisualizerSensitivity = new(1.65f);
     public static readonly Setting<bool> VisualizerPeakHold = new(true);
@@ -50,7 +58,6 @@ public static class Settings
     public static readonly Setting<string> SelectedSoundFont = new("TimGM6mb.sf2");
     public static readonly Setting<string> LastOpenedFolder = new("");
     public static readonly Setting<bool> AlwaysOnTop = new(false);
-    public static readonly Setting<bool> MinimizeToTray = new(false);
     /// <summary>Minimum pixel alpha (0..255) that captures mouse clicks on the transparent desktop stage; 255 captures only opaque surfaces.</summary>
     public static readonly Setting<byte> MinimumClickableAlpha = new(AppConstants.DefaultMinimumClickableAlpha);
     public static readonly Setting<bool> ShowRemainingTime = new(false);
@@ -186,8 +193,20 @@ public static class Settings
     /// <summary>4-line Householder FDN room acoustic ambience intensity (0.0..1.0).</summary>
     public static readonly Setting<float> AudioAmbienceAmount = new(0f);
 
-    /// <summary>Automatically opens the Video Player window whenever a track containing a video stream starts playing.</summary>
-    public static readonly Setting<bool> VideoAutoOpenPanel = new(true);
+    /// <summary>When true, renders the visualizer canvas layer(s) on the main Player stage (can be toggled off over video or cover art).</summary>
+    public static readonly Setting<bool> VisualizerOverlayVisible = new(true);
+
+    /// <summary>Serialized list of multi-instance, freely positionable visualizer canvas slots on the main Player stage.</summary>
+    public static readonly Setting<string> VisualizerSlotsJson = new("", isOptional: true);
+
+    /// <summary>Serialized set of built-in UI element slot identifiers moved/hidden out of their default positions.</summary>
+    public static readonly Setting<string> HiddenBuiltInSlotsJson = new("[]", isOptional: true);
+
+    /// <summary>Configurable single-click action on the main Player video/visualizer stage: PlayPause, ToggleVisualizer, CycleVisualizer, or None.</summary>
+    public static readonly Setting<string> StageSingleClickAction = new("PlayPause");
+
+    /// <summary>Configurable double-click action on the main Player video/visualizer stage: Fullscreen, MaximizeStage, CycleVisualizer, ToggleVisualizer, or None.</summary>
+    public static readonly Setting<string> StageDoubleClickAction = new("Fullscreen");
 
     /// <summary>Active WebGL2 GPU video enhancement preset identifier.</summary>
     public static readonly Setting<string> VideoPreset = new("CinemaHdr");

@@ -39,6 +39,7 @@ Kullanıcı "programa aldığım notlar", "notlarıma bak" gibi bir şeyden bahs
 - Run `pwsh -File scripts/Inspect-Architecture.ps1` after changing root/style/identity wiring.
 - Windows target is active; Android target framework stays commented out in `MyCoolPlayer/MyCoolPlayer.csproj` for later activation.
 - **Pencere tasarımı kısıt dışı konular:** Çift/çoklu monitör DPI farklarından ve başka program pencerelerinin MyCoolPlayer panellerinin arasına girememesinden bahsetme; bunlar bu müzik çalar için engel veya tartışma konusu değildir.
+- **Kullanıcı fare ergonomisi:** Kullanıcının faresinde **Mouse 5** (ileri yan tuş / `XButton2`, DOM `button === 4`) önde konumlandığı için basması **Mouse 4**'ten (geri yan tuş / `XButton1`, DOM `button === 3`) daha kolaydır; yan tuşlarla arttırma/azaltma veya birincil eylem tasarlarken arttırma/kolay erişim yönünü Mouse 5'e, azaltma yönünü Mouse 4'e bağla.
 
 ## Kodlama Prensipleri Özeti
 

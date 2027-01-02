@@ -40,15 +40,21 @@
                             ? HotkeyRegistry.GetGlobalChord(actionId)
                             : activeChord;
                         <div @key="actionId" class="@StudioToolPanelClasses.ShortcutCard">
-                            <span style="flex:1;min-width:0;">@itemLabel</span>
-                            <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
-                                @if (isGlobal)
-                                {
-                                    <span class="@StudioToolPanelClasses.FormatTag">@Strings.HotkeyGlobalBadge</span>
-                                }
-                                <kbd style="@(isCustom ? "outline:1px solid currentColor;" : "")">@displayChord</kbd>
-                                @if (item.Customizable)
-                                {
+                            @if (item.Customizable)
+                            {
+                                <CoreButton Appearance="ControlAppearance.Bare"
+                                            Style="flex:1;min-width:0;text-align:left;padding:0;color:inherit;font:inherit;display:flex;align-items:center;justify-content:space-between;gap:8px;"
+                                            OnClick="@(() => OpenCaptureDialog(actionId, itemLabel, displayChord, isGlobal))">
+                                    <span style="flex:1;min-width:0;">@itemLabel</span>
+                                    <span style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+                                        @if (isGlobal)
+                                        {
+                                            <span class="@StudioToolPanelClasses.FormatTag">@Strings.HotkeyGlobalBadge</span>
+                                        }
+                                        <kbd style="@(isCustom ? "outline:1px solid currentColor;" : "")">@displayChord</kbd>
+                                    </span>
+                                </CoreButton>
+                                <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
                                     <CoreButton Appearance="ControlAppearance.Bare"
                                                 CustomClass="@StudioToolPanelClasses.Button"
                                                 OnClick="@(() => OpenCaptureDialog(actionId, itemLabel, displayChord, isGlobal))">@Strings.ShortcutsRebindButton</CoreButton>
@@ -59,8 +65,19 @@
                                                     data-tooltip="@Strings.ShortcutsResetSingleTooltip"
                                                     OnClick="@(() => ConfirmResetSingleAction(actionId, itemLabel))">↺</CoreButton>
                                     }
-                                }
-                            </div>
+                                </div>
+                            }
+                            else
+                            {
+                                <span style="flex:1;min-width:0;">@itemLabel</span>
+                                <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+                                    @if (isGlobal)
+                                    {
+                                        <span class="@StudioToolPanelClasses.FormatTag">@Strings.HotkeyGlobalBadge</span>
+                                    }
+                                    <kbd style="@(isCustom ? "outline:1px solid currentColor;" : "")">@displayChord</kbd>
+                                </div>
+                            }
                         </div>
                     }
                 </div>

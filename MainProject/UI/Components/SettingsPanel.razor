@@ -44,6 +44,7 @@
                         bool active = ThemeManager.Current.Name == themeName;
                         <CoreButton @key="themeName"
                                     Appearance="ControlAppearance.Bare"
+                                    ActionId="@($"theme:{themeName}")"
                                     CustomClass="@($"{SettingsPanelClasses.ThemeCard} {(active ? SettingsPanelClasses.ThemeCardActive : string.Empty)}")"
                                     OnClick="@(() => OnSelectTheme.InvokeAsync(themeName))">
                             <span class="@SettingsPanelClasses.Swatch" style="background:@th.Primary.ToRgbaHex(true);"></span>
@@ -57,9 +58,11 @@
                 <div class="@SettingsPanelClasses.SectionTitle">@Strings.Language</div>
                 <div class="@SettingsPanelClasses.Row">
                     <CoreButton Appearance="ControlAppearance.Bare"
+                                ActionId="lang:tr"
                                 CustomClass="@($"{SettingsPanelClasses.Button} {(LocManager.Current == "tr" ? SettingsPanelClasses.ButtonPrimary : string.Empty)}")"
                                 OnClick="@(() => OnSelectLanguage.InvokeAsync("tr"))">Türkçe</CoreButton>
                     <CoreButton Appearance="ControlAppearance.Bare"
+                                ActionId="lang:en"
                                 CustomClass="@($"{SettingsPanelClasses.Button} {(LocManager.Current == "en" ? SettingsPanelClasses.ButtonPrimary : string.Empty)}")"
                                 OnClick="@(() => OnSelectLanguage.InvokeAsync("en"))">English</CoreButton>
                 </div>
@@ -166,19 +169,81 @@
                                 title="1,65x"
                                 CustomClass="@CoreSliderClasses.Flex" />
                 </div>
+                <div class="@($"{SettingsPanelClasses.Row} {SettingsPanelClasses.RowWrap}")">
+                    <CoreButton Appearance="ControlAppearance.Bare"
+                                ActionId="toggle-visualizer-overlay"
+                                CustomClass="@($"{SettingsPanelClasses.ModeChip} {(AppSettings.VisualizerOverlayVisible.Value ? SettingsPanelClasses.ModeChipOn : string.Empty)}")"
+                                OnClick="@(() => SaveUiSetting(() => AppSettings.VisualizerOverlayVisible.Value = !AppSettings.VisualizerOverlayVisible.Value))">
+                        @(AppSettings.VisualizerOverlayVisible.Value ? Strings.VizOverlayHide : Strings.VizOverlayShow)
+                    </CoreButton>
+                    <CoreButton Appearance="ControlAppearance.Bare"
+                                ActionId="add-visualizer-slot"
+                                CustomClass="@SettingsPanelClasses.ModeChip"
+                                OnClick="@(() => LayoutService.AddVisualizerSlot())">@Strings.VizAddSlotButton</CoreButton>
+                    <CoreButton Appearance="ControlAppearance.Bare"
+                                ActionId="viz-layout:columns"
+                                CustomClass="@SettingsPanelClasses.ModeChip"
+                                OnClick="@(() => LayoutService.ArrangeVisualizerSlots("columns"))">@Strings.VizLayoutColumns</CoreButton>
+                    <CoreButton Appearance="ControlAppearance.Bare"
+                                ActionId="viz-layout:rows"
+                                CustomClass="@SettingsPanelClasses.ModeChip"
+                                OnClick="@(() => LayoutService.ArrangeVisualizerSlots("rows"))">@Strings.VizLayoutRows</CoreButton>
+                    <CoreButton Appearance="ControlAppearance.Bare"
+                                ActionId="viz-layout:pip"
+                                CustomClass="@SettingsPanelClasses.ModeChip"
+                                OnClick="@(() => LayoutService.ArrangeVisualizerSlots("pip"))">@Strings.VizLayoutPip</CoreButton>
+                    <CoreButton Appearance="ControlAppearance.Bare"
+                                ActionId="reset-visualizer-slots"
+                                CustomClass="@SettingsPanelClasses.ModeChip"
+                                OnClick="@(() => LayoutService.ResetVisualizerSlots())">@Strings.VizResetSlotsButton</CoreButton>
+                </div>
                 <div class="@SettingsPanelClasses.Row">
                     <CoreButton Appearance="ControlAppearance.Bare"
+                                ActionId="viz-fps:30"
                                 CustomClass="@($"{SettingsPanelClasses.ModeChip} {(AppSettings.VisualizerFps.Value <= 30 ? SettingsPanelClasses.ModeChipOn : string.Empty)}")"
                                 OnClick="@(() => OnSetVisualizerFps.InvokeAsync(30))">30 FPS</CoreButton>
                     <CoreButton Appearance="ControlAppearance.Bare"
+                                ActionId="viz-fps:60"
                                 CustomClass="@($"{SettingsPanelClasses.ModeChip} {(AppSettings.VisualizerFps.Value > 30 ? SettingsPanelClasses.ModeChipOn : string.Empty)}")"
                                 OnClick="@(() => OnSetVisualizerFps.InvokeAsync(60))">60 FPS</CoreButton>
                     <CoreButton Appearance="ControlAppearance.Bare"
+                                ActionId="toggle-peak-hold"
                                 CustomClass="@($"{SettingsPanelClasses.ModeChip} {(AppSettings.VisualizerPeakHold.Value ? SettingsPanelClasses.ModeChipOn : string.Empty)}")"
                                 OnClick="OnTogglePeakHold">Peak-Hold</CoreButton>
                     <CoreButton Appearance="ControlAppearance.Bare"
+                                ActionId="waveform-toggle"
                                 CustomClass="@($"{SettingsPanelClasses.ModeChip} {(AppSettings.ShowSeekWaveform.Value ? SettingsPanelClasses.ModeChipOn : string.Empty)}")"
                                 OnClick="OnToggleSeekWaveform">@Strings.WaveformLabel</CoreButton>
+                </div>
+            </div>
+
+            <div class="@SettingsPanelClasses.Section">
+                <div class="@SettingsPanelClasses.SectionTitle">@Strings.StageClickBehaviorTitle</div>
+                <div class="@($"{SettingsPanelClasses.Row} {SettingsPanelClasses.RowWrap}")">
+                    <span class="@SettingsPanelClasses.Label">@Strings.StageSingleClickLabel</span>
+                    @foreach (var sc in new[] { ("PlayPause", Strings.StageActionPlayPause), ("ToggleVisualizer", Strings.StageActionToggleViz), ("CycleVisualizer", Strings.StageActionCycleViz), ("None", Strings.StageActionNone) })
+                    {
+                        string scKey = sc.Item1;
+                        bool isCurSc = string.Equals(AppSettings.StageSingleClickAction.Value, scKey, StringComparison.OrdinalIgnoreCase);
+                        <CoreButton @key="scKey"
+                                    Appearance="ControlAppearance.Bare"
+                                    ActionId="@($"stage-click:{scKey}")"
+                                    CustomClass="@($"{SettingsPanelClasses.ModeChip} {(isCurSc ? SettingsPanelClasses.ModeChipOn : string.Empty)}")"
+                                    OnClick="@(() => SaveUiSetting(() => AppSettings.StageSingleClickAction.Value = scKey))">@sc.Item2</CoreButton>
+                    }
+                </div>
+                <div class="@($"{SettingsPanelClasses.Row} {SettingsPanelClasses.RowWrap}")">
+                    <span class="@SettingsPanelClasses.Label">@Strings.StageDoubleClickLabel</span>
+                    @foreach (var dc in new[] { ("Fullscreen", Strings.StageActionFullscreen), ("MaximizeStage", Strings.StageActionMaximize), ("CycleVisualizer", Strings.StageActionCycleViz), ("ToggleVisualizer", Strings.StageActionToggleViz), ("None", Strings.StageActionNone) })
+                    {
+                        string dcKey = dc.Item1;
+                        bool isCurDc = string.Equals(AppSettings.StageDoubleClickAction.Value, dcKey, StringComparison.OrdinalIgnoreCase);
+                        <CoreButton @key="dcKey"
+                                    Appearance="ControlAppearance.Bare"
+                                    ActionId="@($"stage-dblclick:{dcKey}")"
+                                    CustomClass="@($"{SettingsPanelClasses.ModeChip} {(isCurDc ? SettingsPanelClasses.ModeChipOn : string.Empty)}")"
+                                    OnClick="@(() => SaveUiSetting(() => AppSettings.StageDoubleClickAction.Value = dcKey))">@dc.Item2</CoreButton>
+                    }
                 </div>
             </div>
         }
@@ -199,6 +264,7 @@
                             float sec = cf;
                             <CoreButton @key="sec"
                                         Appearance="ControlAppearance.Bare"
+                                        ActionId="@($"crossfade:{sec.ToString(CultureInfo.InvariantCulture)}")"
                                         CustomClass="@($"{SettingsPanelClasses.ModeChip} {(MathF.Abs(AudioEngine.CrossfadeSeconds - sec) < 0.05f ? SettingsPanelClasses.ModeChipOn : string.Empty)}")"
                                         OnClick="@(() => OnSetCrossfade.InvokeAsync(sec))">@(sec == 0f ? "0s" : $"{sec:0}s")</CoreButton>
                         }
@@ -210,6 +276,7 @@
                 <div class="@SettingsPanelClasses.SectionTitleRow">
                     <div class="@SettingsPanelClasses.SectionTitle">MIDI SoundFont (.sf2)</div>
                     <CoreButton Appearance="ControlAppearance.Bare"
+                                ActionId="open-soundfonts-folder"
                                 CustomClass="@SettingsPanelClasses.LinkButton"
                                 title="SoundFonts (.sf2)"
                                 OnClick="OnOpenSoundFontsFolder">@Strings.OpenFolderShort</CoreButton>
@@ -221,6 +288,7 @@
                         bool isCur = string.Equals(AppSettings.SelectedSoundFont.Value, sfName, StringComparison.OrdinalIgnoreCase);
                         <CoreButton @key="sfName"
                                     Appearance="ControlAppearance.Bare"
+                                    ActionId="@($"soundfont:{sfName}")"
                                     CustomClass="@($"{SettingsPanelClasses.ModeChip} {(isCur ? SettingsPanelClasses.ModeChipOn : string.Empty)}")"
                                     OnClick="@(() => OnSelectSoundFont.InvokeAsync(sfName))">@Path.GetFileNameWithoutExtension(sfName)</CoreButton>
                     }
@@ -247,23 +315,48 @@
             </div>
 
             <div class="@SettingsPanelClasses.Section">
-                <div class="@SettingsPanelClasses.SectionTitle">@Strings.PlaybackSpeedLabel (@($"{AudioEngine.PlaybackSpeed:0.00}x"))</div>
+                <div class="@SettingsPanelClasses.SectionTitle">@Strings.PlaybackSpeedLabel (@($"{AudioEngine.PlaybackSpeed:0.00}x · Δ{AudioEngine.PlaybackSpeedStep:0.00}x"))</div>
                 <div class="@SettingsPanelClasses.Row">
-                    <CoreSlider Min="50" Max="200" Step="5"
+                    <CoreSlider Min="50" Max="200" Step="1"
                                 Value="@(((int)Math.Round(AudioEngine.PlaybackSpeed * 100)).ToString(CultureInfo.InvariantCulture))"
                                 OnInput="@(e => { if (int.TryParse(e.Value?.ToString(), out int pct)) OnSetPlaybackSpeed.InvokeAsync(pct / 100f); })"
                                 OnDoubleClick="@(() => OnSetPlaybackSpeed.InvokeAsync(1.0f))"
                                 CustomClass="@CoreSliderClasses.Flex" />
                 </div>
-                <div class="@SettingsPanelClasses.Row">
+                <div class="@($"{SettingsPanelClasses.Row} {SettingsPanelClasses.RowWrap}")">
                     @foreach (float sp in new[] { 0.75f, 0.90f, 1.0f, 1.15f, 1.25f, 1.5f, 2.0f })
                     {
                         float rate = sp;
+                        string spAct = rate == 1.0f ? "speed-reset" : $"speed:{rate.ToString(CultureInfo.InvariantCulture)}";
                         <CoreButton @key="rate"
                                     Appearance="ControlAppearance.Bare"
-                                    CustomClass="@($"{SettingsPanelClasses.ModeChip} {(MathF.Abs(AudioEngine.PlaybackSpeed - rate) < 0.02f ? SettingsPanelClasses.ModeChipOn : string.Empty)}")"
+                                    ActionId="@spAct"
+                                    CustomClass="@($"{SettingsPanelClasses.ModeChip} {(MathF.Abs(AudioEngine.PlaybackSpeed - rate) < 0.005f ? SettingsPanelClasses.ModeChipOn : string.Empty)}")"
                                     OnClick="@(() => OnSetPlaybackSpeed.InvokeAsync(rate))">@($"{rate:0.##}x")</CoreButton>
                     }
+                    <CoreButton Appearance="ControlAppearance.Bare"
+                                ActionId="speed-step-down"
+                                CustomClass="@SettingsPanelClasses.ModeChip"
+                                OnClick="@(() => SaveUiSetting(() => AudioEngine.PlaybackSpeedStep -= 0.01f))">Δ- (M4)</CoreButton>
+                    <CoreButton Appearance="ControlAppearance.Bare"
+                                ActionId="speed-step-up"
+                                CustomClass="@SettingsPanelClasses.ModeChip"
+                                OnClick="@(() => SaveUiSetting(() => AudioEngine.PlaybackSpeedStep += 0.01f))">Δ+ (M5)</CoreButton>
+                </div>
+                <CoreCheckBox Label="@Strings.PreservePitchLabel"
+                              Checked="@AudioEngine.PreservePitchOnSpeed"
+                              CheckedChanged="@(v => SaveUiSetting(() => AudioEngine.PreservePitchOnSpeed = v))" />
+                <div class="@SettingsPanelClasses.Row">
+                    <span class="@SettingsPanelClasses.Label">@Strings.PitchSemitonesLabel (@($"{AudioEngine.PitchSemitones:+0.#;-0.#;0} st"))</span>
+                    <CoreSlider Min="-12" Max="12" Step="0.5"
+                                Value="@AudioEngine.PitchSemitones.ToString(CultureInfo.InvariantCulture)"
+                                OnInput="@(e => { if (float.TryParse(e.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out float st)) SaveUiSetting(() => AudioEngine.PitchSemitones = st); })"
+                                OnDoubleClick="@(() => SaveUiSetting(() => AudioEngine.PitchSemitones = 0f))"
+                                CustomClass="@CoreSliderClasses.Flex" />
+                    <CoreButton Appearance="ControlAppearance.Bare"
+                                ActionId="pitch-reset"
+                                CustomClass="@SettingsPanelClasses.ModeChip"
+                                OnClick="@(() => SaveUiSetting(() => AudioEngine.PitchSemitones = 0f))">0 st</CoreButton>
                 </div>
             </div>
 
@@ -276,6 +369,7 @@
                         bool isCur = AppSettings.LoopPolicyMode.Value == modeVal;
                         <CoreButton @key="modeVal"
                                     Appearance="ControlAppearance.Bare"
+                                    ActionId="@($"loop-mode:{modeVal}")"
                                     CustomClass="@($"{SettingsPanelClasses.ModeChip} {(isCur ? SettingsPanelClasses.ModeChipOn : string.Empty)}")"
                                     OnClick="@(() => SaveUiSetting(() => { AppSettings.LoopPolicyMode.Value = modeVal; AudioEngine.UpdateLoopPolicyFromSettings(); }))">@loopMode.Item2</CoreButton>
                     }
@@ -287,10 +381,12 @@
                         int m = mins;
                         <CoreButton @key="m"
                                     Appearance="ControlAppearance.Bare"
+                                    ActionId="@($"sleep:{m}")"
                                     CustomClass="@SettingsPanelClasses.ModeChip"
                                     OnClick="@(() => AudioEngine.SetSleepTimerMinutes(m))">@($"{m}m")</CoreButton>
                     }
                     <CoreButton Appearance="ControlAppearance.Bare"
+                                ActionId="sleep:off"
                                 CustomClass="@SettingsPanelClasses.ModeChip"
                                 Disabled="@(AudioEngine.SleepTimerRemaining is null)"
                                 OnClick="@(() => AudioEngine.SetSleepTimerMinutes(null))">@Strings.Cancel</CoreButton>
@@ -312,7 +408,7 @@
                               Checked="@AppSettings.WriteGuidToNtfsAds.Value"
                               CheckedChanged="@(v => { AppSettings.WriteGuidToNtfsAds.Value = v; ApplicationServices.SaveSettings(); })" />
                 <div class="@SettingsPanelClasses.Row">
-                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@SettingsPanelClasses.Button" OnClick="OnBatchStampAll">@AppIcons.Wrench(13)<span>@Strings.BatchStampGuidLabel</span></CoreButton>
+                    <CoreButton Appearance="ControlAppearance.Bare" ActionId="batch-stamp-guid" CustomClass="@SettingsPanelClasses.Button" OnClick="OnBatchStampAll">@AppIcons.Wrench(13)<span>@Strings.BatchStampGuidLabel</span></CoreButton>
                 </div>
             </div>
         }
@@ -346,30 +442,33 @@
             </div>
 
             <div class="@SettingsPanelClasses.Section">
-                <div class="@SettingsPanelClasses.SectionTitle">@Strings.WindowsToolbarsTitle</div>
+                <div class="@SettingsPanelClasses.SectionTitleRow">
+                    <div class="@SettingsPanelClasses.SectionTitle">@Strings.WindowsToolbarsTitle</div>
+                    <StudioToolbarZone ZoneId="@LayoutService.ZoneSettingsBar" />
+                </div>
                 <CoreCheckBox Label="@Strings.AlwaysOnTopAllLabel"
                               Checked="@IsAlwaysOnTop"
                               CheckedChanged="@(_ => OnToggleAlwaysOnTop.InvokeAsync())" />
-                <CoreCheckBox Label="@Strings.MinimizeToTrayLabel"
-                              Checked="@AppSettings.MinimizeToTray.Value"
-                              CheckedChanged="@(v => OnToggleMinimizeToTray.InvokeAsync(v))" />
                 <div class="@SettingsPanelClasses.Row">
-                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@SettingsPanelClasses.Button" OnClick="OnArrangeWindows">@AppIcons.Grid(13)<span>@Strings.ArrangeWindows</span></CoreButton>
-                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@SettingsPanelClasses.Button" OnClick="ConfirmResetDockAndToolbars">@Strings.ResetButtons</CoreButton>
+                    <CoreButton Appearance="ControlAppearance.Bare" ActionId="arrange-windows" CustomClass="@SettingsPanelClasses.Button" OnClick="OnArrangeWindows">@AppIcons.Grid(13)<span>@Strings.ArrangeWindows</span></CoreButton>
+                    <CoreButton Appearance="ControlAppearance.Bare" ActionId="reset-buttons" CustomClass="@SettingsPanelClasses.Button" OnClick="ConfirmResetDockAndToolbars">@Strings.ResetButtons</CoreButton>
                 </div>
                 <div class="@SettingsPanelClasses.Row">
-                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@SettingsPanelClasses.Button" OnClick="OnBackupWorkspace">@AppIcons.Export(13)<span>@Strings.BackupWorkspaceLabel</span></CoreButton>
+                    <CoreButton Appearance="ControlAppearance.Bare" ActionId="backup-workspace" CustomClass="@SettingsPanelClasses.Button" OnClick="OnBackupWorkspace">@AppIcons.Export(13)<span>@Strings.BackupWorkspaceLabel</span></CoreButton>
                     <CoreButton Appearance="ControlAppearance.Bare"
+                                ActionId="open-userdata"
                                 CustomClass="@SettingsPanelClasses.Button"
                                 title="@Strings.UserDataFolderLabel"
                                 OnClick="OnOpenUserDataFolder">@AppIcons.FolderOpen(13)<span>@Strings.UserDataFolderLabel</span></CoreButton>
                     <CoreButton Appearance="ControlAppearance.Bare"
+                                ActionId="open-cache"
                                 CustomClass="@SettingsPanelClasses.Button"
                                 title="@Strings.SettingsOpenCacheTooltip"
                                 OnClick="OnOpenCacheFolder">@string.Format(Strings.SettingsOpenCacheButtonFormat, CacheSizeLabel)</CoreButton>
                 </div>
                 <div class="@SettingsPanelClasses.Row">
                     <CoreButton Appearance="ControlAppearance.Bare"
+                                ActionId="toggle-shell-ext"
                                 CustomClass="@($"{SettingsPanelClasses.Button} {(IsShellIntegrated ? string.Empty : SettingsPanelClasses.ButtonPrimary)}")"
                                 OnClick="OnToggleShellIntegration">
                         @AppIcons.FolderOpen(13)<span>@(IsShellIntegrated ? Strings.ShellIntegrateOff : Strings.ShellIntegrateOn)</span>
@@ -406,7 +505,7 @@
             <div class="@SettingsPanelClasses.Section">
                 <div class="@SettingsPanelClasses.FontHeader">
                     <span class="@SettingsPanelClasses.SectionTitle">@Strings.FontFamilyLabel: @activeFont <span class="@($"{SettingsPanelClasses.FontWeightBadge} {SettingsPanelClasses.FontWeightBadgeHead}")">@activeInfo.WeightBadge</span></span>
-                    <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@SettingsPanelClasses.ModeChip" OnClick="OnResetAllTypography">@Strings.ResetTypography</CoreButton>
+                    <CoreButton Appearance="ControlAppearance.Bare" ActionId="reset-typography" CustomClass="@SettingsPanelClasses.ModeChip" OnClick="OnResetAllTypography">@Strings.ResetTypography</CoreButton>
                 </div>
                 <div class="@SettingsPanelClasses.FontPreview">
                     MyCoolPlayer · 01-Neon-Passage.xm — 03:42 · ★5
@@ -503,6 +602,7 @@
                                 bool isSel = string.Equals(activeFont, captured.Name, StringComparison.OrdinalIgnoreCase);
                                 <CoreButton @key="captured.Name"
                                             Appearance="ControlAppearance.Bare"
+                                            ActionId="@($"font:{captured.Name}")"
                                             CustomClass="@($"{SettingsPanelClasses.FontItem} {SettingsPanelClasses.FontItemFeatured} {(isSel ? SettingsPanelClasses.FontItemActive : string.Empty)}")"
                                             title="@($"{captured.Name} · {captured.WeightBadge}")"
                                             OnClick="@(() => OnSelectUiFontFamily.InvokeAsync(captured.Name))">
@@ -523,6 +623,7 @@
                                 bool isSel = string.Equals(activeFont, captured.Name, StringComparison.OrdinalIgnoreCase);
                                 <CoreButton @key="captured.Name"
                                             Appearance="ControlAppearance.Bare"
+                                            ActionId="@($"font:{captured.Name}")"
                                             CustomClass="@($"{SettingsPanelClasses.FontItem} {(isSel ? SettingsPanelClasses.FontItemActive : string.Empty)}")"
                                             title="@($"{captured.Name} · {captured.WeightBadge}")"
                                             OnClick="@(() => OnSelectUiFontFamily.InvokeAsync(captured.Name))">
@@ -567,7 +668,6 @@
     [Parameter] public EventCallback<string> OnLoadLayoutPreset { get; set; }
     [Parameter] public EventCallback<string> OnDeleteLayoutPreset { get; set; }
     [Parameter] public EventCallback OnToggleAlwaysOnTop { get; set; }
-    [Parameter] public EventCallback<bool> OnToggleMinimizeToTray { get; set; }
     [Parameter] public EventCallback OnArrangeWindows { get; set; }
     [Parameter] public EventCallback OnResetToolbarZones { get; set; }
     [Parameter] public EventCallback OnBackupWorkspace { get; set; }

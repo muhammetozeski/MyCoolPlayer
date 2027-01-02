@@ -597,11 +597,6 @@ internal static class WindowsHostService
         public void MinimizeAllWindows() =>
             mainNative.DispatcherQueue.TryEnqueue(() =>
             {
-                if (Settings.MinimizeToTray.Value)
-                {
-                    HideToTrayInternal();
-                    return;
-                }
                 if (_hwnd != IntPtr.Zero)
                     ShowWindow(_hwnd, SwMinimize);
             });
@@ -1121,12 +1116,42 @@ internal static class WindowsHostService
 
         if (string.IsNullOrEmpty(targetKind)) return "NO_TARGET";
 
-        if (payload.Kind == "btn" && targetKind == "zone")
+        if (payload.Kind == "btn" && (targetKind == "zone" || targetKind == "dock-zone"))
         {
-            if (payload.Zone.StartsWith("dock:", StringComparison.OrdinalIgnoreCase))
+            bool fromDock = payload.Zone.StartsWith("dock:", StringComparison.OrdinalIgnoreCase);
+            bool fromBuiltInSlot = string.Equals(payload.Zone, "slot", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(payload.ItemId);
+
+            // Moving a native dock widget directly between dock zones
+            if (targetKind == "dock-zone" && !copy && !string.IsNullOrWhiteSpace(payload.ItemId) && LayoutService.DockWidgets.ContainsKey(payload.ItemId))
+            {
+                LayoutService.MoveDockWidget(payload.ItemId, targetId);
+                return $"WIDGET_MOVED:{payload.ItemId}->{targetId}";
+            }
+
+            // Moving (not copying) a dock widget out of its dock zone into any toolbar/header zone
+            if (fromDock && !copy && !string.IsNullOrWhiteSpace(payload.ItemId) && LayoutService.DockWidgets.ContainsKey(payload.ItemId))
+            {
+                LayoutService.RemoveDockWidget(payload.ItemId);
+                LayoutService.PlaceOrMoveButton(string.Empty, string.Empty, payload.ActionId, targetId, targetIndex, copy: true);
+                return $"WIDGET_TO_ZONE:{payload.ActionId}->{targetId}[{targetIndex}]";
+            }
+
+            // Cloning a dock widget into any toolbar/header/dock zone
+            if (fromDock)
             {
                 LayoutService.PlaceOrMoveButton(string.Empty, string.Empty, payload.ActionId, targetId, targetIndex, copy: true);
-                return $"BTN_PLACED:{payload.ActionId}->{targetId}[{targetIndex}]";
+                return $"BTN_CLONED:{payload.ActionId}->{targetId}[{targetIndex}]";
+            }
+
+            // Moving or cloning a built-in UI element slot (e.g. Player Song Title, Format Badge, Header Button)
+            if (fromBuiltInSlot)
+            {
+                if (!copy)
+                    LayoutService.SetBuiltInSlotHidden(payload.ItemId, true);
+                LayoutService.PlaceOrMoveButton(string.Empty, string.Empty, payload.ActionId, targetId, targetIndex, copy: true);
+                return copy
+                    ? $"SLOT_CLONED:{payload.ActionId}->{targetId}[{targetIndex}]"
+                    : $"SLOT_MOVED:{payload.ItemId}:{payload.ActionId}->{targetId}[{targetIndex}]";
             }
 
             LayoutService.PlaceOrMoveButton(payload.Zone, payload.InstanceId, payload.ActionId, targetId, targetIndex, copy);
@@ -1135,10 +1160,16 @@ internal static class WindowsHostService
                 ? (copy ? $"BTN_CLONED:{payload.ActionId}->{targetId}[{targetIndex}]" : $"BTN_MOVED:{payload.ActionId}->{targetId}[{targetIndex}]")
                 : $"BTN_PLACED:{payload.ActionId}->{targetId}[{targetIndex}]";
         }
-        if (payload.Kind == "btn" && targetKind == "dock-zone" && !string.IsNullOrWhiteSpace(payload.ItemId))
+        if (payload.Kind == "track" && targetKind == "stage-play" && !string.IsNullOrWhiteSpace(payload.FilePath))
         {
-            LayoutService.MoveDockWidget(payload.ItemId, targetId);
-            return $"WIDGET_MOVED:{payload.ItemId}->{targetId}";
+            var pl = PlaylistService.ActivePlaylist;
+            TrackItem? existing = pl?.GetTracksSnapshot().FirstOrDefault(t => string.Equals(t.FilePath, payload.FilePath, StringComparison.OrdinalIgnoreCase));
+            TrackItem track = existing ?? TrackItem.FromFilePath(payload.FilePath);
+            if (pl is not null && existing is not null)
+                _ = AudioEngine.PlayFromListAsync(pl.GetTracksSnapshot(), track, pl.Id);
+            else
+                _ = AudioEngine.PlayTrackAsync(track);
+            return $"TRACK_PLAYING:{track.DisplayTitle}";
         }
         if (payload.Kind == "track" && targetKind == "playlist-add")
         {

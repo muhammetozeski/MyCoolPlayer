@@ -1,12 +1,16 @@
 @inherits CoreElement
+@using MyCoolPlayer.MainProject.Services.Layout
 @using AppSettings = MyCoolPlayer.MainProject.Infrastructure.Settings
-@if (!IsSuppressedByDisabledPolicy)
+@if (!IsSuppressedByDisabledPolicy && !IsHiddenByMovedSlot)
 {
-    @if(NeedsTooltip(AdditionalAttributes))
+    @if (NeedsTooltip(AdditionalAttributes))
     {
         <CoreTooltip Text="@Description(AdditionalAttributes)" Anchor="@DomElement" Flat="true" Id="@DescriptionId">@Button()</CoreTooltip>
     }
-    else { @Button() }
+    else
+    {
+        @Button()
+    }
 }
 @code {
     [Parameter] public RenderFragment? ChildContent { get; set; }
@@ -27,23 +31,67 @@
     [Parameter] public string Shadow { get; set; } = "none";
     [Parameter] public string Border { get; set; } = "none";
     [Parameter] public string? Style { get; set; }
-    [Parameter(CaptureUnmatchedValues=true)] public IReadOnlyDictionary<string,object>? AdditionalAttributes { get; set; }
+
+    /// <summary>Canonical action identifier automatically enabling universal drag-copy/move and Ctrl+Click hotkey binding.</summary>
+    [Parameter] public string? ActionId { get; set; }
+
+    /// <summary>Optional built-in placement slot ID allowing this built-in element to be moved away (hidden at origin) in Move mode.</summary>
+    [Parameter] public string? SlotId { get; set; }
+
+    /// <summary>Optional concise label displayed on the drag ghost and hotkey capture dialog.</summary>
+    [Parameter] public string? DragLabel { get; set; }
+
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
     const bool IsLogEnabled = false;
 
     bool IsDebugShowingHidden => AppSettings.ShowDebugSettings.Value && AppSettings.ShowDisabledHiddenButtons.Value;
     bool IsSuppressedByDisabledPolicy => Disabled && HideWhenDisabled && !IsDebugShowingHidden;
+    bool IsHiddenByMovedSlot => !string.IsNullOrWhiteSpace(SlotId) && LayoutService.IsBuiltInSlotHidden(SlotId);
 
-    RenderFragment Button()=>@<button @attributes="HtmlAttributes(AdditionalAttributes)" @ref="NativeElement" type="@Type" class="@CssClass" style="@WithPosition(ComputedStyle)" disabled="@Disabled" @onclick="OnClick">@ChildContent</button>;
+    string? ResolvedActionId => !string.IsNullOrWhiteSpace(ActionId)
+        ? ActionId.Trim()
+        : GetAttr("data-dnd-action") ?? GetAttr("data-hotkey-action");
+
+    string? ResolvedDndKind => !string.IsNullOrWhiteSpace(ResolvedActionId)
+        ? (GetAttr("data-dnd-kind") ?? "btn")
+        : GetAttr("data-dnd-kind");
+
+    string? ResolvedDndZone => GetAttr("data-dnd-zone") ?? (!string.IsNullOrWhiteSpace(SlotId) ? "slot" : (!string.IsNullOrWhiteSpace(ResolvedActionId) ? "builtin" : null));
+    string? ResolvedDndId => GetAttr("data-dnd-id") ?? (!string.IsNullOrWhiteSpace(SlotId) ? SlotId : null);
+    string? ResolvedDragLabel => !string.IsNullOrWhiteSpace(DragLabel)
+        ? DragLabel
+        : GetAttr("data-dnd-label") ?? GetAttr("aria-label") ?? GetAttr("data-tooltip") ?? GetAttr("title");
+
+    string? GetAttr(string key) =>
+        AdditionalAttributes is not null && AdditionalAttributes.TryGetValue(key, out object? val) && val is not null
+            ? val.ToString()
+            : null;
+
+    RenderFragment Button() => @<button @attributes="HtmlAttributes(AdditionalAttributes)"
+                                        @ref="NativeElement"
+                                        type="@Type"
+                                        class="@CssClass"
+                                        style="@WithPosition(ComputedStyle)"
+                                        disabled="@Disabled"
+                                        data-dnd-kind="@ResolvedDndKind"
+                                        data-dnd-zone="@ResolvedDndZone"
+                                        data-dnd-id="@ResolvedDndId"
+                                        data-dnd-action="@ResolvedActionId"
+                                        data-hotkey-action="@ResolvedActionId"
+                                        data-dnd-label="@ResolvedDragLabel"
+                                        @onclick="OnClick">@ChildContent</button>;
+
     string CssClass
     {
         get
         {
             string debugClass = Disabled && HideWhenDisabled && IsDebugShowingHidden ? " " + CoreButtonClasses.DebugHidden : "";
-            string classes = $"{CoreButtonClasses.Base} {CoreButtonClasses.Appearance(Appearance)}{(IsFullWidth ? " "+CoreButtonClasses.Full : "")}{debugClass} {CustomClass}";
-            Log($"CoreButton class built (IsFullWidth={IsFullWidth}, CustomClass='{CustomClass}', Appearance={Appearance})",Run:IsLogEnabled);
+            string classes = $"{CoreButtonClasses.Base} {CoreButtonClasses.Appearance(Appearance)}{(IsFullWidth ? " " + CoreButtonClasses.Full : "")}{debugClass} {CustomClass}";
+            Log($"CoreButton class built (IsFullWidth={IsFullWidth}, CustomClass='{CustomClass}', Appearance={Appearance})", Run: IsLogEnabled);
             return classes;
         }
     }
+
     string? ComputedStyle => Appearance == ControlAppearance.Standard
         ? $"background:{(Gradient is { } gradient ? $"linear-gradient(135deg,{gradient.Start.ToRgbaHex(true)},{gradient.End.ToRgbaHex(true)})" : Background?.ToRgbaHex(true) ?? "transparent")};color:{TextColor?.ToRgbaHex(true) ?? "inherit"};border-radius:{BorderRadius};padding:{Padding};font-size:{FontSize}px;font-weight:{FontWeight};box-shadow:{Shadow};border:{Border};{Style}"
         : Style;

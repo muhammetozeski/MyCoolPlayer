@@ -4,6 +4,7 @@
 @using MyCoolPlayer.MainProject.Localization
 @using MyCoolPlayer.MainProject.Services.Audio
 @using MyCoolPlayer.MainProject.Services.Audio.Capabilities
+@using MyCoolPlayer.MainProject.Services.Layout
 @using MyCoolPlayer.MainProject.UI.Elements.Buttons
 @using MyCoolPlayer.MainProject.UI.Elements.Core
 
@@ -42,17 +43,20 @@
                       @onwheel="HandleOrderWheelAsync"
                       @onwheel:preventDefault="true">
                     <StudioButton CustomClass="@TrackerPanelClasses.OrderStepButton"
+                                  ActionId="tracker-order-prev"
                                   Disabled="@(rich.TotalOrders <= 1)"
                                   aria-label="ORD -1"
                                   data-tooltip="ORD -1"
                                   OnClick="@(_ => OnStepOrder.InvokeAsync(-1))">‹</StudioButton>
                     <StudioButton CustomClass="@TrackerPanelClasses.OrderJumpButton"
+                                  ActionId="tracker-order:0"
                                   data-tooltip="ORD · 00"
                                   OnClick="OnOpenOrderPicker"
                                   OnContextMenu="@(_ => OnJumpOrder.InvokeAsync(0))"
                                   PreventContextMenuDefault="true"
                                   StopContextMenuPropagation="true">ORD @rich.CurrentOrder.ToString("D2", CultureInfo.InvariantCulture)/@rich.TotalOrders.ToString("D2", CultureInfo.InvariantCulture)</StudioButton>
                     <StudioButton CustomClass="@TrackerPanelClasses.OrderStepButton"
+                                  ActionId="tracker-order-next"
                                   Disabled="@(rich.TotalOrders <= 1)"
                                   aria-label="ORD +1"
                                   data-tooltip="ORD +1"
@@ -81,6 +85,7 @@
 
             <div class="@TrackerPanelClasses.TopActions">
                 <StudioButton CustomClass="@($"{TrackerPanelClasses.ControlPill} {(Math.Abs(rich.TempoFactor - 1.0) > FactorHighlightThreshold ? TrackerPanelClasses.ControlPillActive : string.Empty)}".Trim())"
+                              ActionId="@($"tracker-tempo:{rich.TempoFactor.ToString("0.##", CultureInfo.InvariantCulture)}")"
                               data-tooltip="TMP ±0.05x · 1.0x"
                               OnClick="@(_ => OnCycleTempo.InvokeAsync())"
                               OnWheel="HandleTempoWheelAsync"
@@ -90,6 +95,7 @@
                               StopContextMenuPropagation="true">TMP @($"{rich.TempoFactor.ToString("0.##", CultureInfo.InvariantCulture)}x")</StudioButton>
 
                 <StudioButton CustomClass="@($"{TrackerPanelClasses.ControlPill} {(Math.Abs(rich.PitchFactor - 1.0) > FactorHighlightThreshold ? TrackerPanelClasses.ControlPillActive : string.Empty)}".Trim())"
+                              ActionId="@($"tracker-pitch:{rich.PitchFactor.ToString("0.##", CultureInfo.InvariantCulture)}")"
                               data-tooltip="PCH ±0.05x · 1.0x"
                               OnClick="@(_ => OnCyclePitch.InvokeAsync())"
                               OnWheel="HandlePitchWheelAsync"
@@ -99,6 +105,7 @@
                               StopContextMenuPropagation="true">PCH @($"{rich.PitchFactor.ToString("0.##", CultureInfo.InvariantCulture)}x")</StudioButton>
 
                 <StudioButton CustomClass="@($"{TrackerPanelClasses.ControlPill} {(InterpolationTaps != DefaultInterpolationTaps ? TrackerPanelClasses.ControlPillActive : string.Empty)}".Trim())"
+                              ActionId="@($"tracker-interp:{InterpolationTaps}")"
                               data-tooltip="RAW / LIN / SINC"
                               OnClick="@(_ => OnCycleInterp.InvokeAsync(1))"
                               OnWheel="HandleInterpWheelAsync"
@@ -107,15 +114,28 @@
                               PreventContextMenuDefault="true"
                               StopContextMenuPropagation="true">@FormatInterpolation(InterpolationTaps)</StudioButton>
 
+                <StudioButton CustomClass="@TrackerPanelClasses.ControlPill"
+                              ActionId="tracker-copy-matrix"
+                              data-tooltip="@Strings.MenuCopyPatternAscii"
+                              OnClick="@(_ => OnCopyPattern.InvokeAsync())">@AppIcons.Copy(10)</StudioButton>
+
+                <StudioButton CustomClass="@TrackerPanelClasses.ControlPill"
+                              ActionId="tracker-invert-mute"
+                              data-tooltip="@Strings.ChipLabInvertMutes"
+                              OnClick="@(_ => OnInvertMutes.InvokeAsync())">@Strings.ChipLabInvertMutes</StudioButton>
+
                 @if (anyMuted)
                 {
                     <StudioButton CustomClass="@TrackerPanelClasses.UnmuteButton"
+                                  ActionId="tracker-unmute-all"
                                   data-tooltip="@($"{Strings.UnmuteAllChannels} / {Strings.ChipLabInvertMutes}")"
                                   OnClick="@(_ => OnResetMutes.InvokeAsync())"
                                   OnContextMenu="@(_ => OnInvertMutes.InvokeAsync())"
                                   PreventContextMenuDefault="true"
                                   StopContextMenuPropagation="true">@Strings.UnmuteAllChannels</StudioButton>
                 }
+
+                <StudioToolbarZone ZoneId="@LayoutService.ZoneTrackerBar" />
             </div>
         </div>
 
@@ -238,17 +258,20 @@
                       @onwheel="HandleOrderWheelAsync"
                       @onwheel:preventDefault="true">
                     <StudioButton CustomClass="@TrackerPanelClasses.OrderStepButton"
+                                  ActionId="tracker-order-prev"
                                   Disabled="@(legacy.TotalOrders <= 1)"
                                   aria-label="ORD -1"
                                   data-tooltip="ORD -1"
                                   OnClick="@(_ => OnStepOrder.InvokeAsync(-1))">‹</StudioButton>
                     <StudioButton CustomClass="@TrackerPanelClasses.OrderJumpButton"
+                                  ActionId="tracker-order:0"
                                   data-tooltip="ORD · 00"
                                   OnClick="OnOpenOrderPicker"
                                   OnContextMenu="@(_ => OnJumpOrder.InvokeAsync(0))"
                                   PreventContextMenuDefault="true"
                                   StopContextMenuPropagation="true">ORD @legacy.CurrentOrder.ToString("D2", CultureInfo.InvariantCulture)/@legacy.TotalOrders.ToString("D2", CultureInfo.InvariantCulture)</StudioButton>
                     <StudioButton CustomClass="@TrackerPanelClasses.OrderStepButton"
+                                  ActionId="tracker-order-next"
                                   Disabled="@(legacy.TotalOrders <= 1)"
                                   aria-label="ORD +1"
                                   data-tooltip="ORD +1"
@@ -264,6 +287,7 @@
 
             <div class="@TrackerPanelClasses.TopActions">
                 <StudioButton CustomClass="@($"{TrackerPanelClasses.ControlPill} {(Math.Abs(legacy.TempoFactor - 1.0) > FactorHighlightThreshold ? TrackerPanelClasses.ControlPillActive : string.Empty)}".Trim())"
+                              ActionId="@($"tracker-tempo:{legacy.TempoFactor.ToString("0.##", CultureInfo.InvariantCulture)}")"
                               data-tooltip="TMP ±0.05x · 1.0x"
                               OnClick="@(_ => OnCycleTempo.InvokeAsync())"
                               OnWheel="HandleTempoWheelAsync"
@@ -273,6 +297,7 @@
                               StopContextMenuPropagation="true">TMP @($"{legacy.TempoFactor.ToString("0.##", CultureInfo.InvariantCulture)}x")</StudioButton>
 
                 <StudioButton CustomClass="@($"{TrackerPanelClasses.ControlPill} {(Math.Abs(legacy.PitchFactor - 1.0) > FactorHighlightThreshold ? TrackerPanelClasses.ControlPillActive : string.Empty)}".Trim())"
+                              ActionId="@($"tracker-pitch:{legacy.PitchFactor.ToString("0.##", CultureInfo.InvariantCulture)}")"
                               data-tooltip="PCH ±0.05x · 1.0x"
                               OnClick="@(_ => OnCyclePitch.InvokeAsync())"
                               OnWheel="HandlePitchWheelAsync"
@@ -282,6 +307,7 @@
                               StopContextMenuPropagation="true">PCH @($"{legacy.PitchFactor.ToString("0.##", CultureInfo.InvariantCulture)}x")</StudioButton>
 
                 <StudioButton CustomClass="@($"{TrackerPanelClasses.ControlPill} {(InterpolationTaps != DefaultInterpolationTaps ? TrackerPanelClasses.ControlPillActive : string.Empty)}".Trim())"
+                              ActionId="@($"tracker-interp:{InterpolationTaps}")"
                               data-tooltip="RAW / LIN / SINC"
                               OnClick="@(_ => OnCycleInterp.InvokeAsync(1))"
                               OnWheel="HandleInterpWheelAsync"
@@ -290,15 +316,28 @@
                               PreventContextMenuDefault="true"
                               StopContextMenuPropagation="true">@FormatInterpolation(InterpolationTaps)</StudioButton>
 
+                <StudioButton CustomClass="@TrackerPanelClasses.ControlPill"
+                              ActionId="tracker-copy-matrix"
+                              data-tooltip="@Strings.MenuCopyPatternAscii"
+                              OnClick="@(_ => OnCopyPattern.InvokeAsync())">@AppIcons.Copy(10)</StudioButton>
+
+                <StudioButton CustomClass="@TrackerPanelClasses.ControlPill"
+                              ActionId="tracker-invert-mute"
+                              data-tooltip="@Strings.ChipLabInvertMutes"
+                              OnClick="@(_ => OnInvertMutes.InvokeAsync())">@Strings.ChipLabInvertMutes</StudioButton>
+
                 @if (anyMuted)
                 {
                     <StudioButton CustomClass="@TrackerPanelClasses.UnmuteButton"
+                                  ActionId="tracker-unmute-all"
                                   data-tooltip="@($"{Strings.UnmuteAllChannels} / {Strings.ChipLabInvertMutes}")"
                                   OnClick="@(_ => OnResetMutes.InvokeAsync())"
                                   OnContextMenu="@(_ => OnInvertMutes.InvokeAsync())"
                                   PreventContextMenuDefault="true"
                                   StopContextMenuPropagation="true">@Strings.UnmuteAllChannels</StudioButton>
                 }
+
+                <StudioToolbarZone ZoneId="@LayoutService.ZoneTrackerBar" />
             </div>
         </div>
 
@@ -386,6 +425,7 @@
                     {
                         bool insActive = !drawerCollapsed && activeDrawer == DrawerTab.Instruments;
                         <StudioButton CustomClass="@($"{TrackerPanelClasses.DrawerTab} {(insActive ? TrackerPanelClasses.DrawerTabActive : string.Empty)}".Trim())"
+                                      ActionId="tracker-samples-toggle"
                                       OnClick="@(_ => SelectDrawerTabAsync(DrawerTab.Instruments))">INS @instruments.Count</StudioButton>
                     }
                     @if (hasComments)

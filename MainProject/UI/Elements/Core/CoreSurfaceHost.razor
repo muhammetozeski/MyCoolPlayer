@@ -46,6 +46,7 @@
     [Parameter] public EventCallback<string> OnHotkeyCaptureDraft { get; set; }
     [Parameter] public EventCallback<(string ActionId, string Label)> OnCtrlClickHotkeyBind { get; set; }
     [Parameter] public EventCallback OnConfirmDialogEnterKey { get; set; }
+    [Parameter] public EventCallback<int> OnMouseSideButton { get; set; }
     [Parameter] public EventCallback<string> OnPointerDragStart { get; set; }
     [Parameter] public EventCallback<string> OnPointerDropOutcome { get; set; }
     [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
@@ -212,6 +213,22 @@
         => _disposed || !OnCtrlClickHotkeyBind.HasDelegate
             ? Task.CompletedTask
             : OnCtrlClickHotkeyBind.InvokeAsync((actionId, label));
+
+    /// <summary>JS bridge callback triggered by Mouse 4 (button 4) or Mouse 5 (button 5) while blocking browser back/forward navigation.</summary>
+    [JSInvokable]
+    public Task HandleMouseSideButton(int mouseButton)
+        => _disposed || !OnMouseSideButton.HasDelegate
+            ? Task.CompletedTask
+            : OnMouseSideButton.InvokeAsync(mouseButton);
+
+    /// <summary>JS bridge callback persisting dragged or resized visualizer canvas slot percentages inside the main Player stage.</summary>
+    [JSInvokable]
+    public void CommitVisualizerSlotBoundsFromJs(string slotId, double xPct, double yPct, double wPct, double hPct)
+    {
+        if (_disposed || string.IsNullOrWhiteSpace(slotId))
+            return;
+        LayoutService.UpdateVisualizerSlotBounds(slotId, xPct, yPct, wPct, hPct);
+    }
 
     /// <summary>JS bridge callback locking or unlocking Win32 click-through during pointer-captured drag/resize.</summary>
     [JSInvokable]

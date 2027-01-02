@@ -74,6 +74,21 @@ public static class PlayerPanelClasses
     public const string ShadeTitleMuted = "PlayerPanelShadeTitleMuted";
     public const string ShadeControls = "PlayerPanelShadeControls";
 
+    public const string VideoStageLayer = "PlayerPanelVideoStageLayer";
+    public const string VizSlotBox = "PlayerPanelVizSlotBox";
+    public const string VizSlotBoxEditing = "PlayerPanelVizSlotBoxEditing";
+    public const string VizSlotHeader = "PlayerPanelVizSlotHeader";
+    public const string VizSlotResize = "PlayerPanelVizSlotResize";
+    public const string StageHudTop = "PlayerPanelStageHudTop";
+    public const string StageHudVisible = "PlayerPanelStageHudVisible";
+    public const string StageHudGroup = "PlayerPanelStageHudGroup";
+    public const string StageHudChip = "PlayerPanelStageHudChip";
+    public const string StageHudChipOn = "PlayerPanelStageHudChipOn";
+    public const string StageFsBtn = "PlayerPanelStageFsBtn";
+    public const string QualityDrawer = "PlayerPanelQualityDrawer";
+    public const string VolStepPopup = "PlayerPanelVolStepPopup";
+    public const string VolStepInput = "PlayerPanelVolStepInput";
+
     /// <summary>Returns the category accent class name (<c>PlayerCategory1</c>..<c>PlayerCategory6</c>).</summary>
     public static string CategoryClass(int category) => $"PlayerCategory{Math.Clamp(category, 1, 6)}";
 }

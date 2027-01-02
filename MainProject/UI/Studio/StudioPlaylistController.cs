@@ -1265,7 +1265,7 @@ public static class StudioPlaylistController
         if (StudioContextMenuService.Active is not null) { StudioContextMenuService.Dismiss(); return; }
         if (StudioStageController.IsWindowOpen(LayoutService.PanelDialog)) { DialogWindowState.CloseCompactDialog(); return; }
         if (StudioStageController.IsWindowOpen(LayoutService.PanelPalette)) { StudioStageController.ClosePanelWindow(LayoutService.PanelPalette); return; }
-        foreach (string eph in new[] { LayoutService.PanelShortcuts, LayoutService.PanelPlaylistStats, LayoutService.PanelLibraryStats, LayoutService.PanelQueue, LayoutService.PanelHistory })
+        foreach (string eph in new[] { LayoutService.PanelNotes, LayoutService.PanelShortcuts, LayoutService.PanelPlaylistStats, LayoutService.PanelLibraryStats, LayoutService.PanelQueue, LayoutService.PanelHistory, LayoutService.PanelButtonFactory })
         {
             if (StudioStageController.IsWindowOpen(eph))
             {

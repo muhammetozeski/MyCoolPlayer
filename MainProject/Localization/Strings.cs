@@ -119,7 +119,6 @@ public static class Strings
     public static string BackupWorkspaceLabel = "Yedek Al (.zip)";
     public static string ShellIntegrateOn = "Explorer Sağ-Tık & .mcppl Kaydet";
     public static string ShellIntegrateOff = "Explorer Entegrasyonunu Kaldır";
-    public static string MinimizeToTrayLabel = "Küçültürken sistem tepsisine (Tray) gizle";
     public static string HideToTrayLabel = "Sistem Tepsisine Gizle";
     public static string SkipSilenceLabel = "Parça sonu sessizliği atla (ölü sessizlikte sonrakine geç)";
     public static string ShowWindowsLabel = "Pencereleri Göster";
@@ -767,8 +766,6 @@ public static class Strings
     public static string ToastPeakHoldOff = "Peak-Hold: Kapalı";
     public static string ToastVisualizerFpsFormat = "Görselleştirici: {0} FPS";
     public static string ToastBookmarkAddedTimeFormat = "Yer imi eklendi: ⚑ {0} ({1})";
-    public static string ToastMinimizeToTrayOn = "Küçültme: Sistem tepsisine gizle";
-    public static string ToastMinimizeToTrayOff = "Küçültme: Görev çubuğu";
     public static string ToastTrackGainZero = "Parça ses telafisi: 0 dB";
     public static string ToastTrackGainValueFormat = "Parça ses telafisi: {0:+0.#;-0.#;0} dB";
     public static string ToastGuidVerifiedShortFormat = "GUID doğrulandı: ⧇{0}…";
@@ -1729,4 +1726,30 @@ public static class Strings
     public static string ButtonFactoryToastDeletedFormat = "Özel buton silindi: {0}";
     public static string WindowMaximize = "Ekranı Kapla";
     public static string WindowRestore = "Önceki Boyut";
+    public static string VolumeStepPopupLabel = "Tekerlek Ses Adımı (float)";
+    public static string VolumeStepPopupHint = "Enter: uygula · örn. 0,05 veya 0,0000005";
+    public static string ToastVolumeStepSetFormat = "Ses tekerlek hassasiyeti: {0}";
+    public static string ToastSpeedStepSetFormat = "Hız hassasiyeti: {0}x (Mouse 5: + · Mouse 4: -)";
+    public static string PreservePitchLabel = "Hız değiştiğinde ses tonunu koru (kalınlaşmasın / incelmesin)";
+    public static string PreservePitchShort = "Tonu Koru";
+    public static string ToastPreservePitchOn = "Ton koruma açık: hız değişse de ses kalınlaşmaz";
+    public static string ToastPreservePitchOff = "Ton koruma kapalı: doğal teyp/plak hızı";
+    public static string PitchSemitonesLabel = "Ses Tonu (Pitch)";
+    public static string ToastPitchSemitonesFormat = "Ses tonu: {0} yarım ton";
+    public static string VizOverlayShow = "Dalga Formlarını Göster";
+    public static string VizOverlayHide = "Dalga Formlarını Gizle";
+    public static string VizAddSlotButton = "+ Dalga Ekle";
+    public static string VizResetSlotsButton = "Tek Dalgaya Sıfırla";
+    public static string VizLayoutColumns = "Yan Yana Diz";
+    public static string VizLayoutRows = "Alt Alta Diz";
+    public static string VizLayoutPip = "Video Köşe (PiP)";
+    public static string StageClickBehaviorTitle = "Sahne Tıklama Davranışları";
+    public static string StageSingleClickLabel = "Tek Tıklama";
+    public static string StageDoubleClickLabel = "Çift Tıklama";
+    public static string StageActionPlayPause = "Duraklat / Devam Et";
+    public static string StageActionFullscreen = "Tam Ekran";
+    public static string StageActionMaximize = "Çalışma Alanını Kapla";
+    public static string StageActionCycleViz = "Dalga Formu Değiştir";
+    public static string StageActionToggleViz = "Dalga Formunu Gizle/Göster";
+    public static string StageActionNone = "Kapalı (Hiçbir Şey Yapma)";
 }

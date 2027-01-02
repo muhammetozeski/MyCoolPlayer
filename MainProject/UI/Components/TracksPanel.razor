@@ -96,11 +96,13 @@
             }
 
             <CoreButton Appearance="ControlAppearance.Bare"
+                        ActionId="filter-toggle-bar"
                         CustomClass="@($"{TracksPanelClasses.FilterChip} {(_showFilterBar || HasActiveTrackFilter ? TracksPanelClasses.FilterChipOn : string.Empty)}")"
                         data-tooltip="@Strings.TracksFilterButtonTooltip"
                         OnClick="ToggleFilterBar">@AppIcons.Filter(12) <span>@Strings.TracksFilterButton</span></CoreButton>
 
             <CoreButton Appearance="ControlAppearance.Bare"
+                        ActionId="shuffle-playlist"
                         CustomClass="@TracksPanelClasses.FilterChip"
                         Disabled="@(ActivePlaylist is null || ActivePlaylist.TrackCount < 2)"
                         data-tooltip="@Strings.TracksShuffleButtonTooltip"
@@ -127,6 +129,7 @@
                         bool isVis = TrackTableColumns.IsColumnVisible(cid);
                         <CoreButton @key="cid"
                                     Appearance="ControlAppearance.Bare"
+                                    ActionId="@($"col-toggle:{cid}")"
                                     CustomClass="@TracksPanelClasses.ColumnPickerItem"
                                     OnClick="@(() => ToggleColumnVisibility(cid))">
                             <span>@label</span>
@@ -134,12 +137,14 @@
                         </CoreButton>
                     }
                     <CoreButton Appearance="ControlAppearance.Bare"
+                                ActionId="col-reorder-btns"
                                 CustomClass="@TracksPanelClasses.ColumnPickerItem"
                                 OnClick="ToggleRowReorderButtons">
                         <span>@Strings.TracksRowReorderButtonsToggle</span>
                         <span>@(AppSettings.ShowTrackRowReorderButtons.Value ? "✓" : "")</span>
                     </CoreButton>
                     <CoreButton Appearance="ControlAppearance.Bare"
+                                ActionId="col-reset"
                                 CustomClass="@TracksPanelClasses.ColumnPickerItem"
                                 OnClick="ResetColumnsToDefault">
                         <span>@Strings.TracksResetColumns</span>
@@ -160,6 +165,7 @@
     {
         <div class="@TracksPanelClasses.FilterBar">
             <CoreButton Appearance="ControlAppearance.Bare"
+                        ActionId="filter-clear"
                         CustomClass="@($"{TracksPanelClasses.FilterChip} {(PlaylistService.ActiveCategoryFilter is null ? TracksPanelClasses.FilterChipOn : string.Empty)}")"
                         OnClick="@(() => PlaylistService.SetCategoryFilter(null))">@Strings.TracksAllTypesFilter</CoreButton>
             @foreach (AudioFormatCategory cat in Enum.GetValues<AudioFormatCategory>())
@@ -167,24 +173,29 @@
                 var capturedCat = cat;
                 <CoreButton @key="capturedCat"
                             Appearance="ControlAppearance.Bare"
+                            ActionId="@($"filter-cat:{capturedCat}")"
                             CustomClass="@($"{TracksPanelClasses.FilterChip} {(PlaylistService.ActiveCategoryFilter == capturedCat ? TracksPanelClasses.FilterChipOn : string.Empty)}")"
                             OnClick="@(() => PlaylistService.SetCategoryFilter(PlaylistService.ActiveCategoryFilter == capturedCat ? null : capturedCat))">@FormatCatalog.GetCategoryDisplayName(capturedCat)</CoreButton>
             }
             <CoreButton Appearance="ControlAppearance.Bare"
+                        ActionId="filter-rated"
                         CustomClass="@($"{TracksPanelClasses.FilterChip} {(PlaylistService.OnlyHighRatedFilter ? TracksPanelClasses.FilterChipOn : string.Empty)}")"
                         OnClick="@(() => PlaylistService.SetOnlyHighRatedFilter(!PlaylistService.OnlyHighRatedFilter))">★4+</CoreButton>
             <CoreButton Appearance="ControlAppearance.Bare"
+                        ActionId="filter-missing"
                         CustomClass="@($"{TracksPanelClasses.FilterChip} {(PlaylistService.OnlyMissingFilter ? TracksPanelClasses.FilterChipOn : string.Empty)}")"
                         OnClick="@(() => PlaylistService.SetOnlyMissingFilter(!PlaylistService.OnlyMissingFilter))">@Strings.TracksMissingFilter</CoreButton>
             @if (!string.IsNullOrEmpty(ActiveSortKey))
             {
                 <CoreButton Appearance="ControlAppearance.Bare"
+                            ActionId="sort-tracks:index"
                             CustomClass="@TracksPanelClasses.FilterChip"
                             OnClick="@(() => OnSortColumn.InvokeAsync("index"))">@Strings.TracksNaturalOrder</CoreButton>
             }
             @if (HasActiveTrackFilter || !string.IsNullOrWhiteSpace(SearchQuery))
             {
                 <CoreButton Appearance="ControlAppearance.Bare"
+                            ActionId="filter-clear"
                             CustomClass="@TracksPanelClasses.FilterChip"
                             OnClick="OnClearAllFilters">@ClearFiltersText ×</CoreButton>
             }
@@ -215,6 +226,7 @@
              @oncontextmenu:stopPropagation="true"
              @oncontextmenu="@(_ => ToggleColumnPicker())">
             <CoreButton Appearance="ControlAppearance.Bare"
+                        ActionId="focus-playing"
                         CustomClass="@($"{TracksPanelClasses.ColumnButton} {TracksPanelClasses.ColumnButtonCenter}")"
                         title="@FocusPlayingTooltip"
                         aria-label="@FocusPlayingTooltip"
@@ -241,6 +253,7 @@
                     @if (col.Sortable)
                     {
                         <StudioButton CustomClass="@($"{TracksPanelClasses.ColumnButton} {alignClass} {(isActiveSort ? TracksPanelClasses.ColumnButtonOn : string.Empty)}")"
+                                      ActionId="@($"sort-tracks:{cid}")"
                                       title="@string.Format(Strings.TracksColumnHeaderTooltipFormat, col.Label())"
                                       OnClick="@(_ => OnSortColumn.InvokeAsync(cid))">@headerText</StudioButton>
                     }
@@ -267,15 +280,18 @@
                     @if (filteredEmpty)
                     {
                         <CoreButton Appearance="ControlAppearance.Bare"
+                                    ActionId="filter-clear"
                                     CustomClass="@($"{TracksPanelClasses.Button} {TracksPanelClasses.ButtonPrimary}")"
                                     OnClick="OnClearAllFilters">@ClearFiltersText</CoreButton>
                     }
                     else
                     {
                         <CoreButton Appearance="ControlAppearance.Bare"
+                                    ActionId="add-files"
                                     CustomClass="@($"{TracksPanelClasses.Button} {TracksPanelClasses.ButtonPrimary}")"
                                     OnClick="OnAddFiles">@AppIcons.FilePlus(13)<span>@Strings.AddFiles</span></CoreButton>
                         <CoreButton Appearance="ControlAppearance.Bare"
+                                    ActionId="open-playlist"
                                     CustomClass="@TracksPanelClasses.Button"
                                     OnClick="OnImportPlaylist">@AppIcons.FolderOpen(13)<span>@Strings.OpenPlaylist</span></CoreButton>
                     }

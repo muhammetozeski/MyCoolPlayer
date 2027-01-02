@@ -1,19 +1,27 @@
 @namespace MyCoolPlayer.MainProject.UI.Components
 @inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
+@implements IDisposable
+@using MyCoolPlayer.MainProject.Events
+@using MyCoolPlayer.MainProject.Services.Audio
 @using MyCoolPlayer.MainProject.Services.Layout
+@using MyCoolPlayer.MainProject.Services.Playlists
+@using MyCoolPlayer.MainProject.UI.Elements.Core
+@using MyCoolPlayer.MainProject.UI.Elements.Studio
 
 <StudioDockZoneCss />
 
 @{
     var widgets = LayoutService.GetDockZoneWidgets(ZoneId);
+    var extraButtons = LayoutService.GetZoneButtons(ZoneId);
     bool isCustomizing = LayoutService.CustomizeMode;
 }
 
-@if (widgets.Count > 0 || isCustomizing)
+@if (widgets.Count > 0 || extraButtons.Count > 0 || isCustomizing)
 {
     <div class="StudioDockZone @(isCustomizing ? "StudioDockZoneEditing" : string.Empty) @CustomClass"
-         data-dock-zone="@ZoneId">
-        @if (widgets.Count == 0 && isCustomizing)
+         data-dock-zone="@ZoneId"
+         data-zone-id="@ZoneId">
+        @if (widgets.Count == 0 && extraButtons.Count == 0 && isCustomizing)
         {
             <span class="StudioDockPlaceholder">@PlaceholderText</span>
         }
@@ -33,6 +41,41 @@
                 @WidgetTemplate?.Invoke(capturedId)
             </div>
         }
+        @for (int i = 0; i < extraButtons.Count; i++)
+        {
+            int idx = i;
+            var item = extraButtons[idx];
+            if (!LayoutService.TryGetActionSpec(item.ActionId, out var spec)) continue;
+            bool isLiveBadge = item.ActionId.StartsWith(CustomButtonCatalog.LivePrefix, StringComparison.OrdinalIgnoreCase);
+            (string Text, string Tooltip) live = isLiveBadge ? CustomButtonCatalog.EvaluateLiveBadge(item.ActionId) : (string.Empty, string.Empty);
+            string label = isLiveBadge ? live.Text : (LocManager.Current == "tr" ? spec.LabelTr : spec.LabelEn);
+            string tip = isLiveBadge ? live.Tooltip : label;
+
+            <StudioButton @key="item.InstanceId"
+                          CustomClass="@($"{StudioToolbarZoneClasses.Button} {(isCustomizing ? StudioToolbarZoneClasses.ButtonEditing : string.Empty)}".Trim())"
+                          data-dnd-kind="btn"
+                          data-dnd-zone="@ZoneId"
+                          data-dnd-instance="@item.InstanceId"
+                          data-dnd-action="@item.ActionId"
+                          data-hotkey-action="@item.ActionId"
+                          data-dnd-index="@idx"
+                          data-dnd-label="@label"
+                          data-tooltip="@tip"
+                          aria-label="@tip"
+                          PreventContextMenuDefault="true"
+                          StopContextMenuPropagation="true"
+                          OnContextMenu="@(e => Studio.StudioContextMenus.OpenButtonContextMenu(e, ZoneId, item, spec))"
+                          OnClick="@(_ => Studio.StudioAudioController.ExecuteActionAsync(item.ActionId))">
+                @if (isLiveBadge || item.ActionId.StartsWith(CustomButtonCatalog.CustomPrefix, StringComparison.OrdinalIgnoreCase) || spec.ShowText)
+                {
+                    <span class="StudioToolbarLiveLabel">@label</span>
+                }
+                else
+                {
+                    @AppIcons.ForAction(item.ActionId, AudioEngine.IsPlaying, AudioEngine.IsMuted, AudioEngine.Volume, (int)AudioEngine.Repeat)
+                }
+            </StudioButton>
+        }
     </div>
 }
 
@@ -42,6 +85,44 @@
 
     /// <summary>Additional CSS classes applied to the zone container.</summary>
     [Parameter] public string CustomClass { get; set; } = string.Empty;
+
+    bool _disposed;
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        LayoutService.LayoutChanged += RefreshDock;
+        AudioEngine.StateChanged += RefreshDock;
+        AudioEngine.TrackStarted += HandleTrackStarted;
+        PlaylistService.ActiveSelectionChanged += RefreshDock;
+        LocManager.LanguageChanged += RefreshDock;
+        MainEvents.OnDataChanged += HandleDataChanged;
+    }
+
+    void HandleTrackStarted(DataModels.TrackItem _) => RefreshDock();
+
+    void HandleDataChanged(string name, object? _)
+    {
+        if (name is "OnAppStateSynced" or "OnVisualizerConfigChanged" or "OnThemeChanged")
+            RefreshDock();
+    }
+
+    void RefreshDock()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        LayoutService.LayoutChanged -= RefreshDock;
+        AudioEngine.StateChanged -= RefreshDock;
+        AudioEngine.TrackStarted -= HandleTrackStarted;
+        PlaylistService.ActiveSelectionChanged -= RefreshDock;
+        LocManager.LanguageChanged -= RefreshDock;
+        MainEvents.OnDataChanged -= HandleDataChanged;
+    }
 
     /// <summary>Placeholder hint displayed inside empty zones while Customize Mode is active.</summary>
     [Parameter] public string PlaceholderText { get; set; } = "+";
@@ -58,13 +139,13 @@
         LayoutService.WidgetPassport => CustomButtonCatalog.LiveFormat,
         LayoutService.WidgetSpeed => CustomButtonCatalog.LiveSpeed,
         LayoutService.WidgetChipBadge => "toggle-chiplab",
-        LayoutService.WidgetShuffleFuture => "truncate-shuffle",
+        LayoutService.WidgetShuffleFuture => "truncate-shuffle-future",
         LayoutService.WidgetQueue => "switch-upnext",
-        LayoutService.WidgetHistory => "toggle-history",
+        LayoutService.WidgetHistory => "history",
         LayoutService.WidgetNotes => "toggle-notes",
-        LayoutService.WidgetSleep => "sleep-timer",
+        LayoutService.WidgetSleep => "sleep-cycle",
         LayoutService.WidgetPalette => "command-palette",
-        LayoutService.WidgetShortcuts => "toggle-shortcuts",
+        LayoutService.WidgetShortcuts => "shortcuts",
         _ => widgetId
     };
 

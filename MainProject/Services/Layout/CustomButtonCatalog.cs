@@ -85,8 +85,19 @@ public static class CustomButtonCatalog
     public const string LiveGain = "live:gain";
     public const string LivePlayCount = "live:playcount";
     public const string LiveSpeed = "live:speed";
+    public const string LiveSpeedStep = "live:speed-step";
+    public const string LivePitch = "live:pitch";
     public const string LiveVolume = "live:volume";
     public const string LiveDspMode = "live:dsp-mode";
+    public const string LivePosition = "live:position";
+    public const string LiveRemaining = "live:remaining";
+    public const string LiveAbLoop = "live:ab-loop";
+    public const string LiveSubsong = "live:subsong";
+    public const string LiveSidecar = "live:sidecar";
+    public const string LiveSleep = "live:sleep";
+    public const string LiveQueue = "live:queue";
+    public const string LiveDecoder = "live:decoder";
+    public const string LiveVizMode = "live:viz-mode";
 
     static readonly Lock Sync = new();
     static List<CustomUserButtonDefinition>? _customButtons;
@@ -101,13 +112,24 @@ public static class CustomButtonCatalog
         [LiveFormat] = new(LiveFormat, "Canlı Format", "Live Format", ShowText: true),
         [LiveBitrate] = new(LiveBitrate, "Canlı Bit Hızı", "Live Bitrate", ShowText: true),
         [LiveDuration] = new(LiveDuration, "Canlı Süre", "Live Duration", ShowText: true),
+        [LivePosition] = new(LivePosition, "Canlı Geçen Süre", "Live Elapsed Time", ShowText: true),
+        [LiveRemaining] = new(LiveRemaining, "Canlı Kalan Süre", "Live Remaining Time", ShowText: true),
         [LiveFileSize] = new(LiveFileSize, "Canlı Boyut", "Live File Size", ShowText: true),
         [LiveRating] = new(LiveRating, "Canlı Puan", "Live Rating", ShowText: true),
         [LiveGain] = new(LiveGain, "Canlı Kazanç dB", "Live Gain dB", ShowText: true),
         [LivePlayCount] = new(LivePlayCount, "Canlı Çalma Sayısı", "Live Play Count", ShowText: true),
         [LiveSpeed] = new(LiveSpeed, "Canlı Hız", "Live Speed", ShowText: true),
+        [LiveSpeedStep] = new(LiveSpeedStep, "Canlı Hız Hassasiyeti", "Live Speed Step", ShowText: true),
+        [LivePitch] = new(LivePitch, "Canlı Ton (Pitch)", "Live Pitch", ShowText: true),
         [LiveVolume] = new(LiveVolume, "Canlı Ses %", "Live Volume %", ShowText: true),
-        [LiveDspMode] = new(LiveDspMode, "Canlı Ses Modu", "Live Sound Mode", ShowText: true)
+        [LiveDspMode] = new(LiveDspMode, "Canlı Ses Modu", "Live Sound Mode", ShowText: true),
+        [LiveAbLoop] = new(LiveAbLoop, "Canlı A-B Döngü", "Live A-B Loop", ShowText: true),
+        [LiveSubsong] = new(LiveSubsong, "Canlı Alt-Parça", "Live Subsong", ShowText: true),
+        [LiveSidecar] = new(LiveSidecar, "Canlı NFO / Sözler", "Live Sidecar Badge", ShowText: true),
+        [LiveSleep] = new(LiveSleep, "Canlı Uyku Sayacı", "Live Sleep Timer", ShowText: true),
+        [LiveQueue] = new(LiveQueue, "Canlı Sıradakiler", "Live Up Next Count", ShowText: true),
+        [LiveDecoder] = new(LiveDecoder, "Canlı Dekoder", "Live Decoder", ShowText: true),
+        [LiveVizMode] = new(LiveVizMode, "Canlı Dalga Modu", "Live Visualizer Mode", ShowText: true)
     };
 
     /// <summary>Raised whenever user-created custom buttons are added, edited, or deleted.</summary>
@@ -356,14 +378,56 @@ public static class CustomButtonCatalog
             case LivePlayCount:
                 return ($"▶ {tr?.PlayCount ?? 0}", isTr ? "Çalma Sayısı" : "Play Count");
             case LiveSpeed:
-                return ($"{AudioEngine.PlaybackSpeed:0.00}x", isTr ? "Oynatma Hızı (Tıkla: 1.00x)" : "Playback Speed (Click: 1.00x)");
+                return ($"{AudioEngine.PlaybackSpeed:0.00}x", isTr ? $"Oynatma Hızı · Δ{AudioEngine.PlaybackSpeedStep:0.00}x (Tıkla: 1.00x)" : $"Playback Speed · Δ{AudioEngine.PlaybackSpeedStep:0.00}x (Click: 1.00x)");
+            case LiveSpeedStep:
+                return ($"Δ{AudioEngine.PlaybackSpeedStep:0.00}x", isTr ? "Hız Hassasiyeti (Mouse 5: +0.01 · Mouse 4: -0.01)" : "Speed Step (Mouse 5: +0.01 · Mouse 4: -0.01)");
+            case LivePitch:
+            {
+                float st = AudioEngine.PitchSemitones;
+                string pTxt = MathF.Abs(st) < 0.01f
+                    ? (AudioEngine.PreservePitchOnSpeed ? (isTr ? "Ton Kilitli" : "Pitch Lock") : (isTr ? "Teyp Tonu" : "Tape Pitch"))
+                    : $"{(st > 0 ? "+" : "")}{st:0.#} st";
+                return (pTxt, isTr ? "Ses Tonu / Ton Koruma (Tıkla: Aç/Kapat veya Sıfırla)" : "Musical Pitch / Preserve Pitch");
+            }
             case LiveVolume:
-                return (AudioEngine.IsMuted ? "MUTE" : $"{Math.Round(AudioEngine.Volume * 100)}%", isTr ? "Ses Seviyesi" : "Volume");
+            {
+                float volPct = AudioEngine.Volume * 100f;
+                string badge = AudioEngine.IsMuted
+                    ? "MUTE"
+                    : (MathF.Abs(volPct - MathF.Round(volPct)) < 0.001f ? $"{MathF.Round(volPct):0}%" : $"{volPct:0.##}%");
+                string exactTip = isTr
+                    ? $"Ses: {AudioEngine.Volume.ToString("G9", CultureInfo.InvariantCulture)} (Δ={AudioEngine.VolumeWheelStep.ToString("G9", CultureInfo.InvariantCulture)})"
+                    : $"Volume: {AudioEngine.Volume.ToString("G9", CultureInfo.InvariantCulture)} (Δ={AudioEngine.VolumeWheelStep.ToString("G9", CultureInfo.InvariantCulture)})";
+                return (badge, exactTip);
+            }
             case LiveDspMode:
             {
                 string mode = AudioEngine.Enhancer.Enabled ? AudioEngine.Enhancer.ActivePreset : (isTr ? "DSP Kapalı" : "DSP Off");
                 return (mode, isTr ? "Ses Kalite Modülü (Tıkla: Sonraki Mod)" : "Audio Enhancer Profile (Click: Cycle)");
             }
+            case LivePosition:
+                return (TrackItem.FormatTime(AudioEngine.Position), isTr ? "Geçen Süre (Tıkla: Zaman Damgası Kopyala)" : "Elapsed Time (Click: Copy Timestamp)");
+            case LiveRemaining:
+            {
+                TimeSpan rem = AudioEngine.Duration > AudioEngine.Position ? AudioEngine.Duration - AudioEngine.Position : TimeSpan.Zero;
+                return ("-" + TrackItem.FormatTime(rem), isTr ? "Kalan Süre" : "Remaining Time");
+            }
+            case LiveAbLoop:
+                return (AudioEngine.LoopA is { } a
+                    ? (AudioEngine.LoopB is { } b ? $"A {TrackItem.FormatTime(a)}→{TrackItem.FormatTime(b)}" : $"A {TrackItem.FormatTime(a)}…")
+                    : "A-B", isTr ? "A-B Döngü" : "A-B Loop");
+            case LiveSubsong:
+                return ($"{AudioEngine.CurrentSubsong + 1}/{Math.Max(1, AudioEngine.SubsongCount)}", isTr ? "Alt-Parça" : "Subsong");
+            case LiveSidecar:
+                return (AudioEngine.ActiveSidecarBundle is { HasAny: true } sc ? sc.BadgeText : "NFO/LYR", isTr ? "Yan Dosya / Sözler" : "Sidecar NFO / Lyrics");
+            case LiveSleep:
+                return (AudioEngine.SleepTimerRemaining is { } sr ? $"⏱ {(int)sr.TotalMinutes:D2}:{sr.Seconds:D2}" : "⏱", isTr ? "Uyku Zamanlayıcı" : "Sleep Timer");
+            case LiveQueue:
+                return (AudioEngine.UpNextQueue.Count > 0 ? $"Q:{AudioEngine.UpNextQueue.Count}" : "Q", isTr ? "Sıradakiler" : "Up Next");
+            case LiveDecoder:
+                return (!string.IsNullOrWhiteSpace(AudioEngine.ActiveDecoderName) ? AudioEngine.ActiveDecoderName : "DSP", isTr ? "Aktif Dekoder" : "Active Decoder");
+            case LiveVizMode:
+                return (AppSettings.VisualizerOverlayVisible.Value ? (AppSettings.VisualizerMode.Value ?? "Viz") : (isTr ? "Dalga Kapalı" : "Viz Off"), isTr ? "Dalga Görselleştirici" : "Visualizer");
             default:
                 return (actionId, actionId);
         }

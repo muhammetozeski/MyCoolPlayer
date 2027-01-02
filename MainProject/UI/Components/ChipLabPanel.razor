@@ -48,11 +48,13 @@
             </div>
             <CoreTooltip Text="@Strings.PanelCultureTitle" Flat="true">
                 <StudioButton CustomClass="@ChipLabPanelClasses.ActionButton"
+                              ActionId="toggle-culture"
                               aria-label="@Strings.PanelCultureTitle"
                               OnClick="@(() => StudioStageController.OpenPanel(LayoutService.PanelCulture))">
                     @Strings.ChipLabCultureShort
                 </StudioButton>
             </CoreTooltip>
+            <StudioToolbarZone ZoneId="@LayoutService.ZoneChipLabBar" />
         </div>
     </div>
 
@@ -89,7 +91,7 @@
                             bool presetActive = IsPresetActive(preset, _liveHardwareOptions);
                             string pillClass = $"{ChipLabPanelClasses.EraPresetButton} {(presetActive ? ChipLabPanelClasses.EraPresetButtonActive : string.Empty)}".Trim();
                             <CoreTooltip @key="presetId" Text="@preset.Description" Flat="true" IsActive="@(!string.IsNullOrWhiteSpace(preset.Description))">
-                                <StudioButton CustomClass="@pillClass" OnClick="@(() => StudioAudioController.HandleHardwarePresetAppliedAsync(presetId))">
+                                <StudioButton CustomClass="@pillClass" ActionId="@($"chip-preset:{presetId}")" OnClick="@(() => StudioAudioController.HandleHardwarePresetAppliedAsync(presetId))">
                                     @preset.Label
                                 </StudioButton>
                             </CoreTooltip>
@@ -156,10 +158,10 @@
                             <span class="@ChipLabPanelClasses.BadgeCyan">@_liveChipChannels.Count</span>
                         </div>
                         <div class="@ChipLabPanelClasses.SectionActions">
-                            <StudioButton CustomClass="@ChipLabPanelClasses.SmallActionButton" OnClick="@(_ => StudioAudioController.HandleChipInvertMutes())">
+                            <StudioButton CustomClass="@ChipLabPanelClasses.SmallActionButton" ActionId="chip-invert-mute" OnClick="@(_ => StudioAudioController.HandleChipInvertMutes())">
                                 @Strings.ChipLabInvertMutes
                             </StudioButton>
-                            <StudioButton CustomClass="@ChipLabPanelClasses.SmallActionButton" OnClick="@(_ => StudioAudioController.HandleChipResetMutes())">
+                            <StudioButton CustomClass="@ChipLabPanelClasses.SmallActionButton" ActionId="chip-reset-mute" OnClick="@(_ => StudioAudioController.HandleChipResetMutes())">
                                 @Strings.ChipLabResetMutes
                             </StudioButton>
                         </div>
@@ -190,8 +192,10 @@
                                 </div>
                                 <div class="@ChipLabPanelClasses.SectionActions">
                                     <StudioButton CustomClass="@($"{ChipLabPanelClasses.MixerButton} {(ch.Muted ? ChipLabPanelClasses.MixerButtonMuteOn : string.Empty)}")"
+                                                  ActionId="@($"chip-ch-mute:{chIdx}")"
                                                   OnClick="@(() => StudioAudioController.HandleChipChannelMuteChanged((chIdx, nextMuted)))">@Strings.ChipLabMuteShort</StudioButton>
                                     <StudioButton CustomClass="@($"{ChipLabPanelClasses.MixerButton} {(ch.Soloed ? ChipLabPanelClasses.MixerButtonSoloOn : string.Empty)}")"
+                                                  ActionId="@($"chip-ch-solo:{chIdx}")"
                                                   OnClick="@(() => StudioAudioController.HandleChipChannelSoloToggled(chIdx))">@Strings.ChipLabSoloShort</StudioButton>
                                 </div>
                             </div>

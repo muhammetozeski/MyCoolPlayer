@@ -23,6 +23,7 @@
                  OnHotkeyCaptureDraft="@(chord => DialogWindowState.UpdateHotkeyDraft(chord))"
                  OnCtrlClickHotkeyBind="@(req => OpenCtrlClickHotkeyCapture(req.ActionId, req.Label))"
                  OnConfirmDialogEnterKey="@(() => DialogWindowState.ResolveDestructiveConfirmation(true))"
+                 OnMouseSideButton="StudioAudioController.HandleMouseSideButton"
                  OnPointerDragStart="StartPointerDrag"
                  OnPointerDropOutcome="HandlePointerDropOutcome">
     @{
@@ -34,9 +35,8 @@
         var bounds = LayoutService.GetPanel(panelId);
         var minSize = StudioStageController.GetPanelMinSize(panelId);
         bool isMainPlayer = string.Equals(panelId, LayoutService.PanelPlayer, StringComparison.OrdinalIgnoreCase);
-        bool isVideoPanel = string.Equals(panelId, LayoutService.PanelVideo, StringComparison.OrdinalIgnoreCase);
         bool isShade = isMainPlayer && WindowHostBridge.IsPlayerShadeMode;
-        bool isMaximized = isVideoPanel && StudioStageController.IsPanelMaximized(panelId);
+        bool isMaximized = !isShade && StudioStageController.IsPanelMaximized(panelId);
         int initX = isMaximized ? 0 : (int)Math.Round(bounds.X);
         int initY = isMaximized ? 0 : (int)Math.Round(bounds.Y);
         int initW = isMaximized ? Math.Max(640, WindowHostBridge.StageCssWidth) : Math.Max(minSize.MinWidth, (int)Math.Round(bounds.Width));
@@ -59,10 +59,11 @@
             <HeaderContent>
                 @if (!isShade)
                 {
-                    <StudioWindowHeader Icon="@StudioStageController.GetPanelIcon(panelId)"
+                    <StudioWindowHeader PanelId="@panelId"
+                                        Icon="@StudioStageController.GetPanelIcon(panelId)"
                                         Title="@StudioStageController.GetPanelTitle(panelId)"
                                         IsMainPlayer="@isMainPlayer"
-                                        CanMaximize="@isVideoPanel"
+                                        CanMaximize="@isMainPlayer"
                                         IsMaximized="@isMaximized"
                                         CustomizeMode="@LayoutService.CustomizeMode"
                                         CloneDragMode="@LayoutService.CloneDragMode"
@@ -71,12 +72,14 @@
                                         OnTogglePanel="StudioStageController.ToggleWindow"
                                         OnToggleCustomizeMode="StudioStageController.ToggleCustomizeMode"
                                         OnToggleCloneDragMode="StudioStageController.ToggleCloneDragMode"
+                                        OnToggleShade="StudioStageController.TogglePlayerShadeMode"
                                         OnMinimizeAll="StudioStageController.MinimizeAllWindows"
+                                        OnHideToTray="@(() => WindowHostBridge.HideToTray?.Invoke())"
                                         OnToggleMaximize="@(() => StudioStageController.TogglePanelMaximize(panelId))"
                                         OnClose="@(() => StudioStageController.ClosePanelWindow(panelId))"
                                         OnHeaderContextMenu="@(e => StudioContextMenus.OpenHeaderContextMenu(e, panelId))"
                                         OnDragAuxClick="OnHeaderDragAuxClick"
-                                        OnDragDoubleClick="@(() => { if (isMainPlayer) StudioStageController.TogglePlayerShadeMode(); else if (isVideoPanel) StudioStageController.TogglePanelMaximize(panelId); })" />
+                                        OnDragDoubleClick="@(() => { if (isMainPlayer) StudioStageController.TogglePlayerShadeMode(); })" />
                 }
             </HeaderContent>
             <ChildContent>
@@ -264,7 +267,6 @@
                                        OnLoadLayoutPreset="StudioAudioController.LoadLayoutPreset"
                                        OnDeleteLayoutPreset="StudioAudioController.DeleteLayoutPreset"
                                        OnToggleAlwaysOnTop="StudioStageController.ToggleAlwaysOnTop"
-                                       OnToggleMinimizeToTray="StudioAudioController.ToggleMinimizeToTray"
                                        OnArrangeWindows="StudioStageController.ArrangeWindows"
                                        OnResetToolbarZones="StudioStageController.ResetToolbarZones"
                                        OnBackupWorkspace="StudioAudioController.CreateWorkspaceBackupZip"
@@ -326,10 +328,6 @@
                                       OnCreatePlaylist="StudioPlaylistController.CreatePlaylistFromHistory"
                                       OnClearHistory="@(static () => { AudioEngine.ClearHistory(); StudioStageController.ShowToast(Strings.ToastHistoryCleared); })"
                                       OnClose="@(() => StudioStageController.ClosePanelWindow(LayoutService.PanelHistory))" />
-                        break;
-
-                    case LayoutService.PanelVideo:
-                        <VideoPanel />
                         break;
 
                     case LayoutService.PanelButtonFactory:

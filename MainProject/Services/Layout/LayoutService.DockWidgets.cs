@@ -91,12 +91,6 @@ public static partial class LayoutService
                         }
                     }
 
-                    foreach (var spec in DockWidgetCatalog.Values)
-                    {
-                        if (seenWidgets.Add(spec.WidgetId))
-                            normalized[spec.DefaultZoneId].Add(spec.WidgetId);
-                    }
-
                     _dockZones = normalized;
                     return _dockZones;
                 }
@@ -183,6 +177,35 @@ public static partial class LayoutService
         ApplicationServices.ScheduleSaveSettings();
         NotifyLayoutChanged();
         return true;
+    }
+
+    /// <summary>Removes a built-in dock widget from its current dock zone when the user moves it into a toolbar or header zone.</summary>
+    /// <param name="widgetId">Dock widget identifier.</param>
+    /// <returns><see langword="true"/> when removed.</returns>
+    public static bool RemoveDockWidget(string widgetId)
+    {
+        if (string.IsNullOrWhiteSpace(widgetId))
+            return false;
+
+        bool removed = false;
+        lock (DockLock)
+        {
+            var zoneMap = EnsureDockZonesLoadedLocked();
+            foreach (var list in zoneMap.Values)
+            {
+                if (list.RemoveAll(existingId => string.Equals(existingId, widgetId, StringComparison.OrdinalIgnoreCase)) > 0)
+                    removed = true;
+            }
+            if (removed)
+                Settings.UiDockLayoutJson.Value = JsonSerializer.Serialize(zoneMap);
+        }
+
+        if (removed)
+        {
+            ApplicationServices.ScheduleSaveSettings();
+            NotifyLayoutChanged();
+        }
+        return removed;
     }
 
     /// <summary>Resets all cross-panel docked widgets back to their default containers.</summary>

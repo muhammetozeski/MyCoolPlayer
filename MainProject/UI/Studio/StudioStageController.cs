@@ -366,7 +366,6 @@ public static class StudioStageController
         LayoutService.PanelPlaylistStats => ToHeaderUpper(DialogWindowState.StatsPlaylist?.Name ?? Strings.PanelPlaylistsTitle),
         LayoutService.PanelHistory => Strings.PanelHistoryTitle,
         LayoutService.PanelQueue => Strings.EphemeralUpNextTab,
-        LayoutService.PanelVideo => Strings.PanelVideoTitle,
         LayoutService.PanelButtonFactory => Strings.PanelButtonFactoryTitle,
         LayoutService.PanelPalette => Strings.PanelPaletteTitle,
         LayoutService.PanelShortcuts => ToHeaderUpper(Strings.ShortcutsTitle),
@@ -404,7 +403,6 @@ public static class StudioStageController
         LayoutService.PanelPlaylistStats => AppIcons.ListMusic(13),
         LayoutService.PanelHistory => AppIcons.Music(13),
         LayoutService.PanelQueue => AppIcons.ListMusic(13),
-        LayoutService.PanelVideo => new MarkupString(@"<svg width=""13"" height=""13"" viewBox=""0 0 24 24"" fill=""none"" stroke=""currentColor"" stroke-width=""1.85"" stroke-linecap=""round"" stroke-linejoin=""round"" aria-hidden=""true""><rect x=""2"" y=""4"" width=""20"" height=""16"" rx=""2""/><polygon points=""10,9 16,12 10,15""/></svg>"),
         LayoutService.PanelButtonFactory => new MarkupString(@"<svg width=""13"" height=""13"" viewBox=""0 0 24 24"" fill=""none"" stroke=""currentColor"" stroke-width=""1.85"" stroke-linecap=""round"" stroke-linejoin=""round"" aria-hidden=""true""><rect x=""3"" y=""3"" width=""18"" height=""18"" rx=""3""/><line x1=""12"" y1=""8"" x2=""12"" y2=""16""/><line x1=""8"" y1=""12"" x2=""16"" y2=""12""/></svg>"),
         LayoutService.PanelPalette => AppIcons.Bolt(13),
         LayoutService.PanelShortcuts => AppIcons.Bolt(13),
@@ -489,7 +487,7 @@ public static class StudioStageController
     public static bool IsPanelMaximized(string panelId) => WindowHostBridge.IsPanelMaximized(LayoutService.NormalizePanelId(panelId));
 
     /// <summary>Toggles work-area maximize/restore state on <paramref name="panelId"/> while preserving its saved floating bounds.</summary>
-    /// <param name="panelId">Target studio panel identifier (such as <see cref="LayoutService.PanelVideo"/>).</param>
+    /// <param name="panelId">Target studio panel identifier (such as <see cref="LayoutService.PanelPlayer"/>).</param>
     public static void TogglePanelMaximize(string panelId)
     {
         string norm = LayoutService.NormalizePanelId(panelId);

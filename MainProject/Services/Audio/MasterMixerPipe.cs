@@ -15,6 +15,7 @@ internal sealed class MasterMixerPipe : IWaveProvider
     const int AntiPopFadeFrames = 576; // 12 ms at 48 kHz eliminates click/pop on play and seek
 
     readonly object _streamLock = new();
+    readonly TimePitchDsp _timePitch = new();
     IAudioTrackStream? _current;
     IAudioTrackStream? _fadingOut;
     int _crossfadeTotalFrames;
@@ -32,8 +33,25 @@ internal sealed class MasterMixerPipe : IWaveProvider
     /// <summary>Gets or sets whether output samples are silenced.</summary>
     public bool IsMuted { get; set; }
 
-    /// <summary>Gets or sets playback resampling speed multiplier.</summary>
+    /// <summary>Gets or sets playback speed multiplier.</summary>
     public float PlaybackSpeed { get; set; } = 1.0f;
+
+    /// <summary>Gets or sets whether musical pitch is preserved across playback speed changes via WSOLA time-stretching.</summary>
+    public bool PreservePitch { get; set; } = true;
+
+    /// <summary>Gets or sets independent pitch shift offset in semitones (-12 .. +12).</summary>
+    public float PitchSemitones { get; set; }
+
+    /// <summary>Schedules a 12 ms linear ramp-in fade on subsequent samples and resets time-stretch buffers on seek discontinuities.</summary>
+    public void TriggerAntiPopFade(bool resetTimePitch = true)
+    {
+        lock (_streamLock)
+        {
+            _fadeRemainingFrames = AntiPopFadeFrames;
+            if (resetTimePitch)
+                _timePitch.Reset();
+        }
+    }
 
     /// <summary>Gets the RMS level of the most recently mixed PCM buffer.</summary>
     public float LastRms { get; private set; }
@@ -56,12 +74,6 @@ internal sealed class MasterMixerPipe : IWaveProvider
     /// <summary>Gets the fixed 48 kHz stereo IEEE-float mixer output format.</summary>
     public WaveFormat WaveFormat { get; } = WaveFormat.CreateIeeeFloatWaveFormat(AppConstants.MasterSampleRate, AppConstants.MasterChannels);
 
-    /// <summary>Schedules a 12 ms linear ramp-in fade on subsequent samples to prevent click/pop artifacts.</summary>
-    public void TriggerAntiPopFade()
-    {
-        lock (_streamLock) _fadeRemainingFrames = AntiPopFadeFrames;
-    }
-
     /// <summary>Swaps the active decoder stream, optionally crossfading out the previous stream.</summary>
     /// <param name="next">Replacement stream, or <see langword="null"/> to stop.</param>
     /// <param name="playing">Whether playback should be active after the swap.</param>
@@ -76,6 +88,7 @@ internal sealed class MasterMixerPipe : IWaveProvider
             _current = next;
             _playing = playing;
             _endNotified = false;
+            _timePitch.Reset();
 
             if (playing && next is not null && previous is not null && crossfadeSeconds >= 0.25f)
             {
@@ -160,41 +173,13 @@ internal sealed class MasterMixerPipe : IWaveProvider
             {
                 try
                 {
-                    float spd = PlaybackSpeed;
-                    if (MathF.Abs(spd - 1.0f) < 0.005f)
-                    {
-                        read = _current.Read(_mixBuf, 0, floatCount);
-                    }
-                    else
-                    {
-                        int outFrames = floatCount / 2;
-                        int srcFramesNeeded = Math.Max(2, (int)MathF.Ceiling(outFrames * spd) + 1);
-                        int srcFloatsNeeded = srcFramesNeeded * 2;
-                        if (_speedSrcBuf.Length < srcFloatsNeeded) _speedSrcBuf = new float[srcFloatsNeeded];
-                        int srcReadFloats = _current.Read(_speedSrcBuf, 0, srcFloatsNeeded);
-                        int srcFramesRead = srcReadFloats / 2;
-                        if (srcFramesRead <= 1)
-                        {
-                            read = 0;
-                        }
-                        else
-                        {
-                            int producedFrames = 0;
-                            for (int f = 0; f < outFrames; f++)
-                            {
-                                float pos = f * spd;
-                                int i0 = (int)pos;
-                                if (i0 >= srcFramesRead - 1) break;
-                                float frac = pos - i0;
-                                int idx0 = i0 * 2;
-                                int idx1 = idx0 + 2;
-                                _mixBuf[f * 2] = _speedSrcBuf[idx0] + (_speedSrcBuf[idx1] - _speedSrcBuf[idx0]) * frac;
-                                _mixBuf[f * 2 + 1] = _speedSrcBuf[idx0 + 1] + (_speedSrcBuf[idx1 + 1] - _speedSrcBuf[idx0 + 1]) * frac;
-                                producedFrames++;
-                            }
-                            read = producedFrames * 2;
-                        }
-                    }
+                    read = _timePitch.Process(
+                        _current,
+                        _mixBuf,
+                        floatCount,
+                        PlaybackSpeed,
+                        PreservePitch,
+                        PitchSemitones);
 
                     if ((_current is ILoopPolicyStream lp && lp.HasReachedPolicyEnd) || (read == 0 && _current.IsEnded))
                     {

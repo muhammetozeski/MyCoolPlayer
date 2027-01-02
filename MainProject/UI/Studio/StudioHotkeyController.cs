@@ -110,7 +110,9 @@ public static class StudioHotkeyController
             new(cmdBadge, Strings.PaletteMergeAllTitle, Strings.PaletteMergeAllSub, static () => { StudioPlaylistController.MergeAllPlaylistsFromMenu(); return Task.CompletedTask; }),
             new(cmdBadge, Strings.PaletteHistoryTitle, Strings.PaletteHistorySub, static () => { StudioStageController.OpenHistoryWindow(); return Task.CompletedTask; }),
             new(cmdBadge, Strings.PaletteQueueTitle, string.Format(Strings.PaletteQueueSubFormat, AudioEngine.UpNextQueue.Count), static () => { StudioStageController.OpenQueueWindow(); return Task.CompletedTask; }),
-            new(cmdBadge, Strings.PanelVideoTitle, Strings.PanelVideoTitle, static () => { WindowHostBridge.TogglePanelWindow?.Invoke(LayoutService.PanelVideo); return Task.CompletedTask; }),
+            new(cmdBadge, AppSettings.VisualizerOverlayVisible.Value ? Strings.VizOverlayHide : Strings.VizOverlayShow, Strings.MenuPlayerVisualizerHeader, static () => { StudioAudioController.ToggleVisualizerOverlay(); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.VizAddSlotButton, Strings.MenuPlayerVisualizerHeader, static () => { StudioAudioController.AddVisualizerSlotFromUi(); return Task.CompletedTask; }),
+            new(cmdBadge, Strings.PreservePitchShort, AudioEngine.PreservePitchOnSpeed ? Strings.ToastPreservePitchOn : Strings.ToastPreservePitchOff, static () => { StudioAudioController.TogglePreservePitch(); return Task.CompletedTask; }),
             new(cmdBadge, Strings.PanelButtonFactoryTitle, Strings.PanelButtonFactoryTitle, static () => { WindowHostBridge.TogglePanelWindow?.Invoke(LayoutService.PanelButtonFactory); return Task.CompletedTask; }),
             new(cmdBadge, Strings.EphemeralSaveAsPlaylist, Strings.SaveEphemeralDialogTitle, static () => { if (PlaylistService.UpNextPlaylist.TrackCount > 0) DialogWindowState.OpenSaveEphemeralPlaylistDialog($"Liste {DateTime.Now:HH:mm}"); return Task.CompletedTask; }),
             new(cmdBadge, Strings.MenuAddFolderEllipsis, Strings.MenuAddFolderEllipsis, StudioPlaylistController.AddFolderFilesAsync),
@@ -458,14 +460,14 @@ public static class StudioHotkeyController
                 else AudioEngine.Seek(AudioEngine.Position - TimeSpan.FromSeconds(shift ? 30 : 5));
                 break;
             case "ArrowUp":
-                if (shift) StudioAudioController.SetPlaybackSpeed(MathF.Round(Math.Clamp(AudioEngine.PlaybackSpeed + 0.05f, 0.5f, 2.0f), 2));
-                else if (ctrl) { AudioEngine.Volume += 0.01f; ApplicationServices.SaveSettings(); StudioStageController.ShowToast(string.Format(Strings.ToastVolumePctFormat, (int)Math.Round(AudioEngine.Volume * 100))); }
-                else { AudioEngine.Volume += 0.05f; ApplicationServices.SaveSettings(); }
+                if (shift) StudioAudioController.StepPlaybackSpeed(+1);
+                else if (ctrl) StudioAudioController.StepMasterVolume(+0.01f, showToast: true);
+                else StudioAudioController.StepMasterVolume(+AudioEngine.VolumeWheelStep, showToast: false);
                 break;
             case "ArrowDown":
-                if (shift) StudioAudioController.SetPlaybackSpeed(MathF.Round(Math.Clamp(AudioEngine.PlaybackSpeed - 0.05f, 0.5f, 2.0f), 2));
-                else if (ctrl) { AudioEngine.Volume -= 0.01f; ApplicationServices.SaveSettings(); StudioStageController.ShowToast(string.Format(Strings.ToastVolumePctFormat, (int)Math.Round(AudioEngine.Volume * 100))); }
-                else { AudioEngine.Volume -= 0.05f; ApplicationServices.SaveSettings(); }
+                if (shift) StudioAudioController.StepPlaybackSpeed(-1);
+                else if (ctrl) StudioAudioController.StepMasterVolume(-0.01f, showToast: true);
+                else StudioAudioController.StepMasterVolume(-AudioEngine.VolumeWheelStep, showToast: false);
                 break;
             case "Home":
                 if (shift) StudioStageController.SelectEdgeTrack(top: true);
@@ -500,8 +502,14 @@ public static class StudioHotkeyController
             case "AltKeyP": await StudioAudioController.ToggleVisualizerPeakHoldAsync(); break;
             case "AltKeyN": StudioAudioController.ToggleAutoNormalizeLoudness(); break;
             case "AltKeyR": await StudioPlaylistController.PlayRandomInActivePlaylistAsync(); break;
-            case "Minus": StudioAudioController.SetPlaybackSpeed(MathF.Round(Math.Clamp(AudioEngine.PlaybackSpeed - (shift ? 0.10f : 0.05f), 0.5f, 2.0f), 2)); break;
-            case "Equal": StudioAudioController.SetPlaybackSpeed(MathF.Round(Math.Clamp(AudioEngine.PlaybackSpeed + (shift ? 0.10f : 0.05f), 0.5f, 2.0f), 2)); break;
+            case "Minus":
+                if (shift) StudioAudioController.SetPlaybackSpeed(MathF.Round(Math.Clamp(AudioEngine.PlaybackSpeed - 0.10f, 0.25f, 3.0f), 3));
+                else StudioAudioController.StepPlaybackSpeed(-1);
+                break;
+            case "Equal":
+                if (shift) StudioAudioController.SetPlaybackSpeed(MathF.Round(Math.Clamp(AudioEngine.PlaybackSpeed + 0.10f, 0.25f, 3.0f), 3));
+                else StudioAudioController.StepPlaybackSpeed(+1);
+                break;
             case "Backspace":
                 if (shift && (AudioEngine.GetTrackerSnapshot() is not null || AudioEngine.GetRichTrackerSnapshot() is not null))
                 {
@@ -691,18 +699,49 @@ public static class StudioHotkeyController
                 if (PlaylistService.UpNextPlaylist.TrackCount > 0)
                     DialogWindowState.OpenSaveEphemeralPlaylistDialog($"Liste {DateTime.Now:HH:mm}");
                 break;
-            case "toggle-video":
-                WindowHostBridge.TogglePanelWindow?.Invoke(LayoutService.PanelVideo);
+            case "hide-to-tray":
+                WindowHostBridge.HideToTray?.Invoke();
                 break;
-            case "toggle-video-maximize":
-                if (!StudioStageController.IsWindowOpen(LayoutService.PanelVideo))
-                    WindowHostBridge.OpenPanelWindow?.Invoke(LayoutService.PanelVideo);
-                StudioStageController.TogglePanelMaximize(LayoutService.PanelVideo);
+            case "toggle-player-maximize":
+                StudioStageController.TogglePanelMaximize(LayoutService.PanelPlayer);
+                break;
+            case "toggle-visualizer-overlay":
+                StudioAudioController.ToggleVisualizerOverlay();
+                break;
+            case "add-visualizer-slot":
+                StudioAudioController.AddVisualizerSlotFromUi();
+                break;
+            case "toggle-preserve-pitch":
+                StudioAudioController.TogglePreservePitch();
+                break;
+            case "pitch-reset":
+                StudioAudioController.SetPitchSemitones(0f);
                 break;
             case "video-fullscreen":
-                LayoutService.SetPanelOpen(LayoutService.PanelVideo, true);
-                WindowHostBridge.OpenPanelWindow?.Invoke(LayoutService.PanelVideo);
                 MainEvents.Trigger("RequestVideoFullscreen");
+                break;
+            case "select-all":
+                if (StudioStageController.FilteredTracks.Count > 0)
+                {
+                    PlaylistService.SelectAllTracks(StudioStageController.FilteredTracks);
+                    StudioStageController.ShowToast(string.Format(Strings.ToastTracksSelectedCountFormat, StudioStageController.FilteredTracks.Count));
+                }
+                break;
+            case "copy-paste":
+                if (PlaylistService.SelectedTracks.Count > 0)
+                    StudioPlaylistController.CopyTrackNamesToClipboard(PlaylistService.SelectedTracks.ToList());
+                else if (AudioEngine.CurrentTrack is { } curToCopy)
+                    StudioPlaylistController.CopyTrackNamesToClipboard([curToCopy]);
+                break;
+            case "bookmark-step":
+                StudioPlaylistController.JumpToAdjacentBookmark(shift ? -1 : +1);
+                break;
+            case "seek-nav":
+                if (AudioEngine.CanSeek)
+                    AudioEngine.Seek(AudioEngine.Position + TimeSpan.FromSeconds(shift ? -5 : +5));
+                break;
+            case "vol-speed":
+                StudioAudioController.StepMasterVolume(shift ? -AudioEngine.VolumeWheelStep : +AudioEngine.VolumeWheelStep, showToast: true);
                 break;
             case "toggle-button-factory":
                 WindowHostBridge.TogglePanelWindow?.Invoke(LayoutService.PanelButtonFactory);

@@ -440,6 +440,7 @@ public partial class Home
         StudioStageController.PendingInputFocusRequested -= HandlePendingInputFocusRequested;
         StudioStageController.UnregisterUiDispatcher(InvokeAsync);
 
+        NotesPanel.FlushPendingSaves();
         ApplicationServices.FlushPendingSettings();
         LayoutService.FlushPendingSaves();
         PlaylistService.FlushPendingSaves();

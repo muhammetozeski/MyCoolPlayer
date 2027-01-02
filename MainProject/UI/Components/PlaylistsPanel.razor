@@ -127,6 +127,7 @@
                 </span>
 
                 <StudioButton CustomClass="@($"{PlaylistsPanelClasses.QuickAdd} {(isMember ? PlaylistsPanelClasses.QuickAddMember : PlaylistsPanelClasses.QuickAddHoverOnly)}")"
+                              ActionId="@($"pl-add:{pl.Id}")"
                               title="@QuickAddTooltip(pl, multiCnt, isMember)"
                               StopClickPropagation="true"
                               StopDoubleClickPropagation="true"

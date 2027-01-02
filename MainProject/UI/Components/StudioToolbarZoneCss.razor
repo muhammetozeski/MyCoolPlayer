@@ -24,9 +24,41 @@
     .@StudioToolbarZoneClasses.Zone {
         display: inline-flex;
         align-items: center;
+        flex-wrap: wrap;
         gap: 4px;
-        min-height: 24px;
+        min-height: 22px;
         border-radius: 5px;
+    }
+
+    .StudioToolbarZoneHeader {
+        min-height: 20px;
+        margin-left: 4px;
+    }
+
+    .StudioToolbarZoneHeader.StudioToolbarZoneEmpty:not(.@StudioToolbarZoneClasses.ZoneCustomizing):not(.dnd-over) {
+        min-height: 0;
+        min-width: 0;
+        margin-left: 0;
+        padding: 0;
+    }
+
+    .StudioToolbarZoneHeader.@(StudioToolbarZoneClasses.ZoneCustomizing),
+    .StudioToolbarZoneHeader.dnd-over,
+    .@(StudioToolbarZoneClasses.Zone).dnd-over {
+        min-width: 36px;
+        min-height: 20px;
+        padding: 1px 5px;
+        outline: 1px dashed @primaryLight;
+        background: @surfTint;
+    }
+
+    .StudioToolbarLiveLabel {
+        display: inline-block;
+        max-width: 220px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        vertical-align: bottom;
     }
 
     .@StudioToolbarZoneClasses.ZoneCustomizing {

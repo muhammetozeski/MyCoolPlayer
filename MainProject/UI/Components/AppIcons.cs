@@ -50,6 +50,11 @@ public static class AppIcons
     public static MarkupString Copy(int s = 13) => Svg(@"<rect x=""9"" y=""9"" width=""13"" height=""13"" rx=""2""/><path d=""M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1""/>", s);
     public static MarkupString Grid(int s = 13) => Svg(@"<rect x=""3"" y=""3"" width=""18"" height=""7"" rx=""1.5""/><rect x=""3"" y=""13"" width=""7"" height=""8"" rx=""1.5""/><rect x=""13"" y=""13"" width=""8"" height=""8"" rx=""1.5""/>", s);
     public static MarkupString Minimize(int s = 12) => Svg(@"<line x1=""5"" y1=""12"" x2=""19"" y2=""12""/>", s);
+    /// <summary>Returns a crisp system-tray dock tray + downward chevron icon for the Hide to System Tray header button.</summary>
+    /// <param name="s">Icon width and height in pixels.</param>
+    public static MarkupString HideToTray(int s = 12) => Svg(@"<path d=""M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3""/><line x1=""12"" y1=""4"" x2=""12"" y2=""14""/><polyline points=""8 10 12 14 16 10""/>", s);
+    public static MarkupString Eye(int s = 12) => Svg(@"<path d=""M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z""/><circle cx=""12"" cy=""12"" r=""3""/>", s);
+    public static MarkupString EyeOff(int s = 12) => Svg(@"<path d=""M17.94 17.94A10.07 10.07 0 0 1 12 19c-7 0-11-7-11-7a18.45 18.45 0 0 1 5.06-5.94""/><path d=""M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 7 11 7a18.5 18.5 0 0 1-2.16 3.19""/><line x1=""1"" y1=""1"" x2=""23"" y2=""23""/>", s);
     public static MarkupString MaximizeWindow(int s = 11) => Svg(@"<rect x=""4.5"" y=""4.5"" width=""15"" height=""15"" rx=""1.5""/>", s);
     public static MarkupString RestoreWindow(int s = 11) => Svg(@"<rect x=""4"" y=""7.5"" width=""12.5"" height=""12.5"" rx=""1.3""/><path d=""M7.5 7.5V5.3A1.3 1.3 0 0 1 8.8 4h9.9A1.3 1.3 0 0 1 20 5.3v9.9a1.3 1.3 0 0 1-1.3 1.3H16.5""/>", s);
     public static MarkupString Close(int s = 12) => Svg(@"<line x1=""6"" y1=""6"" x2=""18"" y2=""18""/><line x1=""18"" y1=""6"" x2=""6"" y2=""18""/>", s);
@@ -108,8 +113,15 @@ public static class AppIcons
         "toggle-eq" => Equalizer(13),
         "toggle-culture" => Culture(13),
         "toggle-chiplab" => ChipLab(13),
-        "toggle-video" => Video(13),
-        "toggle-video-maximize" => MaximizeWindow(12),
+        "toggle-player-maximize" => MaximizeWindow(12),
+        "toggle-visualizer-overlay" => Eye(13),
+        "add-visualizer-slot" => Plus(13),
+        "hide-to-tray" => HideToTray(12),
+        "minimize-all" => Minimize(12),
+        "close-app" => Close(12),
+        "toggle-customize" => Edit(13),
+        "toggle-clone-mode" => Copy(12),
+        "video-quality-drawer" => Video(13),
         "toggle-button-factory" => ButtonFactory(13),
         "switch-upnext" => ListMusic(13),
         "save-upnext" => Plus(13),

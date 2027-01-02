@@ -20,6 +20,8 @@ else { @NativeInput() }
     [Parameter] public EventCallback<string> ValueChanged { get; set; }
     [Parameter] public EventCallback<ChangeEventArgs> OnInput { get; set; }
     [Parameter] public EventCallback<ChangeEventArgs> OnChange { get; set; }
+    [Parameter] public EventCallback<KeyboardEventArgs> OnKeyDown { get; set; }
+    [Parameter] public bool StopKeyDownPropagation { get; set; }
     [Parameter] public RenderFragment? ChildContent { get; set; }
     [Parameter(CaptureUnmatchedValues=true)] public IReadOnlyDictionary<string,object>? AdditionalAttributes { get; set; }
 
@@ -32,8 +34,8 @@ else { @NativeInput() }
         else { @NativeControl() }
     </text>;
     RenderFragment NativeControl() => @<text>
-        @if (Multiline) { <textarea @attributes="HtmlAttributes(AdditionalAttributes)" @ref="NativeElement" style="@NativeStyle(AdditionalAttributes)" class="@InputClass" placeholder="@Placeholder" required="@IsRequired" value="@Value" @oninput="HandleInput" @onchange="OnChange"></textarea> }
-        else { <input @attributes="HtmlAttributes(AdditionalAttributes)" @ref="NativeElement" style="@NativeStyle(AdditionalAttributes)" type="@Type" class="@InputClass" placeholder="@Placeholder" required="@IsRequired" value="@Value" @oninput="HandleInput" @onchange="OnChange" /> }
+        @if (Multiline) { <textarea @attributes="HtmlAttributes(AdditionalAttributes)" @ref="NativeElement" style="@NativeStyle(AdditionalAttributes)" class="@InputClass" placeholder="@Placeholder" required="@IsRequired" value="@Value" @oninput="HandleInput" @onchange="OnChange" @onkeydown="OnKeyDown" @onkeydown:stopPropagation="@StopKeyDownPropagation"></textarea> }
+        else { <input @attributes="HtmlAttributes(AdditionalAttributes)" @ref="NativeElement" style="@NativeStyle(AdditionalAttributes)" type="@Type" class="@InputClass" placeholder="@Placeholder" required="@IsRequired" value="@Value" @oninput="HandleInput" @onchange="OnChange" @onkeydown="OnKeyDown" @onkeydown:stopPropagation="@StopKeyDownPropagation" /> }
     </text>;
     /// <summary>Publishes current text before awaiting the consumer's operation, preserving rapid input ordering.</summary>
     /// <param name="args">The current typed browser input, selection or keyboard event.</param>

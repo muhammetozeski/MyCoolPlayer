@@ -67,7 +67,7 @@
             <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(AudioEngine.HistoryEntries.Count == 0)" OnClick="OnAddAllToActive">@Strings.HistoryAddAllToActive</CoreButton>
         }
         <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(AudioEngine.HistoryEntries.Count == 0)" OnClick="OnCreatePlaylist">@Strings.HistoryNewPlaylist</CoreButton>
-        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(AudioEngine.HistoryEntries.Count == 0)" OnClick="ConfirmClearHistory">@Strings.ClearLabel</CoreButton>
+        <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" ActionId="clear-history" Disabled="@(AudioEngine.HistoryEntries.Count == 0)" OnClick="ConfirmClearHistory">@Strings.ClearLabel</CoreButton>
         <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"{StudioToolPanelClasses.Button} {StudioToolPanelClasses.ButtonPrimary}")" OnClick="OnClose">@Strings.Close</CoreButton>
     </div>
 </div>

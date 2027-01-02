@@ -115,7 +115,6 @@
   <s name="BackupWorkspaceLabel">Backup Workspace (.zip)</s>
   <s name="ShellIntegrateOn">Register Explorer Menu &amp; .mcppl</s>
   <s name="ShellIntegrateOff">Remove Explorer Integration</s>
-  <s name="MinimizeToTrayLabel">Minimize to system tray</s>
   <s name="HideToTrayLabel">Hide to System Tray</s>
   <s name="SkipSilenceLabel">Skip end-of-track silence (advance on dead air)</s>
   <s name="ShowWindowsLabel">Show Windows</s>
@@ -746,8 +745,6 @@
   <s name="ToastPeakHoldOff">Peak-Hold: Off</s>
   <s name="ToastVisualizerFpsFormat">Visualizer: {0} FPS</s>
   <s name="ToastBookmarkAddedTimeFormat">Bookmark added: ⚑ {0} ({1})</s>
-  <s name="ToastMinimizeToTrayOn">Minimize: Hide to system tray</s>
-  <s name="ToastMinimizeToTrayOff">Minimize: Taskbar</s>
   <s name="ToastTrackGainZero">Track loudness trim: 0 dB</s>
   <s name="ToastTrackGainValueFormat">Track loudness trim: {0:+0.#;-0.#;0} dB</s>
   <s name="ToastGuidVerifiedShortFormat">GUID verified: ⧇{0}…</s>
@@ -1705,4 +1702,30 @@
   <s name="ButtonFactoryToastDeletedFormat">Deleted custom button: {0}</s>
   <s name="WindowMaximize">Maximize</s>
   <s name="WindowRestore">Restore Down</s>
+  <s name="VolumeStepPopupLabel">Wheel Volume Step (float)</s>
+  <s name="VolumeStepPopupHint">Enter: apply · e.g. 0.05 or 0.0000005</s>
+  <s name="ToastVolumeStepSetFormat">Volume wheel precision: {0}</s>
+  <s name="ToastSpeedStepSetFormat">Speed precision: {0}x (Mouse 5: + · Mouse 4: -)</s>
+  <s name="PreservePitchLabel">Preserve musical pitch when changing speed</s>
+  <s name="PreservePitchShort">Pitch Lock</s>
+  <s name="ToastPreservePitchOn">Pitch preservation ON</s>
+  <s name="ToastPreservePitchOff">Pitch preservation OFF: natural tape speed</s>
+  <s name="PitchSemitonesLabel">Musical Pitch</s>
+  <s name="ToastPitchSemitonesFormat">Pitch shift: {0} semitones</s>
+  <s name="VizOverlayShow">Show Visualizers</s>
+  <s name="VizOverlayHide">Hide Visualizers</s>
+  <s name="VizAddSlotButton">+ Add Visualizer</s>
+  <s name="VizResetSlotsButton">Reset to Single Visualizer</s>
+  <s name="VizLayoutColumns">Split Side-by-Side</s>
+  <s name="VizLayoutRows">Stack Vertically</s>
+  <s name="VizLayoutPip">Video Corner (PiP)</s>
+  <s name="StageClickBehaviorTitle">Stage Click Behaviors</s>
+  <s name="StageSingleClickLabel">Single Click</s>
+  <s name="StageDoubleClickLabel">Double Click</s>
+  <s name="StageActionPlayPause">Play / Pause</s>
+  <s name="StageActionFullscreen">Fullscreen</s>
+  <s name="StageActionMaximize">Maximize Window</s>
+  <s name="StageActionCycleViz">Cycle Visualizer</s>
+  <s name="StageActionToggleViz">Toggle Visualizer</s>
+  <s name="StageActionNone">Disabled (Do Nothing)</s>
 </strings>

@@ -147,13 +147,29 @@ public static class StudioAudioController
         "history" => StudioStageController.IsWindowOpen(LayoutService.PanelHistory),
         "queue-mgr" => PlaylistService.IsUpNextActive,
         "switch-upnext" => PlaylistService.IsUpNextActive,
-        "toggle-video" => StudioStageController.IsWindowOpen(LayoutService.PanelVideo),
-        "toggle-video-maximize" => StudioStageController.IsPanelMaximized(LayoutService.PanelVideo),
+        "toggle-customize" => LayoutService.CustomizeMode,
+        "toggle-clone-mode" => LayoutService.CloneDragMode,
+        "toggle-player-maximize" => StudioStageController.IsPanelMaximized(LayoutService.PanelPlayer),
+        "toggle-visualizer-overlay" => AppSettings.VisualizerOverlayVisible.Value,
+        "toggle-peak-hold" => AppSettings.VisualizerPeakHold.Value,
+        "waveform-toggle" => AppSettings.ShowSeekWaveform.Value,
+        "toggle-viz-bar" => AppSettings.ShowVisualizerModeBar.Value,
+        "toggle-cover-backdrop" => AppSettings.ShowCoverArtBackdrop.Value,
+        "toggle-preserve-pitch" => AudioEngine.PreservePitchOnSpeed,
+        "pitch-reset" => MathF.Abs(AudioEngine.PitchSemitones) > 0.01f,
+        "toggle-remaining-time" => AppSettings.ShowRemainingTime.Value,
+        "eq-bypass" => AudioEngine.Equalizer.Bypassed,
+        "filter-rated" => PlaylistService.OnlyHighRatedFilter,
+        "filter-missing" => PlaylistService.OnlyMissingFilter,
+        "col-reorder-btns" => AppSettings.ShowTrackRowReorderButtons.Value,
+        "toggle-shell-ext" => StudioStageController.IsShellIntegrated,
+        "auto-rms" => AppSettings.AutoNormalizeLoudness.Value,
+        "toggle-notes" => StudioStageController.IsWindowOpen(LayoutService.PanelNotes),
         "toggle-button-factory" => StudioStageController.IsWindowOpen(LayoutService.PanelButtonFactory),
         "audio-dsp-cycle" => AudioEngine.Enhancer.Enabled,
         "track-inspector" => StudioStageController.IsWindowOpen(LayoutService.PanelCulture),
         "library-stats" => StudioStageController.IsWindowOpen(LayoutService.PanelLibraryStats),
-        _ => false
+        _ => IsParametricActionActive(actionId)
     };
 
     /// <summary>Executes a customizable toolbar action button, cancelling it if its bulk operation is currently active.</summary>
@@ -233,20 +249,42 @@ public static class StudioAudioController
                     StudioStageController.ShowToast(Strings.ToastQueueCleared);
                 })
             : Task.CompletedTask,
-        "toggle-video" => RunAction(() => WindowHostBridge.TogglePanelWindow?.Invoke(LayoutService.PanelVideo)),
-        "toggle-video-maximize" => RunAction(() =>
+        "hide-to-tray" => RunAction(() => WindowHostBridge.HideToTray?.Invoke()),
+        "minimize-all" => RunAction(StudioStageController.MinimizeAllWindows),
+        "close-app" => RunAction(() => StudioStageController.ClosePanelWindow(LayoutService.PanelPlayer)),
+        "toggle-customize" => RunAction(StudioStageController.ToggleCustomizeMode),
+        "toggle-clone-mode" => RunAction(StudioStageController.ToggleCloneDragMode),
+        "toggle-player-maximize" => RunAction(() => StudioStageController.TogglePanelMaximize(LayoutService.PanelPlayer)),
+        "toggle-visualizer-overlay" => RunAction(ToggleVisualizerOverlay),
+        "add-visualizer-slot" => RunAction(AddVisualizerSlotFromUi),
+        "reset-visualizer-slots" => RunAction(LayoutService.ResetVisualizerSlots),
+        "cycle-vis" => CycleNextVisualizerModeAsync(),
+        "cycle-vis-prev" => CycleVisualizerModeStepAsync(-1),
+        "toggle-peak-hold" => ToggleVisualizerPeakHoldAsync(),
+        "reset-sensitivity" => RunAction(ResetVisualizerSensitivity),
+        "toggle-viz-bar" => RunAction(() =>
         {
-            if (!StudioStageController.IsWindowOpen(LayoutService.PanelVideo))
-                WindowHostBridge.OpenPanelWindow?.Invoke(LayoutService.PanelVideo);
-            StudioStageController.TogglePanelMaximize(LayoutService.PanelVideo);
+            AppSettings.ShowVisualizerModeBar.Value = !AppSettings.ShowVisualizerModeBar.Value;
+            ApplicationServices.ScheduleSaveSettings();
+            MainEvents.Trigger("OnAppStateSynced");
         }),
+        "toggle-cover-backdrop" => RunAction(() =>
+        {
+            AppSettings.ShowCoverArtBackdrop.Value = !AppSettings.ShowCoverArtBackdrop.Value;
+            ApplicationServices.ScheduleSaveSettings();
+            MainEvents.Trigger("OnAppStateSynced");
+        }),
+        "toggle-preserve-pitch" => RunAction(TogglePreservePitch),
+        "pitch-reset" => RunAction(() => SetPitchSemitones(0f)),
+        "pitch-up" => RunAction(() => SetPitchSemitones(AudioEngine.PitchSemitones + 1f)),
+        "pitch-down" => RunAction(() => SetPitchSemitones(AudioEngine.PitchSemitones - 1f)),
+        "speed-up" => RunAction(() => StepPlaybackSpeed(+1)),
+        "speed-down" => RunAction(() => StepPlaybackSpeed(-1)),
+        "speed-step-up" => RunAction(() => HandleMouseSideButton(5)),
+        "speed-step-down" => RunAction(() => HandleMouseSideButton(4)),
+        "video-quality-drawer" => RunAction(() => MainEvents.Trigger("ToggleVideoQualityDrawer")),
         "toggle-button-factory" => RunAction(() => WindowHostBridge.TogglePanelWindow?.Invoke(LayoutService.PanelButtonFactory)),
-        "video-fullscreen" => RunAction(() =>
-        {
-            LayoutService.SetPanelOpen(LayoutService.PanelVideo, true);
-            WindowHostBridge.OpenPanelWindow?.Invoke(LayoutService.PanelVideo);
-            MainEvents.Trigger("RequestVideoFullscreen");
-        }),
+        "video-fullscreen" => RunAction(() => MainEvents.Trigger("RequestVideoFullscreen")),
         "video-aspect-cycle" => RunAction(CycleVideoAspectMode),
         "audio-dsp-cycle" => RunAction(() =>
         {
@@ -337,14 +375,115 @@ public static class StudioAudioController
         "waveform-toggle" => RunAction(ToggleSeekWaveform),
         "auto-rms" => RunAction(ToggleAutoNormalizeLoudness),
         "reverse-pl" => StudioPlaylistController.ReverseActivePlaylistAsync(),
+        "restamp-track-guid" => RunAction(() => { if (ResolveTargetTrack() is { } rt) StudioPlaylistController.RestampSpecificTrack(rt); }),
+        "refresh-track-tags" => RunAction(() => { if (ResolveTargetTrack() is { } rt) StudioPlaylistController.RefreshSpecificTrackMetadata(rt); }),
+        "toggle-remaining-time" => RunAction(ToggleRemainingTimeDisplay),
+        "copy-timestamp" => RunAction(() =>
+        {
+            if (AudioEngine.CurrentTrack is { } cur)
+            {
+                string ts = TrackItem.FormatTime(AudioEngine.Position);
+                WindowHostBridge.CopyTextToClipboard?.Invoke($"{cur.DisplayTitle} @ {ts}");
+                StudioStageController.ShowToast(string.Format(Strings.ToastTimestampCopiedFormat, ts));
+            }
+        }),
+        "open-sidecar-nfo" => RunAction(() => DialogWindowState.OpenSidecar("nfo")),
+        "open-sidecar-lyrics" => RunAction(() => DialogWindowState.OpenSidecar("lyrics")),
+        "eq-bypass" => RunAction(ToggleEqBypass),
+        "eq-auto-headroom" => RunAction(ApplyEqAutoHeadroom),
+        "eq-invert" => RunAction(InvertEqCurve),
+        "eq-copy" => RunAction(CopyEqToClipboard),
+        "eq-paste" => PasteEqFromClipboardAsync(),
+        "eq-reset-preamp" => RunAction(ResetEqPreamp),
+        "eq-reset-balance" => RunAction(ResetStereoBalance),
+        "tracker-unmute-all" => RunAction(UnmuteAllTrackerChannels),
+        "tracker-invert-mute" => RunAction(InvertTrackerChannelMutes),
+        "tracker-order-prev" => RunAction(() => StepTrackerOrder(-1)),
+        "tracker-order-next" => RunAction(() => StepTrackerOrder(+1)),
+        "tracker-samples-toggle" => RunAction(() => { StudioStageController.ShowTrackerSamples = !StudioStageController.ShowTrackerSamples; StudioStageController.NotifyStageStateChanged(); }),
+        "tracker-copy-matrix" => RunAction(HandleTrackerCopyPattern),
+        "chip-invert-mute" => RunAction(HandleChipInvertMutes),
+        "chip-reset-mute" => RunAction(HandleChipResetMutes),
+        "notes-insert-date" => RunAction(() =>
+        {
+            StudioStageController.OpenPanel(LayoutService.PanelNotes);
+            string stamp = $"\n[{DateTime.Now:yyyy-MM-dd HH:mm}] ";
+            WindowHostBridge.CopyTextToClipboard?.Invoke(stamp.Trim());
+            StudioStageController.ShowToast(string.Format(Strings.ToastCopiedItemFormat, stamp.Trim()));
+        }),
+        "notes-copy-all" => RunAction(() =>
+        {
+            string notesPath = Path.Combine(AppPaths.UserData, "QuickNotes.md");
+            string txt = File.Exists(notesPath) ? File.ReadAllText(notesPath) : AppSettings.QuickNotesText.Value;
+            if (!string.IsNullOrEmpty(txt))
+            {
+                WindowHostBridge.CopyTextToClipboard?.Invoke(txt);
+                StudioStageController.ShowToast(Strings.ToastCopiedToClipboard);
+            }
+        }),
+        "reset-buttons" => RunAction(StudioStageController.ResetToolbarZones),
+        "backup-workspace" => RunAction(CreateWorkspaceBackupZip),
+        "batch-stamp-guid" => StudioPlaylistController.BatchStampAllPlaylistsAsync(),
+        "open-userdata" => RunAction(OpenUserDataFolder),
+        "open-cache" => RunAction(OpenCacheFolder),
+        "toggle-shell-ext" => RunAction(ToggleWindowsShellIntegration),
+        "reset-typography" => RunAction(ResetAllTypography),
+        "clear-history" => RunAction(() => { AudioEngine.ClearHistory(); StudioStageController.ShowToast(Strings.ToastHistoryCleared); }),
+        "filter-toggle-bar" => RunAction(() => StudioStageController.OpenPanel(LayoutService.PanelTracks)),
+        "filter-clear" => RunAction(() => { StudioPlaylistController.ClearTrackFilters(); StudioStageController.SearchQuery = string.Empty; }),
+        "filter-rated" => RunAction(() => PlaylistService.SetOnlyHighRatedFilter(!PlaylistService.OnlyHighRatedFilter)),
+        "filter-missing" => RunAction(() => PlaylistService.SetOnlyMissingFilter(!PlaylistService.OnlyMissingFilter)),
+        "col-reset" => RunAction(TrackTableColumns.ResetColumns),
+        "col-reorder-btns" => RunAction(() => { AppSettings.ShowTrackRowReorderButtons.Value = !AppSettings.ShowTrackRowReorderButtons.Value; ApplicationServices.ScheduleSaveSettings(); }),
+        "seek-random" => RunAction(SeekRandomPosition),
+        "seek-outro" => RunAction(() => SeekToOutro(10)),
+        "restart-track" => RunAction(RestartCurrentTrack),
+        "resume-last" => ResumeLastTrackNowAsync(),
+        "focus-playing" => RunAction(StudioStageController.ScrollToPlayingTrack),
+        "paste-paths" => StudioPlaylistController.PastePathsFromClipboardAsync(),
+        "rename-playlist" => RunAction(() => { if (StudioStageController.ActivePlaylist is { } ap) StudioPlaylistController.StartRenamePlaylist(ap); }),
+        "playlist-stats" => RunAction(() => { if (StudioStageController.ActivePlaylist is { } ap) StudioStageController.OpenPlaylistStatsModal(ap); }),
+        "copy-playlist-md" => RunAction(() =>
+        {
+            if (StudioStageController.ActivePlaylist is { } ap)
+            {
+                WindowHostBridge.CopyTextToClipboard?.Invoke(PlaylistExportService.FormatPlaylistAsMarkdown(ap));
+                StudioStageController.ShowToast(string.Format(Strings.ToastPlaylistCopiedMarkdownFormat, ap.Name));
+            }
+        }),
+        "export-csv" => StudioStageController.ActivePlaylist is { } csvPl ? StudioPlaylistController.ExportPlaylistCsvAsync(csvPl) : Task.CompletedTask,
+        "export-html" => StudioStageController.ActivePlaylist is { } htmPl ? StudioPlaylistController.ExportPlaylistHtmlAsync(htmPl) : Task.CompletedTask,
+        "export-json" => StudioStageController.ActivePlaylist is { } jsnPl ? StudioPlaylistController.ExportPlaylistJsonAsync(jsnPl) : Task.CompletedTask,
+        "export-mcppl" => StudioStageController.ActivePlaylist is { } mcpPl ? StudioPlaylistController.ExportPlaylistMcpplAsync(mcpPl) : Task.CompletedTask,
+        "scan-playlist-folders" => StudioStageController.ActivePlaylist is { } scnPl ? StudioPlaylistController.ScanNewFilesInPlaylistFoldersAsync(scnPl) : Task.CompletedTask,
+        "enrich-playlist-meta" => StudioPlaylistController.EnrichActivePlaylistMetadataAsync(),
+        "parse-artists" => RunAction(() =>
+        {
+            if (StudioStageController.ActivePlaylist is { } ap)
+            {
+                int c = PlaylistService.ParseArtistsFromFilenames(ap);
+                StudioStageController.ShowToast(c > 0 ? string.Format(Strings.ToastParsedArtistCountFormat, c) : Strings.ToastParsedArtistNone);
+            }
+        }),
+        "find-uncategorized" => StudioPlaylistController.FindUncategorizedInFolderAsync(),
+        "dedup-all" => RunAction(StudioPlaylistController.DeduplicateAllPlaylists),
+        "remove-missing-all" => RunAction(StudioPlaylistController.RemoveMissingAllPlaylists),
+        "auto-assign-slots" => RunAction(() => { int n = PlaylistService.AutoAssignHotkeySlots(); StudioStageController.ShowToast(string.Format(Strings.ToastHotkeysAutoAssignedFormat, n)); }),
+        "shuffle-upnext" => RunAction(() => { AudioEngine.ShuffleUpNext(); StudioStageController.ShowToast(AudioEngine.UpNextQueue.Count >= 2 ? Strings.ToastQueueShuffled : Strings.ToastQueueNeed2Shuffle); }),
+        "reverse-upnext" => RunAction(() => { AudioEngine.ReverseUpNext(); StudioStageController.ShowToast(AudioEngine.UpNextQueue.Count >= 2 ? Strings.ToastQueueReversed : Strings.ToastQueueNeed2Reverse); }),
+        "open-soundfonts-folder" => RunAction(OpenSoundFontsFolder),
+        "ab-set-a" => RunAction(() => { AudioEngine.SetLoopAHere(); StudioStageController.ShowToast(string.Format(Strings.ToastLoopPointAFormat, TrackItem.FormatTime(AudioEngine.Position))); }),
+        "ab-set-b" => RunAction(() => { AudioEngine.SetLoopBHere(); StudioStageController.ShowToast(string.Format(Strings.ToastLoopPointBFormat, TrackItem.FormatTime(AudioEngine.Position))); }),
+        "ab-clear" => RunAction(() => { AudioEngine.ClearAbLoop(); StudioStageController.ShowToast(Strings.ToastAbLoopCleared); }),
         _ when actionId.StartsWith(CustomButtonCatalog.CustomPrefix, StringComparison.OrdinalIgnoreCase) => ExecuteCustomButtonAction(actionId),
         _ when actionId.StartsWith(CustomButtonCatalog.LivePrefix, StringComparison.OrdinalIgnoreCase) => RunAction(() => ExecuteLiveBadgeAction(actionId)),
-        _ => Task.CompletedTask
+        _ => ExecuteParametricActionAsync(actionId)
     };
 
     static TrackItem? ResolveTargetTrack() => AudioEngine.CurrentTrack ?? PlaylistService.SelectedTrack;
 
-    static void CycleVideoAspectMode()
+    /// <summary>Cycles embedded video aspect ratio across Fit, Fill, 16:9, and 4:3.</summary>
+    public static void CycleVideoAspectMode()
     {
         string[] modes = ["Fit", "Fill", "16:9", "4:3"];
         string current = AppSettings.VideoAspectMode.Value;
@@ -352,8 +491,376 @@ public static class StudioAudioController
         string next = modes[(idx + 1) % modes.Length];
         AppSettings.VideoAspectMode.Value = next;
         ApplicationServices.ScheduleSaveSettings();
-        StudioStageController.ShowToast($"{Strings.PanelVideoTitle}: {next}");
+        StudioStageController.ShowToast($"{Strings.VideoAspectRatioTooltip}: {next}");
     }
+
+    /// <summary>Shows or hides the visualizer canvas overlay layer in front of video or cover art.</summary>
+    public static void ToggleVisualizerOverlay()
+    {
+        bool next = !AppSettings.VisualizerOverlayVisible.Value;
+        AppSettings.VisualizerOverlayVisible.Value = next;
+        ApplicationServices.ScheduleSaveSettings();
+        MainEvents.Trigger("OnVisualizerConfigChanged");
+        MainEvents.Trigger("OnAppStateSynced");
+        StudioStageController.ShowToast(next ? Strings.VizOverlayShow : Strings.VizOverlayHide);
+    }
+
+    /// <summary>Adds a new independent visualizer canvas slot onto the main Player stage.</summary>
+    public static void AddVisualizerSlotFromUi()
+    {
+        var slot = LayoutService.AddVisualizerSlot();
+        StudioStageController.ShowToast($"{Strings.VizAddSlotButton}: {slot.Mode}");
+    }
+
+    /// <summary>Toggles WSOLA real-time musical pitch preservation across playback speed changes.</summary>
+    public static void TogglePreservePitch()
+    {
+        AudioEngine.PreservePitchOnSpeed = !AudioEngine.PreservePitchOnSpeed;
+        ApplicationServices.ScheduleSaveSettings();
+        StudioStageController.ShowToast(AudioEngine.PreservePitchOnSpeed ? Strings.ToastPreservePitchOn : Strings.ToastPreservePitchOff);
+    }
+
+    /// <summary>Sets independent musical pitch transposition in semitones (-12 .. +12).</summary>
+    public static void SetPitchSemitones(float semitones)
+    {
+        AudioEngine.PitchSemitones = Math.Clamp(semitones, -12f, 12f);
+        ApplicationServices.ScheduleSaveSettings();
+        StudioStageController.ShowToast(string.Format(Strings.ToastPitchSemitonesFormat, AudioEngine.PitchSemitones.ToString("+0.#;-0.#;0", CultureInfo.InvariantCulture)));
+    }
+
+    /// <summary>Handles Mouse 5 (front thumb button = +0.01 speed step) and Mouse 4 (back thumb button = -0.01 speed step).</summary>
+    public static void HandleMouseSideButton(int mouseButton)
+    {
+        if (mouseButton is not (4 or 5))
+            return;
+
+        float delta = mouseButton == 5 ? 0.01f : -0.01f;
+        AudioEngine.PlaybackSpeedStep = MathF.Round(Math.Clamp(AudioEngine.PlaybackSpeedStep + delta, 0.01f, 0.50f), 3);
+        ApplicationServices.ScheduleSaveSettings();
+        StudioStageController.ShowToast(string.Format(Strings.ToastSpeedStepSetFormat, AudioEngine.PlaybackSpeedStep.ToString("0.00", CultureInfo.InvariantCulture)));
+    }
+
+    /// <summary>Steps playback speed by one <see cref="AudioEngine.PlaybackSpeedStep"/> in <paramref name="direction"/> (+1 or -1).</summary>
+    public static void StepPlaybackSpeed(int direction)
+    {
+        float step = AudioEngine.PlaybackSpeedStep;
+        float delta = direction >= 0 ? step : -step;
+        SetPlaybackSpeed(MathF.Round(Math.Clamp(AudioEngine.PlaybackSpeed + delta, 0.25f, 3.0f), 3));
+    }
+
+    /// <summary>Steps master volume by exact <see cref="float"/> <paramref name="delta"/> with zero artificial decimal rounding.</summary>
+    public static void StepMasterVolume(float delta, bool showToast)
+    {
+        if (!float.IsFinite(delta))
+            return;
+        AudioEngine.Volume = Math.Clamp(AudioEngine.Volume + delta, 0f, 1.5f);
+        ApplicationServices.ScheduleSaveSettings();
+        if (showToast)
+            StudioStageController.ShowToast(string.Format(Strings.ToastVolumePctFormat, (int)Math.Round(AudioEngine.Volume * 100f)));
+    }
+
+    static bool IsParametricActionActive(string? actionId)
+    {
+        if (string.IsNullOrWhiteSpace(actionId)) return false;
+        int colon = actionId.IndexOf(':');
+        if (colon <= 0 || colon >= actionId.Length - 1) return false;
+        string prefix = actionId[..colon].Trim().ToLowerInvariant();
+        string arg = actionId[(colon + 1)..].Trim();
+
+        return prefix switch
+        {
+            "eq-preset" => AudioEngine.Equalizer.Enabled && !AudioEngine.Equalizer.Bypassed && string.Equals(AudioEngine.Equalizer.ActivePreset, arg, StringComparison.OrdinalIgnoreCase),
+            "dsp-preset" => AudioEngine.Enhancer.Enabled && string.Equals(AudioEngine.Enhancer.ActivePreset, arg, StringComparison.OrdinalIgnoreCase),
+            "theme" => string.Equals(ThemeManager.Current.Name, arg, StringComparison.OrdinalIgnoreCase),
+            "lang" => string.Equals(LocManager.Current, arg, StringComparison.OrdinalIgnoreCase),
+            "viz-mode" => string.Equals(SelectedVisualizerMode, arg, StringComparison.OrdinalIgnoreCase),
+            "phase-var" => string.Equals(PlayerPhaseVariant, arg, StringComparison.OrdinalIgnoreCase),
+            "viz-fps" => int.TryParse(arg, NumberStyles.Integer, CultureInfo.InvariantCulture, out int fps) && (fps <= 30 ? AppSettings.VisualizerFps.Value <= 30 : AppSettings.VisualizerFps.Value > 30),
+            "speed" => float.TryParse(arg, NumberStyles.Float, CultureInfo.InvariantCulture, out float sp) && MathF.Abs(AudioEngine.PlaybackSpeed - sp) < 0.005f,
+            "pitch" => float.TryParse(arg, NumberStyles.Float, CultureInfo.InvariantCulture, out float st) && MathF.Abs(AudioEngine.PitchSemitones - st) < 0.05f,
+            "stereo-width" => float.TryParse(arg, NumberStyles.Float, CultureInfo.InvariantCulture, out float sw) && MathF.Abs(AudioEngine.Equalizer.StereoWidth - sw) < 0.05f,
+            "crossfade" => float.TryParse(arg, NumberStyles.Float, CultureInfo.InvariantCulture, out float cf) && MathF.Abs(AudioEngine.CrossfadeSeconds - cf) < 0.05f,
+            "soundfont" => string.Equals(AppSettings.SelectedSoundFont.Value, arg, StringComparison.OrdinalIgnoreCase),
+            "tracker-interp" => int.TryParse(arg, NumberStyles.Integer, CultureInfo.InvariantCulture, out int taps) && AppSettings.TrackerInterpolation.Value == taps,
+            "loop-mode" => int.TryParse(arg, NumberStyles.Integer, CultureInfo.InvariantCulture, out int lm) && AppSettings.LoopPolicyMode.Value == lm,
+            "video-preset" => string.Equals(AppSettings.VideoPreset.Value, arg, StringComparison.OrdinalIgnoreCase),
+            "video-aspect" => string.Equals(AppSettings.VideoAspectMode.Value, arg, StringComparison.OrdinalIgnoreCase),
+            "stage-click" => string.Equals(AppSettings.StageSingleClickAction.Value, arg, StringComparison.OrdinalIgnoreCase),
+            "stage-dblclick" => string.Equals(AppSettings.StageDoubleClickAction.Value, arg, StringComparison.OrdinalIgnoreCase),
+            "col-toggle" => TrackTableColumns.IsColumnVisible(arg),
+            "filter-cat" => Enum.TryParse<AudioFormatCategory>(arg, ignoreCase: true, out var cat) && PlaylistService.ActiveCategoryFilter == cat,
+            "pl-open" => StudioStageController.ActivePlaylist is { } ap && (string.Equals(ap.Id, arg, StringComparison.OrdinalIgnoreCase) || string.Equals(ap.Name, arg, StringComparison.OrdinalIgnoreCase)),
+            "panel-toggle" => StudioStageController.IsWindowOpen(arg),
+            "font" => string.Equals(AppSettings.UiFontFamily.Value, arg, StringComparison.OrdinalIgnoreCase),
+            _ => false
+        };
+    }
+
+    static async Task ExecuteParametricActionAsync(string actionId)
+    {
+        if (string.IsNullOrWhiteSpace(actionId)) return;
+        int colon = actionId.IndexOf(':');
+        if (colon <= 0 || colon >= actionId.Length - 1) return;
+
+        string prefix = actionId[..colon].Trim().ToLowerInvariant();
+        string arg = actionId[(colon + 1)..].Trim();
+        if (arg.Length == 0) return;
+
+        switch (prefix)
+        {
+            case "eq-preset":
+                ApplyEqPreset(arg);
+                break;
+            case "eq-scale":
+                if (float.TryParse(arg, NumberStyles.Float, CultureInfo.InvariantCulture, out float eqFactor))
+                    ScaleEqCurve(eqFactor);
+                break;
+            case "dsp-preset":
+                AudioEngine.Enhancer.ApplyPreset(arg);
+                StudioStageController.ShowToast($"{Strings.EqTabEnhancer}: {AudioEngine.Enhancer.ActivePreset}");
+                break;
+            case "theme":
+                await SelectTheme(arg);
+                break;
+            case "lang":
+                SelectLanguage(arg);
+                break;
+            case "viz-mode":
+                LayoutService.SetVisualizerSlotMode(null, arg);
+                await SelectVisualizerModeAsync(arg);
+                break;
+            case "viz-add":
+                LayoutService.AddVisualizerSlot(arg);
+                break;
+            case "viz-layout":
+                LayoutService.ArrangeVisualizerSlots(arg);
+                break;
+            case "phase-var":
+                SelectPlayerPhaseVariant(arg);
+                break;
+            case "viz-fps":
+                if (int.TryParse(arg, NumberStyles.Integer, CultureInfo.InvariantCulture, out int fps))
+                    SetVisualizerFps(fps);
+                break;
+            case "speed":
+                if (float.TryParse(arg, NumberStyles.Float, CultureInfo.InvariantCulture, out float spd))
+                    SetPlaybackSpeed(spd);
+                break;
+            case "speed-step":
+                if (float.TryParse(arg, NumberStyles.Float, CultureInfo.InvariantCulture, out float spStep))
+                {
+                    AudioEngine.PlaybackSpeedStep = spStep;
+                    ApplicationServices.ScheduleSaveSettings();
+                    StudioStageController.ShowToast(string.Format(Strings.ToastSpeedStepSetFormat, AudioEngine.PlaybackSpeedStep.ToString("0.00", CultureInfo.InvariantCulture)));
+                }
+                break;
+            case "pitch":
+                if (float.TryParse(arg, NumberStyles.Float, CultureInfo.InvariantCulture, out float st))
+                    SetPitchSemitones(st);
+                break;
+            case "vol":
+                if (float.TryParse(arg, NumberStyles.Float, CultureInfo.InvariantCulture, out float volPct))
+                {
+                    AudioEngine.Volume = Math.Clamp(volPct / 100f, 0f, 1.5f);
+                    ApplicationServices.ScheduleSaveSettings();
+                    StudioStageController.ShowToast(string.Format(Strings.ToastVolumePctFormat, (int)Math.Round(AudioEngine.Volume * 100f)));
+                }
+                break;
+            case "seek-pct":
+                if (AudioEngine.CanSeek && double.TryParse(arg, NumberStyles.Float, CultureInfo.InvariantCulture, out double seekPct))
+                {
+                    AudioEngine.SeekNormalized(Math.Clamp(seekPct / 100.0, 0.0, 1.0));
+                    StudioStageController.ShowToast(string.Format(Strings.ToastSeekPctFormat, TrackItem.FormatTime(AudioEngine.Position), (int)Math.Round(seekPct)));
+                }
+                break;
+            case "seek-rel":
+                if (AudioEngine.CanSeek && double.TryParse(arg, NumberStyles.Float, CultureInfo.InvariantCulture, out double seekSec))
+                    AudioEngine.Seek(AudioEngine.Position + TimeSpan.FromSeconds(seekSec));
+                break;
+            case "ab-quick":
+                if (double.TryParse(arg, NumberStyles.Float, CultureInfo.InvariantCulture, out double abSec))
+                    AudioEngine.SetQuickAbLoop(Math.Max(0.5, abSec));
+                break;
+            case "ab-scale":
+                if (double.TryParse(arg, NumberStyles.Float, CultureInfo.InvariantCulture, out double abScale))
+                    AudioEngine.ScaleAbLoop(abScale);
+                break;
+            case "ab-shift":
+                if (double.TryParse(arg, NumberStyles.Float, CultureInfo.InvariantCulture, out double abShift))
+                    AudioEngine.ShiftAbLoop(abShift);
+                break;
+            case "sleep":
+                if (arg.Equals("off", StringComparison.OrdinalIgnoreCase))
+                    SetSleepTimer(null);
+                else if (int.TryParse(arg, NumberStyles.Integer, CultureInfo.InvariantCulture, out int sleepMin))
+                    SetSleepTimer(sleepMin);
+                break;
+            case "sleep-ext":
+                if (int.TryParse(arg, NumberStyles.Integer, CultureInfo.InvariantCulture, out int extMin))
+                    ExtendSleepTimer(extMin);
+                break;
+            case "stereo-width":
+                if (float.TryParse(arg, NumberStyles.Float, CultureInfo.InvariantCulture, out float sw))
+                    SetStereoWidth(sw);
+                break;
+            case "crossfade":
+                if (float.TryParse(arg, NumberStyles.Float, CultureInfo.InvariantCulture, out float cf))
+                    SetCrossfadeSeconds(cf);
+                break;
+            case "soundfont":
+                SelectSoundFont(arg);
+                break;
+            case "output-dev":
+                AudioEngine.SetOutputDevice(arg);
+                break;
+            case "tracker-interp":
+                if (int.TryParse(arg, NumberStyles.Integer, CultureInfo.InvariantCulture, out int taps))
+                    SetTrackerInterpolation(taps);
+                break;
+            case "tracker-tempo":
+                if (double.TryParse(arg, NumberStyles.Float, CultureInfo.InvariantCulture, out double tmp))
+                    SetTrackerTempo(tmp);
+                break;
+            case "tracker-pitch":
+                if (double.TryParse(arg, NumberStyles.Float, CultureInfo.InvariantCulture, out double pch))
+                    SetTrackerPitch(pch);
+                break;
+            case "tracker-order":
+                if (int.TryParse(arg, NumberStyles.Integer, CultureInfo.InvariantCulture, out int ord))
+                    HandleTrackerJumpOrder(ord);
+                break;
+            case "tracker-ch-mute":
+                if (int.TryParse(arg, NumberStyles.Integer, CultureInfo.InvariantCulture, out int tChM))
+                    ToggleTrackerChannelMute(tChM);
+                break;
+            case "tracker-ch-solo":
+                if (int.TryParse(arg, NumberStyles.Integer, CultureInfo.InvariantCulture, out int tChS))
+                    SoloTrackerChannel(tChS);
+                break;
+            case "chip-preset":
+                await HandleHardwarePresetAppliedAsync(arg);
+                break;
+            case "chip-ch-mute":
+                if (int.TryParse(arg, NumberStyles.Integer, CultureInfo.InvariantCulture, out int cChM))
+                {
+                    var chList = AudioEngine.GetChipChannels();
+                    bool curMuted = chList.FirstOrDefault(c => c.Index == cChM)?.Muted ?? false;
+                    HandleChipChannelMuteChanged((cChM, !curMuted));
+                }
+                break;
+            case "chip-ch-solo":
+                if (int.TryParse(arg, NumberStyles.Integer, CultureInfo.InvariantCulture, out int cChS))
+                    HandleChipChannelSoloToggled(cChS);
+                break;
+            case "subsong":
+                if (int.TryParse(arg, NumberStyles.Integer, CultureInfo.InvariantCulture, out int subIdx))
+                    HandleCultureSubsongSelected(subIdx);
+                break;
+            case "loop-mode":
+                if (int.TryParse(arg, NumberStyles.Integer, CultureInfo.InvariantCulture, out int lm))
+                {
+                    AppSettings.LoopPolicyMode.Value = Math.Clamp(lm, 0, 2);
+                    ApplicationServices.ScheduleSaveSettings();
+                    AudioEngine.UpdateLoopPolicyFromSettings();
+                    MainEvents.Trigger("OnAppStateSynced");
+                }
+                break;
+            case "video-preset":
+                AppSettings.VideoPreset.Value = arg;
+                ApplicationServices.ScheduleSaveSettings();
+                MainEvents.Trigger("OnAppStateSynced");
+                break;
+            case "video-aspect":
+                AppSettings.VideoAspectMode.Value = arg;
+                ApplicationServices.ScheduleSaveSettings();
+                MainEvents.Trigger("OnAppStateSynced");
+                break;
+            case "stage-click":
+                AppSettings.StageSingleClickAction.Value = arg;
+                ApplicationServices.ScheduleSaveSettings();
+                MainEvents.Trigger("OnAppStateSynced");
+                break;
+            case "stage-dblclick":
+                AppSettings.StageDoubleClickAction.Value = arg;
+                ApplicationServices.ScheduleSaveSettings();
+                MainEvents.Trigger("OnAppStateSynced");
+                break;
+            case "rate":
+                if (int.TryParse(arg, NumberStyles.Integer, CultureInfo.InvariantCulture, out int stars) && ResolveTargetTrack() is { } rateTr)
+                    StudioPlaylistController.RateTrackOrSelection(rateTr, Math.Clamp(stars, 0, 5));
+                break;
+            case "gain":
+                if (float.TryParse(arg, NumberStyles.Float, CultureInfo.InvariantCulture, out float gainDb) && ResolveTargetTrack() is { } gainTr)
+                    StudioPlaylistController.SetTrackGainDb(gainTr, gainDb);
+                break;
+            case "filter-cat":
+                if (Enum.TryParse<AudioFormatCategory>(arg, ignoreCase: true, out var cat))
+                    PlaylistService.SetCategoryFilter(PlaylistService.ActiveCategoryFilter == cat ? null : cat);
+                break;
+            case "sort-tracks":
+                StudioPlaylistController.SortActiveByColumn(arg);
+                break;
+            case "sort-playlists":
+                PlaylistService.SortPlaylists(arg);
+                break;
+            case "col-toggle":
+                TrackTableColumns.ToggleColumn(arg);
+                MainEvents.Trigger("OnAppStateSynced");
+                break;
+            case "search-op":
+                StudioStageController.OpenPanel(LayoutService.PanelTracks);
+                StudioPlaylistController.AppendSearchOperator(arg);
+                break;
+            case "pl-open":
+                if (FindPlaylistByArg(arg) is { } openPl)
+                {
+                    PlaylistService.SetActivePlaylist(openPl);
+                    StudioStageController.OpenPanel(LayoutService.PanelTracks);
+                }
+                break;
+            case "pl-play":
+                if (FindPlaylistByArg(arg) is { } playPl)
+                    await StudioPlaylistController.PlayPlaylistFromStartAsync(playPl);
+                break;
+            case "pl-add":
+                if (FindPlaylistByArg(arg) is { } dstPl)
+                {
+                    PlaylistService.RecordPlaylistUsage(dstPl.Id);
+                    StudioPlaylistController.ToggleCurrentTrackInPlaylist(dstPl);
+                }
+                break;
+            case "pl-slot":
+                if (StudioStageController.ActivePlaylist is { } slotPl && int.TryParse(arg, NumberStyles.Integer, CultureInfo.InvariantCulture, out int slotNum))
+                    PlaylistService.SetHotkeySlot(slotPl, slotNum <= 0 ? null : Math.Clamp(slotNum, 1, 9));
+                break;
+            case "smart-pl":
+                StudioPlaylistController.CreateSmartPlaylistFromMenu(arg);
+                break;
+            case "layout-preset":
+                LoadLayoutPreset(arg);
+                break;
+            case "culture-tab":
+                if (arg.Equals("nfo", StringComparison.OrdinalIgnoreCase) || arg.Equals("lyrics", StringComparison.OrdinalIgnoreCase))
+                    DialogWindowState.OpenSidecar(arg);
+                else
+                    StudioStageController.OpenPanel(LayoutService.PanelCulture);
+                break;
+            case "panel-toggle":
+                StudioStageController.ToggleWindow(arg);
+                break;
+            case "panel-close":
+                StudioStageController.ClosePanelWindow(arg);
+                break;
+            case "font":
+                SelectUiFontFamily(arg);
+                break;
+        }
+    }
+
+    static PlaylistDocument? FindPlaylistByArg(string idOrName) =>
+        PlaylistService.Playlists.FirstOrDefault(p =>
+            string.Equals(p.Id, idOrName, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(p.Name, idOrName, StringComparison.OrdinalIgnoreCase));
 
     static void StampAndCopyTrackGuid(TrackItem track)
     {
@@ -506,12 +1013,64 @@ public static class StudioAudioController
             case CustomButtonCatalog.LiveSpeed:
                 SetPlaybackSpeed(1.0f);
                 break;
+            case CustomButtonCatalog.LiveSpeedStep:
+                AudioEngine.PlaybackSpeedStep = 0.01f;
+                ApplicationServices.ScheduleSaveSettings();
+                StudioStageController.ShowToast(string.Format(Strings.ToastSpeedStepSetFormat, "0.01"));
+                break;
+            case CustomButtonCatalog.LivePitch:
+                if (MathF.Abs(AudioEngine.PitchSemitones) > 0.01f)
+                    SetPitchSemitones(0f);
+                else
+                    TogglePreservePitch();
+                break;
             case CustomButtonCatalog.LiveVolume:
                 ToggleMute();
                 break;
             case CustomButtonCatalog.LiveDspMode:
                 AudioEngine.Enhancer.CyclePreset(1);
                 StudioStageController.ShowToast($"{Strings.EqTabEnhancer}: {AudioEngine.Enhancer.ActivePreset}");
+                break;
+            case CustomButtonCatalog.LivePosition:
+                if (cur is not null)
+                {
+                    string ts = TrackItem.FormatTime(AudioEngine.Position);
+                    WindowHostBridge.CopyTextToClipboard?.Invoke($"{cur.DisplayTitle} @ {ts}");
+                    StudioStageController.ShowToast(string.Format(Strings.ToastTimestampCopiedFormat, ts));
+                }
+                break;
+            case CustomButtonCatalog.LiveRemaining:
+            case CustomButtonCatalog.LiveDuration:
+                ToggleRemainingTimeDisplay();
+                break;
+            case CustomButtonCatalog.LiveAbLoop:
+                AudioEngine.CycleAbLoop();
+                break;
+            case CustomButtonCatalog.LiveSubsong:
+                AudioEngine.StepSubsong(+1);
+                break;
+            case CustomButtonCatalog.LiveSidecar:
+                if (AudioEngine.ActiveSidecarBundle is { HasAny: true } sc)
+                    DialogWindowState.OpenSidecar(sc.HasNfo ? "nfo" : "lyrics");
+                else
+                    StudioStageController.OpenPanel(LayoutService.PanelCulture);
+                break;
+            case CustomButtonCatalog.LiveSleep:
+                CycleSleepTimer();
+                break;
+            case CustomButtonCatalog.LiveQueue:
+                StudioStageController.OpenQueueWindow();
+                break;
+            case CustomButtonCatalog.LiveDecoder:
+                if (cur is not null) OnNowMetaClick(cur);
+                else StudioStageController.ToggleWindow(LayoutService.PanelEq);
+                break;
+            case CustomButtonCatalog.LiveVizMode:
+                _ = CycleNextVisualizerModeAsync();
+                break;
+            case CustomButtonCatalog.LiveFormat:
+                if (cur is not null) StudioStageController.OpenTrackInspector(cur);
+                else StudioStageController.ToggleWindow(LayoutService.PanelCulture);
                 break;
             default:
                 StudioStageController.OpenPanel(LayoutService.PanelCulture);
@@ -718,15 +1277,14 @@ public static class StudioAudioController
         float previous = AudioEngine.PlaybackSpeed;
         AudioEngine.PlaybackSpeed = rate;
         ApplicationServices.SaveSettings();
-        Log($"Playback speed changed; previous={previous:F2}; active={AudioEngine.PlaybackSpeed:F2}", isRun: IsLogEnabled);
-        StudioStageController.ShowToast(string.Format(Strings.ToastSpeedFormat, rate));
+        Log($"Playback speed changed; previous={previous:F3}; active={AudioEngine.PlaybackSpeed:F3}; preservePitch={AudioEngine.PreservePitchOnSpeed}", isRun: IsLogEnabled);
+        StudioStageController.ShowToast(string.Format(Strings.ToastSpeedFormat, AudioEngine.PlaybackSpeed));
     }
 
-    /// <summary>Adjusts playback speed in 0.05x steps from mouse wheel input.</summary>
+    /// <summary>Adjusts playback speed in <see cref="AudioEngine.PlaybackSpeedStep"/> increments (default 0.01x) from mouse wheel input.</summary>
     public static void OnSpeedWheel(WheelEventArgs e)
     {
-        float delta = e.DeltaY < 0 ? 0.05f : -0.05f;
-        SetPlaybackSpeed(MathF.Round(Math.Clamp(AudioEngine.PlaybackSpeed + delta, 0.5f, 2.0f), 2));
+        StepPlaybackSpeed(e.DeltaY < 0 ? +1 : -1);
     }
 
     /// <summary>Configures or cancels the sleep timer countdown.</summary>
@@ -860,13 +1418,13 @@ public static class StudioAudioController
             StudioStageController.ToggleWindow(LayoutService.PanelEq);
     }
 
-    /// <summary>Adjusts master volume from mouse wheel input.</summary>
+    /// <summary>Adjusts master volume from mouse wheel input using exact <see cref="float"/> <see cref="AudioEngine.VolumeWheelStep"/> without artificial decimal truncation.</summary>
     public static void OnVolumeWheel(WheelEventArgs e)
     {
-        float step = e.ShiftKey ? 0.01f : 0.05f;
+        float baseStep = AudioEngine.VolumeWheelStep;
+        float step = e.ShiftKey ? baseStep * 0.2f : baseStep;
         float delta = e.DeltaY < 0 ? step : -step;
-        AudioEngine.Volume = MathF.Round(Math.Clamp(AudioEngine.Volume + delta, 0f, 1.5f), 2);
-        ApplicationServices.SaveSettings();
+        StepMasterVolume(delta, showToast: false);
     }
 
     /// <summary>Applies master volume slider changes (0–150%).</summary>
@@ -1057,6 +1615,7 @@ public static class StudioAudioController
     {
         string previous = SelectedVisualizerMode;
         SelectedVisualizerMode = modeId;
+        LayoutService.SetVisualizerSlotMode(null, modeId);
         ApplicationServices.SaveSettings();
         MainEvents.Trigger("OnVisualizerConfigChanged");
         if (!string.Equals(previous, modeId, StringComparison.OrdinalIgnoreCase))
@@ -1065,10 +1624,13 @@ public static class StudioAudioController
     }
 
     /// <summary>Advances to the next Player visualizer mode.</summary>
-    public static async Task CycleNextVisualizerModeAsync()
+    public static Task CycleNextVisualizerModeAsync() => CycleVisualizerModeStepAsync(1);
+
+    static async Task CycleVisualizerModeStepAsync(int step)
     {
         int curIdx = Array.FindIndex(VisualizerModes, m => string.Equals(m.Id, SelectedVisualizerMode, StringComparison.OrdinalIgnoreCase));
-        var next = VisualizerModes[(curIdx + 1) % VisualizerModes.Length];
+        if (curIdx < 0) curIdx = 0;
+        var next = VisualizerModes[(curIdx + step + VisualizerModes.Length) % VisualizerModes.Length];
         await SelectVisualizerModeAsync(next.Id);
         StudioStageController.ShowToast(string.Format(Strings.ToastVisualizerModeFormat, next.Label()));
     }
@@ -2054,14 +2616,6 @@ public static class StudioAudioController
         ApplicationServices.SaveSettings();
         WindowHostBridge.SetGlobalMediaKeysEnabled?.Invoke(enabled);
         StudioStageController.ShowToast(enabled ? Strings.ToastGlobalMediaKeysOn : Strings.ToastGlobalMediaKeysOff);
-    }
-
-    /// <summary>Toggles minimize-to-tray behavior.</summary>
-    public static void ToggleMinimizeToTray(bool enabled)
-    {
-        AppSettings.MinimizeToTray.Value = enabled;
-        ApplicationServices.SaveSettings();
-        StudioStageController.ShowToast(enabled ? Strings.ToastMinimizeToTrayOn : Strings.ToastMinimizeToTrayOff);
     }
 
     /// <summary>Toggles automatic silence skipping.</summary>

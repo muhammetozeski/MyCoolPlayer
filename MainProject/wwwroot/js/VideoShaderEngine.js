@@ -393,7 +393,7 @@ window.mcpVideo = (() => {
             program = null;
         }
 
-        const fsRoot = container.closest(".VideoPanelRoot") || container.parentElement || container;
+        const fsRoot = container.closest("[data-fullscreen-root]") || container.closest(".PlayerPanelDeck") || container.parentElement || container;
         const inst = {
             containerId,
             container,
@@ -451,7 +451,7 @@ window.mcpVideo = (() => {
             if (!inst.fsRoot) return true;
             if (inst.video.paused) return true;
             if (inst.fsPointerOverControls) return true;
-            if (inst.fsRoot.querySelector(".VideoPanelQualityDrawer")) return true;
+            if (inst.fsRoot.querySelector(".PlayerPanelQualityDrawer, [data-fs-keep-open='true']")) return true;
             return false;
         };
 
@@ -486,7 +486,7 @@ window.mcpVideo = (() => {
         inst.onFsActivity = (e) => {
             if (!isFullscreenActive()) return;
             const t = e && e.target && typeof e.target.closest === "function" ? e.target : null;
-            inst.fsPointerOverControls = !!(t && t.closest(".VideoPanelOverlayTop, .VideoPanelDeck, .VideoPanelQualityDrawer"));
+            inst.fsPointerOverControls = !!(t && t.closest("[data-fs-hud], .PlayerPanelSeekRow, .PlayerPanelTransportRow, .PlayerPanelNowRow, .PlayerPanelQualityDrawer"));
             revealFsHud();
         };
 
@@ -654,8 +654,8 @@ window.mcpVideo = (() => {
         const inst = instances.get(containerId);
         const container = inst ? inst.container : document.getElementById(containerId);
         const target = inst
-            ? (inst.fsRoot || (container && container.closest(".VideoPanelRoot")) || container?.parentElement || container)
-            : ((container && container.closest(".VideoPanelRoot")) || container);
+            ? (inst.fsRoot || (container && container.closest("[data-fullscreen-root]")) || container?.parentElement || container)
+            : ((container && container.closest("[data-fullscreen-root]")) || (container && container.closest(".PlayerPanelDeck")) || container);
         if (!target) return false;
 
         try {

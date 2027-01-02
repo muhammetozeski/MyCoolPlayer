@@ -89,7 +89,7 @@
             <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(spl.TrackCount == 0)" OnClick="@(() => OnEnqueueAll.InvokeAsync(spl))">@Strings.PlaylistStatsEnqueueAll</CoreButton>
             <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(spl.TrackCount == 0)" OnClick="@(() => OnCopyPaths.InvokeAsync(spl))">@Strings.PlaylistStatsCopyPaths</CoreButton>
             <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" Disabled="@(spl.TrackCount == 0)" OnClick="@(() => OnCopySummary.InvokeAsync(spl))">@Strings.PlaylistStatsCopySummary</CoreButton>
-            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" OnClick="@(() => OnCopyMarkdown.InvokeAsync(spl))">Markdown</CoreButton>
+            <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@StudioToolPanelClasses.Button" ActionId="copy-playlist-md" OnClick="@(() => OnCopyMarkdown.InvokeAsync(spl))">Markdown</CoreButton>
             <CoreButton Appearance="ControlAppearance.Bare" CustomClass="@($"{StudioToolPanelClasses.Button} {StudioToolPanelClasses.ButtonPrimary}")" OnClick="OnClose">@Strings.Ok</CoreButton>
         </div>
     }

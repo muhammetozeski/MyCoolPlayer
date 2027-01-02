@@ -1,7 +1,8 @@
 @namespace MyCoolPlayer.MainProject.UI.Elements.Buttons
 @inherits CoreElement
+@using MyCoolPlayer.MainProject.Services.Layout
 @using AppSettings = MyCoolPlayer.MainProject.Infrastructure.Settings
-@if (!IsSuppressedByDisabledPolicy)
+@if (!IsSuppressedByDisabledPolicy && !IsHiddenByMovedSlot)
 {
     @if (NeedsTooltip(AdditionalAttributes))
     {
@@ -16,7 +17,7 @@
     /// <summary>
     /// Desktop studio button built above CoreElement and CoreButtonClasses/CoreButtonCss,
     /// adding rich mouse interaction (Shift/Alt click, middle-click, context menu, wheel, double-click, hover)
-    /// without bloating the general-purpose CoreButton contract.
+    /// and universal <see cref="ActionId"/> / <see cref="SlotId"/> drag-copy/move and Ctrl+Click hotkey binding.
     /// </summary>
     [Parameter] public RenderFragment? ChildContent { get; set; }
     [Parameter] public EventCallback<MouseEventArgs> OnClick { get; set; }
@@ -37,10 +38,40 @@
     [Parameter] public bool HideWhenDisabled { get; set; } = true;
     [Parameter] public string CustomClass { get; set; } = "";
     [Parameter] public string? Style { get; set; }
+
+    /// <summary>Canonical action identifier automatically enabling universal drag-copy/move and Ctrl+Click hotkey binding.</summary>
+    [Parameter] public string? ActionId { get; set; }
+
+    /// <summary>Optional built-in placement slot ID allowing this built-in element to be moved away (hidden at origin) in Move mode.</summary>
+    [Parameter] public string? SlotId { get; set; }
+
+    /// <summary>Optional concise label displayed on the drag ghost and hotkey capture dialog.</summary>
+    [Parameter] public string? DragLabel { get; set; }
+
     [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
 
     bool IsDebugShowingHidden => AppSettings.ShowDebugSettings.Value && AppSettings.ShowDisabledHiddenButtons.Value;
     bool IsSuppressedByDisabledPolicy => Disabled && HideWhenDisabled && !IsDebugShowingHidden;
+    bool IsHiddenByMovedSlot => !string.IsNullOrWhiteSpace(SlotId) && LayoutService.IsBuiltInSlotHidden(SlotId);
+
+    string? ResolvedActionId => !string.IsNullOrWhiteSpace(ActionId)
+        ? ActionId.Trim()
+        : GetAttr("data-dnd-action") ?? GetAttr("data-hotkey-action");
+
+    string? ResolvedDndKind => !string.IsNullOrWhiteSpace(ResolvedActionId)
+        ? (GetAttr("data-dnd-kind") ?? "btn")
+        : GetAttr("data-dnd-kind");
+
+    string? ResolvedDndZone => GetAttr("data-dnd-zone") ?? (!string.IsNullOrWhiteSpace(SlotId) ? "slot" : (!string.IsNullOrWhiteSpace(ResolvedActionId) ? "builtin" : null));
+    string? ResolvedDndId => GetAttr("data-dnd-id") ?? (!string.IsNullOrWhiteSpace(SlotId) ? SlotId : null);
+    string? ResolvedDragLabel => !string.IsNullOrWhiteSpace(DragLabel)
+        ? DragLabel
+        : GetAttr("data-dnd-label") ?? GetAttr("aria-label") ?? GetAttr("data-tooltip") ?? GetAttr("title");
+
+    string? GetAttr(string key) =>
+        AdditionalAttributes is not null && AdditionalAttributes.TryGetValue(key, out object? val) && val is not null
+            ? val.ToString()
+            : null;
 
     string CssClass => $"{CoreButtonClasses.Base} {CoreButtonClasses.Appearance(ControlAppearance.Bare)}{(Disabled && HideWhenDisabled && IsDebugShowingHidden ? " " + CoreButtonClasses.DebugHidden : "")} {CustomClass}";
 
@@ -50,6 +81,12 @@
                                         class="@CssClass"
                                         style="@WithPosition(Style)"
                                         disabled="@Disabled"
+                                        data-dnd-kind="@ResolvedDndKind"
+                                        data-dnd-zone="@ResolvedDndZone"
+                                        data-dnd-id="@ResolvedDndId"
+                                        data-dnd-action="@ResolvedActionId"
+                                        data-hotkey-action="@ResolvedActionId"
+                                        data-dnd-label="@ResolvedDragLabel"
                                         @onclick:stopPropagation="@StopClickPropagation"
                                         @onclick="OnClick"
                                         @onpointerdown:stopPropagation="@StopPointerDownPropagation"

@@ -41,8 +41,10 @@ public static class HotkeyRegistry
         new("speed-reset", "Oynatma", "Playback", "Oynatma Hızını 1.0x Yap", "Reset Playback Speed (1.0x)", "Backspace"),
         new("random-discovery", "Oynatma", "Playback", "Rastgele Keşif (Tüm Kütüphane)", "Random Discovery (Library)", "Shift+D"),
         new("random-active", "Oynatma", "Playback", "Aktif Listeden Rastgele Parça", "Random Track in Active Playlist", "Alt+R"),
-        new("seek-nav", "Oynatma", "Playback", "5sn Sar (+Shift: 30sn · +Ctrl: Parça Değiştir)", "Seek ±5s (+Shift: ±30s · +Ctrl: Prev/Next)", "← / →", Customizable: false),
-        new("vol-speed", "Oynatma", "Playback", "Ses ±%5 (+Ctrl: ±%1 · +Shift: Hız ±0.05x)", "Volume ±5% (+Ctrl: ±1% · +Shift: Speed ±0.05x)", "↑ / ↓", Customizable: false),
+        new("toggle-preserve-pitch", "Oynatma", "Playback", "Hız Değişince Tonu Koru Aç / Kapat", "Toggle Preserve Pitch on Speed", ""),
+        new("pitch-reset", "Oynatma", "Playback", "Ses Tonunu Sıfırla (0 st)", "Reset Pitch (0 st)", ""),
+        new("seek-nav", "Oynatma", "Playback", "5sn Sar (+Shift: 30sn · +Ctrl: Parça Değiştir)", "Seek ±5s (+Shift: ±30s · +Ctrl: Prev/Next)", "← / →"),
+        new("vol-speed", "Oynatma", "Playback", "Ses ±%5 (+Ctrl: ±%1 · +Shift: Hız ±Δ)", "Volume ±5% (+Ctrl: ±1% · +Shift: Speed ±Δ)", "↑ / ↓"),
 
         // A-B Loop & Bookmarks
         new("ab-set-a", "A-B Döngü & Yer İmleri", "A-B Loop & Bookmarks", "A-B Başlangıç Noktası Koy (A)", "Set A-B Loop Start (A)", "F6"),
@@ -50,14 +52,16 @@ public static class HotkeyRegistry
         new("ab-clear", "A-B Döngü & Yer İmleri", "A-B Loop & Bookmarks", "A-B Döngüsünü Temizle", "Clear A-B Loop", "F8"),
         new("bookmark-add", "A-B Döngü & Yer İmleri", "A-B Loop & Bookmarks", "Hızlı Yer İmi Ekle", "Add Quick Bookmark", "B"),
         new("bookmark-named", "A-B Döngü & Yer İmleri", "A-B Loop & Bookmarks", "İsimli Yer İmi Ekle", "Add Named Bookmark", "Shift+B"),
-        new("bookmark-step", "A-B Döngü & Yer İmleri", "A-B Loop & Bookmarks", "Önceki / Sonraki Yer İmine Atla", "Jump to Previous / Next Bookmark", ", / .", Customizable: false),
+        new("bookmark-step", "A-B Döngü & Yer İmleri", "A-B Loop & Bookmarks", "Önceki / Sonraki Yer İmine Atla", "Jump to Previous / Next Bookmark", ", / ."),
 
         // Windows & Panels
         new("palette", "Pencereler & Görünüm", "Windows & Views", "Komut Paletini Aç / Kapat", "Toggle Command Palette", "Ctrl+K"),
         new("history", "Pencereler & Görünüm", "Windows & Views", "Son Çalınanlar Geçmişi", "Playback History", "Ctrl+H"),
         new("switch-upnext", "Pencereler & Görünüm", "Windows & Views", "Sıradakiler Geçici Listesine Geç", "Switch to Ephemeral Up Next List", "Shift+Q"),
-        new("toggle-video", "Pencereler & Görünüm", "Windows & Views", "Video Oynatıcı Penceresi", "Toggle Video Player Window", "Alt+V"),
-        new("video-fullscreen", "Pencereler & Görünüm", "Windows & Views", "Video Tam Ekran Aç / Kapat", "Toggle Video Fullscreen", "F11"),
+        new("toggle-visualizer-overlay", "Pencereler & Görünüm", "Windows & Views", "Dalga Formlarını Göster / Gizle", "Show / Hide Visualizer Overlay", "Alt+W"),
+        new("add-visualizer-slot", "Pencereler & Görünüm", "Windows & Views", "Yeni Dalga Formu Ekle", "Add Visualizer Slot", ""),
+        new("video-fullscreen", "Pencereler & Görünüm", "Windows & Views", "Ana Sahne / Video Tam Ekran", "Toggle Stage / Video Fullscreen", "F11"),
+        new("hide-to-tray", "Pencereler & Görünüm", "Windows & Views", "Sistem Tepsisine (Tray) Gizle", "Hide to System Tray", ""),
         new("toggle-button-factory", "Pencereler & Görünüm", "Windows & Views", "Özel Buton Üretici Penceresi", "Toggle Custom Button Factory", "Alt+B"),
         new("audio-dsp-cycle", "Oynatma", "Playback", "Ses Kalite Modülü Değiştir", "Cycle Sound Enhancer Profile", "Alt+E"),
         new("shade-mode", "Pencereler & Görünüm", "Windows & Views", "Kompakt Şerit Modu (Shade)", "Toggle Shade Mode", "Shift+S"),
@@ -66,7 +70,7 @@ public static class HotkeyRegistry
         new("toggle-culture", "Pencereler & Görünüm", "Windows & Views", "Parça Bilgisi & Kültür Penceresi", "Track Info & Culture Window", "I"),
         new("toggle-sidecar", "Pencereler & Görünüm", "Windows & Views", "NFO / Sözler / Kültür Aç", "Open NFO / Lyrics / Culture", "C"),
         new("cycle-vis", "Pencereler & Görünüm", "Windows & Views", "Sonraki Görselleştirici Modu (+Shift: Önceki)", "Next Visualizer Mode (+Shift: Prev)", "V"),
-        new("arrange-windows", "Pencereler & Görünüm", "Windows & Views", "Tüm Açık Pencereleri Hizala", "Arrange All Open Windows", "Alt+W"),
+        new("arrange-windows", "Pencereler & Görünüm", "Windows & Views", "Tüm Açık Pencereleri Hizala", "Arrange All Open Windows", ""),
         new("eq-cycle", "Pencereler & Görünüm", "Windows & Views", "Sonraki EQ Ön Ayarı (+Shift: Önceki)", "Cycle EQ Preset (+Shift: Prev)", "Alt+X"),
         new("shortcuts-help", "Pencereler & Görünüm", "Windows & Views", "Klavye Kısayolları Penceresi", "Keyboard Shortcuts Window", "F1"),
 
@@ -81,10 +85,10 @@ public static class HotkeyRegistry
         new("rename-playlist", "Liste & Düzenleme", "Library & Editing", "Aktif Listeyi Yeniden Adlandır", "Rename Active Playlist", "F2"),
         new("undo", "Liste & Düzenleme", "Library & Editing", "Son İşlemi Geri Al (Undo)", "Undo Last Action", "Ctrl+Z"),
         new("redo", "Liste & Düzenleme", "Library & Editing", "Geri Alınanı İleri Al (Redo)", "Redo Action", "Ctrl+Y"),
-        new("select-all", "Liste & Düzenleme", "Library & Editing", "Listedeki Tüm Parçaları Seç", "Select All Visible Tracks", "Ctrl+A", Customizable: false),
-        new("rate-stars", "Liste & Düzenleme", "Library & Editing", "Parçaya ★0–★5 Puan Ver", "Rate Track ★0–★5", "Ctrl+0..5", Customizable: false),
-        new("slot-add", "Liste & Düzenleme", "Library & Editing", "Çalan/Seçili Parçayı 1–9 Slot Listesine Ekle", "Add Track to Quick Slot 1–9", "1 – 9", Customizable: false),
-        new("copy-paste", "Liste & Düzenleme", "Library & Editing", "Adı Kopyala (+Shift: Dosya Yolu) · Yapıştır", "Copy Name (+Shift: Path) · Paste Paths", "Ctrl+C / Ctrl+V", Customizable: false)
+        new("select-all", "Liste & Düzenleme", "Library & Editing", "Listedeki Tüm Parçaları Seç", "Select All Visible Tracks", "Ctrl+A"),
+        new("rate-stars", "Liste & Düzenleme", "Library & Editing", "Parçaya ★0–★5 Puan Ver", "Rate Track ★0–★5", "Ctrl+0..5"),
+        new("slot-add", "Liste & Düzenleme", "Library & Editing", "Çalan/Seçili Parçayı 1–9 Slot Listesine Ekle", "Add Track to Quick Slot 1–9", "1 – 9"),
+        new("copy-paste", "Liste & Düzenleme", "Library & Editing", "Adı Kopyala (+Shift: Dosya Yolu) · Yapıştır", "Copy Name (+Shift: Path) · Paste Paths", "Ctrl+C / Ctrl+V")
     ];
 
     static readonly Lock Sync = new();

@@ -1,19 +1,22 @@
 @namespace MyCoolPlayer.MainProject.UI.Components
 @inherits MyCoolPlayer.MainProject.UI.Layout.Architecture.ThemeComponent
+@implements IDisposable
+@using MyCoolPlayer.MainProject.Events
 @using MyCoolPlayer.MainProject.Services.Audio
 @using MyCoolPlayer.MainProject.Services.Layout
 @using MyCoolPlayer.MainProject.Services.Playlists
 @using MyCoolPlayer.MainProject.UI.Elements.Studio
 
-
 @{
     var buttons = LayoutService.GetZoneButtons(ZoneId);
+    bool isHeaderZone = ZoneId.StartsWith(LayoutService.ZoneHeaderPrefix, StringComparison.OrdinalIgnoreCase);
 }
-<div class="@($"{StudioToolbarZoneClasses.Zone} {(IsTransport ? StudioToolbarZoneClasses.ZoneTransport : string.Empty)} {(LayoutService.CustomizeMode ? StudioToolbarZoneClasses.ZoneCustomizing : string.Empty)}".Trim())"
+<div class="@($"{StudioToolbarZoneClasses.Zone} {(IsTransport ? StudioToolbarZoneClasses.ZoneTransport : string.Empty)} {(isHeaderZone ? "StudioToolbarZoneHeader" : string.Empty)} {(buttons.Count == 0 ? "StudioToolbarZoneEmpty" : string.Empty)} {(LayoutService.CustomizeMode ? StudioToolbarZoneClasses.ZoneCustomizing : string.Empty)}".Trim())"
      data-zone-id="@ZoneId"
+     data-no-drag="@(buttons.Count > 0 || LayoutService.CustomizeMode ? "1" : null)"
      @oncontextmenu:preventDefault="true"
      @oncontextmenu:stopPropagation="true"
-     @oncontextmenu="@(e => OnZoneContextMenu.InvokeAsync((e, ZoneId)))">
+     @oncontextmenu="HandleZoneContextMenu">
     @for (int i = 0; i < buttons.Count; i++)
     {
         int idx = i;
@@ -21,18 +24,19 @@
         if (!LayoutService.TryGetActionSpec(item.ActionId, out var spec)) continue;
         bool isLiveBadge = item.ActionId.StartsWith(CustomButtonCatalog.LivePrefix, StringComparison.OrdinalIgnoreCase);
         bool isCustomBtn = item.ActionId.StartsWith(CustomButtonCatalog.CustomPrefix, StringComparison.OrdinalIgnoreCase);
+        bool isParametric = !isLiveBadge && !isCustomBtn && item.ActionId.Contains(':');
         (string Text, string Tooltip) live = isLiveBadge ? CustomButtonCatalog.EvaluateLiveBadge(item.ActionId) : (string.Empty, string.Empty);
-        bool activeState = IsActionActive?.Invoke(item.ActionId) ?? false;
+        bool activeState = (IsActionActive ?? Studio.StudioAudioController.IsActionActive)(item.ActionId);
         bool isBusyOp = !string.IsNullOrEmpty(spec.BulkOperationKind) && PlaylistService.IsOperationKindRunning(spec.BulkOperationKind);
         string label = isLiveBadge
             ? live.Text
             : (LocManager.Current == "tr" ? spec.LabelTr : spec.LabelEn);
-        bool showText = isCustomBtn || isLiveBadge || (spec.ShowText && !IsTransport);
+        bool showText = isCustomBtn || isLiveBadge || isParametric || (spec.ShowText && (!IsTransport || isHeaderZone));
         string tip = isLiveBadge
             ? live.Tooltip
             : (isBusyOp
                 ? string.Format(Strings.ToolbarBusyCancelTooltipFormat, label)
-                : (BuildButtonTooltip is not null ? BuildButtonTooltip(item.ActionId, label) : label));
+                : ((BuildButtonTooltip ?? Studio.StudioAudioController.BuildButtonTooltip)(item.ActionId, label)));
         string btnClass = $"{StudioToolbarZoneClasses.Button} {(IsTransport ? StudioToolbarZoneClasses.ButtonTransport : string.Empty)} {(spec.IsAccent ? StudioToolbarZoneClasses.ButtonPrimary : string.Empty)} {(isBusyOp ? StudioToolbarZoneClasses.ButtonBusy : activeState ? StudioToolbarZoneClasses.ButtonActive : string.Empty)} {(LayoutService.CustomizeMode ? StudioToolbarZoneClasses.ButtonEditing : string.Empty)}".Trim();
 
         <StudioButton @key="item.InstanceId"
@@ -46,24 +50,27 @@
                       data-dnd-label="@label"
                       data-tooltip="@tip"
                       aria-label="@tip"
+                      StopPointerDownPropagation="true"
+                      StopClickPropagation="true"
+                      StopDoubleClickPropagation="true"
                       PreventContextMenuDefault="true"
                       StopContextMenuPropagation="true"
-                      OnContextMenu="@(e => OnButtonContextMenu.InvokeAsync((e, ZoneId, item, spec)))"
-                      OnClick="@(_ => OnExecuteAction.InvokeAsync(item.ActionId))">
+                      OnContextMenu="@(e => HandleButtonContextMenu(e, item, spec))"
+                      OnClick="@(_ => HandleExecuteAction(item.ActionId))">
             @if (item.ActionId == "ab-loop")
             {
-                <span class="@StudioToolbarZoneClasses.AbLoopText">@(AbLoopLabel ?? "A-B")</span>
+                <span class="@StudioToolbarZoneClasses.AbLoopText">@(AbLoopLabel ?? Studio.StudioAudioController.GetAbLoopButtonLabel())</span>
             }
-            else if (isLiveBadge || isCustomBtn)
+            else if (isLiveBadge || isCustomBtn || isParametric)
             {
-                <span>@label</span>
+                <span class="StudioToolbarLiveLabel">@label</span>
             }
             else
             {
                 @AppIcons.ForAction(item.ActionId, AudioEngine.IsPlaying, AudioEngine.IsMuted, AudioEngine.Volume, (int)AudioEngine.Repeat)
                 @if (showText)
                 {
-                    <span>@label</span>
+                    <span class="StudioToolbarLiveLabel">@label</span>
                 }
             }
             @if (isBusyOp)
@@ -75,7 +82,7 @@
 </div>
 
 @code {
-    /// <summary>Canonical toolbar zone identifier (for example <see cref="LayoutService.ZoneTransport"/>).</summary>
+    /// <summary>Canonical toolbar zone identifier (for example <see cref="LayoutService.ZoneTransport"/> or <c>header:player</c>).</summary>
     [Parameter, EditorRequired] public required string ZoneId { get; set; }
 
     /// <summary>True when rendering compact centered transport buttons.</summary>
@@ -98,4 +105,64 @@
 
     /// <summary>Invoked when an individual toolbar button is right-clicked.</summary>
     [Parameter] public EventCallback<(MouseEventArgs Args, string ZoneId, ToolbarButtonItem Item, ButtonActionSpec Spec)> OnButtonContextMenu { get; set; }
+
+    bool _disposed;
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        LayoutService.LayoutChanged += RefreshZone;
+        AudioEngine.StateChanged += RefreshZone;
+        AudioEngine.TrackStarted += HandleTrackStarted;
+        PlaylistService.ActiveSelectionChanged += RefreshZone;
+        LocManager.LanguageChanged += RefreshZone;
+        MainEvents.OnDataChanged += HandleDataChanged;
+    }
+
+    void HandleTrackStarted(DataModels.TrackItem _) => RefreshZone();
+
+    void HandleDataChanged(string name, object? _)
+    {
+        if (name is "OnAppStateSynced" or "OnVisualizerConfigChanged" or "OnThemeChanged")
+            RefreshZone();
+    }
+
+    void RefreshZone()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    /// <summary>Unsubscribes discrete layout and audio listeners when the zone unmounts.</summary>
+    public void Dispose()
+    {
+        _disposed = true;
+        LayoutService.LayoutChanged -= RefreshZone;
+        AudioEngine.StateChanged -= RefreshZone;
+        AudioEngine.TrackStarted -= HandleTrackStarted;
+        PlaylistService.ActiveSelectionChanged -= RefreshZone;
+        LocManager.LanguageChanged -= RefreshZone;
+        MainEvents.OnDataChanged -= HandleDataChanged;
+    }
+
+    Task HandleExecuteAction(string actionId) =>
+        OnExecuteAction.HasDelegate
+            ? OnExecuteAction.InvokeAsync(actionId)
+            : Studio.StudioAudioController.ExecuteActionAsync(actionId);
+
+    Task HandleZoneContextMenu(MouseEventArgs e)
+    {
+        if (OnZoneContextMenu.HasDelegate)
+            return OnZoneContextMenu.InvokeAsync((e, ZoneId));
+        Studio.StudioContextMenus.OpenZoneContextMenu(e, ZoneId);
+        return Task.CompletedTask;
+    }
+
+    Task HandleButtonContextMenu(MouseEventArgs e, ToolbarButtonItem item, ButtonActionSpec spec)
+    {
+        if (OnButtonContextMenu.HasDelegate)
+            return OnButtonContextMenu.InvokeAsync((e, ZoneId, item, spec));
+        Studio.StudioContextMenus.OpenButtonContextMenu(e, ZoneId, item, spec);
+        return Task.CompletedTask;
+    }
 }

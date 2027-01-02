@@ -6,6 +6,7 @@
 @using MyCoolPlayer.MainProject.Services.Audio
 @using MyCoolPlayer.MainProject.Services.Audio.Capabilities
 @using MyCoolPlayer.MainProject.Services.Culture
+@using MyCoolPlayer.MainProject.Services.Layout
 
 <CulturePanelCss />
 
@@ -46,7 +47,16 @@
             @foreach (CultureTabDescriptor tabInfo in visibleTabs)
             {
                 CultureTab targetTab = tabInfo.Tab;
+                string tabId = targetTab switch
+                {
+                    CultureTab.History => "history",
+                    CultureTab.Notepad => "notepad",
+                    CultureTab.Nfo => "nfo",
+                    CultureTab.Lyrics => "lyrics",
+                    _ => "overview"
+                };
                 <StudioButton CustomClass="@($"{CulturePanelClasses.TabButton} {(activeTab == targetTab ? CulturePanelClasses.TabButtonActive : string.Empty)}")"
+                              ActionId="@($"culture-tab:{tabId}")"
                               OnClick="@(() => SelectTab(targetTab))">
                     <span>@tabInfo.Label</span>
                     @if (tabInfo.BadgeCount > 0)
@@ -55,6 +65,7 @@
                     }
                 </StudioButton>
             }
+            <StudioToolbarZone ZoneId="@LayoutService.ZoneCultureBar" />
         </div>
 
         <CoreScrollContainer CustomClass="@CulturePanelClasses.BodyScroll">
@@ -93,7 +104,7 @@
                             @if (OnOpenChipLab.HasDelegate)
                             {
                                 <StudioButton CustomClass="@CulturePanelClasses.ActionButton"
-                                              data-hotkey-action="toggle-chiplab"
+                                              ActionId="toggle-chiplab"
                                               OnClick="HandleOpenChipLabAsync">
                                     @Strings.PanelChipLabTitle
                                 </StudioButton>
@@ -203,14 +214,17 @@
                                     int maxMinutes = ClampMaxMinutes(policy.MaxDurationSeconds);
                                     <div class="@CulturePanelClasses.LoopModesRow">
                                         <StudioButton CustomClass="@($"{CulturePanelClasses.ModeButton} {(policy.Mode == LoopPolicyMode.PlayOnce ? CulturePanelClasses.ModeButtonActive : string.Empty)}")"
+                                                      ActionId="loop-mode:0"
                                                       OnClick="@(() => HandleLoopModeAsync(policy, LoopPolicyMode.PlayOnce))">
                                             @Strings.LoopModePlayOnce
                                         </StudioButton>
                                         <StudioButton CustomClass="@($"{CulturePanelClasses.ModeButton} {(policy.Mode == LoopPolicyMode.SmartFadeOut ? CulturePanelClasses.ModeButtonActive : string.Empty)}")"
+                                                      ActionId="loop-mode:1"
                                                       OnClick="@(() => HandleLoopModeAsync(policy, LoopPolicyMode.SmartFadeOut))">
                                             @Strings.LoopModeSmartFade
                                         </StudioButton>
                                         <StudioButton CustomClass="@($"{CulturePanelClasses.ModeButton} {(policy.Mode == LoopPolicyMode.Infinite ? CulturePanelClasses.ModeButtonActive : string.Empty)}")"
+                                                      ActionId="loop-mode:2"
                                                       OnClick="@(() => HandleLoopModeAsync(policy, LoopPolicyMode.Infinite))">
                                             @Strings.LoopModeInfinite
                                         </StudioButton>

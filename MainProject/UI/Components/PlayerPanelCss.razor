@@ -375,6 +375,205 @@
         display: block;
     }
 
+    .@PlayerPanelClasses.VideoStageLayer {
+        position: absolute;
+        inset: 0;
+        z-index: 2;
+        width: 100%;
+        height: 100%;
+    }
+
+    .@PlayerPanelClasses.VizSlotBox {
+        position: absolute;
+        z-index: 3;
+        box-sizing: border-box;
+        overflow: hidden;
+        pointer-events: auto;
+    }
+
+    .@PlayerPanelClasses.VizSlotBoxEditing {
+        border: 1px dashed @accent;
+        border-radius: 4px;
+        background: @AppColors.BackgroundDeep.WithAlpha(0.28f).ToRgbaHex(true);
+    }
+
+    .@PlayerPanelClasses.VizSlotHeader {
+        position: absolute;
+        top: 3px;
+        left: 3px;
+        right: 3px;
+        z-index: 6;
+        min-height: 20px;
+        padding: 1px 5px;
+        border-radius: 4px;
+        background: @AppColors.BackgroundDeep.WithAlpha(0.84f).ToRgbaHex(true);
+        border: 1px solid @borderDef;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 4px;
+        cursor: move;
+    }
+
+    .@PlayerPanelClasses.VizSlotResize {
+        position: absolute;
+        right: 1px;
+        bottom: 1px;
+        width: 13px;
+        height: 13px;
+        z-index: 7;
+        cursor: nwse-resize;
+        border-right: 2px solid @accent;
+        border-bottom: 2px solid @accent;
+        border-radius: 0 0 3px 0;
+    }
+
+    .@PlayerPanelClasses.StageHudTop {
+        position: absolute;
+        top: 5px;
+        left: 6px;
+        right: 6px;
+        z-index: 5;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 0.16s ease;
+    }
+
+    .@PlayerPanelClasses.VisualizerWrap:hover .@PlayerPanelClasses.StageHudTop,
+    .@(PlayerPanelClasses.StageHudTop).@(PlayerPanelClasses.StageHudVisible) {
+        opacity: 1;
+    }
+
+    .@PlayerPanelClasses.StageHudGroup {
+        display: inline-flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 4px;
+        pointer-events: auto;
+    }
+
+    .@PlayerPanelClasses.StageHudChip {
+        min-height: 20px;
+        padding: 1px 7px;
+        border-radius: 4px;
+        border: 1px solid @borderDef;
+        background: @AppColors.BackgroundDeep.WithAlpha(0.82f).ToRgbaHex(true);
+        color: @textSecondary;
+        font-size: @Fs(10);
+        font-weight: @Fw(600);
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        white-space: nowrap;
+    }
+
+    .@PlayerPanelClasses.StageHudChip:hover {
+        border-color: @primary;
+        color: @textPrimary;
+        background: @surfNormal;
+    }
+
+    .@PlayerPanelClasses.StageHudChipOn {
+        border-color: @primary;
+        background: @surfTint;
+        color: @primaryLight;
+    }
+
+    .@PlayerPanelClasses.StageFsBtn {
+        position: absolute;
+        right: 6px;
+        bottom: 5px;
+        z-index: 5;
+        width: 24px;
+        height: 22px;
+        border-radius: 4px;
+        border: 1px solid @borderDef;
+        background: @AppColors.BackgroundDeep.WithAlpha(0.78f).ToRgbaHex(true);
+        color: @textSecondary;
+        font-size: @Fs(12);
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        opacity: 0;
+        transition: opacity 0.16s ease;
+    }
+
+    .@PlayerPanelClasses.VisualizerWrap:hover .@PlayerPanelClasses.StageFsBtn {
+        opacity: 1;
+    }
+
+    .@PlayerPanelClasses.StageFsBtn:hover {
+        border-color: @primary;
+        color: @primaryLight;
+    }
+
+    .@PlayerPanelClasses.QualityDrawer {
+        position: absolute;
+        top: 30px;
+        right: 6px;
+        z-index: 8;
+        width: 270px;
+        max-width: calc(100% - 12px);
+        padding: 8px;
+        border-radius: 6px;
+        border: 1px solid @borderDef;
+        background: @AppColors.BackgroundDeep.WithAlpha(0.95f).ToRgbaHex(true);
+        box-shadow: @AppStyles.ShadowHeavy;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    .@PlayerPanelClasses.VolStepPopup {
+        padding: 5px 7px;
+        border-radius: 5px;
+        border: 1px solid @primary;
+        background: @bgDeep;
+        box-shadow: @AppStyles.ShadowHeavy;
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        min-width: 142px;
+    }
+
+    .@PlayerPanelClasses.VolStepInput {
+        width: 136px;
+        height: 22px;
+        padding: 2px 6px;
+        border-radius: 4px;
+        border: 1px solid @borderDef;
+        background: @surfDark;
+        color: @textPrimary;
+        font-family: @((MarkupString)AppMeasures.Font.MonoStack);
+        font-size: @Fs(11);
+    }
+
+    .@PlayerPanelClasses.Deck:fullscreen,
+    .VideoPanelFullscreenHudActive,
+    .VideoPanelFullscreenIdle {
+        background: @bgDeep;
+        padding: 8px 12px;
+    }
+
+    .VideoPanelFullscreenIdle {
+        cursor: none;
+    }
+
+    .VideoPanelFullscreenIdle .@PlayerPanelClasses.NowRow,
+    .VideoPanelFullscreenIdle .@PlayerPanelClasses.SeekRow,
+    .VideoPanelFullscreenIdle .@PlayerPanelClasses.TransportRow,
+    .VideoPanelFullscreenIdle .@PlayerPanelClasses.StageHudTop,
+    .VideoPanelFullscreenIdle .@PlayerPanelClasses.StageFsBtn {
+        opacity: 0;
+        pointer-events: none;
+    }
+
     .@PlayerPanelClasses.ErrorBar {
         position: absolute;
         left: 5px;

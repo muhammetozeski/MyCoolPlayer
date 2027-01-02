@@ -104,9 +104,46 @@ public static partial class AudioEngine
         get => MasterPipe.PlaybackSpeed;
         set
         {
-            float clamped = Math.Clamp(value, 0.5f, 2.0f);
+            float clamped = Math.Clamp(value, 0.25f, 3.0f);
             MasterPipe.PlaybackSpeed = clamped;
             Settings.PlaybackSpeed.Value = clamped;
+            NotifyStateChanged();
+        }
+    }
+
+    /// <summary>Gets or sets the increment/decrement step for playback speed adjustments (controllable via Mouse 5 / Mouse 4).</summary>
+    public static float PlaybackSpeedStep
+    {
+        get => Math.Clamp(Settings.PlaybackSpeedStep.Value, 0.001f, 0.50f);
+        set
+        {
+            float clamped = MathF.Round(Math.Clamp(value, 0.01f, 0.50f), 3);
+            Settings.PlaybackSpeedStep.Value = clamped;
+            NotifyStateChanged();
+        }
+    }
+
+    /// <summary>Gets or sets whether playback speed changes preserve musical pitch via WSOLA time-stretching.</summary>
+    public static bool PreservePitchOnSpeed
+    {
+        get => MasterPipe.PreservePitch;
+        set
+        {
+            MasterPipe.PreservePitch = value;
+            Settings.PreservePitchOnSpeed.Value = value;
+            NotifyStateChanged();
+        }
+    }
+
+    /// <summary>Gets or sets independent pitch transposition in semitones (-12 .. +12).</summary>
+    public static float PitchSemitones
+    {
+        get => MasterPipe.PitchSemitones;
+        set
+        {
+            float clamped = MathF.Round(Math.Clamp(value, -12f, 12f), 2);
+            MasterPipe.PitchSemitones = clamped;
+            Settings.PitchSemitones.Value = clamped;
             NotifyStateChanged();
         }
     }
@@ -128,9 +165,27 @@ public static partial class AudioEngine
         set
         {
             _preDimVolume = null;
-            float clamped = Math.Clamp(value, 0f, 1.5f);
+            float clamped = float.IsFinite(value) ? Math.Clamp(value, 0f, 1.5f) : 0.85f;
             MasterPipe.Volume = clamped;
             Settings.Volume.Value = clamped;
+            NotifyStateChanged();
+        }
+    }
+
+    /// <summary>Gets or sets the exact float mouse-wheel step applied to master volume without artificial decimal rounding.</summary>
+    public static float VolumeWheelStep
+    {
+        get
+        {
+            float step = Settings.VolumeWheelStep.Value;
+            return float.IsFinite(step) && step > 0f ? Math.Min(step, 1.5f) : 0.05f;
+        }
+        set
+        {
+            if (!float.IsFinite(value) || value <= 0f)
+                return;
+            float clamped = Math.Min(value, 1.5f);
+            Settings.VolumeWheelStep.Value = clamped;
             NotifyStateChanged();
         }
     }
@@ -784,9 +839,11 @@ public static partial class AudioEngine
     {
         Interlocked.Exchange(ref _shuttingDown, 0);
         ReloadHardwareOptionsCache();
-        MasterPipe.Volume = Math.Clamp(Settings.Volume.Value, 0f, 1.5f);
+        MasterPipe.Volume = float.IsFinite(Settings.Volume.Value) ? Math.Clamp(Settings.Volume.Value, 0f, 1.5f) : 0.85f;
         MasterPipe.IsMuted = Settings.IsMuted.Value;
-        MasterPipe.PlaybackSpeed = Math.Clamp(Settings.PlaybackSpeed.Value, 0.5f, 2.0f);
+        MasterPipe.PlaybackSpeed = Math.Clamp(Settings.PlaybackSpeed.Value, 0.25f, 3.0f);
+        MasterPipe.PreservePitch = Settings.PreservePitchOnSpeed.Value;
+        MasterPipe.PitchSemitones = Math.Clamp(Settings.PitchSemitones.Value, -12f, 12f);
         Equalizer.LoadFromSettings(
             Settings.EqEnabled.Value,
             Settings.EqPresetName.Value,
@@ -1585,7 +1642,7 @@ public static partial class AudioEngine
                     if (Settings.AutoStampGuid.Value)
                         _ = Task.Run(() => TrackIdentityService.EnsureTrackGuidAsync(track, writeCommentTag: false));
 
-                    // Probe for a real moving video stream in background and auto-open Video panel when enabled
+                    // Probe for a real moving video stream in background so the main Player stage swaps cover art for live video
                     _ = Task.Run(async () =>
                     {
                         try
@@ -1595,8 +1652,6 @@ public static partial class AudioEngine
                                 gen == Interlocked.Read(ref _loadGeneration) &&
                                 string.Equals(CurrentTrack?.FilePath, filePath, StringComparison.OrdinalIgnoreCase))
                             {
-                                if (Settings.VideoAutoOpenPanel.Value)
-                                    Platform.WindowHostBridge.OpenPanelWindow?.Invoke(Layout.LayoutService.PanelVideo);
                                 NotifyStateChanged();
                             }
                         }

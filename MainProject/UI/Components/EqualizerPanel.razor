@@ -5,6 +5,7 @@
 @using System.Text
 @using MyCoolPlayer.MainProject.Events
 @using MyCoolPlayer.MainProject.Services.Audio
+@using MyCoolPlayer.MainProject.Services.Layout
 @using MyCoolPlayer.MainProject.Services.Platform
 @using MyCoolPlayer.MainProject.UI.Elements.Core
 @using MyCoolPlayer.MainProject.UI.Elements.Studio
@@ -27,6 +28,7 @@
         <CoreButton Appearance="ControlAppearance.Bare"
                     CustomClass="@($"{EqualizerPanelClasses.PowerButton} {(_activeMode == 1 ? EqualizerPanelClasses.PowerButtonOn : string.Empty)}")"
                     OnClick="@(() => _activeMode = 1)">@Strings.EqTabEnhancer</CoreButton>
+        <StudioToolbarZone ZoneId="@LayoutService.ZoneEqBar" />
     </div>
 
     @if (_activeMode == 0)
@@ -40,8 +42,14 @@
         </CoreButton>
         <CoreButton Appearance="ControlAppearance.Bare"
                     CustomClass="@($"{EqualizerPanelClasses.ModeChip} {(AudioEngine.Equalizer.Bypassed ? EqualizerPanelClasses.ModeChipOn : string.Empty)}")"
+                    ActionId="eq-bypass"
                     title="@BypassTooltip"
                     OnClick="OnToggleBypass">@(AudioEngine.Equalizer.Bypassed ? Strings.EqCompareRawActive : Strings.EqCompareRawIdle)</CoreButton>
+        <CoreButton Appearance="ControlAppearance.Bare"
+                    CustomClass="@EqualizerPanelClasses.ModeChip"
+                    ActionId="eq-auto-headroom"
+                    title="@Strings.MenuEqAutoHeadroom"
+                    OnClick="OnAutoHeadroom">Headroom</CoreButton>
 
         @foreach (string preset in EqualizerDsp.Presets.Keys)
         {
@@ -49,6 +57,7 @@
             bool active = eqActive && AudioEngine.Equalizer.ActivePreset == pr;
             <CoreButton @key="pr"
                         Appearance="ControlAppearance.Bare"
+                        ActionId="@($"eq-preset:{pr}")"
                         CustomClass="@($"{EqualizerPanelClasses.ModeChip} {(active ? EqualizerPanelClasses.ModeChipOn : string.Empty)}")"
                         OnClick="@(() => OnApplyPreset.InvokeAsync(pr))">@LocalizePresetName(pr)</CoreButton>
         }
@@ -141,6 +150,7 @@
                         title="@BandResetTooltip"
                         CustomClass="@EqualizerPanelClasses.MiniSlider" />
             <StudioButton CustomClass="@EqualizerPanelClasses.ControlValue"
+                          ActionId="eq-reset-preamp"
                           title="@PreampValueTooltip"
                           OnClick="@(_ => OnResetPreamp.InvokeAsync())"
                           OnContextMenu="@(_ => OnAutoHeadroom.InvokeAsync())" PreventContextMenuDefault="true" StopContextMenuPropagation="true">@($"{AudioEngine.Equalizer.PreampDb:+0.#;-0.#;0} dB")</StudioButton>
@@ -155,6 +165,7 @@
                         title="@BalanceResetTooltip"
                         CustomClass="@EqualizerPanelClasses.MiniSlider" />
             <CoreButton Appearance="ControlAppearance.Bare"
+                        ActionId="eq-reset-balance"
                         CustomClass="@EqualizerPanelClasses.ControlValue"
                         title="@BalanceResetTooltip"
                         OnClick="OnResetBalance">@FormatStereoBalance(AudioEngine.Equalizer.Balance)</CoreButton>
@@ -169,6 +180,7 @@
                 {
                     float wVal = sw.Width;
                     <StudioButton @key="sw.Label"
+                                  ActionId="@($"stereo-width:{wVal.ToString(CultureInfo.InvariantCulture)}")"
                                   CustomClass="@($"{EqualizerPanelClasses.ModeChip} {(MathF.Abs(AudioEngine.Equalizer.StereoWidth - wVal) < 0.05f ? EqualizerPanelClasses.ModeChipOn : string.Empty)}")"
                                   StopDoubleClickPropagation="true"
                                   title="@StereoWidthTooltip"
@@ -200,6 +212,7 @@
                     bool isPresetActive = string.Equals(AudioEngine.Enhancer.ActivePreset, pid, StringComparison.OrdinalIgnoreCase);
                     <CoreButton @key="pid"
                                 Appearance="ControlAppearance.Bare"
+                                ActionId="@($"dsp-preset:{pid}")"
                                 CustomClass="@($"{EqualizerPanelClasses.ModeChip} {(isPresetActive ? EqualizerPanelClasses.ModeChipOn : string.Empty)}")"
                                 OnClick="@(() => AudioEngine.Enhancer.ApplyPreset(pid))">@LocalizeEnhancerPreset(pid)</CoreButton>
                 }

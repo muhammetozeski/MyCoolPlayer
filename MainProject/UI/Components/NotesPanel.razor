@@ -17,9 +17,13 @@
         <div class="@NotesPanelClasses.HeaderActions">
             <CoreButton Appearance="ControlAppearance.Bare"
                         CustomClass="@StudioToolPanelClasses.Button"
+                        ActionId="notes-insert-date"
+                        DragLabel="@Strings.NotesInsertDate"
                         OnClick="InsertTimestamp">@Strings.NotesInsertDate</CoreButton>
             <CoreButton Appearance="ControlAppearance.Bare"
                         CustomClass="@StudioToolPanelClasses.Button"
+                        ActionId="notes-copy-all"
+                        DragLabel="@Strings.NotesCopyAll"
                         Disabled="@(string.IsNullOrEmpty(_notesText))"
                         OnClick="CopyAllAsync">@Strings.NotesCopyAll</CoreButton>
         </div>
@@ -32,7 +36,8 @@
                    Value="@_notesText"
                    ValueChanged="HandleTextChanged"
                    Placeholder="@Strings.NotesPlaceholder"
-                   @onkeydown:stopPropagation="true" />
+                   OnKeyDown="HandleEditorKeyDown"
+                   StopKeyDownPropagation="true" />
     </div>
 </div>
 
@@ -165,10 +170,38 @@
 
     Task CopyAllAsync() => OnCopyText.InvokeAsync(_notesText);
 
+    static volatile string? _latestQueuedSnapshot;
+
+    void HandleEditorKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape")
+        {
+            FlushPendingSaves();
+            Studio.StudioStageController.ClosePanelWindow(Services.Layout.LayoutService.PanelNotes);
+        }
+    }
+
+    /// <summary>Synchronously flushes any pending buffered scratchpad notes to disk before panel close or application shutdown.</summary>
+    public static void FlushPendingSaves()
+    {
+        string? pending = Interlocked.Exchange(ref _latestQueuedSnapshot, null);
+        if (pending is null)
+            return;
+        try
+        {
+            WriteNotesAtomically(pending);
+        }
+        catch (Exception ex)
+        {
+            Log($"NotesPanel synchronous flush failed: {ex.Message}", LogLevel.Warning, isRun: IsLogEnabled);
+        }
+    }
+
     void SchedulePersist()
     {
         string snapshot = _notesText;
         _hasPendingWrite = true;
+        _latestQueuedSnapshot = snapshot;
         Interlocked.Exchange(ref _lastSelfWriteTicks, DateTime.UtcNow.Ticks);
         AppSettings.QuickNotesText.Value = snapshot.Length <= MaxInlineSettingsFallbackChars ? snapshot : string.Empty;
         ApplicationServices.ScheduleSaveSettings(600);
@@ -197,7 +230,10 @@
                 latestSnapshot = newerCandidate;
 
             if (latestSnapshot is not null)
+            {
+                Interlocked.CompareExchange(ref _latestQueuedSnapshot, null, latestSnapshot);
                 await PersistNotesSnapshotAsync(latestSnapshot, reportUiError: true).ConfigureAwait(false);
+            }
         }
     }
 
@@ -256,8 +292,7 @@
         if (_hasPendingWrite)
         {
             _hasPendingWrite = false;
-            EnsureNotesSaveWorkerStarted();
-            NotesSaveChannel.Writer.TryWrite(_notesText);
+            FlushPendingSaves();
         }
     }
 

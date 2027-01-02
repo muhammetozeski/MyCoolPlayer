@@ -60,7 +60,6 @@ public static partial class LayoutService
     public const string PanelPlaylistStats = "playlist-stats";
     public const string PanelHistory = "history";
     public const string PanelQueue = "queue";
-    public const string PanelVideo = "video";
     public const string PanelButtonFactory = "button-factory";
     public const string PanelInspector = "inspector";
     public const string PanelPalette = "palette";
@@ -77,11 +76,10 @@ public static partial class LayoutService
         PanelTracker,
         PanelEq,
         PanelCulture,
-        PanelChipLab,
-        PanelVideo
+        PanelChipLab
     ];
 
-    /// <summary>Complete list of all registered persistent and ephemeral desktop panel identifiers (7th info window eliminated: Inspector and Sidecar live inside CulturePanel; legacy queue window redirects to ephemeral Up Next).</summary>
+    /// <summary>Complete list of all registered persistent and ephemeral desktop panel identifiers.</summary>
     public static readonly IReadOnlyList<string> AllPanels =
     [
         PanelPlayer,
@@ -91,7 +89,6 @@ public static partial class LayoutService
         PanelEq,
         PanelCulture,
         PanelChipLab,
-        PanelVideo,
         PanelSettings,
         PanelLibraryStats,
         PanelPlaylistStats,
@@ -103,12 +100,13 @@ public static partial class LayoutService
         PanelDialog
     ];
 
-    /// <summary>Normalizes legacy <c>inspector</c>, <c>sidecar</c>, and <c>queue</c> panel IDs onto their unified targets.</summary>
+    /// <summary>Normalizes legacy <c>video</c>, <c>inspector</c>, <c>sidecar</c>, and <c>queue</c> panel IDs onto their unified targets.</summary>
     /// <param name="panelId">Requested panel identifier.</param>
     /// <returns>Canonical panel identifier.</returns>
     public static string NormalizePanelId(string panelId)
     {
-        if (string.IsNullOrWhiteSpace(panelId)) return PanelPlayer;
+        if (string.IsNullOrWhiteSpace(panelId) || panelId.Equals("video", StringComparison.OrdinalIgnoreCase))
+            return PanelPlayer;
         if (panelId.Equals(PanelQueue, StringComparison.OrdinalIgnoreCase))
         {
             Playlists.PlaylistService.ActivateUpNextPlaylist();
@@ -158,7 +156,6 @@ public static partial class LayoutService
         PanelEq => (630, 300),
         PanelCulture => (560, 680),
         PanelChipLab => (640, 560),
-        PanelVideo => (720, 460),
         PanelButtonFactory => (560, 520),
         PanelSettings => (500, 660),
         PanelLibraryStats => (580, 520),
@@ -177,7 +174,6 @@ public static partial class LayoutService
     public const string ZoneTransport = "transport";
     public const string ZonePlaylistBar = "playlist-bar";
     public const string ZoneTracksBar = "tracks-bar";
-    public const string ZoneVideoTransport = "video-transport";
     public const string ZonePlayerExtra = "player-extra";
     public const string ZoneCultureBar = "culture-bar";
     public const string ZoneEqBar = "eq-bar";
@@ -239,8 +235,30 @@ public static partial class LayoutService
         ["sleep-cycle"] = new("sleep-cycle", "Uyku Döngüsü", "Sleep Cycle", ShowText: true),
         ["waveform-toggle"] = new("waveform-toggle", "Dalga Formu", "Waveform Seek", ShowText: true),
         ["auto-rms"] = new("auto-rms", "Oto RMS", "Auto RMS", ShowText: true),
-        ["toggle-video"] = new("toggle-video", "Video Oynatıcı", "Video Player"),
-        ["toggle-video-maximize"] = new("toggle-video-maximize", "Video Ekranı Kapla", "Maximize Video Window"),
+        ["hide-to-tray"] = new("hide-to-tray", "Tepsiye Gizle", "Hide to Tray"),
+        ["minimize-all"] = new("minimize-all", "Küçült", "Minimize"),
+        ["close-app"] = new("close-app", "Kapat", "Close"),
+        ["toggle-customize"] = new("toggle-customize", "Düzenle", "Customize"),
+        ["toggle-clone-mode"] = new("toggle-clone-mode", "Kopyala / Taşı", "Copy / Move", ShowText: true),
+        ["toggle-player-maximize"] = new("toggle-player-maximize", "Ekranı Kapla", "Maximize Stage"),
+        ["toggle-visualizer-overlay"] = new("toggle-visualizer-overlay", "Dalga Görünümü", "Visualizer Layer", ShowText: true),
+        ["add-visualizer-slot"] = new("add-visualizer-slot", "+ Dalga Ekle", "+ Add Visualizer", ShowText: true),
+        ["reset-visualizer-slots"] = new("reset-visualizer-slots", "Dalgaları Sıfırla", "Reset Visualizers", ShowText: true),
+        ["cycle-vis"] = new("cycle-vis", "Sonraki Dalga", "Next Visualizer", ShowText: true),
+        ["cycle-vis-prev"] = new("cycle-vis-prev", "Önceki Dalga", "Prev Visualizer", ShowText: true),
+        ["toggle-peak-hold"] = new("toggle-peak-hold", "Peak-Hold", "Peak-Hold", ShowText: true),
+        ["reset-sensitivity"] = new("reset-sensitivity", "Hassasiyet 1.65x", "Sensitivity 1.65x", ShowText: true),
+        ["toggle-viz-bar"] = new("toggle-viz-bar", "Görsel Mod Çubuğu", "Visualizer Mode Bar", ShowText: true),
+        ["toggle-cover-backdrop"] = new("toggle-cover-backdrop", "Kapak Arka Planı", "Cover Backdrop", ShowText: true),
+        ["toggle-preserve-pitch"] = new("toggle-preserve-pitch", "Tonu Koru", "Preserve Pitch", ShowText: true),
+        ["pitch-reset"] = new("pitch-reset", "Ton 0 st", "Pitch 0 st", ShowText: true),
+        ["pitch-up"] = new("pitch-up", "Ton +1 st", "Pitch +1 st", ShowText: true),
+        ["pitch-down"] = new("pitch-down", "Ton -1 st", "Pitch -1 st", ShowText: true),
+        ["speed-up"] = new("speed-up", "Hız +", "Speed +", ShowText: true),
+        ["speed-down"] = new("speed-down", "Hız -", "Speed -", ShowText: true),
+        ["speed-step-up"] = new("speed-step-up", "Hız Δ+", "Speed Δ+", ShowText: true),
+        ["speed-step-down"] = new("speed-step-down", "Hız Δ-", "Speed Δ-", ShowText: true),
+        ["video-quality-drawer"] = new("video-quality-drawer", "Görüntü Ayarı", "Picture Controls", ShowText: true),
         ["toggle-button-factory"] = new("toggle-button-factory", "Buton Üretici", "Button Factory"),
         ["switch-upnext"] = new("switch-upnext", "Sıradakiler", "Up Next", ShowText: true),
         ["save-upnext"] = new("save-upnext", "Sıradakileri Kaydet", "Save Up Next", ShowText: true),
@@ -249,6 +267,8 @@ public static partial class LayoutService
         ["copy-track-title"] = new("copy-track-title", "Adı Kopyala", "Copy Title"),
         ["copy-track-path"] = new("copy-track-path", "Yolu Kopyala", "Copy Path"),
         ["copy-track-guid"] = new("copy-track-guid", "GUID Kopyala", "Copy GUID"),
+        ["restamp-track-guid"] = new("restamp-track-guid", "GUID Yenile", "Re-stamp GUID", ShowText: true),
+        ["refresh-track-tags"] = new("refresh-track-tags", "Etiketleri Yenile", "Refresh Tags", ShowText: true),
         ["edit-track-meta"] = new("edit-track-meta", "Bilgi Düzenle", "Edit Metadata"),
         ["edit-track-note"] = new("edit-track-note", "Not / #Etiket", "Edit Note / #Tags"),
         ["export-track-wav"] = new("export-track-wav", "WAV Dışa Aktar", "Export WAV", BulkOperationKind: "wav-export"),
@@ -260,7 +280,68 @@ public static partial class LayoutService
         ["remove-track-all"] = new("remove-track-all", "Tüm Listelerden Çıkar", "Remove from All Playlists"),
         ["video-fullscreen"] = new("video-fullscreen", "Tam Ekran", "Fullscreen"),
         ["video-aspect-cycle"] = new("video-aspect-cycle", "En-Boy Oranı", "Cycle Aspect Ratio", ShowText: true),
-        ["audio-dsp-cycle"] = new("audio-dsp-cycle", "Ses Profili", "Sound Enhancer Profile", ShowText: true)
+        ["audio-dsp-cycle"] = new("audio-dsp-cycle", "Ses Profili", "Sound Enhancer Profile", ShowText: true),
+        ["toggle-remaining-time"] = new("toggle-remaining-time", "Kalan Süre", "Remaining Time", ShowText: true),
+        ["copy-timestamp"] = new("copy-timestamp", "Zaman Kopyala", "Copy Timestamp", ShowText: true),
+        ["open-sidecar-nfo"] = new("open-sidecar-nfo", "NFO / ASCII", "NFO / ASCII", ShowText: true),
+        ["open-sidecar-lyrics"] = new("open-sidecar-lyrics", "Şarkı Sözleri", "Lyrics", ShowText: true),
+        ["eq-bypass"] = new("eq-bypass", "EQ A/B", "EQ Bypass", ShowText: true),
+        ["eq-auto-headroom"] = new("eq-auto-headroom", "Oto Headroom", "Auto Headroom", ShowText: true),
+        ["eq-invert"] = new("eq-invert", "EQ Ters Çevir", "Invert EQ", ShowText: true),
+        ["eq-copy"] = new("eq-copy", "EQ Kopyala", "Copy EQ", ShowText: true),
+        ["eq-paste"] = new("eq-paste", "EQ Yapıştır", "Paste EQ", ShowText: true),
+        ["eq-reset-preamp"] = new("eq-reset-preamp", "Preamp 0 dB", "Preamp 0 dB", ShowText: true),
+        ["eq-reset-balance"] = new("eq-reset-balance", "Denge Merkez", "Center Balance", ShowText: true),
+        ["tracker-unmute-all"] = new("tracker-unmute-all", "Kanalları Aç", "Unmute All", ShowText: true),
+        ["tracker-invert-mute"] = new("tracker-invert-mute", "Kanalları Tersle", "Invert Mutes", ShowText: true),
+        ["tracker-order-prev"] = new("tracker-order-prev", "Önceki ORD", "Prev ORD", ShowText: true),
+        ["tracker-order-next"] = new("tracker-order-next", "Sonraki ORD", "Next ORD", ShowText: true),
+        ["tracker-samples-toggle"] = new("tracker-samples-toggle", "Enstrümanlar", "Samples Drawer", ShowText: true),
+        ["tracker-copy-matrix"] = new("tracker-copy-matrix", "Pattern Kopyala", "Copy Pattern", ShowText: true),
+        ["chip-invert-mute"] = new("chip-invert-mute", "Çip Kanalları Tersle", "Invert Chip Channels", ShowText: true),
+        ["chip-reset-mute"] = new("chip-reset-mute", "Çip Kanalları Aç", "Unmute Chip Channels", ShowText: true),
+        ["notes-insert-date"] = new("notes-insert-date", "Tarih Ekle", "Insert Timestamp", ShowText: true),
+        ["notes-copy-all"] = new("notes-copy-all", "Notları Kopyala", "Copy All Notes", ShowText: true),
+        ["reset-buttons"] = new("reset-buttons", "Butonları Sıfırla", "Reset Buttons", ShowText: true),
+        ["backup-workspace"] = new("backup-workspace", "Yedek Al (.zip)", "Backup (.zip)", ShowText: true),
+        ["batch-stamp-guid"] = new("batch-stamp-guid", "Tümünü GUID Damgala", "Stamp All GUIDs", ShowText: true, BulkOperationKind: "guid-repair"),
+        ["open-userdata"] = new("open-userdata", "Veri Klasörü", "UserData Folder", ShowText: true),
+        ["open-cache"] = new("open-cache", "Önbellek Klasörü", "Cache Folder", ShowText: true),
+        ["toggle-shell-ext"] = new("toggle-shell-ext", "Sağ Tık Menüsü", "Explorer Context Menu", ShowText: true),
+        ["reset-typography"] = new("reset-typography", "Yazı Tipi Sıfırla", "Reset Typography", ShowText: true),
+        ["clear-history"] = new("clear-history", "Geçmişi Temizle", "Clear History", ShowText: true),
+        ["filter-toggle-bar"] = new("filter-toggle-bar", "Filtre Çubuğu", "Filter Bar", ShowText: true),
+        ["filter-clear"] = new("filter-clear", "Filtreleri Temizle", "Clear Filters", ShowText: true),
+        ["filter-rated"] = new("filter-rated", "★4+ Filtresi", "★4+ Filter", ShowText: true),
+        ["filter-missing"] = new("filter-missing", "Eksik Filtresi", "Missing Filter", ShowText: true),
+        ["col-reset"] = new("col-reset", "Sütunları Sıfırla", "Reset Columns", ShowText: true),
+        ["col-reorder-btns"] = new("col-reorder-btns", "Satır Sıra Okları", "Row Reorder Arrows", ShowText: true),
+        ["seek-random"] = new("seek-random", "Rastgele Konum", "Random Position", ShowText: true),
+        ["seek-outro"] = new("seek-outro", "Son 10sn", "Outro -10s", ShowText: true),
+        ["restart-track"] = new("restart-track", "Başa Sar (00:00)", "Restart (00:00)", ShowText: true),
+        ["resume-last"] = new("resume-last", "Son Parçaya Devam", "Resume Last Track", ShowText: true),
+        ["focus-playing"] = new("focus-playing", "Çalana Odaklan", "Focus Playing", ShowText: true),
+        ["paste-paths"] = new("paste-paths", "Panodan Yapıştır", "Paste Paths", ShowText: true),
+        ["rename-playlist"] = new("rename-playlist", "Listeyi Adlandır", "Rename Playlist", ShowText: true),
+        ["playlist-stats"] = new("playlist-stats", "Liste İstatistikleri", "Playlist Stats", ShowText: true),
+        ["copy-playlist-md"] = new("copy-playlist-md", "Markdown Kopyala", "Copy Markdown", ShowText: true),
+        ["export-csv"] = new("export-csv", "CSV Aktar", "Export CSV", ShowText: true),
+        ["export-html"] = new("export-html", "HTML Aktar", "Export HTML", ShowText: true),
+        ["export-json"] = new("export-json", "JSON Aktar", "Export JSON", ShowText: true),
+        ["export-mcppl"] = new("export-mcppl", "MCPPL Aktar", "Export MCPPL", ShowText: true),
+        ["scan-playlist-folders"] = new("scan-playlist-folders", "Klasörleri Tara", "Scan Folders", ShowText: true),
+        ["enrich-playlist-meta"] = new("enrich-playlist-meta", "Etiketleri Zenginleştir", "Enrich Metadata", ShowText: true),
+        ["parse-artists"] = new("parse-artists", "Sanatçı Ayıkla", "Parse Artists", ShowText: true),
+        ["find-uncategorized"] = new("find-uncategorized", "Liste Dışı Bul", "Find Uncategorized", ShowText: true),
+        ["dedup-all"] = new("dedup-all", "Tüm Yinelenenleri Sil", "Deduplicate All", ShowText: true),
+        ["remove-missing-all"] = new("remove-missing-all", "Tüm Eksikleri Temizle", "Remove All Missing", ShowText: true),
+        ["auto-assign-slots"] = new("auto-assign-slots", "Slotları Oto Ata", "Auto-Assign Slots", ShowText: true),
+        ["shuffle-upnext"] = new("shuffle-upnext", "Sıradakileri Karıştır", "Shuffle Up Next", ShowText: true),
+        ["reverse-upnext"] = new("reverse-upnext", "Sıradakileri Ters Çevir", "Reverse Up Next", ShowText: true),
+        ["open-soundfonts-folder"] = new("open-soundfonts-folder", "SoundFont Klasörü", "SoundFonts Folder", ShowText: true),
+        ["ab-set-a"] = new("ab-set-a", "A Noktası Koy", "Set Loop A", ShowText: true),
+        ["ab-set-b"] = new("ab-set-b", "B Noktası Koy", "Set Loop B", ShowText: true),
+        ["ab-clear"] = new("ab-clear", "A-B Temizle", "Clear A-B", ShowText: true)
     };
 
     static readonly object SaveLock = new();
@@ -357,9 +438,6 @@ public static partial class LayoutService
         _config = BuildDefaultConfig(0, 0, 1600, 900);
     }
 
-    static readonly string[] LegacyDefaultVideoTransportActionIds =
-        ["prev", "play", "stop", "next", "repeat", "mute", "video-fullscreen"];
-
     static bool TryApplyLoadedConfig(WorkspaceLayoutConfig? loaded, out bool isFullSchema3, out bool sanitized)
     {
         isFullSchema3 = false;
@@ -368,23 +446,27 @@ public static partial class LayoutService
 
         if (loaded.SchemaVersion >= 3 && loaded.Panels is { Count: >= 3 } && loaded.Zones is { Count: >= 3 })
         {
-            loaded.Panels.RemoveAll(static p =>
+            if (loaded.Panels.RemoveAll(static p =>
                 p.Id.Equals(PanelInspector, StringComparison.OrdinalIgnoreCase) ||
-                p.Id.Equals(PanelSidecar, StringComparison.OrdinalIgnoreCase));
+                p.Id.Equals(PanelSidecar, StringComparison.OrdinalIgnoreCase) ||
+                p.Id.Equals("video", StringComparison.OrdinalIgnoreCase)) > 0)
+                sanitized = true;
             loaded.Zones = new Dictionary<string, List<ToolbarButtonItem>>(loaded.Zones, StringComparer.OrdinalIgnoreCase);
-            if (SanitizeLegacyVideoTransportZone(loaded.Zones))
+            if (loaded.Zones.Remove("video-transport"))
                 sanitized = true;
             loaded.SavedPresets ??= [];
             foreach (var preset in loaded.SavedPresets)
             {
                 preset.Panels ??= [];
-                preset.Panels.RemoveAll(static p =>
+                if (preset.Panels.RemoveAll(static p =>
                     p.Id.Equals(PanelInspector, StringComparison.OrdinalIgnoreCase) ||
-                    p.Id.Equals(PanelSidecar, StringComparison.OrdinalIgnoreCase));
+                    p.Id.Equals(PanelSidecar, StringComparison.OrdinalIgnoreCase) ||
+                    p.Id.Equals("video", StringComparison.OrdinalIgnoreCase)) > 0)
+                    sanitized = true;
                 preset.Zones = preset.Zones is null
                     ? new Dictionary<string, List<ToolbarButtonItem>>(StringComparer.OrdinalIgnoreCase)
                     : new Dictionary<string, List<ToolbarButtonItem>>(preset.Zones, StringComparer.OrdinalIgnoreCase);
-                if (SanitizeLegacyVideoTransportZone(preset.Zones))
+                if (preset.Zones.Remove("video-transport"))
                     sanitized = true;
             }
             _config = loaded;
@@ -394,37 +476,17 @@ public static partial class LayoutService
 
         if (loaded.Zones is { Count: >= 3 })
         {
-            // Preserve customized toolbar zones and presets when upgrading SchemaVersion 2 -> 3 stage CSS coordinates
             var upgraded = BuildDefaultConfig(0, 0, 1600, 900);
             upgraded.Zones = new Dictionary<string, List<ToolbarButtonItem>>(loaded.Zones, StringComparer.OrdinalIgnoreCase);
-            if (SanitizeLegacyVideoTransportZone(upgraded.Zones))
-                sanitized = true;
+            upgraded.Zones.Remove("video-transport");
             upgraded.SavedPresets = loaded.SavedPresets ?? [];
             foreach (var preset in upgraded.SavedPresets)
-            {
-                if (preset.Zones is not null && SanitizeLegacyVideoTransportZone(preset.Zones))
-                    sanitized = true;
-            }
+                preset.Zones?.Remove("video-transport");
             _config = upgraded;
             return true;
         }
 
         return false;
-    }
-
-    static bool SanitizeLegacyVideoTransportZone(Dictionary<string, List<ToolbarButtonItem>> zones)
-    {
-        if (!zones.TryGetValue(ZoneVideoTransport, out var items) || items is null || items.Count != LegacyDefaultVideoTransportActionIds.Length)
-            return false;
-
-        for (int i = 0; i < LegacyDefaultVideoTransportActionIds.Length; i++)
-        {
-            if (!string.Equals(items[i].ActionId, LegacyDefaultVideoTransportActionIds[i], StringComparison.OrdinalIgnoreCase))
-                return false;
-        }
-
-        zones[ZoneVideoTransport] = BuildDefaultVideoTransportButtons();
-        return true;
     }
 
     static string ReadUtf8TextWithSharedRetry(string path)
@@ -474,7 +536,7 @@ public static partial class LayoutService
             if (open)
             {
                 var p = GetPanel(norm);
-                if (!hadSaved || OverlapsExistingOpenPanel(norm, p.X, p.Y))
+                if (!hadSaved)
                     PlacePanelWithoutOverlap(p, norm);
                 Platform.WindowHostBridge.RequestBringPanelToFront(norm);
             }
@@ -491,7 +553,7 @@ public static partial class LayoutService
         if (open && !wasVisible && !IsCorePanel(norm))
         {
             var p = GetPanel(norm);
-            if (!hadSavedPersistent || OverlapsExistingOpenPanel(norm, p.X, p.Y))
+            if (!hadSavedPersistent)
                 PlacePanelWithoutOverlap(p, norm);
         }
         SetPanelVisible(norm, open);
@@ -514,7 +576,8 @@ public static partial class LayoutService
 
     static string NormalizePanelIdRaw(string panelId)
     {
-        if (string.IsNullOrWhiteSpace(panelId)) return PanelPlayer;
+        if (string.IsNullOrWhiteSpace(panelId) || panelId.Equals("video", StringComparison.OrdinalIgnoreCase))
+            return PanelPlayer;
         if (panelId.Equals(PanelQueue, StringComparison.OrdinalIgnoreCase))
             return PanelTracks;
         if (panelId.Equals(PanelInspector, StringComparison.OrdinalIgnoreCase) ||
@@ -541,18 +604,16 @@ public static partial class LayoutService
     {
         if (!_config.Zones.TryGetValue(zoneId, out var list))
         {
-            list = zoneId.Equals(ZoneVideoTransport, StringComparison.OrdinalIgnoreCase)
-                ? BuildDefaultVideoTransportButtons()
-                : [];
+            list = [];
             _config.Zones[zoneId] = list;
         }
         return list;
     }
 
-    /// <summary>Resolves a built-in toolbar action spec or a dynamic custom button / live badge spec.</summary>
+    /// <summary>Resolves a built-in toolbar action spec, a dynamic custom button / live badge spec, or a parametric action spec.</summary>
     /// <param name="actionId">Action identifier.</param>
     /// <param name="spec">Resolved action specification when found.</param>
-    /// <returns><see langword="true"/> when <paramref name="actionId"/> exists in the built-in or dynamic catalog.</returns>
+    /// <returns><see langword="true"/> when <paramref name="actionId"/> exists in the built-in, dynamic, or parametric catalog.</returns>
     public static bool TryGetActionSpec(string? actionId, out ButtonActionSpec spec)
     {
         if (!string.IsNullOrWhiteSpace(actionId) && ActionCatalog.TryGetValue(actionId, out var builtIn) && builtIn is not null)
@@ -560,7 +621,9 @@ public static partial class LayoutService
             spec = builtIn;
             return true;
         }
-        return CustomButtonCatalog.TryResolveDynamicSpec(actionId, out spec);
+        if (CustomButtonCatalog.TryResolveDynamicSpec(actionId, out spec))
+            return true;
+        return StudioActionRegistry.TryResolveParametricSpec(actionId, out spec);
     }
 
     /// <summary>Removes every toolbar instance matching <paramref name="actionId"/> across all configured zones.</summary>
@@ -748,6 +811,7 @@ public static partial class LayoutService
     public static void ResetZonesToDefault()
     {
         _config.Zones = BuildDefaultZones();
+        ResetHiddenBuiltInSlots();
         ScheduleSave();
         NotifyChanged();
     }
@@ -1136,7 +1200,6 @@ public static partial class LayoutService
                 new() { Id = PanelEq, X = originX + deckW - eqW - 12, Y = originY + 34, Width = eqW, Height = eqH, Visible = false },
                 new() { Id = PanelCulture, X = originX + Math.Max(0, deckW - culW), Y = originY + 28, Width = culW, Height = culH, Visible = false },
                 new() { Id = PanelChipLab, X = originX + 24, Y = originY + 48, Width = labW, Height = labH, Visible = false },
-                new() { Id = PanelVideo, X = workX + Math.Max(20, (workW - 720) / 2), Y = workY + Math.Max(20, (workH - 460) / 2), Width = 720, Height = 460, Visible = false },
                 new() { Id = PanelSettings, X = workX + (workW - setW) / 2, Y = workY + (workH - setH) / 2, Width = setW, Height = setH, Visible = false }
             ],
             Zones = BuildDefaultZones()
@@ -1167,18 +1230,8 @@ public static partial class LayoutService
             new() { ActionId = "add-folder" },
             new() { ActionId = "dedup" },
             new() { ActionId = "export-m3u8" }
-        ],
-        [ZoneVideoTransport] = BuildDefaultVideoTransportButtons()
+        ]
     };
-
-    static List<ToolbarButtonItem> BuildDefaultVideoTransportButtons() =>
-    [
-        new() { ActionId = "prev" },
-        new() { ActionId = "play" },
-        new() { ActionId = "stop" },
-        new() { ActionId = "next" },
-        new() { ActionId = "repeat" }
-    ];
 
     static void NotifyChanged()
     {

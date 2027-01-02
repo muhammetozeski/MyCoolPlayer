@@ -5,6 +5,8 @@ window.mcpKeyboard = (() => {
     // -------------------------------------------------------------------------
     let keyUpHandler = null;
     let keyBlurHandler = null;
+    let sideMouseDownHandler = null;
+    let sideMouseBlockHandler = null;
     const heldKeys = new Set();
     let captureHeldMods = new Set();
     let captureHeldKeys = new Set();
@@ -277,9 +279,29 @@ window.mcpKeyboard = (() => {
             captureHeldKeys.clear();
         };
 
+        // Mouse 4 (button === 3) decreases speed precision step; Mouse 5 (button === 4, front thumb button) increases it.
+        // Suppress Chromium default Back/Forward history navigation across pointerdown, mousedown, mouseup, and auxclick.
+        sideMouseDownHandler = (e) => {
+            if (e.button === 3 || e.button === 4) {
+                e.preventDefault();
+                e.stopPropagation();
+                dotNetRef.invokeMethodAsync("HandleMouseSideButton", e.button === 4 ? 5 : 4).catch(() => {});
+            }
+        };
+        sideMouseBlockHandler = (e) => {
+            if (e.button === 3 || e.button === 4) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+        };
+
         window.addEventListener("keydown", keyHandler, true);
         window.addEventListener("keyup", keyUpHandler, true);
         window.addEventListener("blur", keyBlurHandler);
+        window.addEventListener("pointerdown", sideMouseDownHandler, true);
+        window.addEventListener("mousedown", sideMouseBlockHandler, true);
+        window.addEventListener("mouseup", sideMouseBlockHandler, true);
+        window.addEventListener("auxclick", sideMouseBlockHandler, true);
     }
 
     function unbindKeys() {
@@ -294,6 +316,16 @@ window.mcpKeyboard = (() => {
         if (keyBlurHandler) {
             window.removeEventListener("blur", keyBlurHandler);
             keyBlurHandler = null;
+        }
+        if (sideMouseDownHandler) {
+            window.removeEventListener("pointerdown", sideMouseDownHandler, true);
+            sideMouseDownHandler = null;
+        }
+        if (sideMouseBlockHandler) {
+            window.removeEventListener("mousedown", sideMouseBlockHandler, true);
+            window.removeEventListener("mouseup", sideMouseBlockHandler, true);
+            window.removeEventListener("auxclick", sideMouseBlockHandler, true);
+            sideMouseBlockHandler = null;
         }
         heldKeys.clear();
         captureHeldMods.clear();
